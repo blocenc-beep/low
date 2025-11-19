@@ -1,0 +1,79 @@
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { ChevronDown } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+export const TokenSelector = ({ selectedToken, onSelectToken }: any) => {
+  const [tokens, setTokens] = useState<any[]>([]);
+
+  useEffect(() => {
+    loadTokens();
+
+    const channel = supabase
+      .channel("tokens-list")
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "tokens",
+      }, () => {
+        loadTokens();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const loadTokens = async () => {
+    const { data } = await supabase
+      .from("tokens")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (data && data.length > 0) {
+      setTokens(data);
+      if (!selectedToken) {
+        onSelectToken(data[0]);
+      }
+    }
+  };
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" className="gap-2">
+          {selectedToken ? (
+            <>
+              <span className="font-semibold">{selectedToken.symbol}</span>
+              <span className="text-muted-foreground">/ USDT</span>
+            </>
+          ) : (
+            "Select Token"
+          )}
+          <ChevronDown className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        {tokens.map((token) => (
+          <DropdownMenuItem
+            key={token.id}
+            onClick={() => onSelectToken(token)}
+            className="flex justify-between cursor-pointer"
+          >
+            <span className="font-medium">{token.symbol}/USDT</span>
+            <span className={parseFloat(token.price_change_24h) >= 0 ? "text-success" : "text-danger"}>
+              {parseFloat(token.price_change_24h).toFixed(2)}%
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
