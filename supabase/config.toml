@@ -1,0 +1,13 @@
+project_id = "qmhifmpegueovftdaxsu"
+
+[functions.candle-generator]
+verify_jwt = false
+
+[functions.ai-traders]
+verify_jwt = false
+
+[functions.trading-engine]
+verify_jwt = false
+
+[functions.init-trading]
+verify_jwt = false
