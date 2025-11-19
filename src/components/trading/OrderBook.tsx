@@ -86,7 +86,7 @@ export const OrderBook = ({
       
 
       <div className="flex-1 overflow-hidden flex flex-col">
-        <div className="flex justify-between px-3 text-xs text-muted-foreground border-b border-border py-[111px]">
+        <div className="flex justify-between text-xs text-muted-foreground border-b border-border px-[10px] mx-[10px] py-[11px] my-[100px]">
           <span>Price (USDT)</span>
           <span>Amount (BTC)</span>
         </div>
