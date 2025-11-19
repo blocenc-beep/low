@@ -5,64 +5,118 @@ import { OrderBook } from "@/components/trading/OrderBook";
 import { TradePanel } from "@/components/trading/TradePanel";
 import { TokenSelector } from "@/components/trading/TokenSelector";
 import { TokenInfo } from "@/components/trading/TokenInfo";
+import { CreateTokenModal } from "@/components/trading/CreateTokenModal";
 import { useTrading } from "@/hooks/useTrading";
+import { useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { LogOut } from "lucide-react";
 
 const Trade = () => {
   const [selectedToken, setSelectedToken] = useState<any>(null);
-  const [balance, setBalance] = useState(10000);
+  const [balance, setBalance] = useState(0);
+  const [holdings, setHoldings] = useState<any>({});
   const [userId, setUserId] = useState<string>("");
+  const [session, setSession] = useState<any>(null);
+  const navigate = useNavigate();
 
   useTrading(); // Initialize trading system
 
   useEffect(() => {
-    initializeUser();
-  }, []);
+    // Check auth status
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!session) {
+        navigate("/auth");
+      } else {
+        setSession(session);
+        setUserId(session.user.id);
+        loadUserData(session.user.id);
+      }
+    });
 
-  const initializeUser = async () => {
-    const walletAddress = `wallet-${Date.now()}`;
-    
-    const { data: existingUser } = await supabase
-      .from("users")
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!session) {
+        navigate("/auth");
+      } else {
+        setSession(session);
+        setUserId(session.user.id);
+        loadUserData(session.user.id);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [navigate]);
+
+  const loadUserData = async (uid: string) => {
+    // Load profile
+    const { data: profile } = await supabase
+      .from("profiles")
       .select("*")
-      .eq("wallet_address", walletAddress)
+      .eq("id", uid)
       .single();
 
-    if (existingUser) {
-      setUserId(existingUser.id);
-      setBalance(parseFloat(String(existingUser.balance)));
-    } else {
-      const { data: newUser } = await supabase
-        .from("users")
-        .insert({ wallet_address: walletAddress })
-        .select()
-        .single();
-      
-      if (newUser) {
-        setUserId(newUser.id);
-        setBalance(parseFloat(String(newUser.balance)));
-      }
+    if (profile) {
+      setBalance(parseFloat(String(profile.balance)));
+    }
+
+    // Load holdings
+    const { data: holdingsData } = await supabase
+      .from("holdings")
+      .select("*, tokens(*)")
+      .eq("user_id", uid);
+
+    if (holdingsData) {
+      const holdingsMap: any = {};
+      holdingsData.forEach((h: any) => {
+        holdingsMap[h.token_id] = {
+          amount: parseFloat(String(h.amount)),
+          token: h.tokens,
+        };
+      });
+      setHoldings(holdingsMap);
     }
   };
 
   useEffect(() => {
     if (!userId) return;
 
-    const channel = supabase
-      .channel("user-balance")
+    // Subscribe to balance changes
+    const profileChannel = supabase
+      .channel("user-profile")
       .on("postgres_changes", {
         event: "UPDATE",
         schema: "public",
-        table: "users",
+        table: "profiles",
         filter: `id=eq.${userId}`,
       }, (payload) => {
         setBalance(parseFloat(String(payload.new.balance)));
       })
       .subscribe();
 
+    // Subscribe to holdings changes
+    const holdingsChannel = supabase
+      .channel("user-holdings")
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "holdings",
+        filter: `user_id=eq.${userId}`,
+      }, () => {
+        loadUserData(userId);
+      })
+      .subscribe();
+
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(profileChannel);
+      supabase.removeChannel(holdingsChannel);
     };
   }, [userId]);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    navigate("/auth");
+  };
+
+  const currentHolding = selectedToken ? holdings[selectedToken.id] : null;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -71,11 +125,25 @@ const Trade = () => {
           <h1 className="text-xl font-bold">Nexus Trade</h1>
           <TokenSelector 
             selectedToken={selectedToken} 
-            onSelectToken={setSelectedToken} 
+            onSelectToken={setSelectedToken}
+            userId={userId}
           />
+          <CreateTokenModal userId={userId} />
         </div>
-        <div className="text-sm text-muted-foreground">
-          Balance: <span className="text-foreground font-semibold">${balance.toFixed(2)}</span>
+        <div className="flex items-center gap-4">
+          <div className="text-sm">
+            <span className="text-muted-foreground">Balance: </span>
+            <span className="text-foreground font-semibold">${balance.toFixed(2)}</span>
+          </div>
+          {currentHolding && (
+            <div className="text-sm">
+              <span className="text-muted-foreground">{selectedToken?.symbol}: </span>
+              <span className="text-foreground font-semibold">{currentHolding.amount.toFixed(8)}</span>
+            </div>
+          )}
+          <Button variant="ghost" size="sm" onClick={handleLogout}>
+            <LogOut className="h-4 w-4" />
+          </Button>
         </div>
       </header>
 
@@ -86,11 +154,16 @@ const Trade = () => {
             <TokenInfo token={selectedToken} />
           </div>
           <div className="h-[40%]">
-            <TradePanel token={selectedToken} userId={userId} balance={balance} />
+            <TradePanel 
+              token={selectedToken} 
+              userId={userId} 
+              balance={balance}
+              holding={currentHolding}
+            />
           </div>
         </div>
         <div className="border-l border-border">
-          <OrderBook token={selectedToken} />
+          <OrderBook token={selectedToken} userId={userId} />
         </div>
       </div>
     </div>

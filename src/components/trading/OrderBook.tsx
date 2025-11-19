@@ -6,9 +6,10 @@ interface Order {
   price: number;
   amount: number;
   side: "buy" | "sell";
+  user_id: string;
 }
 
-export const OrderBook = ({ token }: { token: any }) => {
+export const OrderBook = ({ token, userId }: { token: any; userId: string }) => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [recentTrades, setRecentTrades] = useState<any[]>([]);
 
@@ -65,6 +66,7 @@ export const OrderBook = ({ token }: { token: any }) => {
         price: parseFloat(String(o.price || "0")),
         amount: parseFloat(String(o.amount)),
         side: o.side as "buy" | "sell",
+        user_id: o.user_id || "",
       })));
     }
   };
@@ -82,6 +84,11 @@ export const OrderBook = ({ token }: { token: any }) => {
     if (data) {
       setRecentTrades(data);
     }
+  };
+
+  const handlePriceClick = (price: number) => {
+    // Dispatch custom event to set price in TradePanel
+    window.dispatchEvent(new CustomEvent("orderbook-price-click", { detail: price }));
   };
 
   const sellOrders = orders.filter(o => o.side === "sell").sort((a, b) => a.price - b.price);
@@ -117,8 +124,14 @@ export const OrderBook = ({ token }: { token: any }) => {
             <div
               key={order.id}
               className="flex justify-between px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors"
+              onClick={() => handlePriceClick(order.price)}
             >
-              <span className="text-danger">{order.price.toFixed(2)}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-danger">{order.price.toFixed(2)}</span>
+                {order.user_id === userId && (
+                  <span className="text-yellow-500 text-lg">●</span>
+                )}
+              </div>
               <span>{order.amount.toFixed(8)}</span>
             </div>
           ))}
@@ -133,8 +146,14 @@ export const OrderBook = ({ token }: { token: any }) => {
             <div
               key={order.id}
               className="flex justify-between px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors"
+              onClick={() => handlePriceClick(order.price)}
             >
-              <span className="text-success">{order.price.toFixed(2)}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-success">{order.price.toFixed(2)}</span>
+                {order.user_id === userId && (
+                  <span className="text-yellow-500 text-lg">●</span>
+                )}
+              </div>
               <span>{order.amount.toFixed(8)}</span>
             </div>
           ))}

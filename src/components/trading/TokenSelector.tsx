@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export const TokenSelector = ({ selectedToken, onSelectToken }: any) => {
+export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => {
   const [tokens, setTokens] = useState<any[]>([]);
 
   useEffect(() => {
@@ -60,14 +60,29 @@ export const TokenSelector = ({ selectedToken, onSelectToken }: any) => {
           <ChevronDown className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent align="start" className="w-64 max-h-96 overflow-y-auto">
         {tokens.map((token) => (
           <DropdownMenuItem
             key={token.id}
             onClick={() => onSelectToken(token)}
             className="flex justify-between cursor-pointer"
           >
-            <span className="font-medium">{token.symbol}/USDT</span>
+            <div className="flex items-center gap-2">
+              <span className="font-medium">{token.symbol}/USDT</span>
+              {token.creator_id === userId && (
+                <button
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    if (confirm(`Delete ${token.symbol}?`)) {
+                      await supabase.from("tokens").delete().eq("id", token.id);
+                    }
+                  }}
+                  className="text-xs text-red-500 hover:text-red-700"
+                >
+                  ×
+                </button>
+              )}
+            </div>
             <span className={parseFloat(token.price_change_24h) >= 0 ? "text-success" : "text-danger"}>
               {parseFloat(token.price_change_24h).toFixed(2)}%
             </span>
