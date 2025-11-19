@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -5,8 +6,35 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { supabase } from "@/integrations/supabase/client";
 
-export const TokenInfo = ({ token }: { token: any }) => {
+export const TokenInfo = ({ token: initialToken }: { token: any }) => {
+  const [token, setToken] = useState(initialToken);
+
+  useEffect(() => {
+    setToken(initialToken);
+  }, [initialToken]);
+
+  useEffect(() => {
+    if (!initialToken?.id) return;
+
+    const channel = supabase
+      .channel(`token-info-${initialToken.id}`)
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "tokens",
+        filter: `id=eq.${initialToken.id}`,
+      }, (payload) => {
+        setToken(payload.new);
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [initialToken?.id]);
+
   if (!token) return null;
 
   const formatNumber = (num: string | number) => {

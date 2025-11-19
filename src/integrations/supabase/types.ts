@@ -61,6 +61,41 @@ export type Database = {
           },
         ]
       }
+      holdings: {
+        Row: {
+          amount: number
+          created_at: string | null
+          id: string
+          token_id: string
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          amount?: number
+          created_at?: string | null
+          id?: string
+          token_id: string
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string | null
+          id?: string
+          token_id?: string
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "holdings_token_id_fkey"
+            columns: ["token_id"]
+            isOneToOne: false
+            referencedRelation: "tokens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           amount: number
@@ -109,19 +144,34 @@ export type Database = {
             referencedRelation: "tokens"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "orders_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
         ]
+      }
+      profiles: {
+        Row: {
+          balance: number | null
+          created_at: string | null
+          email: string
+          id: string
+        }
+        Insert: {
+          balance?: number | null
+          created_at?: string | null
+          email: string
+          id: string
+        }
+        Update: {
+          balance?: number | null
+          created_at?: string | null
+          email?: string
+          id?: string
+        }
+        Relationships: []
       }
       tokens: {
         Row: {
           circulating_supply: number
           created_at: string | null
+          creator_id: string | null
           current_price: number | null
           id: string
           liquidity: number | null
@@ -135,6 +185,7 @@ export type Database = {
         Insert: {
           circulating_supply: number
           created_at?: string | null
+          creator_id?: string | null
           current_price?: number | null
           id?: string
           liquidity?: number | null
@@ -148,6 +199,7 @@ export type Database = {
         Update: {
           circulating_supply?: number
           created_at?: string | null
+          creator_id?: string | null
           current_price?: number | null
           id?: string
           liquidity?: number | null
@@ -192,20 +244,6 @@ export type Database = {
           total?: number
         }
         Relationships: [
-          {
-            foreignKeyName: "trades_buyer_id_fkey"
-            columns: ["buyer_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "trades_seller_id_fkey"
-            columns: ["seller_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "trades_token_id_fkey"
             columns: ["token_id"]
