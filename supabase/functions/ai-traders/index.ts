@@ -55,17 +55,22 @@ serve(async (req) => {
       });
     }
 
-    // Simulate trading activity
+    // Simulate trading activity - create dispersed limit orders
     for (const token of tokens) {
-      const numTrades = Math.floor(Math.random() * 5) + 1;
+      const currentPrice = parseFloat(String(token.current_price));
+      const numOrders = Math.floor(Math.random() * 8) + 5; // 5-12 orders per token
       
-      for (let i = 0; i < numTrades; i++) {
+      for (let i = 0; i < numOrders; i++) {
         const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
         const side = Math.random() > 0.5 ? 'buy' : 'sell';
-        const currentPrice = parseFloat(String(token.current_price));
-        const priceVariation = currentPrice * 0.001 * (Math.random() * 2 - 1);
-        const orderPrice = currentPrice + priceVariation;
-        const amount = Math.random() * 0.1 + 0.01;
+        
+        // Create more varied price spreads (0.5% - 3% from current price)
+        const priceSpread = (Math.random() * 0.025 + 0.005); // 0.5% to 3%
+        const orderPrice = side === 'buy' 
+          ? currentPrice * (1 - priceSpread) // Buy orders below current price
+          : currentPrice * (1 + priceSpread); // Sell orders above current price
+        
+        const amount = Math.random() * 0.15 + 0.01;
 
         await supabaseClient.from('orders').insert({
           user_id: bot.id,
@@ -76,22 +81,6 @@ serve(async (req) => {
           amount,
           is_bot: true,
         });
-
-        // Occasionally execute market orders
-        if (Math.random() > 0.7) {
-          const marketSide = Math.random() > 0.5 ? 'buy' : 'sell';
-          const marketAmount = Math.random() * 0.05 + 0.01;
-          const total = currentPrice * marketAmount;
-
-          await supabaseClient.from('trades').insert({
-            token_id: token.id,
-            buyer_id: marketSide === 'buy' ? bot.id : null,
-            seller_id: marketSide === 'sell' ? bot.id : null,
-            price: currentPrice,
-            amount: marketAmount,
-            total,
-          });
-        }
       }
     }
 
