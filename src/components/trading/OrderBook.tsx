@@ -83,16 +83,18 @@ export const OrderBook = ({
       </div>;
   }
   return <div className="h-full flex flex-col">
-      
+      <div className="px-3 py-2 border-b border-border">
+        <h3 className="text-sm font-semibold">Order Book</h3>
+      </div>
 
       <div className="flex-1 overflow-hidden flex flex-col">
-        <div className="flex justify-between text-xs text-muted-foreground border-b border-border px-[10px] mx-[10px] py-[11px] my-[100px]">
+        <div className="flex justify-between text-xs text-muted-foreground border-b border-border px-3 py-2">
           <span>Price (USDT)</span>
-          <span>Amount (BTC)</span>
+          <span>Amount</span>
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          {sellOrders.map(order => <div key={order.id} className="flex justify-between px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors" onClick={() => handlePriceClick(order.price)}>
+          {sellOrders.length > 0 && sellOrders.map(order => <div key={order.id} className="flex justify-between px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors" onClick={() => handlePriceClick(order.price)}>
               <div className="flex items-center gap-2">
                 <span className="text-danger">{order.price.toFixed(2)}</span>
                 {order.user_id === userId && <span className="text-yellow-500 text-lg">●</span>}
@@ -100,17 +102,23 @@ export const OrderBook = ({
               <span>{order.amount.toFixed(8)}</span>
             </div>)}
 
-          {token && <div className="px-3 py-2 font-semibold text-sm border-y border-border">
+          {token && <div className="px-3 py-2 font-semibold text-sm border-y border-border bg-secondary/30">
               {parseFloat(token.current_price).toFixed(2)}
             </div>}
 
-          {buyOrders.map(order => <div key={order.id} className="flex justify-between px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors" onClick={() => handlePriceClick(order.price)}>
+          {buyOrders.length > 0 && buyOrders.map(order => <div key={order.id} className="flex justify-between px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors" onClick={() => handlePriceClick(order.price)}>
               <div className="flex items-center gap-2">
                 <span className="text-success">{order.price.toFixed(2)}</span>
                 {order.user_id === userId && <span className="text-yellow-500 text-lg">●</span>}
               </div>
               <span>{order.amount.toFixed(8)}</span>
             </div>)}
+          
+          {buyOrders.length === 0 && sellOrders.length === 0 && (
+            <div className="flex items-center justify-center h-full text-muted-foreground text-xs">
+              No open orders
+            </div>
+          )}
         </div>
       </div>
     </div>;

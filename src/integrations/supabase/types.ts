@@ -64,6 +64,7 @@ export type Database = {
       holdings: {
         Row: {
           amount: number
+          buy_price: number | null
           created_at: string | null
           id: string
           token_id: string
@@ -72,6 +73,7 @@ export type Database = {
         }
         Insert: {
           amount?: number
+          buy_price?: number | null
           created_at?: string | null
           id?: string
           token_id: string
@@ -80,6 +82,7 @@ export type Database = {
         }
         Update: {
           amount?: number
+          buy_price?: number | null
           created_at?: string | null
           id?: string
           token_id?: string

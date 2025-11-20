@@ -5,24 +5,23 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "sonner";
 
-export const CreateTokenModal = ({ userId }: { userId: string }) => {
-  const [open, setOpen] = useState(false);
+export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; open: boolean; setOpen: (open: boolean) => void }) => {
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
   const [supply, setSupply] = useState("");
-  const [initialLiquidity, setInitialLiquidity] = useState("");
+  const [marketCap, setMarketCap] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleCreate = async () => {
-    if (!name || !symbol || !supply || !initialLiquidity) {
+    if (!name || !symbol || !supply || !marketCap) {
       toast.error("Please fill all fields");
       return;
     }
 
     const totalSupply = parseFloat(supply);
-    const liquidity = parseFloat(initialLiquidity);
+    const marketCapValue = parseFloat(marketCap);
 
-    if (totalSupply <= 0 || liquidity <= 0) {
+    if (totalSupply <= 0 || marketCapValue <= 0) {
       toast.error("Invalid values");
       return;
     }
@@ -37,16 +36,15 @@ export const CreateTokenModal = ({ userId }: { userId: string }) => {
         .eq("id", userId)
         .single();
 
-      if (!profile || parseFloat(String(profile.balance)) < liquidity) {
-        toast.error("Insufficient balance");
+      if (!profile || parseFloat(String(profile.balance)) < marketCapValue) {
+        toast.error("Insufficient balance for market cap");
         setLoading(false);
         return;
       }
 
-      // Create token
-      const circulatingSupply = totalSupply * 0.9; // 90% circulating
-      const initialPrice = liquidity / circulatingSupply;
-      const marketCap = circulatingSupply * initialPrice;
+      // Calculate price from market cap and supply
+      const initialPrice = marketCapValue / totalSupply;
+      const circulatingSupply = totalSupply;
 
       const { data: token, error } = await supabase
         .from("tokens")
@@ -55,8 +53,8 @@ export const CreateTokenModal = ({ userId }: { userId: string }) => {
           symbol: symbol.toUpperCase(),
           total_supply: totalSupply,
           circulating_supply: circulatingSupply,
-          liquidity,
-          market_cap: marketCap,
+          liquidity: marketCapValue * 0.1,
+          market_cap: marketCapValue,
           current_price: initialPrice,
           creator_id: userId,
         })
@@ -65,10 +63,10 @@ export const CreateTokenModal = ({ userId }: { userId: string }) => {
 
       if (error) throw error;
 
-      // Deduct liquidity from user balance
+      // Deduct market cap from user balance
       await supabase
         .from("profiles")
-        .update({ balance: parseFloat(String(profile.balance)) - liquidity })
+        .update({ balance: parseFloat(String(profile.balance)) - marketCapValue })
         .eq("id", userId);
 
       toast.success(`Token ${symbol} created successfully!`);
@@ -76,7 +74,7 @@ export const CreateTokenModal = ({ userId }: { userId: string }) => {
       setName("");
       setSymbol("");
       setSupply("");
-      setInitialLiquidity("");
+      setMarketCap("");
     } catch (error: any) {
       toast.error(error.message);
     } finally {
@@ -86,9 +84,6 @@ export const CreateTokenModal = ({ userId }: { userId: string }) => {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">Create Token</Button>
-      </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Create New Token</DialogTitle>
@@ -120,12 +115,12 @@ export const CreateTokenModal = ({ userId }: { userId: string }) => {
             />
           </div>
           <div>
-            <label className="text-sm font-medium mb-2 block">Initial Liquidity (USDT)</label>
+            <label className="text-sm font-medium mb-2 block">Market Cap (USDT)</label>
             <Input
               type="number"
-              placeholder="5000000"
-              value={initialLiquidity}
-              onChange={(e) => setInitialLiquidity(e.target.value)}
+              placeholder="1000000"
+              value={marketCap}
+              onChange={(e) => setMarketCap(e.target.value)}
             />
           </div>
           <Button onClick={handleCreate} disabled={loading} className="w-full">

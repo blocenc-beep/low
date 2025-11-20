@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { TradingChart } from "@/components/trading/TradingChart";
 import { OrderBook } from "@/components/trading/OrderBook";
@@ -6,10 +6,11 @@ import { TradePanel } from "@/components/trading/TradePanel";
 import { TokenSelector } from "@/components/trading/TokenSelector";
 import { TokenInfo } from "@/components/trading/TokenInfo";
 import { CreateTokenModal } from "@/components/trading/CreateTokenModal";
+import { SendMoneyModal } from "@/components/trading/SendMoneyModal";
 import { useTrading } from "@/hooks/useTrading";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { LogOut } from "lucide-react";
+import { LogOut, Send } from "lucide-react";
 
 const Trade = () => {
   const [selectedToken, setSelectedToken] = useState<any>(null);
@@ -17,7 +18,11 @@ const Trade = () => {
   const [holdings, setHoldings] = useState<any>({});
   const [userId, setUserId] = useState<string>("");
   const [session, setSession] = useState<any>(null);
+  const [createTokenOpen, setCreateTokenOpen] = useState(false);
+  const [sendMoneyOpen, setSendMoneyOpen] = useState(false);
   const navigate = useNavigate();
+  const clickTimeout = useRef<NodeJS.Timeout | null>(null);
+  const clickCount = useRef(0);
 
   useTrading(); // Initialize trading system
 
@@ -116,29 +121,76 @@ const Trade = () => {
     navigate("/auth");
   };
 
+  const handleTitleClick = () => {
+    clickCount.current += 1;
+
+    if (clickTimeout.current) {
+      clearTimeout(clickTimeout.current);
+    }
+
+    clickTimeout.current = setTimeout(() => {
+      if (clickCount.current === 1) {
+        // Single click - refresh
+        window.location.reload();
+      } else if (clickCount.current === 2) {
+        // Double click - open create token
+        setCreateTokenOpen(true);
+      }
+      clickCount.current = 0;
+    }, 300);
+  };
+
   const currentHolding = selectedToken ? holdings[selectedToken.id] : null;
+
+  // Calculate profit/loss
+  const profitLoss = currentHolding && selectedToken
+    ? {
+        amount: (parseFloat(selectedToken.current_price) * currentHolding.amount) - 
+                (currentHolding.buyPrice || parseFloat(selectedToken.current_price)) * currentHolding.amount,
+        percent: currentHolding.buyPrice 
+          ? ((parseFloat(selectedToken.current_price) - currentHolding.buyPrice) / currentHolding.buyPrice) * 100
+          : 0,
+      }
+    : null;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border px-4 py-2 flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <h1 className="text-xl font-bold">Nexus Trade</h1>
+          <h1 
+            className="text-xl font-bold cursor-pointer hover:opacity-80 transition-opacity" 
+            onClick={handleTitleClick}
+          >
+            Nexus Trade
+          </h1>
           <TokenSelector 
             selectedToken={selectedToken} 
             onSelectToken={setSelectedToken}
             userId={userId}
           />
-          <CreateTokenModal userId={userId} />
+          <Button variant="outline" size="sm" onClick={() => setSendMoneyOpen(true)}>
+            <Send className="h-3 w-3" />
+          </Button>
         </div>
         <div className="flex items-center gap-4">
           <div className="text-sm">
             <span className="text-muted-foreground">Balance: </span>
             <span className="text-foreground font-semibold">${balance.toFixed(2)}</span>
           </div>
-          {currentHolding && (
-            <div className="text-sm">
-              <span className="text-muted-foreground">{selectedToken?.symbol}: </span>
-              <span className="text-foreground font-semibold">{currentHolding.amount.toFixed(8)}</span>
+          {currentHolding && selectedToken && (
+            <div className="text-sm flex items-center gap-2">
+              <div>
+                <span className="text-muted-foreground">{selectedToken.symbol}: </span>
+                <span className="text-foreground font-semibold">{currentHolding.amount.toFixed(8)}</span>
+              </div>
+              {profitLoss && (
+                <div className={`text-xs ${profitLoss.amount >= 0 ? "text-success" : "text-danger"}`}>
+                  {profitLoss.amount >= 0 ? "+" : ""}{profitLoss.percent.toFixed(2)}%
+                  <span className="ml-1">
+                    ({profitLoss.amount >= 0 ? "+" : ""}${Math.abs(profitLoss.amount).toFixed(2)})
+                  </span>
+                </div>
+              )}
             </div>
           )}
           <Button variant="ghost" size="sm" onClick={handleLogout}>
@@ -146,6 +198,9 @@ const Trade = () => {
           </Button>
         </div>
       </header>
+
+      <CreateTokenModal userId={userId} open={createTokenOpen} setOpen={setCreateTokenOpen} />
+      <SendMoneyModal userId={userId} open={sendMoneyOpen} setOpen={setSendMoneyOpen} />
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-0 h-[calc(100vh-57px)]">
         <div className="flex flex-col">
