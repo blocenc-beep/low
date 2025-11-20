@@ -122,10 +122,12 @@ export const TradePanel = ({
       const newAmount = side === "buy" ? currentAmount + tokenAmount : currentAmount - tokenAmount;
 
       if (newAmount > 0) {
+        const buyPrice = side === "buy" ? orderPrice : (holding ? holding.buyPrice || orderPrice : orderPrice);
         await supabase.from("holdings").upsert({
           user_id: userId,
           token_id: token.id,
           amount: newAmount,
+          buy_price: buyPrice,
         });
       } else {
         await supabase.from("holdings").delete().eq("user_id", userId).eq("token_id", token.id);
@@ -284,9 +286,13 @@ export const TradePanel = ({
         <Button
           onClick={handleTrade}
           disabled={canSell}
-          className={`w-full ${
+          className={`w-full touch-manipulation ${
             side === "buy" ? "bg-success hover:bg-success/90" : "bg-danger hover:bg-danger/90"
           }`}
+          onTouchEnd={(e) => {
+            e.preventDefault();
+            handleTrade();
+          }}
         >
           {canSell ? "No tokens to sell" : `${side === "buy" ? "Buy" : "Sell"} ${token.symbol}`}
         </Button>

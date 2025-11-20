@@ -14,14 +14,23 @@ export const TradingChart = ({ token }: { token: any }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [timeframe, setTimeframe] = useState("1m");
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState(0);
+  const isDragging = useRef(false);
+  const lastX = useRef(0);
 
   useEffect(() => {
     if (!token?.id) return;
 
+    // Clear previous candles when token changes
+    setCandles([]);
+    setZoom(1);
+    setPan(0);
+
     loadCandles();
 
     const channel = supabase
-      .channel(`candles-${token.id}`)
+      .channel(`candles-${token.id}-${timeframe}`)
       .on("postgres_changes", {
         event: "*",
         schema: "public",
@@ -48,15 +57,16 @@ export const TradingChart = ({ token }: { token: any }) => {
       .order("timestamp", { ascending: true })
       .limit(100);
 
-    if (data) {
-      setCandles(data.map(c => ({
+    if (data && data.length > 0) {
+      const newCandles = data.map(c => ({
         timestamp: c.timestamp,
         open_price: parseFloat(String(c.open_price)),
         high_price: parseFloat(String(c.high_price)),
         low_price: parseFloat(String(c.low_price)),
         close_price: parseFloat(String(c.close_price)),
         volume: parseFloat(String(c.volume)),
-      })));
+      }));
+      setCandles(newCandles);
     }
   };
 
@@ -72,11 +82,18 @@ export const TradingChart = ({ token }: { token: any }) => {
 
     ctx.clearRect(0, 0, width, height);
 
-    const maxPrice = Math.max(...candles.map(c => c.high_price));
-    const minPrice = Math.min(...candles.map(c => c.low_price));
-    const priceRange = maxPrice - minPrice;
+    const visibleCandles = Math.floor(candles.length / zoom);
+    const startIndex = Math.max(0, Math.min(candles.length - visibleCandles, Math.floor(pan)));
+    const endIndex = Math.min(candles.length, startIndex + visibleCandles);
+    const displayCandles = candles.slice(startIndex, endIndex);
 
-    const candleWidth = Math.max(4, (width / candles.length) - 2);
+    if (displayCandles.length === 0) return;
+
+    const maxPrice = Math.max(...displayCandles.map(c => c.high_price));
+    const minPrice = Math.min(...displayCandles.map(c => c.low_price));
+    const priceRange = maxPrice - minPrice || 1;
+
+    const candleWidth = Math.max(4, (width / displayCandles.length) - 2);
     const chartHeight = height - 40;
 
     // Draw price grid
@@ -96,7 +113,7 @@ export const TradingChart = ({ token }: { token: any }) => {
     }
 
     // Draw candles
-    candles.forEach((candle, i) => {
+    displayCandles.forEach((candle, i) => {
       const x = i * (candleWidth + 2);
       const openY = chartHeight - ((candle.open_price - minPrice) / priceRange) * chartHeight;
       const closeY = chartHeight - ((candle.close_price - minPrice) / priceRange) * chartHeight;
@@ -138,7 +155,29 @@ export const TradingChart = ({ token }: { token: any }) => {
       ctx.font = "12px monospace";
       ctx.fillText(lastCandle.close_price.toFixed(2), width - 75, priceY + 4);
     }
-  }, [candles]);
+  }, [candles, zoom, pan]);
+
+  const handleWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? 0.9 : 1.1;
+    setZoom((prev) => Math.max(0.5, Math.min(5, prev * delta)));
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    isDragging.current = true;
+    lastX.current = e.clientX;
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDragging.current) return;
+    const dx = e.clientX - lastX.current;
+    lastX.current = e.clientX;
+    setPan((prev) => Math.max(0, prev - (dx * zoom) / 10));
+  };
+
+  const handleMouseUp = () => {
+    isDragging.current = false;
+  };
 
   if (!token) {
     return (
@@ -172,7 +211,12 @@ export const TradingChart = ({ token }: { token: any }) => {
           ref={canvasRef}
           width={1200}
           height={600}
-          className="w-full h-full"
+          className="w-full h-full cursor-grab active:cursor-grabbing"
+          onWheel={handleWheel}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseUp}
         />
       </div>
     </div>

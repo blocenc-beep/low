@@ -96,27 +96,73 @@ serve(async (req) => {
 
               // Update user balances
               const { data: buyer } = await supabaseClient
-                .from('users')
+                .from('profiles')
                 .select('balance')
                 .eq('id', buyOrder.user_id)
                 .single();
 
               const { data: seller } = await supabaseClient
-                .from('users')
+                .from('profiles')
                 .select('balance')
                 .eq('id', sellOrder.user_id)
                 .single();
 
               if (buyer && seller) {
                 await supabaseClient
-                  .from('users')
+                  .from('profiles')
                   .update({ balance: parseFloat(String(buyer.balance)) - total })
                   .eq('id', buyOrder.user_id);
 
                 await supabaseClient
-                  .from('users')
+                  .from('profiles')
                   .update({ balance: parseFloat(String(seller.balance)) + total })
                   .eq('id', sellOrder.user_id);
+                
+                // Update holdings for buyer
+                const { data: buyerHolding } = await supabaseClient
+                  .from('holdings')
+                  .select('*')
+                  .eq('user_id', buyOrder.user_id)
+                  .eq('token_id', token.id)
+                  .single();
+
+                if (buyerHolding) {
+                  await supabaseClient
+                    .from('holdings')
+                    .update({ amount: parseFloat(String(buyerHolding.amount)) + matchAmount })
+                    .eq('id', buyerHolding.id);
+                } else {
+                  await supabaseClient
+                    .from('holdings')
+                    .insert({
+                      user_id: buyOrder.user_id,
+                      token_id: token.id,
+                      amount: matchAmount,
+                    });
+                }
+
+                // Update holdings for seller
+                const { data: sellerHolding } = await supabaseClient
+                  .from('holdings')
+                  .select('*')
+                  .eq('user_id', sellOrder.user_id)
+                  .eq('token_id', token.id)
+                  .single();
+
+                if (sellerHolding) {
+                  const newAmount = parseFloat(String(sellerHolding.amount)) - matchAmount;
+                  if (newAmount > 0) {
+                    await supabaseClient
+                      .from('holdings')
+                      .update({ amount: newAmount })
+                      .eq('id', sellerHolding.id);
+                  } else {
+                    await supabaseClient
+                      .from('holdings')
+                      .delete()
+                      .eq('id', sellerHolding.id);
+                  }
+                }
               }
 
               // Update token metrics

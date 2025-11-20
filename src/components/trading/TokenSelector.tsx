@@ -48,7 +48,7 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="gap-2">
+        <Button variant="outline" size="sm" className="gap-1 h-8 text-xs">
           {selectedToken ? (
             <>
               <span className="font-semibold">{selectedToken.symbol}</span>
@@ -57,7 +57,7 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
           ) : (
             "Select Token"
           )}
-          <ChevronDown className="h-4 w-4" />
+          <ChevronDown className="h-3 w-3" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64 max-h-96 overflow-y-auto">
