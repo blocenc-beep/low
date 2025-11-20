@@ -47,12 +47,12 @@ export const OrderBook = ({
       data
     } = await supabase.from("orders").select("*").eq("token_id", token.id).eq("status", "open").order("price", {
       ascending: false
-    }).limit(20);
+    }).limit(50);
     if (data) {
       setOrders(data.map(o => ({
         id: o.id,
         price: parseFloat(String(o.price || "0")),
-        amount: parseFloat(String(o.amount)),
+        amount: parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || "0")),
         side: o.side as "buy" | "sell",
         user_id: o.user_id || ""
       })));

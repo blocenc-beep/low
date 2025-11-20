@@ -122,12 +122,14 @@ export const TradePanel = ({
       const newAmount = side === "buy" ? currentAmount + tokenAmount : currentAmount - tokenAmount;
 
       if (newAmount > 0) {
-        const buyPrice = side === "buy" ? orderPrice : (holding ? holding.buyPrice || orderPrice : orderPrice);
+        const buyPrice = side === "buy" ? orderPrice : (holding ? holding.buy_price || orderPrice : orderPrice);
         await supabase.from("holdings").upsert({
           user_id: userId,
           token_id: token.id,
           amount: newAmount,
           buy_price: buyPrice,
+        }, {
+          onConflict: 'user_id,token_id'
         });
       } else {
         await supabase.from("holdings").delete().eq("user_id", userId).eq("token_id", token.id);
