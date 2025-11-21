@@ -29,10 +29,11 @@ export const TradingChart = ({ token }: { token: any }) => {
 
     loadCandles();
 
-    // Refresh candles every 5 seconds for smooth updates
+    // Refresh candles based on timeframe for smooth updates
+    const refreshInterval = timeframe === '1m' ? 3000 : timeframe === '5m' ? 10000 : 30000;
     const interval = setInterval(() => {
       loadCandles();
-    }, 5000);
+    }, refreshInterval);
 
     const channel = supabase
       .channel(`candles-${token.id}-${timeframe}`)

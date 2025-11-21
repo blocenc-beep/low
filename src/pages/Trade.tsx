@@ -7,6 +7,7 @@ import { TokenSelector } from "@/components/trading/TokenSelector";
 import { TokenInfo } from "@/components/trading/TokenInfo";
 import { CreateTokenModal } from "@/components/trading/CreateTokenModal";
 import { SendMoneyModal } from "@/components/trading/SendMoneyModal";
+import { OwnerReservePanel } from "@/components/trading/OwnerReservePanel";
 import { useTrading } from "@/hooks/useTrading";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -131,7 +132,9 @@ const Trade = () => {
     clickTimeout.current = setTimeout(() => {
       if (clickCount.current === 1) {
         // Single click - refresh
-        window.location.reload();
+        if (userId) {
+          loadUserData(userId);
+        }
       } else if (clickCount.current === 2) {
         // Double click - open create token
         setCreateTokenOpen(true);
@@ -208,13 +211,24 @@ const Trade = () => {
             <TradingChart token={selectedToken} />
             <TokenInfo token={selectedToken} />
           </div>
-          <div className="h-[40%]">
-            <TradePanel 
-              token={selectedToken} 
-              userId={userId} 
-              balance={balance}
-              holding={currentHolding}
-            />
+          <div className="h-[40%] flex flex-col lg:flex-row">
+            <div className="flex-1">
+              <TradePanel 
+                token={selectedToken} 
+                userId={userId} 
+                balance={balance}
+                holding={currentHolding}
+              />
+            </div>
+            {selectedToken && selectedToken.creator_id === userId && (
+              <div className="w-full lg:w-80 p-4 border-t lg:border-l lg:border-t-0 border-border">
+                <OwnerReservePanel 
+                  token={selectedToken} 
+                  userId={userId}
+                  holding={currentHolding}
+                />
+              </div>
+            )}
           </div>
         </div>
         <div className="border-l border-border">

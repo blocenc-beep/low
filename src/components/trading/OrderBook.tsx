@@ -118,10 +118,10 @@ export const OrderBook = ({
     }));
   };
 
-  // Combine real and fake orders
+  // Combine real and fake orders - show only 10 each side for clean UI
   const allOrders = [...orders, ...fakeDepth];
-  const sellOrders = allOrders.filter(o => o.side === "sell").sort((a, b) => a.price - b.price).slice(0, 50);
-  const buyOrders = allOrders.filter(o => o.side === "buy").sort((a, b) => b.price - a.price).slice(0, 50);
+  const sellOrders = allOrders.filter(o => o.side === "sell").sort((a, b) => a.price - b.price).slice(0, 10);
+  const buyOrders = allOrders.filter(o => o.side === "buy").sort((a, b) => b.price - a.price).slice(0, 10);
 
   if (!token) {
     return <div className="h-full flex items-center justify-center text-muted-foreground p-4">
@@ -138,41 +138,59 @@ export const OrderBook = ({
       </div>
 
       <div className="flex-1 overflow-hidden flex flex-col">
-        <div className="flex justify-between text-xs text-muted-foreground border-b border-border px-3 py-2">
+        <div className="grid grid-cols-3 text-xs text-muted-foreground border-b border-border px-3 py-2 font-medium">
           <span>Price (USDT)</span>
-          <span>Amount</span>
+          <span className="text-right">Amount</span>
+          <span className="text-right">Total</span>
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          {/* Sell orders (red) */}
-          {sellOrders.length > 0 && sellOrders.map((order, idx) => <div key={`${order.id}-${idx}`} className="flex justify-between px-3 py-0.5 text-xs hover:bg-secondary/50 cursor-pointer transition-colors" onClick={() => handlePriceClick(order.price)}>
-              <div className="flex items-center gap-2">
+          {/* Sell orders (red) - reversed to show highest at bottom */}
+          {sellOrders.length > 0 && [...sellOrders].reverse().map((order, idx) => {
+            const total = order.price * order.amount;
+            return (
+              <div 
+                key={`${order.id}-${idx}`} 
+                className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors" 
+                onClick={() => handlePriceClick(order.price)}
+              >
                 <span className="text-danger font-mono">{order.price.toFixed(2)}</span>
-                {order.user_id === userId && order.user_id !== "" && <span className="text-yellow-500 text-lg">●</span>}
+                <span className="font-mono text-right">{order.amount.toFixed(4)}</span>
+                <span className="font-mono text-right text-muted-foreground">{total.toFixed(2)}</span>
               </div>
-              <span className="font-mono">{order.amount.toFixed(4)}</span>
-            </div>)}
+            );
+          })}
 
           {/* Current Price Display - Big and Prominent */}
-          {token && <div className={`px-3 py-3 font-bold text-lg border-y-2 ${priceChange === "up" ? "border-success bg-success/10" : priceChange === "down" ? "border-danger bg-danger/10" : "border-border bg-secondary/30"} flex items-center justify-between`}>
+          {token && <div className={`px-3 py-2 font-bold text-xl border-y border-border flex items-center justify-between my-1`}>
               <div className="flex items-center gap-2">
                 <span className={priceChange === "up" ? "text-success" : priceChange === "down" ? "text-danger" : "text-foreground"}>
                   {displayPrice.toFixed(2)}
                 </span>
-                {priceChange === "up" && <ArrowUp className="w-5 h-5 text-success animate-bounce" />}
-                {priceChange === "down" && <ArrowDown className="w-5 h-5 text-danger animate-bounce" />}
+                {priceChange === "up" && <ArrowUp className="w-4 h-4 text-success" />}
+                {priceChange === "down" && <ArrowDown className="w-4 h-4 text-danger" />}
               </div>
-              <span className="text-xs text-muted-foreground">USDT</span>
+              <span className="text-xs text-muted-foreground font-normal">
+                {priceChange === "up" ? "+" : priceChange === "down" ? "-" : ""}
+                {Math.abs(displayPrice - (lastPrice || currentPrice)).toFixed(2)} USD
+              </span>
             </div>}
 
           {/* Buy orders (green) */}
-          {buyOrders.length > 0 && buyOrders.map((order, idx) => <div key={`${order.id}-${idx}`} className="flex justify-between px-3 py-0.5 text-xs hover:bg-secondary/50 cursor-pointer transition-colors" onClick={() => handlePriceClick(order.price)}>
-              <div className="flex items-center gap-2">
+          {buyOrders.length > 0 && buyOrders.map((order, idx) => {
+            const total = order.price * order.amount;
+            return (
+              <div 
+                key={`${order.id}-${idx}`} 
+                className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors" 
+                onClick={() => handlePriceClick(order.price)}
+              >
                 <span className="text-success font-mono">{order.price.toFixed(2)}</span>
-                {order.user_id === userId && order.user_id !== "" && <span className="text-yellow-500 text-lg">●</span>}
+                <span className="font-mono text-right">{order.amount.toFixed(4)}</span>
+                <span className="font-mono text-right text-muted-foreground">{total.toFixed(2)}</span>
               </div>
-              <span className="font-mono">{order.amount.toFixed(4)}</span>
-            </div>)}
+            );
+          })}
           
           {buyOrders.length === 0 && sellOrders.length === 0 && (
             <div className="flex items-center justify-center h-full text-muted-foreground text-xs">

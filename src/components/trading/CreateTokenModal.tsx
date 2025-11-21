@@ -9,27 +9,37 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
   const [supply, setSupply] = useState("");
-  const [marketCap, setMarketCap] = useState("");
+  const [marketPrice, setMarketPrice] = useState("");
+  const [ownerReserve, setOwnerReserve] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleCreate = async () => {
-    if (!name || !symbol || !supply || !marketCap) {
-      toast.error("Please fill all fields");
+    if (!name || !symbol || !supply || !marketPrice) {
+      toast.error("Please fill all required fields");
       return;
     }
 
     const totalSupply = parseFloat(supply);
-    const marketCapValue = parseFloat(marketCap);
+    const initialPrice = parseFloat(marketPrice);
+    const reserve = ownerReserve ? parseFloat(ownerReserve) : 0;
 
-    if (totalSupply <= 0 || marketCapValue <= 0) {
+    if (totalSupply <= 0 || initialPrice <= 0 || reserve < 0) {
       toast.error("Invalid values");
       return;
     }
 
+    if (reserve > totalSupply) {
+      toast.error("Owner reserve cannot exceed total supply");
+      return;
+    }
+
+    const circulatingSupply = totalSupply - reserve;
+    const marketCapValue = circulatingSupply * initialPrice;
+
     setLoading(true);
 
     try {
-      // Check user balance
+      // Check user balance - user needs to have marketCap in balance
       const { data: profile } = await supabase
         .from("profiles")
         .select("balance")
@@ -37,14 +47,10 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
         .single();
 
       if (!profile || parseFloat(String(profile.balance)) < marketCapValue) {
-        toast.error("Insufficient balance for market cap");
+        toast.error(`Insufficient balance. Need $${marketCapValue.toFixed(2)} for market cap`);
         setLoading(false);
         return;
       }
-
-      // Calculate price from market cap and supply
-      const initialPrice = marketCapValue / totalSupply;
-      const circulatingSupply = totalSupply;
 
       const { data: token, error } = await supabase
         .from("tokens")
@@ -53,9 +59,11 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           symbol: symbol.toUpperCase(),
           total_supply: totalSupply,
           circulating_supply: circulatingSupply,
-          liquidity: marketCapValue * 0.1,
+          liquidity: marketCapValue,
           market_cap: marketCapValue,
           current_price: initialPrice,
+          market_price: initialPrice,
+          owner_reserve: reserve,
           creator_id: userId,
         })
         .select()
@@ -69,12 +77,25 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
         .update({ balance: parseFloat(String(profile.balance)) - marketCapValue })
         .eq("id", userId);
 
+      // Create holding for owner if they have reserve
+      if (reserve > 0) {
+        await supabase
+          .from("holdings")
+          .insert({
+            user_id: userId,
+            token_id: token.id,
+            amount: reserve,
+            buy_price: initialPrice,
+          });
+      }
+
       toast.success(`Token ${symbol} created successfully!`);
       setOpen(false);
       setName("");
       setSymbol("");
       setSupply("");
-      setMarketCap("");
+      setMarketPrice("");
+      setOwnerReserve("");
     } catch (error: any) {
       toast.error(error.message);
     } finally {
@@ -115,13 +136,25 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
             />
           </div>
           <div>
-            <label className="text-sm font-medium mb-2 block">Market Cap (USDT)</label>
+            <label className="text-sm font-medium mb-2 block">Market Price (USDT)</label>
             <Input
               type="number"
-              placeholder="1000000"
-              value={marketCap}
-              onChange={(e) => setMarketCap(e.target.value)}
+              placeholder="10.00"
+              value={marketPrice}
+              onChange={(e) => setMarketPrice(e.target.value)}
             />
+          </div>
+          <div>
+            <label className="text-sm font-medium mb-2 block">Owner Reserve (Optional)</label>
+            <Input
+              type="number"
+              placeholder="0"
+              value={ownerReserve}
+              onChange={(e) => setOwnerReserve(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              Tokens reserved for owner to sell manually
+            </p>
           </div>
           <Button onClick={handleCreate} disabled={loading} className="w-full">
             {loading ? "Creating..." : "Create Token"}

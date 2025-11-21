@@ -11,6 +11,7 @@ import {
 
 export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => {
   const [tokens, setTokens] = useState<any[]>([]);
+  const [hasInitialized, setHasInitialized] = useState(false);
 
   useEffect(() => {
     loadTokens();
@@ -39,8 +40,11 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
 
     if (data && data.length > 0) {
       setTokens(data);
-      if (!selectedToken) {
+      
+      // Only auto-select first token on initial load
+      if (!selectedToken && !hasInitialized) {
         onSelectToken(data[0]);
+        setHasInitialized(true);
       }
     }
   };

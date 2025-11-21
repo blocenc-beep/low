@@ -179,7 +179,9 @@ export type Database = {
           id: string
           liquidity: number | null
           market_cap: number | null
+          market_price: number | null
           name: string
+          owner_reserve: number | null
           price_change_24h: number | null
           symbol: string
           total_supply: number
@@ -193,7 +195,9 @@ export type Database = {
           id?: string
           liquidity?: number | null
           market_cap?: number | null
+          market_price?: number | null
           name: string
+          owner_reserve?: number | null
           price_change_24h?: number | null
           symbol: string
           total_supply: number
@@ -207,7 +211,9 @@ export type Database = {
           id?: string
           liquidity?: number | null
           market_cap?: number | null
+          market_price?: number | null
           name?: string
+          owner_reserve?: number | null
           price_change_24h?: number | null
           symbol?: string
           total_supply?: number
