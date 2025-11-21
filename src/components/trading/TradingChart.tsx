@@ -29,6 +29,11 @@ export const TradingChart = ({ token }: { token: any }) => {
 
     loadCandles();
 
+    // Refresh candles every 5 seconds for smooth updates
+    const interval = setInterval(() => {
+      loadCandles();
+    }, 5000);
+
     const channel = supabase
       .channel(`candles-${token.id}-${timeframe}`)
       .on("postgres_changes", {
@@ -42,6 +47,7 @@ export const TradingChart = ({ token }: { token: any }) => {
       .subscribe();
 
     return () => {
+      clearInterval(interval);
       supabase.removeChannel(channel);
     };
   }, [token?.id, timeframe]);

@@ -55,22 +55,54 @@ serve(async (req) => {
       });
     }
 
-    // Simulate trading activity - create dispersed limit orders
+    // CEX-style trading: Move price up/down with bot trades
     for (const token of tokens) {
       const currentPrice = parseFloat(String(token.current_price));
-      const numOrders = Math.floor(Math.random() * 8) + 5; // 5-12 orders per token
       
-      for (let i = 0; i < numOrders; i++) {
+      // Occasionally execute market orders to move price
+      if (Math.random() > 0.7) {
         const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
         const side = Math.random() > 0.5 ? 'buy' : 'sell';
         
-        // Create more varied price spreads (0.5% - 3% from current price)
-        const priceSpread = (Math.random() * 0.025 + 0.005); // 0.5% to 3%
-        const orderPrice = side === 'buy' 
-          ? currentPrice * (1 - priceSpread) // Buy orders below current price
-          : currentPrice * (1 + priceSpread); // Sell orders above current price
+        // Price movement 0.2% - 0.7%
+        const priceChange = (Math.random() * 0.005 + 0.002); // 0.2% to 0.7%
+        const newPrice = side === 'buy' 
+          ? currentPrice * (1 + priceChange) // Buy moves price up
+          : currentPrice * (1 - priceChange); // Sell moves price down
         
-        const amount = Math.random() * 0.15 + 0.01;
+        const amount = Math.random() * 0.5 + 0.1;
+        const total = newPrice * amount;
+
+        // Update token price
+        await supabaseClient.from('tokens').update({
+          current_price: newPrice,
+        }).eq('id', token.id);
+
+        // Create trade
+        await supabaseClient.from('trades').insert({
+          token_id: token.id,
+          buyer_id: side === 'buy' ? bot.id : null,
+          seller_id: side === 'sell' ? bot.id : null,
+          price: newPrice,
+          amount,
+          total,
+        });
+      }
+
+      // Create limit orders for orderbook depth (20-30 orders per token)
+      const numOrders = Math.floor(Math.random() * 10) + 20;
+      
+      for (let i = 0; i < numOrders; i++) {
+        const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
+        const side = i < numOrders / 2 ? 'buy' : 'sell';
+        
+        // Spread orders 0.5% - 5% from current price
+        const priceSpread = (Math.random() * 0.045 + 0.005); // 0.5% to 5%
+        const orderPrice = side === 'buy' 
+          ? currentPrice * (1 - priceSpread)
+          : currentPrice * (1 + priceSpread);
+        
+        const amount = Math.random() * 2 + 0.1;
 
         await supabaseClient.from('orders').insert({
           user_id: bot.id,

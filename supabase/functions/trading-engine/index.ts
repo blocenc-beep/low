@@ -129,8 +129,12 @@ serve(async (req) => {
                 if (buyerHolding) {
                   await supabaseClient
                     .from('holdings')
-                    .update({ amount: parseFloat(String(buyerHolding.amount)) + matchAmount })
-                    .eq('id', buyerHolding.id);
+                    .update({ 
+                      amount: parseFloat(String(buyerHolding.amount)) + matchAmount,
+                      buy_price: matchPrice
+                    })
+                    .eq('user_id', buyOrder.user_id)
+                    .eq('token_id', token.id);
                 } else {
                   await supabaseClient
                     .from('holdings')
@@ -138,6 +142,7 @@ serve(async (req) => {
                       user_id: buyOrder.user_id,
                       token_id: token.id,
                       amount: matchAmount,
+                      buy_price: matchPrice,
                     });
                 }
 
@@ -151,16 +156,18 @@ serve(async (req) => {
 
                 if (sellerHolding) {
                   const newAmount = parseFloat(String(sellerHolding.amount)) - matchAmount;
-                  if (newAmount > 0) {
+                  if (newAmount > 0.00000001) {
                     await supabaseClient
                       .from('holdings')
                       .update({ amount: newAmount })
-                      .eq('id', sellerHolding.id);
+                      .eq('user_id', sellOrder.user_id)
+                      .eq('token_id', token.id);
                   } else {
                     await supabaseClient
                       .from('holdings')
                       .delete()
-                      .eq('id', sellerHolding.id);
+                      .eq('user_id', sellOrder.user_id)
+                      .eq('token_id', token.id);
                   }
                 }
               }
