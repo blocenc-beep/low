@@ -12,7 +12,6 @@ import { useTrading } from "@/hooks/useTrading";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { LogOut, Send } from "lucide-react";
-
 const Trade = () => {
   const [selectedToken, setSelectedToken] = useState<any>(null);
   const [balance, setBalance] = useState(0);
@@ -24,12 +23,15 @@ const Trade = () => {
   const navigate = useNavigate();
   const clickTimeout = useRef<NodeJS.Timeout | null>(null);
   const clickCount = useRef(0);
-
   useTrading(); // Initialize trading system
 
   useEffect(() => {
     // Check auth status
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(({
+      data: {
+        session
+      }
+    }) => {
       if (!session) {
         navigate("/auth");
       } else {
@@ -38,8 +40,11 @@ const Trade = () => {
         loadUserData(session.user.id);
       }
     });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const {
+      data: {
+        subscription
+      }
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!session) {
         navigate("/auth");
       } else {
@@ -48,87 +53,68 @@ const Trade = () => {
         loadUserData(session.user.id);
       }
     });
-
     return () => subscription.unsubscribe();
   }, [navigate]);
-
   const loadUserData = async (uid: string) => {
     // Load profile
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", uid)
-      .single();
-
+    const {
+      data: profile
+    } = await supabase.from("profiles").select("*").eq("id", uid).single();
     if (profile) {
       setBalance(parseFloat(String(profile.balance)));
     }
 
     // Load holdings
-    const { data: holdingsData } = await supabase
-      .from("holdings")
-      .select("*, tokens(*)")
-      .eq("user_id", uid);
-
+    const {
+      data: holdingsData
+    } = await supabase.from("holdings").select("*, tokens(*)").eq("user_id", uid);
     if (holdingsData) {
       const holdingsMap: any = {};
       holdingsData.forEach((h: any) => {
         holdingsMap[h.token_id] = {
           amount: parseFloat(String(h.amount)),
-          token: h.tokens,
+          token: h.tokens
         };
       });
       setHoldings(holdingsMap);
     }
   };
-
   useEffect(() => {
     if (!userId) return;
 
     // Subscribe to balance changes
-    const profileChannel = supabase
-      .channel("user-profile")
-      .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "profiles",
-        filter: `id=eq.${userId}`,
-      }, (payload) => {
-        setBalance(parseFloat(String(payload.new.balance)));
-      })
-      .subscribe();
+    const profileChannel = supabase.channel("user-profile").on("postgres_changes", {
+      event: "UPDATE",
+      schema: "public",
+      table: "profiles",
+      filter: `id=eq.${userId}`
+    }, payload => {
+      setBalance(parseFloat(String(payload.new.balance)));
+    }).subscribe();
 
     // Subscribe to holdings changes
-    const holdingsChannel = supabase
-      .channel("user-holdings")
-      .on("postgres_changes", {
-        event: "*",
-        schema: "public",
-        table: "holdings",
-        filter: `user_id=eq.${userId}`,
-      }, () => {
-        loadUserData(userId);
-      })
-      .subscribe();
-
+    const holdingsChannel = supabase.channel("user-holdings").on("postgres_changes", {
+      event: "*",
+      schema: "public",
+      table: "holdings",
+      filter: `user_id=eq.${userId}`
+    }, () => {
+      loadUserData(userId);
+    }).subscribe();
     return () => {
       supabase.removeChannel(profileChannel);
       supabase.removeChannel(holdingsChannel);
     };
   }, [userId]);
-
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate("/auth");
   };
-
   const handleTitleClick = () => {
     clickCount.current += 1;
-
     if (clickTimeout.current) {
       clearTimeout(clickTimeout.current);
     }
-
     clickTimeout.current = setTimeout(() => {
       if (clickCount.current === 1) {
         // Single click - refresh
@@ -142,35 +128,20 @@ const Trade = () => {
       clickCount.current = 0;
     }, 300);
   };
-
   const currentHolding = selectedToken ? holdings[selectedToken.id] : null;
 
   // Calculate profit/loss
-  const profitLoss = currentHolding && selectedToken
-    ? {
-        amount: (parseFloat(selectedToken.current_price) * currentHolding.amount) - 
-                (currentHolding.buyPrice || parseFloat(selectedToken.current_price)) * currentHolding.amount,
-        percent: currentHolding.buyPrice 
-          ? ((parseFloat(selectedToken.current_price) - currentHolding.buyPrice) / currentHolding.buyPrice) * 100
-          : 0,
-      }
-    : null;
-
-  return (
-    <div className="min-h-screen bg-background text-foreground">
+  const profitLoss = currentHolding && selectedToken ? {
+    amount: parseFloat(selectedToken.current_price) * currentHolding.amount - (currentHolding.buyPrice || parseFloat(selectedToken.current_price)) * currentHolding.amount,
+    percent: currentHolding.buyPrice ? (parseFloat(selectedToken.current_price) - currentHolding.buyPrice) / currentHolding.buyPrice * 100 : 0
+  } : null;
+  return <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border px-4 py-2 flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <h1 
-            className="text-xl font-bold cursor-pointer hover:opacity-80 transition-opacity" 
-            onClick={handleTitleClick}
-          >
+          <h1 className="text-xl font-bold cursor-pointer hover:opacity-80 transition-opacity" onClick={handleTitleClick}>
             Nexus Trade
           </h1>
-          <TokenSelector 
-            selectedToken={selectedToken} 
-            onSelectToken={setSelectedToken}
-            userId={userId}
-          />
+          <TokenSelector selectedToken={selectedToken} onSelectToken={setSelectedToken} userId={userId} />
           <Button variant="outline" size="sm" onClick={() => setSendMoneyOpen(true)}>
             <Send className="h-3 w-3" />
           </Button>
@@ -180,22 +151,18 @@ const Trade = () => {
             <span className="text-muted-foreground">Balance: </span>
             <span className="text-foreground font-semibold">${balance.toFixed(2)}</span>
           </div>
-          {currentHolding && selectedToken && (
-            <div className="text-sm flex items-center gap-2">
+          {currentHolding && selectedToken && <div className="text-sm flex items-center gap-2">
               <div>
                 <span className="text-muted-foreground">{selectedToken.symbol}: </span>
                 <span className="text-foreground font-semibold">{currentHolding.amount.toFixed(8)}</span>
               </div>
-              {profitLoss && (
-                <div className={`text-xs ${profitLoss.amount >= 0 ? "text-success" : "text-danger"}`}>
+              {profitLoss && <div className={`text-xs ${profitLoss.amount >= 0 ? "text-success" : "text-danger"}`}>
                   {profitLoss.amount >= 0 ? "+" : ""}{profitLoss.percent.toFixed(2)}%
                   <span className="ml-1">
                     ({profitLoss.amount >= 0 ? "+" : ""}${Math.abs(profitLoss.amount).toFixed(2)})
                   </span>
-                </div>
-              )}
-            </div>
-          )}
+                </div>}
+            </div>}
           <Button variant="ghost" size="sm" onClick={handleLogout}>
             <LogOut className="h-4 w-4" />
           </Button>
@@ -213,30 +180,17 @@ const Trade = () => {
           </div>
           <div className="h-[40%] flex flex-col lg:flex-row">
             <div className="flex-1">
-              <TradePanel 
-                token={selectedToken} 
-                userId={userId} 
-                balance={balance}
-                holding={currentHolding}
-              />
+              <TradePanel token={selectedToken} userId={userId} balance={balance} holding={currentHolding} />
             </div>
-            {selectedToken && selectedToken.creator_id === userId && (
-              <div className="w-full lg:w-80 p-4 border-t lg:border-l lg:border-t-0 border-border">
-                <OwnerReservePanel 
-                  token={selectedToken} 
-                  userId={userId}
-                  holding={currentHolding}
-                />
-              </div>
-            )}
+            {selectedToken && selectedToken.creator_id === userId && <div className="w-full lg:w-80 p-4 border-t lg:border-l lg:border-t-0 border-border">
+                <OwnerReservePanel token={selectedToken} userId={userId} holding={currentHolding} />
+              </div>}
           </div>
         </div>
-        <div className="border-l border-border">
+        <div className="border-l border-border px-px py-0 mx-0 my-[100px]">
           <OrderBook token={selectedToken} userId={userId} />
         </div>
       </div>
-    </div>
-  );
+    </div>;
 };
-
 export default Trade;
