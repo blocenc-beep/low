@@ -132,6 +132,7 @@ export const TradePanel = ({
           onConflict: 'user_id,token_id'
         });
       } else {
+        // Delete holding if amount is 0 or negative
         await supabase.from("holdings").delete().eq("user_id", userId).eq("token_id", token.id);
       }
 
@@ -145,18 +146,9 @@ export const TradePanel = ({
         total,
       });
 
-      // Update token metrics
-      const newSupply = side === "buy"
-        ? parseFloat(token.circulating_supply) - tokenAmount
-        : parseFloat(token.circulating_supply) + tokenAmount;
-      
-      const newMarketCap = side === "buy"
-        ? parseFloat(token.market_cap) + total
-        : parseFloat(token.market_cap) - total;
-
+      // Update token current price
       await supabase.from("tokens").update({
-        circulating_supply: newSupply,
-        market_cap: newMarketCap,
+        current_price: orderPrice,
       }).eq("id", token.id);
 
       toast.success(`${side === "buy" ? "Bought" : "Sold"} ${tokenAmount.toFixed(8)} ${token.symbol}`);
@@ -288,13 +280,9 @@ export const TradePanel = ({
         <Button
           onClick={handleTrade}
           disabled={canSell}
-          className={`w-full touch-manipulation ${
+          className={`w-full ${
             side === "buy" ? "bg-success hover:bg-success/90" : "bg-danger hover:bg-danger/90"
           }`}
-          onTouchEnd={(e) => {
-            e.preventDefault();
-            handleTrade();
-          }}
         >
           {canSell ? "No tokens to sell" : `${side === "buy" ? "Buy" : "Sell"} ${token.symbol}`}
         </Button>
