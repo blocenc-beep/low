@@ -57,6 +57,23 @@ export const UserOrdersModal = ({
   };
 
   const handleCancelOrder = async (orderId: string) => {
+    // Get order details to refund balance/tokens
+    const { data: order } = await supabase
+      .from("orders")
+      .select("*")
+      .eq("id", orderId)
+      .single();
+
+    if (!order) {
+      toast({
+        title: "Error",
+        description: "Order not found",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Cancel order
     const { error } = await supabase
       .from("orders")
       .update({ status: "cancelled" })
@@ -68,13 +85,67 @@ export const UserOrdersModal = ({
         description: "Failed to cancel order",
         variant: "destructive",
       });
-    } else {
-      toast({
-        title: "Success",
-        description: "Order cancelled successfully",
-      });
-      loadOrders();
+      return;
     }
+
+    // Refund balance or tokens
+    const price = parseFloat(String(order.price || 0));
+    const amount = parseFloat(String(order.amount || 0));
+    const filledAmount = parseFloat(String(order.filled_amount || 0));
+    const remainingAmount = amount - filledAmount;
+
+    if (order.side === "buy") {
+      // Refund USD
+      const refundAmount = price * remainingAmount;
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("balance")
+        .eq("id", userId)
+        .single();
+
+      if (profile) {
+        await supabase
+          .from("profiles")
+          .update({ balance: parseFloat(String(profile.balance)) + refundAmount })
+          .eq("id", userId);
+      }
+    } else {
+      // Refund tokens
+      const { data: holding } = await supabase
+        .from("holdings")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("token_id", order.token_id)
+        .single();
+
+      if (holding) {
+        await supabase
+          .from("holdings")
+          .upsert({
+            user_id: userId,
+            token_id: order.token_id,
+            amount: parseFloat(String(holding.amount)) + remainingAmount,
+            buy_price: holding.buy_price,
+          }, {
+            onConflict: 'user_id,token_id'
+          });
+      } else {
+        await supabase
+          .from("holdings")
+          .insert({
+            user_id: userId,
+            token_id: order.token_id,
+            amount: remainingAmount,
+            buy_price: price,
+          });
+      }
+    }
+
+    toast({
+      title: "Success",
+      description: "Order cancelled and funds returned",
+    });
+    loadOrders();
   };
 
   return (

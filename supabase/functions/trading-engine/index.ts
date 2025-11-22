@@ -172,10 +172,17 @@ serve(async (req) => {
                 }
               }
 
-              // Update token metrics
+              // Update token metrics (Market Cap = Current Price × Total Supply)
+              const totalSupply = parseFloat(String(token.total_supply || 0));
+              const marketCap = matchPrice * totalSupply;
+              
               await supabaseClient
                 .from('tokens')
-                .update({ current_price: matchPrice })
+                .update({ 
+                  current_price: matchPrice,
+                  market_cap: marketCap,
+                  volume_24h: parseFloat(String(token.volume_24h || 0)) + total,
+                })
                 .eq('id', token.id);
             }
           }

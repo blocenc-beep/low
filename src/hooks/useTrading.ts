@@ -47,11 +47,21 @@ export const useTrading = () => {
       }
     }, 300000); // Every 5 minutes
 
+    // Reset 24h volume every 24 hours
+    const volumeResetInterval = setInterval(async () => {
+      try {
+        await supabase.functions.invoke('reset-24h-volume');
+      } catch (error) {
+        console.error('Error resetting 24h volume:', error);
+      }
+    }, 86400000); // Every 24 hours
+
     return () => {
       clearInterval(candleInterval);
       clearInterval(tradersInterval);
       clearInterval(engineInterval);
       clearInterval(cleanupInterval);
+      clearInterval(volumeResetInterval);
     };
   }, []);
 };
