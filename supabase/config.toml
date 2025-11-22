@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.init-trading]
 verify_jwt = false
+
+[functions.cleanup-orders]
+verify_jwt = false

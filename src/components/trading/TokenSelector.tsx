@@ -9,6 +9,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+const formatNumber = (num: string | number) => {
+  const value = typeof num === "string" ? parseFloat(num) : num;
+  if (value >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
+  if (value >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
+  if (value >= 1e3) return `${(value / 1e3).toFixed(2)}K`;
+  return value.toFixed(2);
+};
+
 export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => {
   const [tokens, setTokens] = useState<any[]>([]);
   const [hasInitialized, setHasInitialized] = useState(false);
@@ -64,34 +72,47 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
           <ChevronDown className="h-3 w-3" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64 max-h-96 overflow-y-auto">
-        {tokens.map((token) => (
-          <DropdownMenuItem
-            key={token.id}
-            onClick={() => onSelectToken(token)}
-            className="flex justify-between cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <span className="font-medium">{token.symbol}/USDT</span>
-              {token.creator_id === userId && (
-                <button
-                  onClick={async (e) => {
-                    e.stopPropagation();
-                    if (confirm(`Delete ${token.symbol}?`)) {
-                      await supabase.from("tokens").delete().eq("id", token.id);
-                    }
-                  }}
-                  className="text-xs text-red-500 hover:text-red-700"
-                >
-                  ×
-                </button>
-              )}
-            </div>
-            <span className={parseFloat(token.price_change_24h) >= 0 ? "text-success" : "text-danger"}>
-              {parseFloat(token.price_change_24h).toFixed(2)}%
-            </span>
-          </DropdownMenuItem>
-        ))}
+      <DropdownMenuContent align="start" className="w-80 max-h-96 overflow-y-auto">
+        {tokens.map((token) => {
+          const ownerReservePercent = token.owner_reserve && token.total_supply 
+            ? ((parseFloat(token.owner_reserve) / parseFloat(token.total_supply)) * 100).toFixed(1)
+            : "0";
+          
+          return (
+            <DropdownMenuItem
+              key={token.id}
+              onClick={() => onSelectToken(token)}
+              className="flex flex-col items-start gap-2 cursor-pointer py-3"
+            >
+              <div className="flex items-center justify-between w-full">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold">{token.symbol}/USDT</span>
+                  {token.creator_id === userId && (
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        if (confirm(`Delete ${token.symbol}?`)) {
+                          await supabase.from("tokens").delete().eq("id", token.id);
+                        }
+                      }}
+                      className="text-xs text-red-500 hover:text-red-700"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+                <span className={parseFloat(token.price_change_24h) >= 0 ? "text-success" : "text-danger"}>
+                  {parseFloat(token.price_change_24h).toFixed(2)}%
+                </span>
+              </div>
+              <div className="flex items-center gap-4 text-xs text-muted-foreground w-full">
+                <span>Supply: {formatNumber(token.total_supply)}</span>
+                <span>Reserve: {ownerReservePercent}%</span>
+                <span>Price: ${parseFloat(token.market_price || token.current_price).toFixed(2)}</span>
+              </div>
+            </DropdownMenuItem>
+          );
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   );
