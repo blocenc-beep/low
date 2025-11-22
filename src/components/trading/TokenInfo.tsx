@@ -10,13 +10,37 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const TokenInfo = ({ token: initialToken }: { token: any }) => {
   const [token, setToken] = useState(initialToken);
+  const [liquidity, setLiquidity] = useState(0);
 
   useEffect(() => {
     setToken(initialToken);
   }, [initialToken]);
 
+  const calculateLiquidity = async () => {
+    if (!initialToken?.id) return;
+
+    const { data: orders } = await supabase
+      .from("orders")
+      .select("*")
+      .eq("token_id", initialToken.id)
+      .eq("status", "open");
+
+    if (orders) {
+      const totalLiq = orders.reduce((sum, order) => {
+        const price = parseFloat(String(order.price || 0));
+        const amount = parseFloat(String(order.amount || 0));
+        const filled = parseFloat(String(order.filled_amount || 0));
+        const remaining = amount - filled;
+        return sum + (price * remaining);
+      }, 0);
+      setLiquidity(totalLiq);
+    }
+  };
+
   useEffect(() => {
     if (!initialToken?.id) return;
+
+    calculateLiquidity();
 
     const channel = supabase
       .channel(`token-info-${initialToken.id}`)
@@ -27,6 +51,14 @@ export const TokenInfo = ({ token: initialToken }: { token: any }) => {
         filter: `id=eq.${initialToken.id}`,
       }, (payload) => {
         setToken(payload.new);
+      })
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "orders",
+        filter: `token_id=eq.${initialToken.id}`,
+      }, () => {
+        calculateLiquidity();
       })
       .subscribe();
 
@@ -69,7 +101,7 @@ export const TokenInfo = ({ token: initialToken }: { token: any }) => {
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Liquidity:</span>
-              <span className="font-medium">${formatNumber(token.liquidity)}</span>
+              <span className="font-medium">${formatNumber(liquidity)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Total Supply:</span>

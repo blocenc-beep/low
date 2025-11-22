@@ -29,14 +29,14 @@ export const TradingChart = ({ token }: { token: any }) => {
 
     loadCandles();
 
-    // Refresh candles based on timeframe for smooth updates
-    const refreshInterval = timeframe === '1m' ? 3000 : timeframe === '5m' ? 10000 : 30000;
+    // Refresh candles based on timeframe for smooth updates - OPTIMIZED
+    const refreshInterval = timeframe === '1m' ? 5000 : timeframe === '5m' ? 15000 : 60000;
     const interval = setInterval(() => {
       loadCandles();
     }, refreshInterval);
 
     const channel = supabase
-      .channel(`candles-${token.id}-${timeframe}`)
+      .channel(`realtime:${token.id}:${timeframe}`)
       .on("postgres_changes", {
         event: "*",
         schema: "public",

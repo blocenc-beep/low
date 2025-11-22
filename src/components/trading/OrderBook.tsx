@@ -19,6 +19,7 @@ export const OrderBook = ({
   const [lastPrice, setLastPrice] = useState<number>(0);
   const [priceChange, setPriceChange] = useState<"up" | "down" | null>(null);
   const [fakeDepth, setFakeDepth] = useState<Order[]>([]);
+  const [userOrders, setUserOrders] = useState<Set<string>>(new Set());
   useEffect(() => {
     if (!token?.id) return;
     loadOrders();
@@ -62,15 +63,20 @@ export const OrderBook = ({
       data
     } = await supabase.from("orders").select("*").eq("token_id", token.id).eq("status", "open").order("price", {
       ascending: false
-    }).limit(100);
+    }).limit(200);
     if (data) {
-      setOrders(data.map(o => ({
+      const mappedOrders = data.map(o => ({
         id: o.id,
         price: parseFloat(String(o.price || "0")),
         amount: parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || "0")),
         side: o.side as "buy" | "sell",
         user_id: o.user_id || ""
-      })));
+      }));
+      setOrders(mappedOrders);
+      
+      // Track user's orders
+      const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
+      setUserOrders(userOrderIds);
     }
   };
   const generateFakeDepth = () => {
@@ -121,7 +127,9 @@ export const OrderBook = ({
           {/* Sell orders (red) - reversed to show highest at bottom */}
           {sellOrders.length > 0 && [...sellOrders].reverse().map((order, idx) => {
           const total = order.price * order.amount;
-          return <div key={`${order.id}-${idx}`} className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors" onClick={() => handlePriceClick(order.price)}>
+          const isUserOrder = userOrders.has(order.id);
+          return <div key={`${order.id}-${idx}`} className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative" onClick={() => handlePriceClick(order.price)}>
+                {isUserOrder && <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />}
                 <span className="text-danger font-mono">{order.price.toFixed(2)}</span>
                 <span className="font-mono text-right">{order.amount.toFixed(4)}</span>
                 <span className="font-mono text-right text-muted-foreground">{total.toFixed(2)}</span>
@@ -146,7 +154,9 @@ export const OrderBook = ({
           {/* Buy orders (green) */}
           {buyOrders.length > 0 && buyOrders.map((order, idx) => {
           const total = order.price * order.amount;
-          return <div key={`${order.id}-${idx}`} className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors" onClick={() => handlePriceClick(order.price)}>
+          const isUserOrder = userOrders.has(order.id);
+          return <div key={`${order.id}-${idx}`} className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative" onClick={() => handlePriceClick(order.price)}>
+                {isUserOrder && <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />}
                 <span className="text-success font-mono">{order.price.toFixed(2)}</span>
                 <span className="font-mono text-right">{order.amount.toFixed(4)}</span>
                 <span className="font-mono text-right text-muted-foreground">{total.toFixed(2)}</span>

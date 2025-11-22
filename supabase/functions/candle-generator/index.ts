@@ -64,14 +64,14 @@ serve(async (req) => {
             break;
         }
 
-        // Check if candle exists
+        // Check if candle exists for UPSERT
         const { data: existingCandle } = await supabaseClient
           .from('candles')
           .select('*')
           .eq('token_id', token.id)
           .eq('timeframe', timeframe)
           .eq('timestamp', timestamp.toISOString())
-          .single();
+          .maybeSingle();
 
         if (existingCandle) {
           // Update existing candle
@@ -99,6 +99,23 @@ serve(async (req) => {
             volume,
             timestamp: timestamp.toISOString(),
           });
+        }
+
+        // Delete old candles (keep only last 500 per token per timeframe)
+        const { data: oldCandles } = await supabaseClient
+          .from('candles')
+          .select('id')
+          .eq('token_id', token.id)
+          .eq('timeframe', timeframe)
+          .order('timestamp', { ascending: false })
+          .range(500, 1000);
+
+        if (oldCandles && oldCandles.length > 0) {
+          const idsToDelete = oldCandles.map(c => c.id);
+          await supabaseClient
+            .from('candles')
+            .delete()
+            .in('id', idsToDelete);
         }
       }
 

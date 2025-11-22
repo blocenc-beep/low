@@ -14,14 +14,14 @@ export const useTrading = () => {
 
     initTrading();
 
-    // Set up intervals for continuous trading
+    // Set up intervals for continuous trading with cost optimization
     const candleInterval = setInterval(async () => {
       try {
         await supabase.functions.invoke('candle-generator');
       } catch (error) {
         console.error('Error generating candles:', error);
       }
-    }, 5000); // Every 5 seconds
+    }, 8000); // Every 8 seconds (optimized)
 
     const tradersInterval = setInterval(async () => {
       try {
@@ -29,7 +29,7 @@ export const useTrading = () => {
       } catch (error) {
         console.error('Error running AI traders:', error);
       }
-    }, 10000); // Every 10 seconds
+    }, 8000); // Every 8 seconds (batch trades)
 
     const engineInterval = setInterval(async () => {
       try {
@@ -37,12 +37,21 @@ export const useTrading = () => {
       } catch (error) {
         console.error('Error running trading engine:', error);
       }
-    }, 3000); // Every 3 seconds
+    }, 5000); // Every 5 seconds (optimized)
+
+    const cleanupInterval = setInterval(async () => {
+      try {
+        await supabase.functions.invoke('cleanup-orders');
+      } catch (error) {
+        console.error('Error cleaning up orders:', error);
+      }
+    }, 300000); // Every 5 minutes
 
     return () => {
       clearInterval(candleInterval);
       clearInterval(tradersInterval);
       clearInterval(engineInterval);
+      clearInterval(cleanupInterval);
     };
   }, []);
 };

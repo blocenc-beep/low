@@ -26,21 +26,22 @@ serve(async (req) => {
       });
     }
 
-    // Create bot traders if they don't exist
-    for (let i = 0; i < 20; i++) {
-      const botWallet = `bot-wallet-${i}`;
-      const { data: existingBot } = await supabaseClient
-        .from('users')
-        .select('id')
-        .eq('wallet_address', botWallet)
-        .single();
+    // Create bot traders if they don't exist (one-time setup)
+    const { data: existingBots } = await supabaseClient
+      .from('users')
+      .select('id')
+      .like('wallet_address', 'bot-wallet-%');
 
-      if (!existingBot) {
-        await supabaseClient.from('users').insert({
-          wallet_address: botWallet,
+    const botCount = existingBots?.length || 0;
+    if (botCount < 20) {
+      const botsToCreate = [];
+      for (let i = botCount; i < 20; i++) {
+        botsToCreate.push({
+          wallet_address: `bot-wallet-${i}`,
           balance: 1000000,
         });
       }
+      await supabaseClient.from('users').insert(botsToCreate);
     }
 
     const { data: botUsers } = await supabaseClient
@@ -55,31 +56,29 @@ serve(async (req) => {
       });
     }
 
-    // CEX-style trading: Move price up/down with bot trades
+    // BATCH ALL OPERATIONS - collect in memory first
+    const tradesInserts = [];
+    const tokenUpdates = [];
+    const orderInserts = [];
+
     for (const token of tokens) {
       const currentPrice = parseFloat(String(token.current_price));
       
-      // Occasionally execute market orders to move price
-      if (Math.random() > 0.7) {
+      // CEX-style trading: 30% chance to execute market order
+      if (Math.random() < 0.3) {
         const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
         const side = Math.random() > 0.5 ? 'buy' : 'sell';
         
         // Price movement 0.2% - 0.7%
-        const priceChange = (Math.random() * 0.005 + 0.002); // 0.2% to 0.7%
+        const priceChange = (Math.random() * 0.005 + 0.002);
         const newPrice = side === 'buy' 
-          ? currentPrice * (1 + priceChange) // Buy moves price up
-          : currentPrice * (1 - priceChange); // Sell moves price down
+          ? currentPrice * (1 + priceChange)
+          : currentPrice * (1 - priceChange);
         
         const amount = Math.random() * 0.5 + 0.1;
         const total = newPrice * amount;
 
-        // Update token price
-        await supabaseClient.from('tokens').update({
-          current_price: newPrice,
-        }).eq('id', token.id);
-
-        // Create trade
-        await supabaseClient.from('trades').insert({
+        tradesInserts.push({
           token_id: token.id,
           buyer_id: side === 'buy' ? bot.id : null,
           seller_id: side === 'sell' ? bot.id : null,
@@ -87,43 +86,96 @@ serve(async (req) => {
           amount,
           total,
         });
+
+        tokenUpdates.push({
+          id: token.id,
+          current_price: newPrice,
+          volume_24h: parseFloat(String(token.volume_24h || 0)) + total,
+        });
       }
 
-      // Create limit orders for orderbook depth (20-30 orders per token)
-      const numOrders = Math.floor(Math.random() * 10) + 20;
-      
-      for (let i = 0; i < numOrders; i++) {
-        const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
-        const side = i < numOrders / 2 ? 'buy' : 'sell';
-        
-        // Spread orders 0.5% - 5% from current price
-        const priceSpread = (Math.random() * 0.045 + 0.005); // 0.5% to 5%
-        const orderPrice = side === 'buy' 
-          ? currentPrice * (1 - priceSpread)
-          : currentPrice * (1 + priceSpread);
-        
-        const amount = Math.random() * 2 + 0.1;
+      // Check current bot orders for this token
+      const { data: existingOrders } = await supabaseClient
+        .from('orders')
+        .select('id')
+        .eq('token_id', token.id)
+        .eq('is_bot', true)
+        .eq('status', 'open');
 
-        await supabaseClient.from('orders').insert({
-          user_id: bot.id,
-          token_id: token.id,
-          order_type: 'limit',
-          side,
-          price: orderPrice,
-          amount,
-          is_bot: true,
-        });
+      const existingOrderCount = existingOrders?.length || 0;
+      
+      // Maintain 100-200 bot orders per token for realistic depth (target $2M-$20M liquidity)
+      if (existingOrderCount < 100) {
+        const ordersToCreate = 30;
+        
+        for (let i = 0; i < ordersToCreate; i++) {
+          const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
+          const side = i < ordersToCreate / 2 ? 'buy' : 'sell';
+          
+          // Realistic spread: tighter near price (60%), wider further (40%)
+          const spreadType = Math.random() < 0.6 ? 'tight' : 'wide';
+          const spread = spreadType === 'tight' 
+            ? Math.random() * 0.01 + 0.005  // 0.5% - 1.5%
+            : Math.random() * 0.03 + 0.02;   // 2% - 5%
+          
+          const orderPrice = side === 'buy' 
+            ? currentPrice * (1 - spread)
+            : currentPrice * (1 + spread);
+          
+          const amount = Math.random() * 2 + 0.1;
+
+          orderInserts.push({
+            user_id: bot.id,
+            token_id: token.id,
+            order_type: 'limit',
+            side,
+            price: orderPrice,
+            amount,
+            is_bot: true,
+          });
+        }
       }
     }
 
-    return new Response(JSON.stringify({ success: true, tradesCreated: true }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    // EXECUTE ALL BATCHED OPERATIONS AT ONCE (cost optimization)
+    if (tradesInserts.length > 0) {
+      await supabaseClient.from('trades').insert(tradesInserts);
+    }
+
+    if (tokenUpdates.length > 0) {
+      for (const update of tokenUpdates) {
+        await supabaseClient
+          .from('tokens')
+          .update({
+            current_price: update.current_price,
+            volume_24h: update.volume_24h,
+          })
+          .eq('id', update.id);
+      }
+    }
+
+    if (orderInserts.length > 0) {
+      await supabaseClient.from('orders').insert(orderInserts);
+    }
+
+    return new Response(
+      JSON.stringify({ 
+        success: true,
+        trades: tradesInserts.length,
+        orders: orderInserts.length,
+      }), 
+      {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      }
+    );
   } catch (error) {
     console.error('Error in AI traders:', error);
-    return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      status: 500,
-    });
+    return new Response(
+      JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }), 
+      {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 500,
+      }
+    );
   }
 });
