@@ -26,6 +26,7 @@ export const TokenInfo = ({ token: initialToken }: { token: any }) => {
       .eq("status", "open");
 
     if (orders) {
+      // Liquidity = Total USD value of all open limit orders (bids + asks)
       const totalLiq = orders.reduce((sum, order) => {
         const price = parseFloat(String(order.price || 0));
         const amount = parseFloat(String(order.amount || 0));

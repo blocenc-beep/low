@@ -75,6 +75,7 @@ const Trade = () => {
       holdingsData.forEach((h: any) => {
         holdingsMap[h.token_id] = {
           amount: parseFloat(String(h.amount)),
+          buy_price: parseFloat(String(h.buy_price || 0)),
           token: h.tokens
         };
       });
@@ -134,8 +135,8 @@ const Trade = () => {
 
   // Calculate profit/loss
   const profitLoss = currentHolding && selectedToken ? {
-    amount: parseFloat(selectedToken.current_price) * currentHolding.amount - (currentHolding.buyPrice || parseFloat(selectedToken.current_price)) * currentHolding.amount,
-    percent: currentHolding.buyPrice ? (parseFloat(selectedToken.current_price) - currentHolding.buyPrice) / currentHolding.buyPrice * 100 : 0
+    amount: parseFloat(selectedToken.current_price) * currentHolding.amount - (currentHolding.buy_price || parseFloat(selectedToken.current_price)) * currentHolding.amount,
+    percent: currentHolding.buy_price ? (parseFloat(selectedToken.current_price) - currentHolding.buy_price) / currentHolding.buy_price * 100 : 0
   } : null;
   return <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border px-4 py-2 flex items-center justify-between">

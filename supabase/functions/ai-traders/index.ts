@@ -87,9 +87,14 @@ serve(async (req) => {
           total,
         });
 
+        // Calculate market cap (Current Price × Total Supply)
+        const totalSupply = parseFloat(String(token.total_supply || 0));
+        const marketCap = newPrice * totalSupply;
+
         tokenUpdates.push({
           id: token.id,
           current_price: newPrice,
+          market_cap: marketCap,
           volume_24h: parseFloat(String(token.volume_24h || 0)) + total,
         });
       }
@@ -148,6 +153,7 @@ serve(async (req) => {
           .from('tokens')
           .update({
             current_price: update.current_price,
+            market_cap: update.market_cap,
             volume_24h: update.volume_24h,
           })
           .eq('id', update.id);

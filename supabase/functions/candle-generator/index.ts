@@ -119,12 +119,11 @@ serve(async (req) => {
         }
       }
 
-      // Update token price
+      // Update token price (Market cap is updated by trading-engine and ai-traders)
       await supabaseClient
         .from('tokens')
         .update({ 
           current_price: newPrice,
-          volume_24h: parseFloat(String(token.volume_24h || 0)) + volume,
         })
         .eq('id', token.id);
     }
