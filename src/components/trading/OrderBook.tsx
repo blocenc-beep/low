@@ -130,8 +130,8 @@ export const OrderBook = ({
           const isUserOrder = userOrders.has(order.id);
           return <div key={`${order.id}-${idx}`} className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative" onClick={() => handlePriceClick(order.price)}>
                 {isUserOrder && <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />}
-                <span className="text-danger font-mono">{order.price.toFixed(2)}</span>
-                <span className="font-mono text-right">{order.amount.toFixed(4)}</span>
+                <span className="text-danger font-mono">{order.price < 1 ? order.price.toFixed(8) : order.price.toFixed(2)}</span>
+                <span className="font-mono text-right">{order.amount.toFixed(8)}</span>
                 <span className="font-mono text-right text-muted-foreground">{total.toFixed(2)}</span>
               </div>;
         })}
@@ -157,8 +157,8 @@ export const OrderBook = ({
           const isUserOrder = userOrders.has(order.id);
           return <div key={`${order.id}-${idx}`} className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative" onClick={() => handlePriceClick(order.price)}>
                 {isUserOrder && <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />}
-                <span className="text-success font-mono">{order.price.toFixed(2)}</span>
-                <span className="font-mono text-right">{order.amount.toFixed(4)}</span>
+                <span className="text-success font-mono">{order.price < 1 ? order.price.toFixed(8) : order.price.toFixed(2)}</span>
+                <span className="font-mono text-right">{order.amount.toFixed(8)}</span>
                 <span className="font-mono text-right text-muted-foreground">{total.toFixed(2)}</span>
               </div>;
         })}
