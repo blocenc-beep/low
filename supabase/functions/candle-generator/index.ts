@@ -6,33 +6,6 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const getTimeframeTimestamp = (date: Date, timeframe: string): string => {
-  let timestamp = new Date(date);
-  
-  switch (timeframe) {
-    case '1m':
-      timestamp = new Date(Math.floor(date.getTime() / 60000) * 60000);
-      break;
-    case '5m':
-      timestamp = new Date(Math.floor(date.getTime() / 300000) * 300000);
-      break;
-    case '15m':
-      timestamp = new Date(Math.floor(date.getTime() / 900000) * 900000);
-      break;
-    case '1h':
-      timestamp = new Date(Math.floor(date.getTime() / 3600000) * 3600000);
-      break;
-    case '4h':
-      timestamp = new Date(Math.floor(date.getTime() / 14400000) * 14400000);
-      break;
-    case '1D':
-      timestamp = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-      break;
-  }
-  
-  return timestamp.toISOString();
-};
-
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -42,8 +15,6 @@ serve(async (req) => {
     Deno.env.get('SUPABASE_URL') ?? '',
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
   );
-  
-  console.log('Candle generator started at:', new Date().toISOString());
 
   try {
     const { data: tokens } = await supabaseClient.from('tokens').select('*');
@@ -58,57 +29,75 @@ serve(async (req) => {
     const timeframes = ['1m', '5m', '15m', '1h', '4h', '1D'];
     
     for (const token of tokens) {
+      const currentPrice = parseFloat(String(token.current_price));
+      
+      // Generate price movement
+      const volatility = 0.002; // 0.2% volatility
+      const priceChange = currentPrice * volatility * (Math.random() * 2 - 1);
+      const newPrice = currentPrice + priceChange;
+      
+      const volume = Math.random() * 1000 + 100;
+      
       for (const timeframe of timeframes) {
-        // IMMORTAL CANDLE HEARTBEAT: Always ensure current candle exists
         const now = new Date();
-        const currentTimestamp = getTimeframeTimestamp(now, timeframe);
+        let timestamp = now;
         
-        console.log(`Processing ${token.symbol} ${timeframe} - current timestamp: ${currentTimestamp}`);
-        
-        // Get recent trades for this timeframe period
-        const timeframeStart = new Date(currentTimestamp);
-        const { data: recentTrades } = await supabaseClient
-          .from('trades')
-          .select('price, amount, created_at')
+        // Round timestamp based on timeframe
+        switch (timeframe) {
+          case '1m':
+            timestamp = new Date(Math.floor(now.getTime() / 60000) * 60000);
+            break;
+          case '5m':
+            timestamp = new Date(Math.floor(now.getTime() / 300000) * 300000);
+            break;
+          case '15m':
+            timestamp = new Date(Math.floor(now.getTime() / 900000) * 900000);
+            break;
+          case '1h':
+            timestamp = new Date(Math.floor(now.getTime() / 3600000) * 3600000);
+            break;
+          case '4h':
+            timestamp = new Date(Math.floor(now.getTime() / 14400000) * 14400000);
+            break;
+          case '1D':
+            timestamp = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            break;
+        }
+
+        // Check if candle exists for UPSERT
+        const { data: existingCandle } = await supabaseClient
+          .from('candles')
+          .select('*')
           .eq('token_id', token.id)
-          .gte('created_at', timeframeStart.toISOString())
-          .order('created_at', { ascending: true });
+          .eq('timeframe', timeframe)
+          .eq('timestamp', timestamp.toISOString())
+          .maybeSingle();
 
-        const currentPrice = parseFloat(String(token.current_price));
-        
-        if (recentTrades && recentTrades.length > 0) {
-          // Calculate OHLCV from real trades
-          const prices = recentTrades.map(t => parseFloat(String(t.price)));
-          const volumes = recentTrades.map(t => parseFloat(String(t.amount)) * parseFloat(String(t.price)));
+        if (existingCandle) {
+          // Update existing candle
+          const highPrice = Math.max(parseFloat(String(existingCandle.high_price)), newPrice);
+          const lowPrice = Math.min(parseFloat(String(existingCandle.low_price)), newPrice);
           
-          await supabaseClient.from('candles').upsert({
-            token_id: token.id,
-            timeframe,
-            timestamp: currentTimestamp,
-            open_price: prices[0],
-            high_price: Math.max(...prices),
-            low_price: Math.min(...prices),
-            close_price: prices[prices.length - 1],
-            volume: volumes.reduce((sum, v) => sum + v, 0),
-          }, {
-            onConflict: 'token_id,timeframe,timestamp',
-          });
+          await supabaseClient
+            .from('candles')
+            .update({
+              close_price: newPrice,
+              high_price: highPrice,
+              low_price: lowPrice,
+              volume: parseFloat(String(existingCandle.volume)) + volume,
+            })
+            .eq('id', existingCandle.id);
         } else {
-          // No trades - create heartbeat candle with tiny natural drift
-          const drift = (Math.random() - 0.5) * 0.00015 * currentPrice;
-          const driftedPrice = currentPrice + drift;
-
-          await supabaseClient.from('candles').upsert({
+          // Create new candle
+          await supabaseClient.from('candles').insert({
             token_id: token.id,
             timeframe,
-            timestamp: currentTimestamp,
-            open_price: driftedPrice,
-            high_price: driftedPrice,
-            low_price: driftedPrice,
-            close_price: driftedPrice,
-            volume: 0,
-          }, {
-            onConflict: 'token_id,timeframe,timestamp',
+            open_price: currentPrice,
+            high_price: Math.max(currentPrice, newPrice),
+            low_price: Math.min(currentPrice, newPrice),
+            close_price: newPrice,
+            volume,
+            timestamp: timestamp.toISOString(),
           });
         }
 
@@ -129,6 +118,14 @@ serve(async (req) => {
             .in('id', idsToDelete);
         }
       }
+
+      // Update token price (Market cap is updated by trading-engine and ai-traders)
+      await supabaseClient
+        .from('tokens')
+        .update({ 
+          current_price: newPrice,
+        })
+        .eq('id', token.id);
     }
 
     return new Response(JSON.stringify({ success: true }), {

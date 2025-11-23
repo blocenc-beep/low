@@ -20,7 +20,6 @@ export const TradePanel = ({
   const [price, setPrice] = useState("");
   const [amount, setAmount] = useState("");
   const [inputMode, setInputMode] = useState<"token" | "usd">("token");
-  const [isProcessing, setIsProcessing] = useState(false);
 
   // Listen for orderbook price clicks
   useEffect(() => {
@@ -63,11 +62,6 @@ export const TradePanel = ({
   };
 
   const handleTrade = async () => {
-    if (isProcessing) return;
-    setIsProcessing(true);
-    
-    setTimeout(() => setIsProcessing(false), 1000);
-    
     if (!token || !userId) {
       toast.error("Please select a token first");
       return;
@@ -197,7 +191,7 @@ export const TradePanel = ({
     }
 
     setAmount("");
-    // Keep limit price persistent - don't clear it
+    setPrice("");
   };
 
   if (!token) {
@@ -294,16 +288,13 @@ export const TradePanel = ({
             className="h-9"
           />
           <div className="flex gap-2 mt-2">
-            <button onClick={() => handlePercentage(1)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80" disabled={isProcessing}>
-              1%
-            </button>
-            <button onClick={() => handlePercentage(25)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80" disabled={isProcessing}>
+            <button onClick={() => handlePercentage(25)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80">
               25%
             </button>
-            <button onClick={() => handlePercentage(50)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80" disabled={isProcessing}>
+            <button onClick={() => handlePercentage(50)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80">
               50%
             </button>
-            <button onClick={() => handlePercentage(100)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80" disabled={isProcessing}>
+            <button onClick={() => handlePercentage(100)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80">
               100%
             </button>
           </div>
@@ -322,12 +313,12 @@ export const TradePanel = ({
 
         <Button
           onClick={handleTrade}
-          disabled={canSell || isProcessing}
+          disabled={canSell}
           className={`w-full ${
             side === "buy" ? "bg-success hover:bg-success/90" : "bg-danger hover:bg-danger/90"
           }`}
         >
-          {canSell ? "No tokens to sell" : isProcessing ? "Processing..." : `${side === "buy" ? "Buy" : "Sell"} ${token.symbol}`}
+          {canSell ? "No tokens to sell" : `${side === "buy" ? "Buy" : "Sell"} ${token.symbol}`}
         </Button>
       </div>
     </div>

@@ -6,14 +6,6 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// Bot personality types
-const BOT_PERSONALITIES = {
-  degen: { risk: 0.8, tradeFreq: 0.4, spreadTight: 0.3, spreadWide: 0.08 },
-  scalper: { risk: 0.3, tradeFreq: 0.5, spreadTight: 0.005, spreadWide: 0.02 },
-  swing: { risk: 0.5, tradeFreq: 0.2, spreadTight: 0.02, spreadWide: 0.05 },
-  whale: { risk: 0.9, tradeFreq: 0.15, spreadTight: 0.015, spreadWide: 0.04 }
-};
-
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -34,108 +26,80 @@ serve(async (req) => {
       });
     }
 
-    // Create 250 bots with different personalities
+    // Create bot traders if they don't exist (one-time setup)
     const { data: existingBots } = await supabaseClient
       .from('users')
-      .select('id, wallet_address')
-      .like('wallet_address', 'bot-%');
+      .select('id')
+      .like('wallet_address', 'bot-wallet-%');
 
     const botCount = existingBots?.length || 0;
-    if (botCount < 250) {
+    if (botCount < 20) {
       const botsToCreate = [];
-      for (let i = botCount; i < 250; i++) {
-        let personality;
-        if (i < 100) personality = 'degen';
-        else if (i < 180) personality = 'scalper';
-        else if (i < 230) personality = 'swing';
-        else personality = 'whale';
-        
+      for (let i = botCount; i < 20; i++) {
         botsToCreate.push({
-          wallet_address: `bot-${personality}-${i}`,
-          balance: personality === 'whale' ? 5000000 : personality === 'degen' ? 500000 : 1000000,
+          wallet_address: `bot-wallet-${i}`,
+          balance: 1000000,
         });
       }
-      if (botsToCreate.length > 0) {
-        await supabaseClient.from('users').insert(botsToCreate);
-      }
+      await supabaseClient.from('users').insert(botsToCreate);
     }
 
     const { data: botUsers } = await supabaseClient
       .from('users')
       .select('*')
-      .like('wallet_address', 'bot-%');
+      .like('wallet_address', 'bot-wallet-%');
 
-    if (!botUsers || botUsers.length === 0) {
+    if (!botUsers) {
       return new Response(JSON.stringify({ error: 'No bot users found' }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         status: 404,
       });
     }
 
-    // BATCH ALL OPERATIONS
+    // BATCH ALL OPERATIONS - collect in memory first
     const tradesInserts = [];
     const tokenUpdates = [];
     const orderInserts = [];
 
     for (const token of tokens) {
       const currentPrice = parseFloat(String(token.current_price));
-      const marketCap = parseFloat(String(token.market_cap || 0));
-      const volume24h = parseFloat(String(token.volume_24h || 0));
-      const totalSupply = parseFloat(String(token.total_supply || 0));
       
-      // Adaptive sizing based on market cap
-      const getTradeSize = (personality: string) => {
-        const baseMultiplier = marketCap < 100000 ? 0.5 : 
-                              marketCap < 1000000 ? 1 : 
-                              marketCap < 10000000 ? 2 : 5;
+      // CEX-style trading: 30% chance to execute market order
+      if (Math.random() < 0.3) {
+        const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
+        const side = Math.random() > 0.5 ? 'buy' : 'sell';
         
-        if (personality.includes('whale')) return (Math.random() * 50000 + 10000) * baseMultiplier;
-        if (personality.includes('degen')) return (Math.random() * 5000 + 500) * baseMultiplier;
-        if (personality.includes('scalper')) return (Math.random() * 1000 + 100) * baseMultiplier;
-        return (Math.random() * 2000 + 200) * baseMultiplier;
-      };
+        // Price movement 0.2% - 0.7%
+        const priceChange = (Math.random() * 0.005 + 0.002);
+        const newPrice = side === 'buy' 
+          ? currentPrice * (1 + priceChange)
+          : currentPrice * (1 - priceChange);
+        
+        const amount = Math.random() * 0.5 + 0.1;
+        const total = newPrice * amount;
 
-      // Market orders - adaptive execution
-      for (const bot of botUsers) {
-        const walletAddr = bot.wallet_address as string;
-        const personalityType = walletAddr.includes('degen') ? 'degen' :
-                                walletAddr.includes('scalper') ? 'scalper' :
-                                walletAddr.includes('whale') ? 'whale' : 'swing';
-        const personality = BOT_PERSONALITIES[personalityType];
+        tradesInserts.push({
+          token_id: token.id,
+          buyer_id: side === 'buy' ? bot.id : null,
+          seller_id: side === 'sell' ? bot.id : null,
+          price: newPrice,
+          amount,
+          total,
+        });
 
-        if (Math.random() < personality.tradeFreq) {
-          const side = Math.random() > 0.5 ? 'buy' : 'sell';
-          
-          // Price movement based on personality and market conditions
-          const volatility = volume24h > marketCap * 0.1 ? 1.5 : 1;
-          const priceChange = (Math.random() * 0.007 + 0.002) * volatility * personality.risk;
-          const newPrice = side === 'buy' 
-            ? currentPrice * (1 + priceChange)
-            : currentPrice * (1 - priceChange);
-          
-          const tradeUsdValue = getTradeSize(personalityType);
-          const amount = tradeUsdValue / newPrice;
+        // Calculate market cap (Current Price × Total Supply)
+        const totalSupply = parseFloat(String(token.total_supply || 0));
+        const marketCap = newPrice * totalSupply;
 
-          tradesInserts.push({
-            token_id: token.id,
-            buyer_id: side === 'buy' ? bot.id : null,
-            seller_id: side === 'sell' ? bot.id : null,
-            price: newPrice,
-            amount,
-            total: tradeUsdValue,
-          });
-
-          const newMarketCap = newPrice * totalSupply;
-          tokenUpdates.push({
-            id: token.id,
-            current_price: newPrice,
-            market_cap: newMarketCap,
-            volume_24h: volume24h + tradeUsdValue,
-          });
-        }
+        tokenUpdates.push({
+          id: token.id,
+          current_price: newPrice,
+          market_cap: marketCap,
+          volume_24h: parseFloat(String(token.volume_24h || 0)) + total,
+        });
       }
 
-      // Check current bot orders
+      // Check current bot orders for this token
       const { data: existingOrders } = await supabaseClient
         .from('orders')
         .select('id')
@@ -145,33 +109,25 @@ serve(async (req) => {
 
       const existingOrderCount = existingOrders?.length || 0;
       
-      // Maintain realistic depth - scale with market cap
-      const targetOrders = Math.min(200, Math.max(50, Math.floor(marketCap / 50000)));
-      
-      if (existingOrderCount < targetOrders) {
-        const ordersToCreate = Math.min(50, targetOrders - existingOrderCount);
+      // Maintain 100-200 bot orders per token for realistic depth (target $2M-$20M liquidity)
+      if (existingOrderCount < 100) {
+        const ordersToCreate = 30;
         
         for (let i = 0; i < ordersToCreate; i++) {
           const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
-          const walletAddr = bot.wallet_address as string;
-          const personalityType = walletAddr.includes('degen') ? 'degen' :
-                                  walletAddr.includes('scalper') ? 'scalper' :
-                                  walletAddr.includes('whale') ? 'whale' : 'swing';
-          const personality = BOT_PERSONALITIES[personalityType];
-          
           const side = i < ordersToCreate / 2 ? 'buy' : 'sell';
           
+          // Realistic spread: tighter near price (60%), wider further (40%)
           const spreadType = Math.random() < 0.6 ? 'tight' : 'wide';
           const spread = spreadType === 'tight' 
-            ? Math.random() * personality.spreadTight + 0.002
-            : Math.random() * personality.spreadWide + 0.01;
+            ? Math.random() * 0.01 + 0.005  // 0.5% - 1.5%
+            : Math.random() * 0.03 + 0.02;   // 2% - 5%
           
           const orderPrice = side === 'buy' 
             ? currentPrice * (1 - spread)
             : currentPrice * (1 + spread);
           
-          const orderUsdValue = getTradeSize(personalityType) * (Math.random() * 0.5 + 0.3);
-          const amount = orderUsdValue / orderPrice;
+          const amount = Math.random() * 2 + 0.1;
 
           orderInserts.push({
             user_id: bot.id,
@@ -186,7 +142,7 @@ serve(async (req) => {
       }
     }
 
-    // EXECUTE ALL BATCHED OPERATIONS
+    // EXECUTE ALL BATCHED OPERATIONS AT ONCE (cost optimization)
     if (tradesInserts.length > 0) {
       await supabaseClient.from('trades').insert(tradesInserts);
     }
@@ -213,7 +169,6 @@ serve(async (req) => {
         success: true,
         trades: tradesInserts.length,
         orders: orderInserts.length,
-        bots: botUsers.length,
       }), 
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

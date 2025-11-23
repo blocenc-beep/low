@@ -9,7 +9,6 @@ import { CreateTokenModal } from "@/components/trading/CreateTokenModal";
 import { SendMoneyModal } from "@/components/trading/SendMoneyModal";
 import { OwnerReservePanel } from "@/components/trading/OwnerReservePanel";
 import { UserOrdersModal } from "@/components/trading/UserOrdersModal";
-import { PortfolioModal } from "@/components/trading/PortfolioModal";
 import { useTrading } from "@/hooks/useTrading";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -23,7 +22,6 @@ const Trade = () => {
   const [createTokenOpen, setCreateTokenOpen] = useState(false);
   const [sendMoneyOpen, setSendMoneyOpen] = useState(false);
   const [userOrdersOpen, setUserOrdersOpen] = useState(false);
-  const [portfolioOpen, setPortfolioOpen] = useState(false);
   const navigate = useNavigate();
   const clickTimeout = useRef<NodeJS.Timeout | null>(null);
   const clickCount = useRef(0);
@@ -154,7 +152,7 @@ const Trade = () => {
         <div className="flex items-center gap-4">
           <div 
             className="text-sm cursor-pointer hover:opacity-80 transition-opacity"
-            onClick={() => setPortfolioOpen(true)}
+            onClick={() => setUserOrdersOpen(true)}
           >
             <span className="text-muted-foreground">Balance: </span>
             <span className="text-foreground font-semibold">${balance.toFixed(2)}</span>
@@ -184,12 +182,6 @@ const Trade = () => {
         setOpen={setUserOrdersOpen} 
         userId={userId}
         tokenId={selectedToken?.id || ""}
-      />
-      <PortfolioModal 
-        open={portfolioOpen} 
-        setOpen={setPortfolioOpen} 
-        userId={userId}
-        balance={balance}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-0 h-[calc(100vh-57px)]">

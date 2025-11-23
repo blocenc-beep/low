@@ -14,32 +14,30 @@ export const useTrading = () => {
 
     initTrading();
 
-    // IMMORTAL CANDLE SYSTEM: 12-second heartbeat to ensure candles never freeze
+    // Set up intervals for continuous trading with cost optimization
     const candleInterval = setInterval(async () => {
       try {
         await supabase.functions.invoke('candle-generator');
       } catch (error) {
         console.error('Error generating candles:', error);
       }
-    }, 12000); // Every 12 seconds (immortal candle heartbeat)
+    }, 8000); // Every 8 seconds (optimized)
 
-    // AI bots with adaptive personalities - every 10 seconds
     const tradersInterval = setInterval(async () => {
       try {
         await supabase.functions.invoke('ai-traders');
       } catch (error) {
         console.error('Error running AI traders:', error);
       }
-    }, 10000); // Every 10 seconds (250 bots with personalities)
+    }, 8000); // Every 8 seconds (batch trades)
 
-    // Trading engine matches orders - every 6 seconds for responsive fills
     const engineInterval = setInterval(async () => {
       try {
         await supabase.functions.invoke('trading-engine');
       } catch (error) {
         console.error('Error running trading engine:', error);
       }
-    }, 6000); // Every 6 seconds (optimized matching)
+    }, 5000); // Every 5 seconds (optimized)
 
     const cleanupInterval = setInterval(async () => {
       try {
