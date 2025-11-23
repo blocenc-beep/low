@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { ZoomIn, ZoomOut } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface Candle {
   timestamp: string;
@@ -213,7 +215,7 @@ export const TradingChart = ({ token }: { token: any }) => {
           ))}
         </div>
       </div>
-      <div className="flex-1 p-2">
+      <div className="flex-1 p-2 relative">
         <canvas
           ref={canvasRef}
           width={1200}
@@ -225,6 +227,26 @@ export const TradingChart = ({ token }: { token: any }) => {
           onMouseUp={handleMouseUp}
           onMouseLeave={handleMouseUp}
         />
+        
+        {/* Mobile Zoom Controls */}
+        <div className="absolute bottom-4 right-4 flex flex-col gap-2 lg:hidden">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setZoom((prev) => Math.min(5, prev * 1.2))}
+            className="w-10 h-10 p-0"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setZoom((prev) => Math.max(0.5, prev * 0.8))}
+            className="w-10 h-10 p-0"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </Button>
+        </div>
       </div>
     </div>
   );
