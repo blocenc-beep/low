@@ -145,8 +145,9 @@ const Trade = () => {
             Nexus Trade
           </h1>
           <TokenSelector selectedToken={selectedToken} onSelectToken={setSelectedToken} userId={userId} />
-          <Button variant="outline" size="sm" onClick={() => setSendMoneyOpen(true)}>
+          <Button variant="outline" size="sm" onClick={() => setSendMoneyOpen(true)} className="gap-1">
             <Send className="h-3 w-3" />
+            <span className="text-xs">Send</span>
           </Button>
         </div>
         <div className="flex items-center gap-4">

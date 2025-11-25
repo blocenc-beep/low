@@ -250,7 +250,8 @@ export const TradePanel = ({
             <label className="text-xs text-muted-foreground mb-1 block">Price</label>
             <Input
               type="number"
-              placeholder="0.00"
+              placeholder="0.00000000"
+              step="0.00000001"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               className="h-9"
@@ -282,7 +283,8 @@ export const TradePanel = ({
           </div>
           <Input
             type="number"
-            placeholder="0.00"
+            placeholder="0.00000000"
+            step="0.00000001"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             className="h-9"
@@ -302,12 +304,12 @@ export const TradePanel = ({
 
         <div className="text-xs text-muted-foreground">
           Total: {inputMode === "token" && amount && token.current_price
-            ? (parseFloat(amount) * parseFloat(token.current_price)).toFixed(2)
+            ? (parseFloat(amount) * parseFloat(token.current_price)).toFixed(8)
             : price && amount && inputMode === "token"
-            ? (parseFloat(price) * parseFloat(amount)).toFixed(2)
+            ? (parseFloat(price) * parseFloat(amount)).toFixed(8)
             : inputMode === "usd" && amount
-            ? parseFloat(amount).toFixed(2)
-            : "0.00"}{" "}
+            ? parseFloat(amount).toFixed(8)
+            : "0.00000000"}{" "}
           USDT
         </div>
 

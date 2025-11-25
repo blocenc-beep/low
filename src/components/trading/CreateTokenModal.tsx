@@ -9,32 +9,43 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
   const [supply, setSupply] = useState("");
+  const [marketCap, setMarketCap] = useState("");
   const [marketPrice, setMarketPrice] = useState("");
-  const [ownerReserve, setOwnerReserve] = useState("");
+  const [ownerReservePercent, setOwnerReservePercent] = useState("");
+  const [launchPoolDuration, setLaunchPoolDuration] = useState("");
+  const [useLaunchPool, setUseLaunchPool] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // Auto-calculate market price from market cap and supply
+  const calculateMarketPrice = () => {
+    if (marketCap && supply) {
+      const mc = parseFloat(marketCap);
+      const ts = parseFloat(supply);
+      if (mc > 0 && ts > 0) {
+        const price = mc / ts;
+        setMarketPrice(price.toFixed(8));
+      }
+    }
+  };
+
   const handleCreate = async () => {
-    if (!name || !symbol || !supply || !marketPrice) {
+    if (!name || !symbol || !supply || !marketCap) {
       toast.error("Please fill all required fields");
       return;
     }
 
     const totalSupply = parseFloat(supply);
-    const initialPrice = parseFloat(marketPrice);
-    const reserve = ownerReserve ? parseFloat(ownerReserve) : 0;
+    const marketCapValue = parseFloat(marketCap);
+    const initialPrice = marketCapValue / totalSupply;
+    const reservePercent = ownerReservePercent ? parseFloat(ownerReservePercent) : 0;
 
-    if (totalSupply <= 0 || initialPrice <= 0 || reserve < 0) {
-      toast.error("Invalid values");
+    if (totalSupply <= 0 || marketCapValue <= 0 || reservePercent < 0 || reservePercent > 115) {
+      toast.error("Invalid values (reserve must be 0-115%)");
       return;
     }
 
-    if (reserve > totalSupply) {
-      toast.error("Owner reserve cannot exceed total supply");
-      return;
-    }
-
+    const reserve = (totalSupply * reservePercent) / 100;
     const circulatingSupply = totalSupply - reserve;
-    const marketCapValue = circulatingSupply * initialPrice;
 
     setLoading(true);
 
@@ -52,6 +63,10 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
         return;
       }
 
+      const launchPoolEndTime = useLaunchPool && launchPoolDuration 
+        ? new Date(Date.now() + parseFloat(launchPoolDuration) * 60 * 1000).toISOString()
+        : null;
+
       const { data: token, error } = await supabase
         .from("tokens")
         .insert({
@@ -59,12 +74,16 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           symbol: symbol.toUpperCase(),
           total_supply: totalSupply,
           circulating_supply: circulatingSupply,
-          liquidity: marketCapValue,
+          liquidity: 0, // Will be calculated from orders
           market_cap: marketCapValue,
           current_price: initialPrice,
           market_price: initialPrice,
           owner_reserve: reserve,
           creator_id: userId,
+          launch_pool_active: useLaunchPool,
+          launch_pool_end_time: launchPoolEndTime,
+          launch_pool_duration: useLaunchPool ? parseFloat(launchPoolDuration) : 0,
+          status: useLaunchPool ? 'launch_pool' : 'listed',
         })
         .select()
         .single();
@@ -89,13 +108,19 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           });
       }
 
-      toast.success(`Token ${symbol} created successfully!`);
+      const message = useLaunchPool 
+        ? `Token ${symbol} created! Launch pool active for ${launchPoolDuration} minutes`
+        : `Token ${symbol} created successfully!`;
+      toast.success(message);
       setOpen(false);
       setName("");
       setSymbol("");
       setSupply("");
+      setMarketCap("");
       setMarketPrice("");
-      setOwnerReserve("");
+      setOwnerReservePercent("");
+      setLaunchPoolDuration("");
+      setUseLaunchPool(false);
     } catch (error: any) {
       toast.error(error.message);
     } finally {
@@ -132,32 +157,74 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
               type="number"
               placeholder="21000000"
               value={supply}
-              onChange={(e) => setSupply(e.target.value)}
+              onChange={(e) => {
+                setSupply(e.target.value);
+                calculateMarketPrice();
+              }}
             />
           </div>
           <div>
-            <label className="text-sm font-medium mb-2 block">Market Price (USDT)</label>
+            <label className="text-sm font-medium mb-2 block">Market Cap (USDT)</label>
             <Input
               type="number"
-              placeholder="10.00"
-              value={marketPrice}
-              onChange={(e) => setMarketPrice(e.target.value)}
+              placeholder="1000000"
+              value={marketCap}
+              onChange={(e) => {
+                setMarketCap(e.target.value);
+                calculateMarketPrice();
+              }}
             />
           </div>
           <div>
-            <label className="text-sm font-medium mb-2 block">Owner Reserve (Optional)</label>
+            <label className="text-sm font-medium mb-2 block">Market Price (Auto-calculated)</label>
+            <Input
+              type="number"
+              placeholder="Auto"
+              value={marketPrice}
+              disabled
+              className="bg-muted"
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium mb-2 block">Owner Reserve (0-115%)</label>
             <Input
               type="number"
               placeholder="0"
-              value={ownerReserve}
-              onChange={(e) => setOwnerReserve(e.target.value)}
+              value={ownerReservePercent}
+              onChange={(e) => setOwnerReservePercent(e.target.value)}
             />
             <p className="text-xs text-muted-foreground mt-1">
-              Tokens reserved for owner to sell manually
+              Percentage of supply reserved for owner
             </p>
           </div>
+          
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={useLaunchPool}
+              onChange={(e) => setUseLaunchPool(e.target.checked)}
+              className="w-4 h-4"
+            />
+            <label className="text-sm font-medium">Enable Launch Pool</label>
+          </div>
+
+          {useLaunchPool && (
+            <div>
+              <label className="text-sm font-medium mb-2 block">Launch Pool Duration (minutes)</label>
+              <Input
+                type="number"
+                placeholder="30"
+                value={launchPoolDuration}
+                onChange={(e) => setLaunchPoolDuration(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Bots can buy tokens during this period before listing
+              </p>
+            </div>
+          )}
+
           <Button onClick={handleCreate} disabled={loading} className="w-full">
-            {loading ? "Creating..." : "Create Token"}
+            {loading ? "Creating..." : useLaunchPool ? "Create with Launch Pool" : "Create Token"}
           </Button>
         </div>
       </DialogContent>

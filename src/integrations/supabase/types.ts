@@ -177,12 +177,16 @@ export type Database = {
           creator_id: string | null
           current_price: number | null
           id: string
+          launch_pool_active: boolean | null
+          launch_pool_duration: number | null
+          launch_pool_end_time: string | null
           liquidity: number | null
           market_cap: number | null
           market_price: number | null
           name: string
           owner_reserve: number | null
           price_change_24h: number | null
+          status: string | null
           symbol: string
           total_supply: number
           volume_24h: number | null
@@ -193,12 +197,16 @@ export type Database = {
           creator_id?: string | null
           current_price?: number | null
           id?: string
+          launch_pool_active?: boolean | null
+          launch_pool_duration?: number | null
+          launch_pool_end_time?: string | null
           liquidity?: number | null
           market_cap?: number | null
           market_price?: number | null
           name: string
           owner_reserve?: number | null
           price_change_24h?: number | null
+          status?: string | null
           symbol: string
           total_supply: number
           volume_24h?: number | null
@@ -209,12 +217,16 @@ export type Database = {
           creator_id?: string | null
           current_price?: number | null
           id?: string
+          launch_pool_active?: boolean | null
+          launch_pool_duration?: number | null
+          launch_pool_end_time?: string | null
           liquidity?: number | null
           market_cap?: number | null
           market_price?: number | null
           name?: string
           owner_reserve?: number | null
           price_change_24h?: number | null
+          status?: string | null
           symbol?: string
           total_supply?: number
           volume_24h?: number | null
