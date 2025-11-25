@@ -108,7 +108,10 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
               <div className="flex items-center gap-4 text-xs text-muted-foreground w-full">
                 <span>Supply: {formatNumber(token.total_supply)}</span>
                 <span>Reserve: {ownerReservePercent}%</span>
-                <span>Price: ${parseFloat(token.market_price || token.current_price).toFixed(2)}</span>
+                <span>Price: ${parseFloat(token.market_price || token.current_price).toFixed(8)}</span>
+                {token.launch_pool_active && (
+                  <span className="text-warning font-semibold">🚀 Launch Pool</span>
+                )}
               </div>
             </DropdownMenuItem>
           );

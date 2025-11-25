@@ -56,12 +56,22 @@ export const useTrading = () => {
       }
     }, 86400000); // Every 24 hours
 
+    // Launch pool processing every 10 seconds
+    const launchPoolInterval = setInterval(async () => {
+      try {
+        await supabase.functions.invoke('launch-pool');
+      } catch (error) {
+        console.error('Error processing launch pool:', error);
+      }
+    }, 10000); // Every 10 seconds
+
     return () => {
       clearInterval(candleInterval);
       clearInterval(tradersInterval);
       clearInterval(engineInterval);
       clearInterval(cleanupInterval);
       clearInterval(volumeResetInterval);
+      clearInterval(launchPoolInterval);
     };
   }, []);
 };

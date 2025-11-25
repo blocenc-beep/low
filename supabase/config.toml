@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.reset-24h-volume]
 verify_jwt = false
+
+[functions.launch-pool]
+verify_jwt = false
