@@ -9,10 +9,12 @@ import { CreateTokenModal } from "@/components/trading/CreateTokenModal";
 import { SendMoneyModal } from "@/components/trading/SendMoneyModal";
 import { OwnerReservePanel } from "@/components/trading/OwnerReservePanel";
 import { UserOrdersModal } from "@/components/trading/UserOrdersModal";
+import { UserProfileModal } from "@/components/trading/UserProfileModal";
 import { useTrading } from "@/hooks/useTrading";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { LogOut, Send } from "lucide-react";
+import { LogOut, Send, Wallet } from "lucide-react";
+import { formatNumber } from "@/lib/formatNumber";
 const Trade = () => {
   const [selectedToken, setSelectedToken] = useState<any>(null);
   const [balance, setBalance] = useState(0);
@@ -22,6 +24,7 @@ const Trade = () => {
   const [createTokenOpen, setCreateTokenOpen] = useState(false);
   const [sendMoneyOpen, setSendMoneyOpen] = useState(false);
   const [userOrdersOpen, setUserOrdersOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const navigate = useNavigate();
   const clickTimeout = useRef<NodeJS.Timeout | null>(null);
   const clickCount = useRef(0);
@@ -152,11 +155,11 @@ const Trade = () => {
         </div>
         <div className="flex items-center gap-4">
           <div 
-            className="text-sm cursor-pointer hover:opacity-80 transition-opacity"
-            onClick={() => setUserOrdersOpen(true)}
+            className="text-sm cursor-pointer hover:bg-secondary/50 transition-all px-3 py-1.5 rounded-lg flex items-center gap-2"
+            onClick={() => setProfileOpen(true)}
           >
-            <span className="text-muted-foreground">Balance: </span>
-            <span className="text-foreground font-semibold">${balance.toFixed(2)}</span>
+            <Wallet className="w-4 h-4 text-primary" />
+            <span className="text-foreground font-semibold">${formatNumber(balance)}</span>
           </div>
           {currentHolding && selectedToken && <div className="text-sm flex items-center gap-2">
               <div>
@@ -183,6 +186,12 @@ const Trade = () => {
         setOpen={setUserOrdersOpen} 
         userId={userId}
         tokenId={selectedToken?.id || ""}
+      />
+      <UserProfileModal
+        open={profileOpen}
+        setOpen={setProfileOpen}
+        userId={userId}
+        balance={balance}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-0 h-[calc(100vh-57px)]">
