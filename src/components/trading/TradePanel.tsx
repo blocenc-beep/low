@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { X } from "lucide-react";
 
 export const TradePanel = ({ 
   token, 
@@ -24,7 +25,7 @@ export const TradePanel = ({
   // Listen for orderbook price clicks
   useEffect(() => {
     const handlePriceClick = (e: any) => {
-      setPrice(e.detail.toFixed(2));
+      setPrice(e.detail.toFixed(12).replace(/\.?0+$/, ''));
       if (orderType === "market") {
         setOrderType("limit");
       }
@@ -35,7 +36,6 @@ export const TradePanel = ({
   }, [orderType]);
 
   const handlePercentage = (percent: number) => {
-    // Apply 0.1% fee
     const fee = 0.001;
     const effectivePercent = percent * (1 - fee);
     
@@ -59,6 +59,10 @@ export const TradePanel = ({
         setAmount((tokenAmount * tokenPrice).toFixed(2));
       }
     }
+  };
+
+  const clearPrice = () => {
+    setPrice("");
   };
 
   const handleTrade = async () => {
@@ -105,6 +109,27 @@ export const TradePanel = ({
       }
     }
 
+    // Check available supply for buys
+    if (side === "buy") {
+      const { data: sellOrders } = await supabase
+        .from("orders")
+        .select("amount, filled_amount")
+        .eq("token_id", token.id)
+        .eq("side", "sell")
+        .eq("status", "open");
+
+      const availableSupply = sellOrders?.reduce((sum, o) => 
+        sum + parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || 0)), 0) || 0;
+      
+      // Also check circulating supply
+      const circulatingSupply = parseFloat(String(token.circulating_supply || 0));
+      
+      if (orderType === "market" && tokenAmount > availableSupply && availableSupply > 0) {
+        toast.error(`Only ${availableSupply.toFixed(8)} tokens available`);
+        return;
+      }
+    }
+
     // For limit orders, deduct balance/tokens immediately
     if (orderType === "limit") {
       if (side === "buy") {
@@ -143,8 +168,73 @@ export const TradePanel = ({
     }
 
     if (orderType === "market") {
-      // Update balance
-      const newBalance = side === "buy" ? balance - total : balance + total;
+      // Match against existing orders for real price movement
+      const { data: matchOrders } = await supabase
+        .from("orders")
+        .select("*")
+        .eq("token_id", token.id)
+        .eq("side", side === "buy" ? "sell" : "buy")
+        .eq("status", "open")
+        .order("price", { ascending: side === "buy" })
+        .limit(10);
+
+      let remainingAmount = tokenAmount;
+      let avgPrice = orderPrice;
+      let totalCost = 0;
+      let matchedAmount = 0;
+
+      if (matchOrders && matchOrders.length > 0) {
+        for (const order of matchOrders) {
+          if (remainingAmount <= 0) break;
+          
+          const orderRemaining = parseFloat(String(order.amount)) - parseFloat(String(order.filled_amount || 0));
+          const matchAmount = Math.min(remainingAmount, orderRemaining);
+          const matchPrice = parseFloat(String(order.price));
+          
+          totalCost += matchPrice * matchAmount;
+          matchedAmount += matchAmount;
+          remainingAmount -= matchAmount;
+          
+          // Update the matched order
+          const newFilled = parseFloat(String(order.filled_amount || 0)) + matchAmount;
+          await supabase.from("orders").update({
+            filled_amount: newFilled,
+            status: newFilled >= parseFloat(String(order.amount)) ? "filled" : "partial"
+          }).eq("id", order.id);
+
+          // Update the other user's balance/holdings
+          if (order.user_id) {
+            if (side === "buy") {
+              // We're buying, seller gets USD
+              const { data: seller } = await supabase.from("profiles").select("balance").eq("id", order.user_id).single();
+              if (seller) {
+                await supabase.from("profiles").update({ 
+                  balance: parseFloat(String(seller.balance)) + (matchPrice * matchAmount) 
+                }).eq("id", order.user_id);
+              }
+            } else {
+              // We're selling, buyer gets tokens
+              const { data: buyerHolding } = await supabase.from("holdings")
+                .select("*").eq("user_id", order.user_id).eq("token_id", token.id).single();
+              
+              const currentAmount = buyerHolding ? parseFloat(String(buyerHolding.amount)) : 0;
+              await supabase.from("holdings").upsert({
+                user_id: order.user_id,
+                token_id: token.id,
+                amount: currentAmount + matchAmount,
+                buy_price: matchPrice,
+              }, { onConflict: 'user_id,token_id' });
+            }
+          }
+        }
+        
+        if (matchedAmount > 0) {
+          avgPrice = totalCost / matchedAmount;
+        }
+      }
+
+      // Update our balance
+      const newBalance = side === "buy" ? balance - (avgPrice * tokenAmountAfterFee) : balance + (avgPrice * tokenAmount);
       await supabase.from("profiles").update({ balance: newBalance }).eq("id", userId);
 
       // Update holdings with fee
@@ -152,7 +242,7 @@ export const TradePanel = ({
       const newAmount = side === "buy" ? currentAmount + tokenAmountAfterFee : currentAmount - tokenAmount;
 
       if (newAmount > 0.00000001) {
-        const buyPrice = side === "buy" ? orderPrice : (holding ? holding.buy_price || orderPrice : orderPrice);
+        const buyPrice = side === "buy" ? avgPrice : (holding ? holding.buy_price || avgPrice : avgPrice);
         await supabase.from("holdings").upsert({
           user_id: userId,
           token_id: token.id,
@@ -170,28 +260,29 @@ export const TradePanel = ({
         token_id: token.id,
         buyer_id: side === "buy" ? userId : null,
         seller_id: side === "sell" ? userId : null,
-        price: orderPrice,
+        price: avgPrice,
         amount: tokenAmountAfterFee,
-        total,
+        total: avgPrice * tokenAmountAfterFee,
       });
 
-      // Update token current price and market cap
-      const { data: tokenData } = await supabase.from("tokens").select("total_supply").eq("id", token.id).single();
-      const marketCap = tokenData ? orderPrice * parseFloat(String(tokenData.total_supply)) : 0;
+      // Update token current price and market cap - INSTANT PUMP/DUMP
+      const { data: tokenData } = await supabase.from("tokens").select("total_supply, volume_24h").eq("id", token.id).single();
+      const marketCap = tokenData ? avgPrice * parseFloat(String(tokenData.total_supply)) : 0;
       
       await supabase.from("tokens").update({
-        current_price: orderPrice,
+        current_price: avgPrice,
         market_cap: marketCap,
-        volume_24h: parseFloat(String(token.volume_24h || 0)) + total,
+        volume_24h: parseFloat(String(tokenData?.volume_24h || 0)) + total,
       }).eq("id", token.id);
 
-      toast.success(`${side === "buy" ? "Bought" : "Sold"} ${tokenAmountAfterFee.toFixed(8)} ${token.symbol}`);
+      toast.success(`${side === "buy" ? "Bought" : "Sold"} ${tokenAmountAfterFee.toFixed(8)} ${token.symbol} @ $${avgPrice.toFixed(8)}`);
     } else {
       toast.success("Limit order placed");
     }
 
+    // Clear amount but keep price (Binance style)
     setAmount("");
-    setPrice("");
+    // Price stays for limit orders
   };
 
   if (!token) {
@@ -248,14 +339,29 @@ export const TradePanel = ({
         {orderType === "limit" && (
           <div>
             <label className="text-xs text-muted-foreground mb-1 block">Price</label>
-            <Input
-              type="number"
-              placeholder="0.00000000"
-              step="0.00000001"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              className="h-9"
-            />
+            <div className="relative">
+              <Input
+                type="text"
+                placeholder="0.000000000000"
+                value={price}
+                onChange={(e) => {
+                  // Allow up to 12 decimal places
+                  const val = e.target.value;
+                  if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
+                    setPrice(val);
+                  }
+                }}
+                className="h-9 pr-8"
+              />
+              {price && (
+                <button
+                  onClick={clearPrice}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-danger transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -282,14 +388,21 @@ export const TradePanel = ({
             </div>
           </div>
           <Input
-            type="number"
+            type="text"
             placeholder="0.00000000"
-            step="0.00000001"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (/^\d*\.?\d{0,8}$/.test(val) || val === "") {
+                setAmount(val);
+              }
+            }}
             className="h-9"
           />
           <div className="flex gap-2 mt-2">
+            <button onClick={() => handlePercentage(1)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80">
+              1%
+            </button>
             <button onClick={() => handlePercentage(25)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80">
               25%
             </button>
