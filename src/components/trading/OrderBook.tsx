@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowUp, ArrowDown } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
@@ -23,12 +23,9 @@ export const OrderBook = ({
   const [lastPrice, setLastPrice] = useState<number>(0);
   const [priceChange, setPriceChange] = useState<"up" | "down" | null>(null);
   const [userOrders, setUserOrders] = useState<Set<string>>(new Set());
-  const initialLoadDone = useRef(false);
 
   useEffect(() => {
     if (!token?.id) return;
-    
-    initialLoadDone.current = false;
     loadOrders();
 
     // Refresh every 2 seconds for real-time feel
@@ -84,7 +81,6 @@ export const OrderBook = ({
       })).filter(o => o.amount > 0);
 
       setOrders(mappedOrders);
-      initialLoadDone.current = true;
       
       const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
       setUserOrders(userOrderIds);
@@ -114,12 +110,12 @@ export const OrderBook = ({
     const sellArray = Array.from(sellGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => a.price - b.price)
-      .slice(0, 20);
+      .slice(0, 15);
 
     const buyArray = Array.from(buyGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => b.price - a.price)
-      .slice(0, 20);
+      .slice(0, 15);
 
     return { sellOrders: sellArray, buyOrders: buyArray };
   }, [orders]);
@@ -176,7 +172,7 @@ export const OrderBook = ({
                 />
                 
                 {hasUserOrder && (
-                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />
                 )}
                 <span className="text-danger font-mono relative z-10">{formatPrice(order.price)}</span>
                 <span className="font-mono text-right relative z-10">{formatNumber(order.amount, 4)}</span>
@@ -219,7 +215,7 @@ export const OrderBook = ({
                 />
                 
                 {hasUserOrder && (
-                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />
                 )}
                 <span className="text-success font-mono relative z-10">{formatPrice(order.price)}</span>
                 <span className="font-mono text-right relative z-10">{formatNumber(order.amount, 4)}</span>
@@ -227,6 +223,12 @@ export const OrderBook = ({
               </div>
             );
           })}
+          
+          {groupedOrders.buyOrders.length === 0 && groupedOrders.sellOrders.length === 0 && (
+            <div className="flex items-center justify-center h-full text-muted-foreground text-xs">
+              Waiting for orders...
+            </div>
+          )}
         </div>
       </div>
     </div>

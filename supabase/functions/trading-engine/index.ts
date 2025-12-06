@@ -26,8 +26,6 @@ serve(async (req) => {
       });
     }
 
-    let totalMatches = 0;
-
     for (const token of tokens) {
       // Get open orders for this token
       const { data: buyOrders } = await supabaseClient
@@ -37,7 +35,7 @@ serve(async (req) => {
         .eq('side', 'buy')
         .eq('status', 'open')
         .order('price', { ascending: false })
-        .limit(50);
+        .limit(10);
 
       const { data: sellOrders } = await supabaseClient
         .from('orders')
@@ -46,11 +44,11 @@ serve(async (req) => {
         .eq('side', 'sell')
         .eq('status', 'open')
         .order('price', { ascending: true })
-        .limit(50);
+        .limit(10);
 
       if (!buyOrders || !sellOrders) continue;
 
-      // Match orders - real money movement
+      // Match orders
       for (const buyOrder of buyOrders) {
         for (const sellOrder of sellOrders) {
           const buyPrice = parseFloat(String(buyOrder.price));
@@ -58,15 +56,15 @@ serve(async (req) => {
 
           if (buyPrice >= sellPrice) {
             const matchPrice = (buyPrice + sellPrice) / 2;
-            const buyRemaining = parseFloat(String(buyOrder.amount)) - parseFloat(String(buyOrder.filled_amount || 0));
-            const sellRemaining = parseFloat(String(sellOrder.amount)) - parseFloat(String(sellOrder.filled_amount || 0));
-            const matchAmount = Math.min(buyRemaining, sellRemaining);
+            const matchAmount = Math.min(
+              parseFloat(String(buyOrder.amount)) - parseFloat(String(buyOrder.filled_amount)),
+              parseFloat(String(sellOrder.amount)) - parseFloat(String(sellOrder.filled_amount))
+            );
 
-            if (matchAmount > 0.00000001) {
+            if (matchAmount > 0) {
               const total = matchPrice * matchAmount;
-              totalMatches++;
 
-              // Create trade record
+              // Create trade
               await supabaseClient.from('trades').insert({
                 token_id: token.id,
                 buyer_id: buyOrder.user_id,
@@ -77,8 +75,8 @@ serve(async (req) => {
               });
 
               // Update orders
-              const newBuyFilled = parseFloat(String(buyOrder.filled_amount || 0)) + matchAmount;
-              const newSellFilled = parseFloat(String(sellOrder.filled_amount || 0)) + matchAmount;
+              const newBuyFilled = parseFloat(String(buyOrder.filled_amount)) + matchAmount;
+              const newSellFilled = parseFloat(String(sellOrder.filled_amount)) + matchAmount;
 
               await supabaseClient
                 .from('orders')
@@ -96,26 +94,31 @@ serve(async (req) => {
                 })
                 .eq('id', sellOrder.id);
 
-              // REAL MONEY MOVEMENT - Update buyer
-              if (buyOrder.user_id) {
-                // Check if buyer is a bot (users table) or real user (profiles table)
-                const { data: botBuyer } = await supabaseClient
-                  .from('users')
-                  .select('balance')
-                  .eq('id', buyOrder.user_id)
-                  .single();
+              // Update user balances
+              const { data: buyer } = await supabaseClient
+                .from('profiles')
+                .select('balance')
+                .eq('id', buyOrder.user_id)
+                .single();
 
-                if (botBuyer) {
-                  // Bot buyer - update users table
-                  await supabaseClient
-                    .from('users')
-                    .update({ balance: parseFloat(String(botBuyer.balance)) - total })
-                    .eq('id', buyOrder.user_id);
-                } else {
-                  // Real user - already deducted when placing limit order
-                }
+              const { data: seller } = await supabaseClient
+                .from('profiles')
+                .select('balance')
+                .eq('id', sellOrder.user_id)
+                .single();
 
-                // Update buyer holdings
+              if (buyer && seller) {
+                await supabaseClient
+                  .from('profiles')
+                  .update({ balance: parseFloat(String(buyer.balance)) - total })
+                  .eq('id', buyOrder.user_id);
+
+                await supabaseClient
+                  .from('profiles')
+                  .update({ balance: parseFloat(String(seller.balance)) + total })
+                  .eq('id', sellOrder.user_id);
+                
+                // Update holdings for buyer
                 const { data: buyerHolding } = await supabaseClient
                   .from('holdings')
                   .select('*')
@@ -124,12 +127,12 @@ serve(async (req) => {
                   .single();
 
                 if (buyerHolding) {
-                  const newAmount = parseFloat(String(buyerHolding.amount)) + matchAmount;
-                  const newAvgPrice = ((parseFloat(String(buyerHolding.amount)) * parseFloat(String(buyerHolding.buy_price || matchPrice))) + (matchAmount * matchPrice)) / newAmount;
-                  
                   await supabaseClient
                     .from('holdings')
-                    .update({ amount: newAmount, buy_price: newAvgPrice })
+                    .update({ 
+                      amount: parseFloat(String(buyerHolding.amount)) + matchAmount,
+                      buy_price: matchPrice
+                    })
                     .eq('user_id', buyOrder.user_id)
                     .eq('token_id', token.id);
                 } else {
@@ -142,40 +145,8 @@ serve(async (req) => {
                       buy_price: matchPrice,
                     });
                 }
-              }
 
-              // REAL MONEY MOVEMENT - Update seller
-              if (sellOrder.user_id) {
-                // Check if seller is a bot (users table) or real user (profiles table)
-                const { data: botSeller } = await supabaseClient
-                  .from('users')
-                  .select('balance')
-                  .eq('id', sellOrder.user_id)
-                  .single();
-
-                if (botSeller) {
-                  // Bot seller - update users table and gets USD
-                  await supabaseClient
-                    .from('users')
-                    .update({ balance: parseFloat(String(botSeller.balance)) + total })
-                    .eq('id', sellOrder.user_id);
-                } else {
-                  // Real user seller - add USD to their profile
-                  const { data: realSeller } = await supabaseClient
-                    .from('profiles')
-                    .select('balance')
-                    .eq('id', sellOrder.user_id)
-                    .single();
-                    
-                  if (realSeller) {
-                    await supabaseClient
-                      .from('profiles')
-                      .update({ balance: parseFloat(String(realSeller.balance)) + total })
-                      .eq('id', sellOrder.user_id);
-                  }
-                }
-
-                // Update seller holdings (already deducted when placing limit sell)
+                // Update holdings for seller
                 const { data: sellerHolding } = await supabaseClient
                   .from('holdings')
                   .select('*')
@@ -201,7 +172,7 @@ serve(async (req) => {
                 }
               }
 
-              // Update token metrics - INSTANT PRICE UPDATE
+              // Update token metrics (Market Cap = Current Price × Total Supply)
               const totalSupply = parseFloat(String(token.total_supply || 0));
               const marketCap = matchPrice * totalSupply;
               
@@ -213,17 +184,13 @@ serve(async (req) => {
                   volume_24h: parseFloat(String(token.volume_24h || 0)) + total,
                 })
                 .eq('id', token.id);
-
-              // Update local references for next iteration
-              buyOrder.filled_amount = newBuyFilled;
-              sellOrder.filled_amount = newSellFilled;
             }
           }
         }
       }
     }
 
-    return new Response(JSON.stringify({ success: true, matches: totalMatches }), {
+    return new Response(JSON.stringify({ success: true }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (error) {
