@@ -25,16 +25,12 @@ export const TradingChart = ({ token }: { token: any }) => {
   const lastX = useRef(0);
   const lastTouchDistance = useRef(0);
   const lastTapTime = useRef(0);
-  const touchStartX = useRef(0);
-  const touchStartY = useRef(0);
 
   useEffect(() => {
     if (!token?.id) return;
 
     setCandles([]);
-    setZoom(1);
-    setPan(0);
-
+    
     loadCandles();
 
     const refreshInterval = timeframe === '1m' ? 5000 : timeframe === '5m' ? 15000 : 60000;
@@ -68,14 +64,22 @@ export const TradingChart = ({ token }: { token: any }) => {
       .limit(200);
 
     if (data && data.length > 0) {
-      setCandles(data.map(c => ({
+      const mappedCandles = data.map(c => ({
         timestamp: c.timestamp,
         open_price: parseFloat(String(c.open_price)),
         high_price: parseFloat(String(c.high_price)),
         low_price: parseFloat(String(c.low_price)),
         close_price: parseFloat(String(c.close_price)),
         volume: parseFloat(String(c.volume)),
-      })));
+      }));
+      
+      setCandles(mappedCandles);
+      
+      // Auto-zoom to show last 2-4 hours (around 120-240 candles for 1m)
+      const optimalCandleCount = timeframe === '1m' ? 120 : timeframe === '5m' ? 48 : timeframe === '15m' ? 16 : 8;
+      const autoZoom = Math.max(1, mappedCandles.length / optimalCandleCount);
+      setZoom(autoZoom);
+      setPan(Math.max(0, mappedCandles.length - optimalCandleCount));
     }
   };
 
@@ -138,6 +142,14 @@ export const TradingChart = ({ token }: { token: any }) => {
       const lowY = chartHeight - ((candle.low_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
 
       const isGreen = candle.close_price >= candle.open_price;
+      const isLastCandle = i === displayCandles.length - 1;
+      
+      // Highlight last candle with glow
+      if (isLastCandle) {
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
+      }
+      
       ctx.fillStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
       ctx.strokeStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
 
@@ -152,14 +164,22 @@ export const TradingChart = ({ token }: { token: any }) => {
       const bodyTop = Math.min(openY, closeY);
       const bodyHeight = Math.abs(closeY - openY) || 1;
       ctx.fillRect(x, bodyTop, candleWidth, bodyHeight);
+      
+      ctx.shadowBlur = 0;
     });
 
-    // Current price line
+    // Current price line (neon effect)
     if (candles.length > 0) {
       const lastCandle = candles[candles.length - 1];
       const priceY = chartHeight - ((lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
 
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+      const isUp = lastCandle.close_price >= lastCandle.open_price;
+      const lineColor = isUp ? "hsl(142, 76%, 50%)" : "hsl(0, 84%, 60%)";
+      
+      // Glow effect
+      ctx.shadowBlur = 4;
+      ctx.shadowColor = lineColor;
+      ctx.strokeStyle = lineColor;
       ctx.lineWidth = 1;
       ctx.setLineDash([5, 5]);
       ctx.beginPath();
@@ -167,8 +187,9 @@ export const TradingChart = ({ token }: { token: any }) => {
       ctx.lineTo(width, priceY);
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.shadowBlur = 0;
 
-      const isUp = lastCandle.close_price >= lastCandle.open_price;
+      // Price label
       ctx.fillStyle = isUp ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
       ctx.fillRect(width - 85, priceY - 10, 80, 20);
       ctx.fillStyle = "#fff";
@@ -211,37 +232,32 @@ export const TradingChart = ({ token }: { token: any }) => {
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (e.touches.length === 1) {
-      // Single touch - drag
       isDragging.current = true;
       lastX.current = e.touches[0].clientX;
-      touchStartX.current = e.touches[0].clientX;
-      touchStartY.current = e.touches[0].clientY;
       
       // Double tap detection
       const now = Date.now();
       if (now - lastTapTime.current < 300) {
-        // Double tap - zoom out
-        setZoom(1);
-        setPan(0);
+        // Double tap - reset zoom
+        const optimalCandleCount = timeframe === '1m' ? 120 : timeframe === '5m' ? 48 : 16;
+        setZoom(Math.max(1, candles.length / optimalCandleCount));
+        setPan(Math.max(0, candles.length - optimalCandleCount));
       }
       lastTapTime.current = now;
     } else if (e.touches.length === 2) {
-      // Pinch zoom
       isDragging.current = false;
       lastTouchDistance.current = getTouchDistance(e.touches);
     }
-  }, []);
+  }, [timeframe, candles.length]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     e.preventDefault();
     
     if (e.touches.length === 1 && isDragging.current) {
-      // Single finger drag
       const dx = e.touches[0].clientX - lastX.current;
       lastX.current = e.touches[0].clientX;
       setPan(prev => Math.max(0, prev - (dx * zoom) / 8));
     } else if (e.touches.length === 2) {
-      // Pinch zoom
       const distance = getTouchDistance(e.touches);
       if (lastTouchDistance.current > 0) {
         const scale = distance / lastTouchDistance.current;
@@ -259,7 +275,11 @@ export const TradingChart = ({ token }: { token: any }) => {
   // Zoom buttons
   const zoomIn = () => setZoom(prev => Math.min(10, prev * 1.3));
   const zoomOut = () => setZoom(prev => Math.max(0.5, prev / 1.3));
-  const resetZoom = () => { setZoom(1); setPan(0); };
+  const resetZoom = () => { 
+    const optimalCandleCount = timeframe === '1m' ? 120 : timeframe === '5m' ? 48 : 16;
+    setZoom(Math.max(1, candles.length / optimalCandleCount));
+    setPan(Math.max(0, candles.length - optimalCandleCount));
+  };
 
   if (!token) {
     return (
@@ -289,7 +309,7 @@ export const TradingChart = ({ token }: { token: any }) => {
           ))}
         </div>
         
-        {/* Zoom controls - visible on all devices */}
+        {/* Zoom controls */}
         <div className="flex items-center gap-1">
           <button
             onClick={zoomOut}
