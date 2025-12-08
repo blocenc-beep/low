@@ -28,8 +28,8 @@ export const OrderBook = ({
     if (!token?.id) return;
     loadOrders();
 
-    // Refresh every 1 second for real-time feel
-    const interval = setInterval(loadOrders, 1000);
+    // Refresh every 2 seconds
+    const interval = setInterval(loadOrders, 2000);
 
     const ordersChannel = supabase.channel(`orders-${token.id}`).on("postgres_changes", {
       event: "*",
@@ -87,14 +87,13 @@ export const OrderBook = ({
     }
   };
 
-  // Group orders by price level (like Binance)
+  // Group orders by price level
   const groupedOrders = useMemo(() => {
     const sellGroups = new Map<number, { amount: number; total: number; orders: Order[] }>();
     const buyGroups = new Map<number, { amount: number; total: number; orders: Order[] }>();
 
     orders.forEach(order => {
-      // Round price to 6 decimal places for grouping
-      const roundedPrice = Math.round(order.price * 1000000) / 1000000;
+      const roundedPrice = Math.round(order.price * 100000000) / 100000000;
       const map = order.side === "sell" ? sellGroups : buyGroups;
       
       if (!map.has(roundedPrice)) {
@@ -106,16 +105,15 @@ export const OrderBook = ({
       group.orders.push(order);
     });
 
-    // Convert to sorted arrays
     const sellArray = Array.from(sellGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => a.price - b.price)
-      .slice(0, 15);
+      .slice(0, 12);
 
     const buyArray = Array.from(buyGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => b.price - a.price)
-      .slice(0, 15);
+      .slice(0, 12);
 
     return { sellOrders: sellArray, buyOrders: buyArray };
   }, [orders]);
@@ -134,10 +132,8 @@ export const OrderBook = ({
     );
   }
 
-  const currentPrice = parseFloat(token.current_price);
+  const currentPrice = parseFloat(token.current_price || token.market_price || 0);
   const displayPrice = lastPrice || currentPrice;
-
-  // Calculate max totals for bar visualization
   const maxSellTotal = Math.max(...groupedOrders.sellOrders.map(o => o.total), 1);
   const maxBuyTotal = Math.max(...groupedOrders.buyOrders.map(o => o.total), 1);
 
@@ -165,7 +161,6 @@ export const OrderBook = ({
                 className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
                 onClick={() => handlePriceClick(order.price)}
               >
-                {/* Background bar */}
                 <div 
                   className="absolute inset-y-0 right-0 bg-danger/10"
                   style={{ width: `${barWidth}%` }}
@@ -175,7 +170,7 @@ export const OrderBook = ({
                   <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />
                 )}
                 <span className="text-danger font-mono relative z-10">{formatPrice(order.price)}</span>
-                <span className="font-mono text-right relative z-10">{formatNumber(order.amount, 4)}</span>
+                <span className="font-mono text-right relative z-10">{formatNumber(order.amount, 2)}</span>
                 <span className="font-mono text-right text-muted-foreground relative z-10">${formatNumber(order.total, 2)}</span>
               </div>
             );
@@ -183,7 +178,7 @@ export const OrderBook = ({
 
           {/* Current Price Display */}
           {token && (
-            <div className="px-3 py-2 font-bold text-lg border-y border-border flex items-center justify-between my-1">
+            <div className="px-3 py-2 font-bold text-base border-y border-border flex items-center justify-between my-1">
               <div className="flex items-center gap-2">
                 <span className={priceChange === "up" ? "text-success" : priceChange === "down" ? "text-danger" : "text-foreground"}>
                   {formatPrice(displayPrice)}
@@ -192,7 +187,7 @@ export const OrderBook = ({
                 {priceChange === "down" && <ArrowDown className="w-4 h-4 text-danger animate-bounce" />}
               </div>
               <span className="text-xs text-muted-foreground font-normal">
-                ${formatNumber(displayPrice, 2)}
+                ${formatNumber(displayPrice, 4)}
               </span>
             </div>
           )}
@@ -208,7 +203,6 @@ export const OrderBook = ({
                 className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
                 onClick={() => handlePriceClick(order.price)}
               >
-                {/* Background bar */}
                 <div 
                   className="absolute inset-y-0 right-0 bg-success/10"
                   style={{ width: `${barWidth}%` }}
@@ -218,17 +212,17 @@ export const OrderBook = ({
                   <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />
                 )}
                 <span className="text-success font-mono relative z-10">{formatPrice(order.price)}</span>
-                <span className="font-mono text-right relative z-10">{formatNumber(order.amount, 4)}</span>
+                <span className="font-mono text-right relative z-10">{formatNumber(order.amount, 2)}</span>
                 <span className="font-mono text-right text-muted-foreground relative z-10">${formatNumber(order.total, 2)}</span>
               </div>
             );
           })}
           
-          {/* Show loading state only briefly, then show empty orderbook */}
+          {/* Empty state - no waiting message */}
           {groupedOrders.buyOrders.length === 0 && groupedOrders.sellOrders.length === 0 && (
-            <div className="flex items-center justify-center h-20 text-muted-foreground text-xs">
-              <div className="text-center">
-                <div className="animate-pulse">Loading orders...</div>
+            <div className="flex items-center justify-center h-16 text-muted-foreground text-xs">
+              <div className="text-center opacity-50">
+                Orders loading...
               </div>
             </div>
           )}

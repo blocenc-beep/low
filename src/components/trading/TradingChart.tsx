@@ -17,9 +17,8 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
   const containerRef = useRef<HTMLDivElement>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [timeframe, setTimeframe] = useState("1m");
-  const [zoom, setZoom] = useState(2); // Default zoom to show last 2-4 hours clearly
+  const [zoom, setZoom] = useState(1); // 1 = show 10-20 candles default
   const [pan, setPan] = useState(0);
-  const [containerHeight, setContainerHeight] = useState(300);
   const [countdown, setCountdown] = useState("");
   
   // Touch handling refs
@@ -41,7 +40,7 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       const diff = endTime - now;
 
       if (diff <= 0) {
-        setCountdown("Launching...");
+        setCountdown("");
         return;
       }
 
@@ -56,28 +55,12 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     return () => clearInterval(interval);
   }, [token?.launch_pool_active, token?.launch_pool_end_time]);
 
-  // Fix mobile height issue - set fixed height based on container
-  useEffect(() => {
-    if (!containerRef.current) return;
-    
-    const updateHeight = () => {
-      if (containerRef.current) {
-        const rect = containerRef.current.getBoundingClientRect();
-        // Fix: Use min height to prevent growing
-        setContainerHeight(Math.min(rect.height, 400));
-      }
-    };
-    
-    updateHeight();
-    window.addEventListener('resize', updateHeight);
-    return () => window.removeEventListener('resize', updateHeight);
-  }, []);
-
   useEffect(() => {
     if (!token?.id) return;
 
     setCandles([]);
     setPan(0);
+    setZoom(1); // Reset zoom for new token
 
     loadCandles();
 
@@ -134,9 +117,8 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
     
-    // Fixed dimensions to prevent growing
     const width = rect.width;
-    const height = Math.min(rect.height, containerHeight - 50);
+    const height = rect.height;
     
     canvas.width = width * dpr;
     canvas.height = height * dpr;
@@ -144,8 +126,10 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
 
     ctx.clearRect(0, 0, width, height);
 
-    const visibleCandles = Math.floor(candles.length / zoom);
-    const startIndex = Math.max(0, Math.min(candles.length - visibleCandles, Math.floor(pan)));
+    // Default zoom shows 10-20 candles clearly
+    const baseVisibleCandles = 15;
+    const visibleCandles = Math.max(5, Math.floor(baseVisibleCandles / zoom));
+    const startIndex = Math.max(0, Math.min(candles.length - visibleCandles, candles.length - visibleCandles + Math.floor(pan)));
     const endIndex = Math.min(candles.length, startIndex + visibleCandles);
     const displayCandles = candles.slice(startIndex, endIndex);
 
@@ -156,28 +140,28 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     const priceRange = maxPrice - minPrice || 1;
     const padding = priceRange * 0.1;
 
-    const candleWidth = Math.max(3, (width / displayCandles.length) - 2);
+    const candleWidth = Math.max(6, (width - 60) / displayCandles.length - 4);
     const chartHeight = height - 30;
 
     // Draw grid
     ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
     ctx.lineWidth = 1;
-    for (let i = 0; i <= 5; i++) {
-      const y = (chartHeight / 5) * i;
+    for (let i = 0; i <= 4; i++) {
+      const y = (chartHeight / 4) * i;
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(width, y);
       ctx.stroke();
 
-      const price = maxPrice + padding - ((priceRange + padding * 2) / 5) * i;
-      ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
-      ctx.font = "10px monospace";
-      ctx.fillText(formatPrice(price), 5, y + 12);
+      const price = maxPrice + padding - ((priceRange + padding * 2) / 4) * i;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
+      ctx.font = "9px monospace";
+      ctx.fillText(formatPrice(price), 5, y + 10);
     }
 
-    // Draw candles (no extra glow)
+    // Draw candles (no effects)
     displayCandles.forEach((candle, i) => {
-      const x = i * (candleWidth + 2);
+      const x = 40 + i * (candleWidth + 4);
       const openY = chartHeight - ((candle.open_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
       const closeY = chartHeight - ((candle.close_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
       const highY = chartHeight - ((candle.high_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
@@ -200,33 +184,33 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       ctx.fillRect(x, bodyTop, candleWidth, bodyHeight);
     });
 
-    // Current price line (simple dashed line, NO background box)
+    // Current price line (simple dashed line, NO background)
     if (candles.length > 0) {
       const lastCandle = candles[candles.length - 1];
       const priceY = chartHeight - ((lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
 
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
       ctx.lineWidth = 1;
-      ctx.setLineDash([4, 4]);
+      ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(0, priceY);
       ctx.lineTo(width, priceY);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Price text only (no background)
+      // Price text only (no background box)
       const isUp = lastCandle.close_price >= lastCandle.open_price;
       ctx.fillStyle = isUp ? "hsl(142, 76%, 50%)" : "hsl(0, 84%, 65%)";
-      ctx.font = "11px monospace";
-      ctx.fillText(formatPrice(lastCandle.close_price), width - 75, priceY + 4);
+      ctx.font = "bold 10px monospace";
+      ctx.fillText(formatPrice(lastCandle.close_price), width - 65, priceY - 3);
     }
-  }, [candles, zoom, pan, containerHeight]);
+  }, [candles, zoom, pan]);
 
   // Mouse wheel zoom
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
     const delta = e.deltaY > 0 ? 0.9 : 1.1;
-    setZoom(prev => Math.max(0.5, Math.min(10, prev * delta)));
+    setZoom(prev => Math.max(0.3, Math.min(5, prev * delta)));
   }, []);
 
   // Mouse drag
@@ -239,8 +223,8 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     if (!isDragging.current) return;
     const dx = e.clientX - lastX.current;
     lastX.current = e.clientX;
-    setPan(prev => Math.max(0, prev - (dx * zoom) / 10));
-  }, [zoom]);
+    setPan(prev => prev - (dx / 20));
+  }, []);
 
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
@@ -259,10 +243,10 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       isDragging.current = true;
       lastX.current = e.touches[0].clientX;
       
-      // Double tap detection
+      // Double tap detection - reset zoom
       const now = Date.now();
       if (now - lastTapTime.current < 300) {
-        setZoom(2);
+        setZoom(1);
         setPan(0);
       }
       lastTapTime.current = now;
@@ -278,16 +262,16 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     if (e.touches.length === 1 && isDragging.current) {
       const dx = e.touches[0].clientX - lastX.current;
       lastX.current = e.touches[0].clientX;
-      setPan(prev => Math.max(0, prev - (dx * zoom) / 8));
+      setPan(prev => prev - (dx / 15));
     } else if (e.touches.length === 2) {
       const distance = getTouchDistance(e.touches);
       if (lastTouchDistance.current > 0) {
         const scale = distance / lastTouchDistance.current;
-        setZoom(prev => Math.max(0.5, Math.min(10, prev * scale)));
+        setZoom(prev => Math.max(0.3, Math.min(5, prev * scale)));
       }
       lastTouchDistance.current = distance;
     }
-  }, [zoom]);
+  }, []);
 
   const handleTouchEnd = useCallback(() => {
     isDragging.current = false;
@@ -295,9 +279,9 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
   }, []);
 
   // Zoom buttons
-  const zoomIn = () => setZoom(prev => Math.min(10, prev * 1.3));
-  const zoomOut = () => setZoom(prev => Math.max(0.5, prev / 1.3));
-  const resetZoom = () => { setZoom(2); setPan(0); };
+  const zoomIn = () => setZoom(prev => Math.min(5, prev * 1.3));
+  const zoomOut = () => setZoom(prev => Math.max(0.3, prev / 1.3));
+  const resetZoom = () => { setZoom(1); setPan(0); };
 
   if (!token) {
     return (
@@ -307,23 +291,30 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     );
   }
 
+  const isLaunchPool = token?.launch_pool_active && token?.status === 'launch_pool';
+
   return (
-    <div ref={containerRef} className="h-full flex flex-col bg-card overflow-hidden" style={{ maxHeight: '400px' }}>
-      {/* Launch Pool Countdown */}
-      {token?.launch_pool_active && countdown && (
-        <div className="bg-warning/20 border-b border-warning/50 px-4 py-2 text-center">
-          <span className="text-warning font-bold text-lg">🚀 Launch Pool: {countdown}</span>
+    <div ref={containerRef} className="h-full flex flex-col bg-card overflow-hidden">
+      {/* Launch Pool - Show price and countdown */}
+      {isLaunchPool && countdown && (
+        <div className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 border-b border-amber-500/30 px-4 py-3 text-center">
+          <div className="text-2xl font-bold text-amber-400 mb-1">
+            ${formatPrice(parseFloat(token.market_price || token.current_price || 0))}
+          </div>
+          <div className="text-sm text-amber-300">
+            🚀 Launch Pool: <span className="font-mono">{countdown}</span>
+          </div>
         </div>
       )}
 
       {/* Timeframe buttons */}
-      <div className="flex items-center justify-between px-4 py-2 border-b border-border shrink-0">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-border shrink-0">
         <div className="flex gap-1 overflow-x-auto">
           {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => (
             <button
               key={tf}
               onClick={() => setTimeframe(tf)}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-all ${
+              className={`px-2 py-1 text-xs font-medium rounded transition-all ${
                 timeframe === tf
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground hover:bg-secondary"
@@ -338,54 +329,66 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
         <div className="flex items-center gap-1">
           <button
             onClick={zoomOut}
-            className="p-1.5 rounded bg-secondary hover:bg-secondary/80 text-foreground"
+            className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground"
           >
-            <Minus className="w-4 h-4" />
+            <Minus className="w-3 h-3" />
           </button>
           <button
             onClick={resetZoom}
-            className="p-1.5 rounded bg-secondary hover:bg-secondary/80 text-foreground"
+            className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground"
           >
-            <Maximize2 className="w-4 h-4" />
+            <Maximize2 className="w-3 h-3" />
           </button>
           <button
             onClick={zoomIn}
-            className="p-1.5 rounded bg-secondary hover:bg-secondary/80 text-foreground"
+            className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3 h-3" />
           </button>
         </div>
       </div>
 
-      {/* Chart canvas - fixed height */}
-      <div className="flex-1 p-2 relative touch-none overflow-hidden" style={{ minHeight: '200px', maxHeight: '350px' }}>
-        <canvas
-          ref={canvasRef}
-          className="w-full h-full cursor-grab active:cursor-grabbing"
-          style={{ touchAction: 'none', maxHeight: '100%' }}
-          onWheel={handleWheel}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-        />
+      {/* Chart canvas - FIXED HEIGHT for mobile */}
+      <div className="flex-1 p-2 relative touch-none" style={{ height: '250px', minHeight: '200px', maxHeight: '300px' }}>
+        {isLaunchPool && !candles.length ? (
+          // During launch pool with no candles, show waiting state
+          <div className="w-full h-full flex items-center justify-center text-muted-foreground">
+            <div className="text-center">
+              <div className="text-4xl font-bold text-amber-400 mb-2">
+                ${formatPrice(parseFloat(token.market_price || token.current_price || 0))}
+              </div>
+              <div className="text-sm">Trading starts after launch pool ends</div>
+            </div>
+          </div>
+        ) : (
+          <canvas
+            ref={canvasRef}
+            className="w-full h-full cursor-grab active:cursor-grabbing"
+            style={{ touchAction: 'none' }}
+            onWheel={handleWheel}
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUp}
+            onMouseLeave={handleMouseUp}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+          />
+        )}
         
-        {/* Mobile zoom buttons overlay */}
-        <div className="absolute bottom-4 right-4 flex flex-col gap-2 md:hidden">
+        {/* Mobile zoom buttons */}
+        <div className="absolute bottom-2 right-2 flex flex-col gap-1 md:hidden">
           <button
             onClick={zoomIn}
-            className="w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg"
+            className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg text-sm"
           >
-            <Plus className="w-5 h-5" />
+            +
           </button>
           <button
             onClick={zoomOut}
-            className="w-10 h-10 rounded-full bg-secondary text-foreground flex items-center justify-center shadow-lg border border-border"
+            className="w-8 h-8 rounded-full bg-secondary text-foreground flex items-center justify-center shadow-lg border border-border text-sm"
           >
-            <Minus className="w-5 h-5" />
+            -
           </button>
         </div>
       </div>
