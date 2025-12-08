@@ -28,7 +28,38 @@ const Trade = () => {
   const navigate = useNavigate();
   const clickTimeout = useRef<NodeJS.Timeout | null>(null);
   const clickCount = useRef(0);
+  const tokenInitialized = useRef(false);
   useTrading(); // Initialize trading system
+
+  // Restore token selection from localStorage on mount
+  useEffect(() => {
+    if (tokenInitialized.current) return;
+    
+    const savedTokenId = localStorage.getItem('nexus-selected-token');
+    if (savedTokenId) {
+      supabase
+        .from('tokens')
+        .select('*')
+        .eq('id', savedTokenId)
+        .single()
+        .then(({ data }) => {
+          if (data) {
+            setSelectedToken(data);
+          }
+          tokenInitialized.current = true;
+        });
+    } else {
+      tokenInitialized.current = true;
+    }
+  }, []);
+
+  // Save token selection to localStorage
+  const handleSelectToken = (token: any) => {
+    setSelectedToken(token);
+    if (token?.id) {
+      localStorage.setItem('nexus-selected-token', token.id);
+    }
+  };
 
   useEffect(() => {
     // Check auth status
@@ -147,7 +178,7 @@ const Trade = () => {
           <h1 className="text-xl font-bold cursor-pointer hover:opacity-80 transition-opacity" onClick={handleTitleClick}>
             Nexus Trade
           </h1>
-          <TokenSelector selectedToken={selectedToken} onSelectToken={setSelectedToken} userId={userId} />
+          <TokenSelector selectedToken={selectedToken} onSelectToken={handleSelectToken} userId={userId} />
           <Button variant="outline" size="sm" onClick={() => setSendMoneyOpen(true)} className="gap-1">
             <Send className="h-3 w-3" />
             <span className="text-xs">Send</span>
