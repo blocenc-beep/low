@@ -28,8 +28,8 @@ export const OrderBook = ({
     if (!token?.id) return;
     loadOrders();
 
-    // Refresh every 2 seconds for real-time feel
-    const interval = setInterval(loadOrders, 2000);
+    // Refresh every 1 second for real-time feel
+    const interval = setInterval(loadOrders, 1000);
 
     const ordersChannel = supabase.channel(`orders-${token.id}`).on("postgres_changes", {
       event: "*",
@@ -183,7 +183,7 @@ export const OrderBook = ({
 
           {/* Current Price Display */}
           {token && (
-            <div className="px-3 py-2 font-bold text-lg border-y border-border flex items-center justify-between my-1 bg-secondary/30">
+            <div className="px-3 py-2 font-bold text-lg border-y border-border flex items-center justify-between my-1">
               <div className="flex items-center gap-2">
                 <span className={priceChange === "up" ? "text-success" : priceChange === "down" ? "text-danger" : "text-foreground"}>
                   {formatPrice(displayPrice)}
@@ -224,9 +224,12 @@ export const OrderBook = ({
             );
           })}
           
+          {/* Show loading state only briefly, then show empty orderbook */}
           {groupedOrders.buyOrders.length === 0 && groupedOrders.sellOrders.length === 0 && (
-            <div className="flex items-center justify-center h-full text-muted-foreground text-xs">
-              Waiting for orders...
+            <div className="flex items-center justify-center h-20 text-muted-foreground text-xs">
+              <div className="text-center">
+                <div className="animate-pulse">Loading orders...</div>
+              </div>
             </div>
           )}
         </div>

@@ -4,97 +4,131 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Send } from "lucide-react";
+import { Send, Search } from "lucide-react";
 
 export const SendMoneyModal = ({ userId, open, setOpen }: { userId: string; open: boolean; setOpen: (open: boolean) => void }) => {
-  const [users, setUsers] = useState<any[]>([]);
-  const [search, setSearch] = useState("");
-  const [selectedUser, setSelectedUser] = useState<any>(null);
+  const [email, setEmail] = useState("");
   const [amount, setAmount] = useState("");
   const [loading, setLoading] = useState(false);
+  const [senderBalance, setSenderBalance] = useState(0);
 
   useEffect(() => {
-    if (open) {
-      loadUsers();
+    if (open && userId) {
+      loadSenderBalance();
     }
-  }, [open]);
+  }, [open, userId]);
 
-  const loadUsers = async () => {
+  const loadSenderBalance = async () => {
     const { data } = await supabase
       .from("profiles")
-      .select("*")
-      .neq("id", userId)
-      .order("created_at", { ascending: false });
-
+      .select("balance")
+      .eq("id", userId)
+      .single();
+    
     if (data) {
-      setUsers(data);
+      setSenderBalance(parseFloat(String(data.balance || 0)));
     }
   };
 
-  const filteredUsers = users.filter((user) =>
-    user.email.toLowerCase().includes(search.toLowerCase()) ||
-    user.id.toLowerCase().includes(search.toLowerCase())
-  );
-
   const handleSend = async () => {
-    if (!selectedUser || !amount) {
-      toast.error("Please select a user and enter amount");
+    if (!email.trim()) {
+      toast.error("Please enter recipient email");
       return;
     }
 
     const sendAmount = parseFloat(amount);
-    if (sendAmount <= 0) {
-      toast.error("Invalid amount");
+    if (!sendAmount || sendAmount <= 0) {
+      toast.error("Please enter a valid amount");
+      return;
+    }
+
+    if (sendAmount > senderBalance) {
+      toast.error("Insufficient balance");
       return;
     }
 
     setLoading(true);
 
     try {
-      // Check sender balance
-      const { data: senderProfile } = await supabase
+      // Find receiver by email
+      const { data: receiverProfile, error: findError } = await supabase
+        .from("profiles")
+        .select("id, balance, email")
+        .eq("email", email.trim().toLowerCase())
+        .single();
+
+      if (findError || !receiverProfile) {
+        toast.error("User not found with that email");
+        setLoading(false);
+        return;
+      }
+
+      if (receiverProfile.id === userId) {
+        toast.error("Cannot send money to yourself");
+        setLoading(false);
+        return;
+      }
+
+      // Get fresh sender balance
+      const { data: freshSender } = await supabase
         .from("profiles")
         .select("balance")
         .eq("id", userId)
         .single();
 
-      if (!senderProfile || parseFloat(String(senderProfile.balance)) < sendAmount) {
+      if (!freshSender) {
+        toast.error("Failed to verify balance");
+        setLoading(false);
+        return;
+      }
+
+      const currentSenderBalance = parseFloat(String(freshSender.balance || 0));
+      if (currentSenderBalance < sendAmount) {
         toast.error("Insufficient balance");
         setLoading(false);
         return;
       }
 
-      // Get receiver balance
-      const { data: receiverProfile } = await supabase
-        .from("profiles")
-        .select("balance")
-        .eq("id", selectedUser.id)
-        .single();
+      const receiverBalance = parseFloat(String(receiverProfile.balance || 0));
 
-      if (!receiverProfile) {
-        toast.error("Receiver not found");
+      // Deduct from sender
+      const { error: deductError } = await supabase
+        .from("profiles")
+        .update({ balance: currentSenderBalance - sendAmount })
+        .eq("id", userId);
+
+      if (deductError) {
+        console.error("Deduct error:", deductError);
+        toast.error("Failed to send money");
         setLoading(false);
         return;
       }
 
-      // Update both balances
-      await supabase
+      // Add to receiver
+      const { error: addError } = await supabase
         .from("profiles")
-        .update({ balance: parseFloat(String(senderProfile.balance)) - sendAmount })
-        .eq("id", userId);
+        .update({ balance: receiverBalance + sendAmount })
+        .eq("id", receiverProfile.id);
 
-      await supabase
-        .from("profiles")
-        .update({ balance: parseFloat(String(receiverProfile.balance)) + sendAmount })
-        .eq("id", selectedUser.id);
+      if (addError) {
+        console.error("Add error:", addError);
+        // Rollback sender deduction
+        await supabase
+          .from("profiles")
+          .update({ balance: currentSenderBalance })
+          .eq("id", userId);
+        toast.error("Failed to send money");
+        setLoading(false);
+        return;
+      }
 
-      toast.success(`Sent $${sendAmount} to ${selectedUser.email}`);
+      toast.success(`Successfully sent $${sendAmount.toFixed(2)} to ${receiverProfile.email}`);
       setOpen(false);
       setAmount("");
-      setSearch("");
-      setSelectedUser(null);
+      setEmail("");
     } catch (error: any) {
-      toast.error(error.message);
+      console.error("Send error:", error);
+      toast.error(error.message || "Failed to send money");
     } finally {
       setLoading(false);
     }
@@ -102,52 +136,62 @@ export const SendMoneyModal = ({ userId, open, setOpen }: { userId: string; open
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Send Money</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <Send className="h-5 w-5" />
+            Send Money
+          </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-4">
-          <div>
-            <label className="text-sm font-medium mb-2 block">Search User</label>
-            <Input
-              placeholder="Email or User ID"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {search && filteredUsers.length > 0 && (
-              <div className="mt-2 max-h-40 overflow-y-auto border border-border rounded">
-                {filteredUsers.slice(0, 5).map((user) => (
-                  <button
-                    key={user.id}
-                    onClick={() => {
-                      setSelectedUser(user);
-                      setSearch(user.email);
-                    }}
-                    className="w-full p-2 text-left text-sm hover:bg-secondary/50 transition-colors"
-                  >
-                    <div className="font-medium">{user.email}</div>
-                    <div className="text-xs text-muted-foreground">ID: {user.id.slice(0, 8)}...</div>
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="text-sm text-muted-foreground">
+            Available Balance: <span className="text-foreground font-medium">${senderBalance.toFixed(2)}</span>
           </div>
-          {selectedUser && (
-            <div className="p-2 bg-secondary/50 rounded">
-              <div className="text-sm font-medium">Sending to:</div>
-              <div className="text-xs text-muted-foreground">{selectedUser.email}</div>
+          
+          <div>
+            <label className="text-sm font-medium mb-2 block">Recipient Email</label>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                type="email"
+                placeholder="Enter recipient's email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="pl-10"
+              />
             </div>
-          )}
+          </div>
+
           <div>
             <label className="text-sm font-medium mb-2 block">Amount (USD)</label>
             <Input
               type="number"
               placeholder="0.00"
+              min="0.01"
+              step="0.01"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
             />
           </div>
-          <Button onClick={handleSend} disabled={loading || !selectedUser} className="w-full">
+
+          {parseFloat(amount) > 0 && (
+            <div className="p-3 bg-secondary/50 rounded-lg text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Amount to send:</span>
+                <span className="font-medium">${parseFloat(amount).toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between mt-1">
+                <span className="text-muted-foreground">Balance after:</span>
+                <span className="font-medium">${(senderBalance - parseFloat(amount || "0")).toFixed(2)}</span>
+              </div>
+            </div>
+          )}
+
+          <Button 
+            onClick={handleSend} 
+            disabled={loading || !email.trim() || !parseFloat(amount)} 
+            className="w-full"
+          >
             <Send className="h-4 w-4 mr-2" />
             {loading ? "Sending..." : "Send Money"}
           </Button>

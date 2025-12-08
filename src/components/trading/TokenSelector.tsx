@@ -11,6 +11,7 @@ import {
 
 const formatNumber = (num: string | number) => {
   const value = typeof num === "string" ? parseFloat(num) : num;
+  if (value >= 1e12) return `${(value / 1e12).toFixed(2)}T`;
   if (value >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
   if (value >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
   if (value >= 1e3) return `${(value / 1e3).toFixed(2)}K`;
@@ -19,7 +20,6 @@ const formatNumber = (num: string | number) => {
 
 export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => {
   const [tokens, setTokens] = useState<any[]>([]);
-  const [hasInitialized, setHasInitialized] = useState(false);
 
   useEffect(() => {
     loadTokens();
@@ -49,11 +49,8 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
     if (data && data.length > 0) {
       setTokens(data);
       
-      // Only auto-select first token on initial load
-      if (!selectedToken && !hasInitialized) {
-        onSelectToken(data[0]);
-        setHasInitialized(true);
-      }
+      // NO auto-select - user chooses their token manually
+      // Token stays selected until user manually changes it
     }
   };
 
@@ -87,6 +84,9 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
               <div className="flex items-center justify-between w-full">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold">{token.symbol}/USDT</span>
+                  {token.launch_pool_active && (
+                    <span className="text-xs bg-warning/20 text-warning px-2 py-0.5 rounded">🚀 Launch</span>
+                  )}
                   {token.creator_id === userId && (
                     <button
                       onClick={async (e) => {
@@ -109,9 +109,6 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
                 <span>Supply: {formatNumber(token.total_supply)}</span>
                 <span>Reserve: {ownerReservePercent}%</span>
                 <span>Price: ${parseFloat(token.market_price || token.current_price).toFixed(8)}</span>
-                {token.launch_pool_active && (
-                  <span className="text-warning font-semibold">🚀 Launch Pool</span>
-                )}
               </div>
             </DropdownMenuItem>
           );
