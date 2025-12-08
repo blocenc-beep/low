@@ -12,27 +12,71 @@ interface Candle {
   volume: number;
 }
 
-export const TradingChart = ({ token }: { token: any }) => {
+export const TradingChart = ({ token, showCountdown }: { token: any; showCountdown?: boolean }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [timeframe, setTimeframe] = useState("1m");
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(2); // Default zoom to show last 2-4 hours clearly
   const [pan, setPan] = useState(0);
+  const [containerHeight, setContainerHeight] = useState(300);
+  const [countdown, setCountdown] = useState("");
   
   // Touch handling refs
   const isDragging = useRef(false);
   const lastX = useRef(0);
   const lastTouchDistance = useRef(0);
   const lastTapTime = useRef(0);
-  const touchStartX = useRef(0);
-  const touchStartY = useRef(0);
+
+  // Countdown timer for launch pool
+  useEffect(() => {
+    if (!token?.launch_pool_active || !token?.launch_pool_end_time) {
+      setCountdown("");
+      return;
+    }
+
+    const updateCountdown = () => {
+      const endTime = new Date(token.launch_pool_end_time).getTime();
+      const now = Date.now();
+      const diff = endTime - now;
+
+      if (diff <= 0) {
+        setCountdown("Launching...");
+        return;
+      }
+
+      const hours = Math.floor(diff / (1000 * 60 * 60));
+      const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const secs = Math.floor((diff % (1000 * 60)) / 1000);
+      setCountdown(`${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
+    };
+
+    updateCountdown();
+    const interval = setInterval(updateCountdown, 1000);
+    return () => clearInterval(interval);
+  }, [token?.launch_pool_active, token?.launch_pool_end_time]);
+
+  // Fix mobile height issue - set fixed height based on container
+  useEffect(() => {
+    if (!containerRef.current) return;
+    
+    const updateHeight = () => {
+      if (containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        // Fix: Use min height to prevent growing
+        setContainerHeight(Math.min(rect.height, 400));
+      }
+    };
+    
+    updateHeight();
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, []);
 
   useEffect(() => {
     if (!token?.id) return;
 
     setCandles([]);
-    setZoom(1);
     setPan(0);
 
     loadCandles();
@@ -89,12 +133,14 @@ export const TradingChart = ({ token }: { token: any }) => {
 
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.scale(dpr, dpr);
-
+    
+    // Fixed dimensions to prevent growing
     const width = rect.width;
-    const height = rect.height;
+    const height = Math.min(rect.height, containerHeight - 50);
+    
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.scale(dpr, dpr);
 
     ctx.clearRect(0, 0, width, height);
 
@@ -111,7 +157,7 @@ export const TradingChart = ({ token }: { token: any }) => {
     const padding = priceRange * 0.1;
 
     const candleWidth = Math.max(3, (width / displayCandles.length) - 2);
-    const chartHeight = height - 40;
+    const chartHeight = height - 30;
 
     // Draw grid
     ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
@@ -129,7 +175,7 @@ export const TradingChart = ({ token }: { token: any }) => {
       ctx.fillText(formatPrice(price), 5, y + 12);
     }
 
-    // Draw candles
+    // Draw candles (no extra glow)
     displayCandles.forEach((candle, i) => {
       const x = i * (candleWidth + 2);
       const openY = chartHeight - ((candle.open_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
@@ -154,28 +200,27 @@ export const TradingChart = ({ token }: { token: any }) => {
       ctx.fillRect(x, bodyTop, candleWidth, bodyHeight);
     });
 
-    // Current price line
+    // Current price line (simple dashed line, NO background box)
     if (candles.length > 0) {
       const lastCandle = candles[candles.length - 1];
       const priceY = chartHeight - ((lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
 
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
       ctx.lineWidth = 1;
-      ctx.setLineDash([5, 5]);
+      ctx.setLineDash([4, 4]);
       ctx.beginPath();
       ctx.moveTo(0, priceY);
       ctx.lineTo(width, priceY);
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Price text only (no background)
       const isUp = lastCandle.close_price >= lastCandle.open_price;
-      ctx.fillStyle = isUp ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
-      ctx.fillRect(width - 85, priceY - 10, 80, 20);
-      ctx.fillStyle = "#fff";
+      ctx.fillStyle = isUp ? "hsl(142, 76%, 50%)" : "hsl(0, 84%, 65%)";
       ctx.font = "11px monospace";
-      ctx.fillText(formatPrice(lastCandle.close_price), width - 80, priceY + 4);
+      ctx.fillText(formatPrice(lastCandle.close_price), width - 75, priceY + 4);
     }
-  }, [candles, zoom, pan]);
+  }, [candles, zoom, pan, containerHeight]);
 
   // Mouse wheel zoom
   const handleWheel = useCallback((e: React.WheelEvent) => {
@@ -211,22 +256,17 @@ export const TradingChart = ({ token }: { token: any }) => {
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (e.touches.length === 1) {
-      // Single touch - drag
       isDragging.current = true;
       lastX.current = e.touches[0].clientX;
-      touchStartX.current = e.touches[0].clientX;
-      touchStartY.current = e.touches[0].clientY;
       
       // Double tap detection
       const now = Date.now();
       if (now - lastTapTime.current < 300) {
-        // Double tap - zoom out
-        setZoom(1);
+        setZoom(2);
         setPan(0);
       }
       lastTapTime.current = now;
     } else if (e.touches.length === 2) {
-      // Pinch zoom
       isDragging.current = false;
       lastTouchDistance.current = getTouchDistance(e.touches);
     }
@@ -236,12 +276,10 @@ export const TradingChart = ({ token }: { token: any }) => {
     e.preventDefault();
     
     if (e.touches.length === 1 && isDragging.current) {
-      // Single finger drag
       const dx = e.touches[0].clientX - lastX.current;
       lastX.current = e.touches[0].clientX;
       setPan(prev => Math.max(0, prev - (dx * zoom) / 8));
     } else if (e.touches.length === 2) {
-      // Pinch zoom
       const distance = getTouchDistance(e.touches);
       if (lastTouchDistance.current > 0) {
         const scale = distance / lastTouchDistance.current;
@@ -259,7 +297,7 @@ export const TradingChart = ({ token }: { token: any }) => {
   // Zoom buttons
   const zoomIn = () => setZoom(prev => Math.min(10, prev * 1.3));
   const zoomOut = () => setZoom(prev => Math.max(0.5, prev / 1.3));
-  const resetZoom = () => { setZoom(1); setPan(0); };
+  const resetZoom = () => { setZoom(2); setPan(0); };
 
   if (!token) {
     return (
@@ -270,9 +308,16 @@ export const TradingChart = ({ token }: { token: any }) => {
   }
 
   return (
-    <div ref={containerRef} className="h-full flex flex-col bg-card">
+    <div ref={containerRef} className="h-full flex flex-col bg-card overflow-hidden" style={{ maxHeight: '400px' }}>
+      {/* Launch Pool Countdown */}
+      {token?.launch_pool_active && countdown && (
+        <div className="bg-warning/20 border-b border-warning/50 px-4 py-2 text-center">
+          <span className="text-warning font-bold text-lg">🚀 Launch Pool: {countdown}</span>
+        </div>
+      )}
+
       {/* Timeframe buttons */}
-      <div className="flex items-center justify-between px-4 py-2 border-b border-border">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-border shrink-0">
         <div className="flex gap-1 overflow-x-auto">
           {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => (
             <button
@@ -289,7 +334,7 @@ export const TradingChart = ({ token }: { token: any }) => {
           ))}
         </div>
         
-        {/* Zoom controls - visible on all devices */}
+        {/* Zoom controls */}
         <div className="flex items-center gap-1">
           <button
             onClick={zoomOut}
@@ -312,12 +357,12 @@ export const TradingChart = ({ token }: { token: any }) => {
         </div>
       </div>
 
-      {/* Chart canvas */}
-      <div className="flex-1 p-2 relative touch-none">
+      {/* Chart canvas - fixed height */}
+      <div className="flex-1 p-2 relative touch-none overflow-hidden" style={{ minHeight: '200px', maxHeight: '350px' }}>
         <canvas
           ref={canvasRef}
           className="w-full h-full cursor-grab active:cursor-grabbing"
-          style={{ touchAction: 'none' }}
+          style={{ touchAction: 'none', maxHeight: '100%' }}
           onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}

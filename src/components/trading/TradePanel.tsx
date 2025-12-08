@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { X } from "lucide-react";
 
 export const TradePanel = ({ 
   token, 
@@ -24,7 +25,7 @@ export const TradePanel = ({
   // Listen for orderbook price clicks
   useEffect(() => {
     const handlePriceClick = (e: any) => {
-      setPrice(e.detail.toFixed(2));
+      setPrice(e.detail.toFixed(8));
       if (orderType === "market") {
         setOrderType("limit");
       }
@@ -35,7 +36,6 @@ export const TradePanel = ({
   }, [orderType]);
 
   const handlePercentage = (percent: number) => {
-    // Apply 0.1% fee
     const fee = 0.001;
     const effectivePercent = percent * (1 - fee);
     
@@ -91,6 +91,27 @@ export const TradePanel = ({
     const fee = 0.001;
     const tokenAmountAfterFee = tokenAmount * (1 - fee);
     const total = orderPrice * tokenAmount;
+
+    // SUPPLY CHECK: Cannot buy more than available circulating supply
+    if (side === "buy") {
+      const circulatingSupply = parseFloat(String(token.circulating_supply || token.total_supply));
+      const ownerReserve = parseFloat(String(token.owner_reserve || 0));
+      const availableSupply = circulatingSupply - ownerReserve;
+      
+      // Get total tokens held by all users
+      const { data: allHoldings } = await supabase
+        .from("holdings")
+        .select("amount")
+        .eq("token_id", token.id);
+      
+      const totalHeld = allHoldings?.reduce((sum, h) => sum + parseFloat(String(h.amount)), 0) || 0;
+      const availableToBuy = Math.max(0, availableSupply - totalHeld);
+      
+      if (tokenAmount > availableToBuy) {
+        toast.error(`Only ${availableToBuy.toFixed(4)} tokens available to buy`);
+        return;
+      }
+    }
 
     if (side === "buy" && total > balance) {
       toast.error("Insufficient balance");
@@ -188,9 +209,14 @@ export const TradePanel = ({
       toast.success(`${side === "buy" ? "Bought" : "Sold"} ${tokenAmountAfterFee.toFixed(8)} ${token.symbol}`);
     } else {
       toast.success("Limit order placed");
+      // Keep price after limit order (don't clear)
     }
 
     setAmount("");
+    // Don't clear price for limit orders
+  };
+
+  const clearPrice = () => {
     setPrice("");
   };
 
@@ -247,15 +273,31 @@ export const TradePanel = ({
       <div className="space-y-3">
         {orderType === "limit" && (
           <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Price</label>
-            <Input
-              type="number"
-              placeholder="0.00000000"
-              step="0.00000001"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              className="h-9"
-            />
+            <label className="text-xs text-muted-foreground mb-1 block">Price (up to 12 decimals)</label>
+            <div className="relative">
+              <Input
+                type="text"
+                inputMode="decimal"
+                placeholder="0.000000000000"
+                value={price}
+                onChange={(e) => {
+                  // Allow up to 12 decimal places
+                  const val = e.target.value;
+                  if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
+                    setPrice(val);
+                  }
+                }}
+                className="h-9 pr-8"
+              />
+              {price && (
+                <button
+                  onClick={clearPrice}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-danger transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -290,6 +332,9 @@ export const TradePanel = ({
             className="h-9"
           />
           <div className="flex gap-2 mt-2">
+            <button onClick={() => handlePercentage(1)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80">
+              1%
+            </button>
             <button onClick={() => handlePercentage(25)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80">
               25%
             </button>
