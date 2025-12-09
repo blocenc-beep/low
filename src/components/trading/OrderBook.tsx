@@ -28,8 +28,8 @@ export const OrderBook = ({
     if (!token?.id) return;
     loadOrders();
 
-    // Refresh every 2 seconds
-    const interval = setInterval(loadOrders, 2000);
+    // Refresh every 1 second for real-time updates
+    const interval = setInterval(loadOrders, 1000);
 
     const ordersChannel = supabase.channel(`orders-${token.id}`).on("postgres_changes", {
       event: "*",
@@ -50,6 +50,7 @@ export const OrderBook = ({
         setTimeout(() => setPriceChange(null), 2000);
       }
       setLastPrice(newPrice);
+      loadOrders(); // Refresh on new trade
     }).subscribe();
 
     return () => {
@@ -68,7 +69,7 @@ export const OrderBook = ({
       .eq("token_id", token.id)
       .eq("status", "open")
       .order("price", { ascending: false })
-      .limit(500);
+      .limit(200);
 
     if (data) {
       const mappedOrders = data.map(o => ({
@@ -87,7 +88,7 @@ export const OrderBook = ({
     }
   };
 
-  // Group orders by price level
+  // Group orders by price level - limit to 10 rows each side
   const groupedOrders = useMemo(() => {
     const sellGroups = new Map<number, { amount: number; total: number; orders: Order[] }>();
     const buyGroups = new Map<number, { amount: number; total: number; orders: Order[] }>();
@@ -108,15 +109,27 @@ export const OrderBook = ({
     const sellArray = Array.from(sellGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => a.price - b.price)
-      .slice(0, 12);
+      .slice(0, 10);
 
     const buyArray = Array.from(buyGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => b.price - a.price)
-      .slice(0, 12);
+      .slice(0, 10);
 
     return { sellOrders: sellArray, buyOrders: buyArray };
   }, [orders]);
+
+  // Calculate buyer/seller ratio
+  const buyerSellerRatio = useMemo(() => {
+    const totalBuy = groupedOrders.buyOrders.reduce((sum, o) => sum + o.total, 0);
+    const totalSell = groupedOrders.sellOrders.reduce((sum, o) => sum + o.total, 0);
+    const total = totalBuy + totalSell;
+    if (total === 0) return { buyPercent: 50, sellPercent: 50 };
+    return {
+      buyPercent: Math.round((totalBuy / total) * 100),
+      sellPercent: Math.round((totalSell / total) * 100),
+    };
+  }, [groupedOrders]);
 
   const handlePriceClick = (price: number) => {
     window.dispatchEvent(new CustomEvent("orderbook-price-click", {
@@ -139,8 +152,26 @@ export const OrderBook = ({
 
   return (
     <div className="h-full flex flex-col bg-card">
-      {/* Header */}
+      {/* Buyer/Seller Ratio Bar */}
       <div className="px-3 py-2 border-b border-border">
+        <div className="flex items-center justify-between text-xs mb-1">
+          <span className="text-success font-medium">Buyers {buyerSellerRatio.buyPercent}%</span>
+          <span className="text-danger font-medium">Sellers {buyerSellerRatio.sellPercent}%</span>
+        </div>
+        <div className="h-1.5 rounded-full overflow-hidden flex bg-muted">
+          <div 
+            className="bg-success transition-all duration-500"
+            style={{ width: `${buyerSellerRatio.buyPercent}%` }}
+          />
+          <div 
+            className="bg-danger transition-all duration-500"
+            style={{ width: `${buyerSellerRatio.sellPercent}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Header */}
+      <div className="px-3 py-1.5 border-b border-border">
         <div className="grid grid-cols-3 text-xs text-muted-foreground font-medium">
           <span>Price</span>
           <span className="text-right">Amount</span>
@@ -158,7 +189,7 @@ export const OrderBook = ({
             return (
               <div 
                 key={`sell-${order.price}-${idx}`} 
-                className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
+                className="grid grid-cols-3 px-3 py-0.5 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
                 onClick={() => handlePriceClick(order.price)}
               >
                 <div 
@@ -178,13 +209,13 @@ export const OrderBook = ({
 
           {/* Current Price Display */}
           {token && (
-            <div className="px-3 py-2 font-bold text-base border-y border-border flex items-center justify-between my-1">
+            <div className="px-3 py-1.5 font-bold text-sm border-y border-border flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className={priceChange === "up" ? "text-success" : priceChange === "down" ? "text-danger" : "text-foreground"}>
                   {formatPrice(displayPrice)}
                 </span>
-                {priceChange === "up" && <ArrowUp className="w-4 h-4 text-success animate-bounce" />}
-                {priceChange === "down" && <ArrowDown className="w-4 h-4 text-danger animate-bounce" />}
+                {priceChange === "up" && <ArrowUp className="w-3 h-3 text-success" />}
+                {priceChange === "down" && <ArrowDown className="w-3 h-3 text-danger" />}
               </div>
               <span className="text-xs text-muted-foreground font-normal">
                 ${formatNumber(displayPrice, 4)}
@@ -200,7 +231,7 @@ export const OrderBook = ({
             return (
               <div 
                 key={`buy-${order.price}-${idx}`} 
-                className="grid grid-cols-3 px-3 py-1 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
+                className="grid grid-cols-3 px-3 py-0.5 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
                 onClick={() => handlePriceClick(order.price)}
               >
                 <div 
@@ -217,15 +248,6 @@ export const OrderBook = ({
               </div>
             );
           })}
-          
-          {/* Empty state - no waiting message */}
-          {groupedOrders.buyOrders.length === 0 && groupedOrders.sellOrders.length === 0 && (
-            <div className="flex items-center justify-center h-16 text-muted-foreground text-xs">
-              <div className="text-center opacity-50">
-                Orders loading...
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>

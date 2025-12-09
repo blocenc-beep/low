@@ -1,16 +1,30 @@
 import { useEffect, useState } from "react";
-import { Info } from "lucide-react";
+import { Info, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
-export const TokenInfo = ({ token: initialToken }: { token: any }) => {
+export const TokenInfo = ({ 
+  token: initialToken, 
+  holding, 
+  isOwner 
+}: { 
+  token: any; 
+  holding?: any; 
+  isOwner?: boolean;
+}) => {
   const [token, setToken] = useState(initialToken);
   const [liquidity, setLiquidity] = useState(0);
+  const [showOwnerPanel, setShowOwnerPanel] = useState(false);
+  const [sellAmount, setSellAmount] = useState("");
+  const [sellPrice, setSellPrice] = useState("");
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     setToken(initialToken);
@@ -26,7 +40,6 @@ export const TokenInfo = ({ token: initialToken }: { token: any }) => {
       .eq("status", "open");
 
     if (orders) {
-      // Liquidity = Total USD value of all open limit orders (bids + asks)
       const totalLiq = orders.reduce((sum, order) => {
         const price = parseFloat(String(order.price || 0));
         const amount = parseFloat(String(order.amount || 0));
@@ -40,7 +53,6 @@ export const TokenInfo = ({ token: initialToken }: { token: any }) => {
 
   useEffect(() => {
     if (!initialToken?.id) return;
-
     calculateLiquidity();
 
     const channel = supabase
@@ -68,6 +80,54 @@ export const TokenInfo = ({ token: initialToken }: { token: any }) => {
     };
   }, [initialToken?.id]);
 
+  const handleOwnerSell = async () => {
+    if (!sellAmount || !sellPrice || !token) {
+      toast.error("Enter amount and price");
+      return;
+    }
+
+    const amount = parseFloat(sellAmount);
+    const price = parseFloat(sellPrice);
+    const currentHolding = holding ? parseFloat(holding.amount || 0) : 0;
+
+    if (amount <= 0 || price <= 0) {
+      toast.error("Invalid values");
+      return;
+    }
+
+    if (amount > currentHolding) {
+      toast.error(`Only ${currentHolding.toFixed(4)} tokens available`);
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const { error: orderError } = await supabase
+        .from("orders")
+        .insert({
+          user_id: token.creator_id,
+          token_id: token.id,
+          side: "sell",
+          order_type: "limit",
+          amount: amount,
+          price: price,
+          status: "open",
+        });
+
+      if (orderError) throw orderError;
+
+      toast.success(`Sell order placed for ${amount.toFixed(4)} ${token.symbol}`);
+      setSellAmount("");
+      setSellPrice("");
+      setShowOwnerPanel(false);
+    } catch (error: any) {
+      toast.error(error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   if (!token) return null;
 
   const formatNumber = (num: string | number) => {
@@ -78,53 +138,69 @@ export const TokenInfo = ({ token: initialToken }: { token: any }) => {
     return value.toFixed(2);
   };
 
+  const currentHolding = holding ? parseFloat(holding.amount || 0) : 0;
+
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="absolute top-2 right-2 h-8 w-8 rounded-full bg-secondary/50 hover:bg-secondary"
-        >
-          <Info className="h-4 w-4" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-72" align="end">
-        <div className="space-y-3">
-          <div>
-            <h4 className="font-semibold mb-2">{token.name} ({token.symbol})</h4>
+    <div className="absolute top-2 right-2 flex items-center gap-1">
+      {isOwner && currentHolding > 0 && (
+        <Popover open={showOwnerPanel} onOpenChange={setShowOwnerPanel}>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full bg-primary/20 hover:bg-primary/30">
+              <Lock className="h-4 w-4 text-primary" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-64" align="end">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Lock className="h-4 w-4 text-primary" />
+                <span className="font-semibold text-sm">Owner Reserve</span>
+              </div>
+              <div className="text-sm">
+                <span className="text-muted-foreground">Holdings: </span>
+                <span className="font-semibold">{currentHolding.toFixed(4)} {token.symbol}</span>
+              </div>
+              <div className="space-y-2">
+                <Input type="number" placeholder="Amount" value={sellAmount} onChange={(e) => setSellAmount(e.target.value)} className="h-8 text-sm" />
+                <Input type="number" placeholder="Price (USDT)" value={sellPrice} onChange={(e) => setSellPrice(e.target.value)} className="h-8 text-sm" />
+                <Button onClick={handleOwnerSell} disabled={loading} size="sm" className="w-full">
+                  {loading ? "Placing..." : "Sell Reserve"}
+                </Button>
+              </div>
+            </div>
+          </PopoverContent>
+        </Popover>
+      )}
+
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full bg-secondary/50 hover:bg-secondary">
+            <Info className="h-4 w-4" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-64" align="end">
+          <div className="space-y-3">
+            <h4 className="font-semibold text-sm">{token.name} ({token.symbol})</h4>
+            <div className="space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Market Cap:</span>
+                <span className="font-medium">${formatNumber(token.market_cap)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Liquidity:</span>
+                <span className="font-medium">${formatNumber(liquidity)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Supply:</span>
+                <span className="font-medium">{formatNumber(token.total_supply)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">24h Vol:</span>
+                <span className="font-medium">${formatNumber(token.volume_24h)}</span>
+              </div>
+            </div>
           </div>
-          
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Market Cap:</span>
-              <span className="font-medium">${formatNumber(token.market_cap)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Liquidity:</span>
-              <span className="font-medium">${formatNumber(liquidity)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Total Supply:</span>
-              <span className="font-medium">{formatNumber(token.total_supply)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Circulating:</span>
-              <span className="font-medium">{formatNumber(token.circulating_supply)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">24h Volume:</span>
-              <span className="font-medium">${formatNumber(token.volume_24h)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">24h Change:</span>
-              <span className={parseFloat(token.price_change_24h) >= 0 ? "text-success font-medium" : "text-danger font-medium"}>
-                {parseFloat(token.price_change_24h).toFixed(2)}%
-              </span>
-            </div>
-          </div>
-        </div>
-      </PopoverContent>
-    </Popover>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 };

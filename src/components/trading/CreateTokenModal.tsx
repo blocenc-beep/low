@@ -205,20 +205,20 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
               onChange={(e) => setUseLaunchPool(e.target.checked)}
               className="w-4 h-4"
             />
-            <label className="text-sm font-medium">Enable Launch Pool</label>
+            <label className="text-sm font-medium">Enable Launch Pool (Optional)</label>
           </div>
 
           {useLaunchPool && (
             <div>
-              <label className="text-sm font-medium mb-2 block">Launch Pool Duration (minutes)</label>
+              <label className="text-sm font-medium mb-2 block">Launch Pool Duration (minutes) - Optional</label>
               <Input
                 type="number"
-                placeholder="30"
+                placeholder="Leave empty for no timer"
                 value={launchPoolDuration}
                 onChange={(e) => setLaunchPoolDuration(e.target.value)}
               />
               <p className="text-xs text-muted-foreground mt-1">
-                Bots can buy tokens during this period before listing
+                Optional: Set pre-market price, bots buy before listing
               </p>
             </div>
           )}

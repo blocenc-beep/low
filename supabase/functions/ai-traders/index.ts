@@ -90,8 +90,7 @@ serve(async (req) => {
 
     // Batch operations
     const tradesInserts: any[] = [];
-    const orderInserts: any[] = [];
-    const orderCancels: string[] = [];
+    const orderUpdates: any[] = [];
     const tokenUpdates: any[] = [];
     const holdingsUpdates: any[] = [];
     const balanceUpdates: any[] = [];
@@ -105,53 +104,85 @@ serve(async (req) => {
       // Get existing open orders for this token
       const { data: existingOrders } = await supabaseClient
         .from('orders')
-        .select('id, user_id, price, amount, side, is_bot')
+        .select('id, user_id, price, amount, side, is_bot, filled_amount')
         .eq('token_id', token.id)
-        .eq('status', 'open');
+        .eq('status', 'open')
+        .order('created_at', { ascending: false })
+        .limit(100);
 
-      const botOrderCount = existingOrders?.filter(o => o.is_bot).length || 0;
+      const botOrders = existingOrders?.filter(o => o.is_bot) || [];
+      const buyOrders = botOrders.filter(o => o.side === 'buy').slice(0, 10);
+      const sellOrders = botOrders.filter(o => o.side === 'sell').slice(0, 10);
 
-      // ALWAYS create initial orders if less than 80
-      if (botOrderCount < 80) {
-        const ordersToCreate = Math.min(100, 150 - botOrderCount);
-        console.log(`[AI Traders] Creating ${ordersToCreate} orders for ${token.symbol}`);
+      // If we have less than 20 bot orders (10 buy + 10 sell), create new ones
+      if (buyOrders.length < 10 || sellOrders.length < 10) {
+        const neededBuys = 10 - buyOrders.length;
+        const neededSells = 10 - sellOrders.length;
         
-        for (let i = 0; i < ordersToCreate; i++) {
+        console.log(`[AI Traders] Creating ${neededBuys} buy + ${neededSells} sell orders`);
+        
+        const ordersToCreate = [];
+        
+        // Create buy orders at different price levels
+        for (let i = 0; i < neededBuys; i++) {
           const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
-          const side = Math.random() > 0.5 ? 'buy' : 'sell';
-          
-          // Spread: 70% tight (0.2-1%), 30% wider (1.5-4%)
-          const spreadType = Math.random() < 0.7 ? 'tight' : 'wide';
-          const spread = spreadType === 'tight' 
-            ? Math.random() * 0.008 + 0.002
-            : Math.random() * 0.025 + 0.015;
-          
-          const orderPrice = side === 'buy' 
-            ? currentPrice * (1 - spread)
-            : currentPrice * (1 + spread);
-          
-          // Minimum $100 USD value for bot orders
+          const spread = 0.002 + (i * 0.003) + (Math.random() * 0.002);
+          const orderPrice = currentPrice * (1 - spread);
           const minTokens = 100 / orderPrice;
           const amount = minTokens + (Math.random() * minTokens * 2);
 
-          orderInserts.push({
+          ordersToCreate.push({
             user_id: bot.id,
             token_id: token.id,
             order_type: 'limit',
-            side,
+            side: 'buy',
             price: orderPrice,
             amount,
             is_bot: true,
             status: 'open',
           });
         }
+        
+        // Create sell orders at different price levels
+        for (let i = 0; i < neededSells; i++) {
+          const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
+          const spread = 0.002 + (i * 0.003) + (Math.random() * 0.002);
+          const orderPrice = currentPrice * (1 + spread);
+          const minTokens = 100 / orderPrice;
+          const amount = minTokens + (Math.random() * minTokens * 2);
+
+          ordersToCreate.push({
+            user_id: bot.id,
+            token_id: token.id,
+            order_type: 'limit',
+            side: 'sell',
+            price: orderPrice,
+            amount,
+            is_bot: true,
+            status: 'open',
+          });
+        }
+        
+        if (ordersToCreate.length > 0) {
+          await supabaseClient.from('orders').insert(ordersToCreate);
+        }
       }
 
-      // Cancel some random old orders (5% chance)
-      if (existingOrders && existingOrders.length > 50 && Math.random() < 0.05) {
-        const botOrders = existingOrders.filter(o => o.is_bot);
-        const toCancel = botOrders.slice(0, Math.floor(Math.random() * 10) + 5);
-        orderCancels.push(...toCancel.map(o => o.id));
+      // Update existing orders with new prices (edit-in-place to save rows)
+      const ordersToUpdate = botOrders.slice(0, 20);
+      for (let i = 0; i < ordersToUpdate.length; i++) {
+        const order = ordersToUpdate[i];
+        const isAsk = order.side === 'sell';
+        const spreadIndex = i % 10;
+        const spread = 0.002 + (spreadIndex * 0.003) + (Math.random() * 0.001);
+        const newPrice = isAsk 
+          ? currentPrice * (1 + spread)
+          : currentPrice * (1 - spread);
+        
+        orderUpdates.push({
+          id: order.id,
+          price: newPrice,
+        });
       }
 
       // Get bot holdings for this token
@@ -172,131 +203,107 @@ serve(async (req) => {
         });
       }
 
-      // Execute 3-12 trades per token per cycle
+      // Execute 3-12 trades per token per cycle - bots trade with each other
       const numTrades = Math.floor(Math.random() * 10) + 3;
       
       for (let t = 0; t < numTrades; t++) {
-        const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
-        const botBalance = parseFloat(String(bot.balance || 0));
-        const holding = holdingsMap.get(bot.id);
+        // Pick random buyer and seller bots
+        const buyerBot = botUsers[Math.floor(Math.random() * botUsers.length)];
+        const sellerBot = botUsers[Math.floor(Math.random() * botUsers.length)];
         
-        const canSell = holding && holding.amount > 0;
-        const canBuy = botBalance > currentPrice * 10; // At least $10 worth
+        if (buyerBot.id === sellerBot.id) continue;
         
-        if (!canBuy && !canSell) continue;
+        const buyerBalance = parseFloat(String(buyerBot.balance || 0));
+        const sellerHolding = holdingsMap.get(sellerBot.id);
         
-        // Determine side based on bot behavior
-        let side: 'buy' | 'sell';
-        if (canSell && canBuy) {
-          if (holding) {
-            const profitPercent = ((currentPrice - holding.buy_price) / (holding.buy_price || 1)) * 100;
-            // Take profit > 15%, cut loss < -10%
-            if (profitPercent > 15) {
-              side = Math.random() > 0.3 ? 'sell' : 'buy'; // 70% sell
-            } else if (profitPercent < -10) {
-              side = Math.random() > 0.4 ? 'sell' : 'buy'; // 60% panic sell
-            } else {
-              side = Math.random() > 0.5 ? 'buy' : 'sell';
-            }
-          } else {
-            side = Math.random() > 0.5 ? 'buy' : 'sell';
-          }
-        } else if (canBuy) {
-          side = 'buy';
-        } else {
-          side = 'sell';
-        }
+        // Check if seller has tokens to sell
+        const canSell = sellerHolding && sellerHolding.amount > 0;
+        const canBuy = buyerBalance > currentPrice * 10;
+        
+        if (!canBuy || !canSell) continue;
+        
+        // Price movement (0.05% - 0.3%)
+        const direction = Math.random() > 0.5 ? 1 : -1;
+        const priceChange = (Math.random() * 0.0025 + 0.0005) * direction;
+        const tradePrice = currentPrice * (1 + priceChange);
+        
+        // Amount: minimum $100 USD
+        const minAmount = 100 / tradePrice;
+        const maxAmount = Math.min(
+          sellerHolding.amount * 0.2, // Max 20% of holdings per trade
+          buyerBalance * 0.05 / tradePrice, // Max 5% of balance
+          300 / tradePrice // Max $300 per trade
+        );
+        
+        if (maxAmount < minAmount) continue;
+        
+        const amount = minAmount + Math.random() * (maxAmount - minAmount);
+        const total = tradePrice * amount;
 
-        // Price movement (0.1% - 0.5%)
-        const priceChange = Math.random() * 0.004 + 0.001;
-        const newPrice = side === 'buy' 
-          ? currentPrice * (1 + priceChange)
-          : currentPrice * (1 - priceChange);
-        
-        // Amount: minimum $100 USD for bots
-        const minAmount = 100 / newPrice;
-        const maxAmount = side === 'sell' && holding 
-          ? Math.min(holding.amount * 0.3, 500 / newPrice) // Sell max 30% of holdings
-          : Math.min(botBalance * 0.1 / newPrice, 500 / newPrice); // Buy max 10% of balance
-        
-        const amount = Math.max(minAmount, Math.random() * maxAmount);
-        const total = newPrice * amount;
-
-        // Validate trade
-        if (side === 'buy' && botBalance < total) continue;
-        if (side === 'sell' && (!holding || holding.amount < amount)) continue;
-        if (amount < minAmount) continue;
+        if (buyerBalance < total) continue;
+        if (sellerHolding.amount < amount) continue;
 
         tradesInserts.push({
           token_id: token.id,
-          buyer_id: side === 'buy' ? bot.id : null,
-          seller_id: side === 'sell' ? bot.id : null,
-          price: newPrice,
+          buyer_id: buyerBot.id,
+          seller_id: sellerBot.id,
+          price: tradePrice,
           amount,
           total,
         });
 
-        // Update holdings
-        if (side === 'buy') {
-          const newAmount = (holding?.amount || 0) + amount;
-          const newAvgPrice = holding 
-            ? ((holding.amount * holding.buy_price) + (amount * newPrice)) / newAmount
-            : newPrice;
-          
+        // Update buyer holdings
+        const buyerHolding = holdingsMap.get(buyerBot.id);
+        const buyerNewAmount = (buyerHolding?.amount || 0) + amount;
+        const buyerNewAvgPrice = buyerHolding 
+          ? ((buyerHolding.amount * buyerHolding.buy_price) + (amount * tradePrice)) / buyerNewAmount
+          : tradePrice;
+        
+        holdingsUpdates.push({
+          user_id: buyerBot.id,
+          token_id: token.id,
+          amount: buyerNewAmount,
+          buy_price: buyerNewAvgPrice,
+          existing_id: buyerHolding?.id,
+        });
+        
+        holdingsMap.set(buyerBot.id, {
+          amount: buyerNewAmount,
+          buy_price: buyerNewAvgPrice,
+          id: buyerHolding?.id,
+        });
+
+        // Update seller holdings
+        const sellerNewAmount = sellerHolding.amount - amount;
+        if (sellerNewAmount > 0.00000001) {
           holdingsUpdates.push({
-            user_id: bot.id,
+            user_id: sellerBot.id,
             token_id: token.id,
-            amount: newAmount,
-            buy_price: newAvgPrice,
-            existing_id: holding?.id,
+            amount: sellerNewAmount,
+            buy_price: sellerHolding.buy_price,
+            existing_id: sellerHolding.id,
           });
-          
-          // Update bot balance (deduct)
-          balanceUpdates.push({
-            id: bot.id,
-            change: -total,
-          });
-          
-          // Update local ref
-          holdingsMap.set(bot.id, {
-            amount: newAmount,
-            buy_price: newAvgPrice,
-            id: holding?.id,
+          holdingsMap.set(sellerBot.id, {
+            amount: sellerNewAmount,
+            buy_price: sellerHolding.buy_price,
+            id: sellerHolding.id,
           });
         } else {
-          const newAmount = (holding?.amount || 0) - amount;
-          if (newAmount > 0.00000001) {
-            holdingsUpdates.push({
-              user_id: bot.id,
-              token_id: token.id,
-              amount: newAmount,
-              buy_price: holding?.buy_price || newPrice,
-              existing_id: holding?.id,
-            });
-            holdingsMap.set(bot.id, {
-              amount: newAmount,
-              buy_price: holding?.buy_price,
-              id: holding?.id,
-            });
-          } else if (holding?.id) {
-            holdingsUpdates.push({ delete_id: holding.id });
-            holdingsMap.delete(bot.id);
-          }
-          
-          // Update bot balance (add)
-          balanceUpdates.push({
-            id: bot.id,
-            change: total,
-          });
+          holdingsUpdates.push({ delete_id: sellerHolding.id });
+          holdingsMap.delete(sellerBot.id);
         }
+        
+        // Update balances
+        balanceUpdates.push({ id: buyerBot.id, change: -total });
+        balanceUpdates.push({ id: sellerBot.id, change: total });
 
-        // Update token price
+        // Update token price with last trade
         const totalSupply = parseFloat(String(token.total_supply || 0));
-        const marketCap = newPrice * totalSupply;
+        const marketCap = tradePrice * totalSupply;
 
         tokenUpdates.push({
           id: token.id,
-          current_price: newPrice,
+          current_price: tradePrice,
           market_cap: marketCap,
           volume_24h: parseFloat(String(token.volume_24h || 0)) + total,
         });
@@ -304,22 +311,30 @@ serve(async (req) => {
     }
 
     // EXECUTE ALL BATCHED OPERATIONS
-    console.log(`[AI Traders] Executing: ${tradesInserts.length} trades, ${orderInserts.length} orders, ${orderCancels.length} cancels`);
+    console.log(`[AI Traders] Executing: ${tradesInserts.length} trades, ${orderUpdates.length} order updates`);
 
-    if (orderCancels.length > 0) {
-      await supabaseClient.from('orders').delete().in('id', orderCancels);
+    // Update order prices (edit in place)
+    for (const update of orderUpdates) {
+      await supabaseClient.from('orders').update({ price: update.price }).eq('id', update.id);
     }
 
-    if (orderInserts.length > 0) {
-      // Insert in batches of 50
-      for (let i = 0; i < orderInserts.length; i += 50) {
-        const batch = orderInserts.slice(i, i + 50);
-        await supabaseClient.from('orders').insert(batch);
-      }
-    }
-
+    // Insert trades
     if (tradesInserts.length > 0) {
       await supabaseClient.from('trades').insert(tradesInserts);
+    }
+
+    // Clean up old trades - keep only last 20 per token
+    for (const token of tokens) {
+      const { data: allTrades } = await supabaseClient
+        .from('trades')
+        .select('id')
+        .eq('token_id', token.id)
+        .order('created_at', { ascending: false });
+      
+      if (allTrades && allTrades.length > 20) {
+        const idsToDelete = allTrades.slice(20).map(t => t.id);
+        await supabaseClient.from('trades').delete().in('id', idsToDelete);
+      }
     }
 
     // Group token updates by id and take latest
@@ -330,7 +345,6 @@ serve(async (req) => {
         latestTokenUpdates.set(update.id, {
           ...existing,
           ...update,
-          volume_24h: (existing?.volume_24h || 0) + (update.volume_24h - (existing?.volume_24h || 0)),
         });
       }
     });
@@ -394,8 +408,7 @@ serve(async (req) => {
       JSON.stringify({ 
         success: true,
         trades: tradesInserts.length,
-        orders: orderInserts.length,
-        cancelled: orderCancels.length,
+        orderUpdates: orderUpdates.length,
       }), 
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

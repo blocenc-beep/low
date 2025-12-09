@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/formatNumber";
-import { Plus, Minus, Maximize2 } from "lucide-react";
+import { Maximize2 } from "lucide-react";
 
 interface Candle {
   timestamp: string;
@@ -17,15 +17,24 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
   const containerRef = useRef<HTMLDivElement>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [timeframe, setTimeframe] = useState("1m");
-  const [zoom, setZoom] = useState(1); // 1 = show 10-20 candles default
+  const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState(0);
   const [countdown, setCountdown] = useState("");
+  const [isMobile, setIsMobile] = useState(false);
   
   // Touch handling refs
   const isDragging = useRef(false);
   const lastX = useRef(0);
   const lastTouchDistance = useRef(0);
   const lastTapTime = useRef(0);
+
+  // Detect mobile
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
 
   // Countdown timer for launch pool
   useEffect(() => {
@@ -308,7 +317,7 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       )}
 
       {/* Timeframe buttons */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-border shrink-0">
+      <div className="flex items-center justify-between px-3 py-1 border-b border-border shrink-0">
         <div className="flex gap-1 overflow-x-auto">
           {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => (
             <button
@@ -325,39 +334,28 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
           ))}
         </div>
         
-        {/* Zoom controls */}
-        <div className="flex items-center gap-1">
-          <button
-            onClick={zoomOut}
-            className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground"
-          >
-            <Minus className="w-3 h-3" />
-          </button>
-          <button
-            onClick={resetZoom}
-            className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground"
-          >
-            <Maximize2 className="w-3 h-3" />
-          </button>
-          <button
-            onClick={zoomIn}
-            className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground"
-          >
-            <Plus className="w-3 h-3" />
-          </button>
-        </div>
+        {/* Zoom controls - hide on mobile */}
+        {!isMobile && (
+          <div className="flex items-center gap-1">
+            <button
+              onClick={resetZoom}
+              className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground"
+            >
+              <Maximize2 className="w-3 h-3" />
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Chart canvas - FIXED HEIGHT for mobile */}
-      <div className="flex-1 p-2 relative touch-none" style={{ height: '250px', minHeight: '200px', maxHeight: '300px' }}>
+      {/* Chart canvas - compact height */}
+      <div className="flex-1 p-1 relative touch-none min-h-0">
         {isLaunchPool && !candles.length ? (
-          // During launch pool with no candles, show waiting state
           <div className="w-full h-full flex items-center justify-center text-muted-foreground">
             <div className="text-center">
-              <div className="text-4xl font-bold text-amber-400 mb-2">
+              <div className="text-3xl font-bold text-amber-400 mb-1">
                 ${formatPrice(parseFloat(token.market_price || token.current_price || 0))}
               </div>
-              <div className="text-sm">Trading starts after launch pool ends</div>
+              <div className="text-xs">Trading starts after launch pool ends</div>
             </div>
           </div>
         ) : (
@@ -375,22 +373,6 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
             onTouchEnd={handleTouchEnd}
           />
         )}
-        
-        {/* Mobile zoom buttons */}
-        <div className="absolute bottom-2 right-2 flex flex-col gap-1 md:hidden">
-          <button
-            onClick={zoomIn}
-            className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg text-sm"
-          >
-            +
-          </button>
-          <button
-            onClick={zoomOut}
-            className="w-8 h-8 rounded-full bg-secondary text-foreground flex items-center justify-center shadow-lg border border-border text-sm"
-          >
-            -
-          </button>
-        </div>
       </div>
     </div>
   );
