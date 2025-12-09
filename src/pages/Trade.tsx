@@ -225,22 +225,19 @@ const Trade = () => {
         balance={balance}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-0 h-[calc(100vh-57px)]">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-0 h-[calc(100vh-57px)]">
         <div className="flex flex-col">
-          <div className="h-[60%] border-b border-border relative">
+          <div className="h-[55%] border-b border-border relative">
             <TradingChart token={selectedToken} />
-            <TokenInfo token={selectedToken} />
+            <TokenInfo token={selectedToken} holding={currentHolding} isOwner={selectedToken?.creator_id === userId} />
           </div>
-          <div className="h-[40%] flex flex-col lg:flex-row">
-            <div className="flex-1">
+          <div className="h-[45%] flex flex-col lg:flex-row overflow-hidden">
+            <div className="flex-1 overflow-auto">
               <TradePanel token={selectedToken} userId={userId} balance={balance} holding={currentHolding} />
             </div>
-            {selectedToken && selectedToken.creator_id === userId && <div className="w-full lg:w-80 p-4 border-t lg:border-l lg:border-t-0 border-border">
-                <OwnerReservePanel token={selectedToken} userId={userId} holding={currentHolding} />
-              </div>}
           </div>
         </div>
-        <div className="border-l border-border px-px py-0 mx-0 my-[100px]">
+        <div className="border-l border-border h-full overflow-hidden">
           <OrderBook token={selectedToken} userId={userId} />
         </div>
       </div>
