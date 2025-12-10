@@ -15,6 +15,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { LogOut, Send, Wallet } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
+
 const Trade = () => {
   const [selectedToken, setSelectedToken] = useState<any>(null);
   const [balance, setBalance] = useState(0);
@@ -91,6 +92,7 @@ const Trade = () => {
     });
     return () => subscription.unsubscribe();
   }, [navigate]);
+
   const loadUserData = async (uid: string) => {
     // Load profile
     const {
@@ -116,6 +118,7 @@ const Trade = () => {
       setHoldings(holdingsMap);
     }
   };
+
   useEffect(() => {
     if (!userId) return;
 
@@ -138,15 +141,18 @@ const Trade = () => {
     }, () => {
       loadUserData(userId);
     }).subscribe();
+
     return () => {
       supabase.removeChannel(profileChannel);
       supabase.removeChannel(holdingsChannel);
     };
   }, [userId]);
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate("/auth");
   };
+
   const handleTitleClick = () => {
     clickCount.current += 1;
     if (clickTimeout.current) {
@@ -165,6 +171,7 @@ const Trade = () => {
       clickCount.current = 0;
     }, 300);
   };
+
   const currentHolding = selectedToken ? holdings[selectedToken.id] : null;
 
   // Calculate profit/loss
@@ -172,8 +179,10 @@ const Trade = () => {
     amount: parseFloat(selectedToken.current_price) * currentHolding.amount - (currentHolding.buy_price || parseFloat(selectedToken.current_price)) * currentHolding.amount,
     percent: currentHolding.buy_price ? (parseFloat(selectedToken.current_price) - currentHolding.buy_price) / currentHolding.buy_price * 100 : 0
   } : null;
-  return <div className="min-h-screen bg-background text-foreground">
-      <header className="border-b border-border px-4 py-2 flex items-center justify-between">
+
+  return (
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <header className="border-b border-border px-4 py-2 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-bold cursor-pointer hover:opacity-80 transition-opacity" onClick={handleTitleClick}>
             Nexus Trade
@@ -192,18 +201,22 @@ const Trade = () => {
             <Wallet className="w-4 h-4 text-primary" />
             <span className="text-foreground font-semibold">${formatNumber(balance)}</span>
           </div>
-          {currentHolding && selectedToken && <div className="text-sm flex items-center gap-2">
+          {currentHolding && selectedToken && (
+            <div className="text-sm flex items-center gap-2">
               <div>
                 <span className="text-muted-foreground">{selectedToken.symbol}: </span>
-                <span className="text-foreground font-semibold">{currentHolding.amount.toFixed(8)}</span>
+                <span className="text-foreground font-semibold">{currentHolding.amount.toFixed(4)}</span>
               </div>
-              {profitLoss && <div className={`text-xs ${profitLoss.amount >= 0 ? "text-success" : "text-danger"}`}>
+              {profitLoss && (
+                <div className={`text-xs font-medium ${profitLoss.amount >= 0 ? "text-success" : "text-danger"}`}>
                   {profitLoss.amount >= 0 ? "+" : ""}{profitLoss.percent.toFixed(2)}%
                   <span className="ml-1">
                     ({profitLoss.amount >= 0 ? "+" : ""}${Math.abs(profitLoss.amount).toFixed(2)})
                   </span>
-                </div>}
-            </div>}
+                </div>
+              )}
+            </div>
+          )}
           <Button variant="ghost" size="sm" onClick={handleLogout}>
             <LogOut className="h-4 w-4" />
           </Button>
@@ -225,22 +238,37 @@ const Trade = () => {
         balance={balance}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-0 h-[calc(100vh-57px)]">
-        <div className="flex flex-col">
+      {/* Desktop Layout */}
+      <div className="hidden lg:grid lg:grid-cols-[1fr_280px] flex-1 overflow-hidden">
+        <div className="flex flex-col overflow-hidden">
           <div className="h-[55%] border-b border-border relative">
             <TradingChart token={selectedToken} />
             <TokenInfo token={selectedToken} holding={currentHolding} isOwner={selectedToken?.creator_id === userId} />
           </div>
-          <div className="h-[45%] flex flex-col lg:flex-row overflow-hidden">
-            <div className="flex-1 overflow-auto">
-              <TradePanel token={selectedToken} userId={userId} balance={balance} holding={currentHolding} />
-            </div>
+          <div className="h-[45%] overflow-auto">
+            <TradePanel token={selectedToken} userId={userId} balance={balance} holding={currentHolding} />
           </div>
         </div>
-        <div className="border-l border-border h-full overflow-hidden">
+        <div className="border-l border-border overflow-hidden">
           <OrderBook token={selectedToken} userId={userId} />
         </div>
       </div>
-    </div>;
+
+      {/* Mobile Layout - Stacked with scrollable orderbook */}
+      <div className="lg:hidden flex-1 overflow-y-auto">
+        <div className="h-[300px] border-b border-border relative">
+          <TradingChart token={selectedToken} />
+          <TokenInfo token={selectedToken} holding={currentHolding} isOwner={selectedToken?.creator_id === userId} />
+        </div>
+        <div className="border-b border-border">
+          <TradePanel token={selectedToken} userId={userId} balance={balance} holding={currentHolding} />
+        </div>
+        <div className="min-h-[400px]">
+          <OrderBook token={selectedToken} userId={userId} />
+        </div>
+      </div>
+    </div>
+  );
 };
+
 export default Trade;
