@@ -23,6 +23,7 @@ export const OrderBook = ({
   const [lastPrice, setLastPrice] = useState<number>(0);
   const [priceChange, setPriceChange] = useState<"up" | "down" | null>(null);
   const [userOrders, setUserOrders] = useState<Set<string>>(new Set());
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     if (!token?.id) return;
@@ -82,6 +83,7 @@ export const OrderBook = ({
       })).filter(o => o.amount > 0);
 
       setOrders(mappedOrders);
+      setIsLoading(false);
       
       const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
       setUserOrders(userOrderIds);
@@ -141,6 +143,14 @@ export const OrderBook = ({
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground p-4">
         Select a token
+      </div>
+    );
+  }
+
+  if (isLoading && orders.length === 0) {
+    return (
+      <div className="h-full flex items-center justify-center text-muted-foreground p-4">
+        <div className="animate-pulse">Loading orderbook...</div>
       </div>
     );
   }

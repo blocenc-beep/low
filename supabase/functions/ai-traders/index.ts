@@ -46,7 +46,7 @@ serve(async (req) => {
 
     console.log(`[AI Traders] Found ${tokens.length} tokens`);
 
-    // Create bot traders if they don't exist - 600 bots
+    // Create bot traders if they don't exist - 830 bots
     const { data: existingBots } = await supabaseClient
       .from('users')
       .select('id, wallet_address, balance')
@@ -54,17 +54,17 @@ serve(async (req) => {
 
     let botUsers = existingBots || [];
     
-    if (botUsers.length < 600) {
+    if (botUsers.length < 830) {
       console.log(`[AI Traders] Creating bots, current: ${botUsers.length}`);
       const botsToCreate = [];
-      for (let i = botUsers.length; i < 600; i++) {
+      for (let i = botUsers.length; i < 830; i++) {
         const nameIndex = i % BOT_NAMES.length;
         const suffix = Math.floor(i / BOT_NAMES.length);
         const botName = suffix > 0 ? `${BOT_NAMES[nameIndex]}_${suffix}` : BOT_NAMES[nameIndex];
         
         botsToCreate.push({
           wallet_address: `bot-${botName}`,
-          balance: Math.random() * 199200 + 800, // $800-$200k per bot
+          balance: Math.random() * 49200 + 800, // $800-$50k per bot
         });
       }
       
@@ -88,13 +88,6 @@ serve(async (req) => {
 
     console.log(`[AI Traders] ${botUsers.length} bots active`);
 
-    // Batch operations
-    const tradesInserts: any[] = [];
-    const orderUpdates: any[] = [];
-    const tokenUpdates: any[] = [];
-    const holdingsUpdates: any[] = [];
-    const balanceUpdates: any[] = [];
-
     for (const token of tokens) {
       const currentPrice = parseFloat(String(token.current_price || token.market_price || 0.01));
       const isLaunchPool = token.status === 'launch_pool' && token.launch_pool_active;
@@ -108,28 +101,31 @@ serve(async (req) => {
         .eq('token_id', token.id)
         .eq('status', 'open')
         .order('created_at', { ascending: false })
-        .limit(100);
+        .limit(200);
 
       const botOrders = existingOrders?.filter(o => o.is_bot) || [];
-      const buyOrders = botOrders.filter(o => o.side === 'buy').slice(0, 10);
-      const sellOrders = botOrders.filter(o => o.side === 'sell').slice(0, 10);
+      const buyOrders = botOrders.filter(o => o.side === 'buy');
+      const sellOrders = botOrders.filter(o => o.side === 'sell');
 
-      // If we have less than 20 bot orders (10 buy + 10 sell), create new ones
-      if (buyOrders.length < 10 || sellOrders.length < 10) {
-        const neededBuys = 10 - buyOrders.length;
-        const neededSells = 10 - sellOrders.length;
-        
+      // Create many more orders for massive liquidity (80-150 per token)
+      const targetBuyOrders = 40 + Math.floor(Math.random() * 35);
+      const targetSellOrders = 40 + Math.floor(Math.random() * 35);
+      
+      const neededBuys = Math.max(0, targetBuyOrders - buyOrders.length);
+      const neededSells = Math.max(0, targetSellOrders - sellOrders.length);
+      
+      if (neededBuys > 0 || neededSells > 0) {
         console.log(`[AI Traders] Creating ${neededBuys} buy + ${neededSells} sell orders`);
         
         const ordersToCreate = [];
         
-        // Create buy orders at different price levels
+        // Create buy orders at different price levels (±0.2% to ±8%)
         for (let i = 0; i < neededBuys; i++) {
           const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
-          const spread = 0.002 + (i * 0.003) + (Math.random() * 0.002);
+          const spread = 0.002 + (Math.random() * 0.078); // 0.2% to 8%
           const orderPrice = currentPrice * (1 - spread);
           const minTokens = 100 / orderPrice;
-          const amount = minTokens + (Math.random() * minTokens * 2);
+          const amount = minTokens + (Math.random() * minTokens * 4);
 
           ordersToCreate.push({
             user_id: bot.id,
@@ -146,10 +142,10 @@ serve(async (req) => {
         // Create sell orders at different price levels
         for (let i = 0; i < neededSells; i++) {
           const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
-          const spread = 0.002 + (i * 0.003) + (Math.random() * 0.002);
+          const spread = 0.002 + (Math.random() * 0.078);
           const orderPrice = currentPrice * (1 + spread);
           const minTokens = 100 / orderPrice;
-          const amount = minTokens + (Math.random() * minTokens * 2);
+          const amount = minTokens + (Math.random() * minTokens * 4);
 
           ordersToCreate.push({
             user_id: bot.id,
@@ -168,24 +164,20 @@ serve(async (req) => {
         }
       }
 
-      // Update existing orders with new prices (edit-in-place to save rows)
-      const ordersToUpdate = botOrders.slice(0, 20);
+      // Update existing bot orders with new prices (edit-in-place)
+      const ordersToUpdate = botOrders.slice(0, 40);
       for (let i = 0; i < ordersToUpdate.length; i++) {
         const order = ordersToUpdate[i];
         const isAsk = order.side === 'sell';
-        const spreadIndex = i % 10;
-        const spread = 0.002 + (spreadIndex * 0.003) + (Math.random() * 0.001);
+        const spread = 0.002 + (Math.random() * 0.04);
         const newPrice = isAsk 
           ? currentPrice * (1 + spread)
           : currentPrice * (1 - spread);
         
-        orderUpdates.push({
-          id: order.id,
-          price: newPrice,
-        });
+        await supabaseClient.from('orders').update({ price: newPrice }).eq('id', order.id);
       }
 
-      // Get bot holdings for this token
+      // Get bot holdings for this token - give bots initial tokens if they don't have any
       const { data: botHoldings } = await supabaseClient
         .from('holdings')
         .select('*')
@@ -203,8 +195,30 @@ serve(async (req) => {
         });
       }
 
-      // Execute 3-12 trades per token per cycle - bots trade with each other
-      const numTrades = Math.floor(Math.random() * 10) + 3;
+      // Give tokens to bots that don't have any (simulating they bought earlier)
+      const botsWithoutTokens = botUsers.filter(b => !holdingsMap.has(b.id)).slice(0, 200);
+      if (botsWithoutTokens.length > 0) {
+        const holdingsToCreate = botsWithoutTokens.map(bot => ({
+          user_id: bot.id,
+          token_id: token.id,
+          amount: (Math.random() * 1000 + 100) / currentPrice,
+          buy_price: currentPrice * (0.5 + Math.random() * 1.5),
+        }));
+        
+        await supabaseClient.from('holdings').insert(holdingsToCreate);
+        
+        // Update holdings map
+        holdingsToCreate.forEach(h => {
+          holdingsMap.set(h.user_id, {
+            amount: h.amount,
+            buy_price: h.buy_price,
+          });
+        });
+      }
+
+      // Execute 5-15 trades per token per cycle - bots trade with each other
+      const numTrades = Math.floor(Math.random() * 11) + 5;
+      const tradesCreated: any[] = [];
       
       for (let t = 0; t < numTrades; t++) {
         // Pick random buyer and seller bots
@@ -230,9 +244,9 @@ serve(async (req) => {
         // Amount: minimum $100 USD
         const minAmount = 100 / tradePrice;
         const maxAmount = Math.min(
-          sellerHolding.amount * 0.2, // Max 20% of holdings per trade
-          buyerBalance * 0.05 / tradePrice, // Max 5% of balance
-          300 / tradePrice // Max $300 per trade
+          sellerHolding.amount * 0.3,
+          buyerBalance * 0.08 / tradePrice,
+          500 / tradePrice
         );
         
         if (maxAmount < minAmount) continue;
@@ -243,7 +257,7 @@ serve(async (req) => {
         if (buyerBalance < total) continue;
         if (sellerHolding.amount < amount) continue;
 
-        tradesInserts.push({
+        tradesCreated.push({
           token_id: token.id,
           buyer_id: buyerBot.id,
           seller_id: sellerBot.id,
@@ -259,13 +273,18 @@ serve(async (req) => {
           ? ((buyerHolding.amount * buyerHolding.buy_price) + (amount * tradePrice)) / buyerNewAmount
           : tradePrice;
         
-        holdingsUpdates.push({
-          user_id: buyerBot.id,
-          token_id: token.id,
-          amount: buyerNewAmount,
-          buy_price: buyerNewAvgPrice,
-          existing_id: buyerHolding?.id,
-        });
+        if (buyerHolding?.id) {
+          await supabaseClient.from('holdings')
+            .update({ amount: buyerNewAmount, buy_price: buyerNewAvgPrice })
+            .eq('id', buyerHolding.id);
+        } else {
+          await supabaseClient.from('holdings').upsert({
+            user_id: buyerBot.id,
+            token_id: token.id,
+            amount: buyerNewAmount,
+            buy_price: buyerNewAvgPrice,
+          }, { onConflict: 'user_id,token_id' });
+        }
         
         holdingsMap.set(buyerBot.id, {
           amount: buyerNewAmount,
@@ -276,140 +295,81 @@ serve(async (req) => {
         // Update seller holdings
         const sellerNewAmount = sellerHolding.amount - amount;
         if (sellerNewAmount > 0.00000001) {
-          holdingsUpdates.push({
-            user_id: sellerBot.id,
-            token_id: token.id,
-            amount: sellerNewAmount,
-            buy_price: sellerHolding.buy_price,
-            existing_id: sellerHolding.id,
-          });
+          await supabaseClient.from('holdings')
+            .update({ amount: sellerNewAmount })
+            .eq('user_id', sellerBot.id)
+            .eq('token_id', token.id);
           holdingsMap.set(sellerBot.id, {
             amount: sellerNewAmount,
             buy_price: sellerHolding.buy_price,
             id: sellerHolding.id,
           });
         } else {
-          holdingsUpdates.push({ delete_id: sellerHolding.id });
+          await supabaseClient.from('holdings')
+            .delete()
+            .eq('user_id', sellerBot.id)
+            .eq('token_id', token.id);
           holdingsMap.delete(sellerBot.id);
         }
         
-        // Update balances
-        balanceUpdates.push({ id: buyerBot.id, change: -total });
-        balanceUpdates.push({ id: sellerBot.id, change: total });
+        // Update bot balances
+        await supabaseClient.from('users')
+          .update({ balance: Math.max(0, buyerBalance - total) })
+          .eq('id', buyerBot.id);
+        
+        const sellerBalance = parseFloat(String(sellerBot.balance || 0));
+        await supabaseClient.from('users')
+          .update({ balance: sellerBalance + total })
+          .eq('id', sellerBot.id);
 
-        // Update token price with last trade
+        // Update token with last trade price
         const totalSupply = parseFloat(String(token.total_supply || 0));
         const marketCap = tradePrice * totalSupply;
 
-        tokenUpdates.push({
-          id: token.id,
+        await supabaseClient.from('tokens').update({
           current_price: tradePrice,
           market_cap: marketCap,
           volume_24h: parseFloat(String(token.volume_24h || 0)) + total,
-        });
+        }).eq('id', token.id);
       }
-    }
 
-    // EXECUTE ALL BATCHED OPERATIONS
-    console.log(`[AI Traders] Executing: ${tradesInserts.length} trades, ${orderUpdates.length} order updates`);
+      // Insert all trades
+      if (tradesCreated.length > 0) {
+        await supabaseClient.from('trades').insert(tradesCreated);
+      }
 
-    // Update order prices (edit in place)
-    for (const update of orderUpdates) {
-      await supabaseClient.from('orders').update({ price: update.price }).eq('id', update.id);
-    }
-
-    // Insert trades
-    if (tradesInserts.length > 0) {
-      await supabaseClient.from('trades').insert(tradesInserts);
-    }
-
-    // Clean up old trades - keep only last 20 per token
-    for (const token of tokens) {
+      // Clean up old trades - keep only last 500 per token
       const { data: allTrades } = await supabaseClient
         .from('trades')
         .select('id')
         .eq('token_id', token.id)
         .order('created_at', { ascending: false });
       
-      if (allTrades && allTrades.length > 20) {
-        const idsToDelete = allTrades.slice(20).map(t => t.id);
+      if (allTrades && allTrades.length > 500) {
+        const idsToDelete = allTrades.slice(500).map(t => t.id);
         await supabaseClient.from('trades').delete().in('id', idsToDelete);
       }
-    }
 
-    // Group token updates by id and take latest
-    const latestTokenUpdates = new Map();
-    tokenUpdates.forEach(update => {
-      const existing = latestTokenUpdates.get(update.id);
-      if (!existing || update.current_price) {
-        latestTokenUpdates.set(update.id, {
-          ...existing,
-          ...update,
-        });
+      // Clean up old filled/cancelled orders - keep only 100 open orders per side
+      const { data: oldOrders } = await supabaseClient
+        .from('orders')
+        .select('id')
+        .eq('token_id', token.id)
+        .in('status', ['filled', 'cancelled'])
+        .order('created_at', { ascending: false });
+
+      if (oldOrders && oldOrders.length > 50) {
+        const orderIdsToDelete = oldOrders.slice(50).map(o => o.id);
+        await supabaseClient.from('orders').delete().in('id', orderIdsToDelete);
       }
-    });
 
-    for (const [id, update] of latestTokenUpdates) {
-      await supabaseClient
-        .from('tokens')
-        .update({
-          current_price: update.current_price,
-          market_cap: update.market_cap,
-          volume_24h: update.volume_24h,
-        })
-        .eq('id', id);
-    }
-
-    // Process holdings updates
-    const processedHoldings = new Map();
-    for (const update of holdingsUpdates) {
-      if (update.delete_id) {
-        await supabaseClient.from('holdings').delete().eq('id', update.delete_id);
-      } else {
-        const key = `${update.user_id}-${update.token_id}`;
-        processedHoldings.set(key, update);
-      }
-    }
-
-    for (const [, update] of processedHoldings) {
-      if (update.existing_id) {
-        await supabaseClient
-          .from('holdings')
-          .update({ amount: update.amount, buy_price: update.buy_price })
-          .eq('id', update.existing_id);
-      } else {
-        await supabaseClient.from('holdings').upsert({
-          user_id: update.user_id,
-          token_id: update.token_id,
-          amount: update.amount,
-          buy_price: update.buy_price,
-        }, { onConflict: 'user_id,token_id' });
-      }
-    }
-
-    // Process balance updates - group by bot id
-    const balanceChanges = new Map<string, number>();
-    balanceUpdates.forEach(update => {
-      const current = balanceChanges.get(update.id) || 0;
-      balanceChanges.set(update.id, current + update.change);
-    });
-
-    for (const [botId, change] of balanceChanges) {
-      const bot = botUsers.find(b => b.id === botId);
-      if (bot) {
-        const newBalance = Math.max(0, parseFloat(String(bot.balance || 0)) + change);
-        await supabaseClient.from('users').update({ balance: newBalance }).eq('id', botId);
-      }
+      console.log(`[AI Traders] ${token.symbol}: ${tradesCreated.length} trades executed`);
     }
 
     console.log(`[AI Traders] Cycle complete`);
 
     return new Response(
-      JSON.stringify({ 
-        success: true,
-        trades: tradesInserts.length,
-        orderUpdates: orderUpdates.length,
-      }), 
+      JSON.stringify({ success: true }), 
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       }
