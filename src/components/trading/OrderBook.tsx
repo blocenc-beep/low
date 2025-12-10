@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowUp, ArrowDown } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
@@ -24,13 +24,21 @@ export const OrderBook = ({
   const [priceChange, setPriceChange] = useState<"up" | "down" | null>(null);
   const [userOrders, setUserOrders] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
+  const lastPriceRef = useRef<number>(0);
+  const priceGlowRef = useRef<HTMLDivElement>(null);
 
+  // Real-time price subscription
   useEffect(() => {
     if (!token?.id) return;
+    
     loadOrders();
+    loadLastPrice();
 
-    // Refresh every 1 second for real-time updates
-    const interval = setInterval(loadOrders, 1000);
+    // Refresh every 500ms for real-time updates
+    const interval = setInterval(() => {
+      loadOrders();
+      loadLastPrice();
+    }, 500);
 
     const ordersChannel = supabase.channel(`orders-${token.id}`).on("postgres_changes", {
       event: "*",
@@ -39,27 +47,66 @@ export const OrderBook = ({
       filter: `token_id=eq.${token.id}`
     }, loadOrders).subscribe();
 
-    const tradesChannel = supabase.channel(`trades-${token.id}`).on("postgres_changes", {
+    const tradesChannel = supabase.channel(`trades-live-${token.id}`).on("postgres_changes", {
       event: "INSERT",
       schema: "public",
       table: "trades",
       filter: `token_id=eq.${token.id}`
     }, payload => {
       const newPrice = parseFloat(String(payload.new.price));
-      if (lastPrice > 0) {
-        setPriceChange(newPrice > lastPrice ? "up" : "down");
-        setTimeout(() => setPriceChange(null), 2000);
+      updatePriceWithAnimation(newPrice);
+      loadOrders();
+    }).subscribe();
+
+    // Token price changes
+    const tokenChannel = supabase.channel(`token-price-${token.id}`).on("postgres_changes", {
+      event: "UPDATE",
+      schema: "public",
+      table: "tokens",
+      filter: `id=eq.${token.id}`
+    }, payload => {
+      const newPrice = parseFloat(String(payload.new.current_price || payload.new.market_price || 0));
+      if (newPrice > 0) {
+        updatePriceWithAnimation(newPrice);
       }
-      setLastPrice(newPrice);
-      loadOrders(); // Refresh on new trade
     }).subscribe();
 
     return () => {
       clearInterval(interval);
       supabase.removeChannel(ordersChannel);
       supabase.removeChannel(tradesChannel);
+      supabase.removeChannel(tokenChannel);
     };
-  }, [token?.id, lastPrice]);
+  }, [token?.id]);
+
+  const updatePriceWithAnimation = (newPrice: number) => {
+    if (lastPriceRef.current > 0 && newPrice !== lastPriceRef.current) {
+      setPriceChange(newPrice > lastPriceRef.current ? "up" : "down");
+      setTimeout(() => setPriceChange(null), 1500);
+    }
+    setLastPrice(newPrice);
+    lastPriceRef.current = newPrice;
+  };
+
+  const loadLastPrice = async () => {
+    if (!token?.id) return;
+    
+    // Get latest trade price
+    const { data: latestTrade } = await supabase
+      .from("trades")
+      .select("price")
+      .eq("token_id", token.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .single();
+
+    if (latestTrade) {
+      const tradePrice = parseFloat(String(latestTrade.price));
+      if (tradePrice > 0 && tradePrice !== lastPriceRef.current) {
+        updatePriceWithAnimation(tradePrice);
+      }
+    }
+  };
 
   const loadOrders = async () => {
     if (!token?.id) return;
@@ -217,15 +264,26 @@ export const OrderBook = ({
             );
           })}
 
-          {/* Current Price Display */}
+          {/* Current Price Display with GLOW animation */}
           {token && (
-            <div className="px-3 py-1.5 font-bold text-sm border-y border-border flex items-center justify-between">
+            <div 
+              ref={priceGlowRef}
+              className={`px-3 py-2 font-bold text-sm border-y border-border flex items-center justify-between transition-all duration-300 ${
+                priceChange === "up" ? "bg-success/20 shadow-[0_0_15px_rgba(34,197,94,0.5)]" :
+                priceChange === "down" ? "bg-danger/20 shadow-[0_0_15px_rgba(239,68,68,0.5)]" :
+                ""
+              }`}
+            >
               <div className="flex items-center gap-2">
-                <span className={priceChange === "up" ? "text-success" : priceChange === "down" ? "text-danger" : "text-foreground"}>
+                <span className={`text-base font-bold transition-colors ${
+                  priceChange === "up" ? "text-success" : 
+                  priceChange === "down" ? "text-danger" : 
+                  "text-foreground"
+                }`}>
                   {formatPrice(displayPrice)}
                 </span>
-                {priceChange === "up" && <ArrowUp className="w-3 h-3 text-success" />}
-                {priceChange === "down" && <ArrowDown className="w-3 h-3 text-danger" />}
+                {priceChange === "up" && <ArrowUp className="w-4 h-4 text-success animate-bounce" />}
+                {priceChange === "down" && <ArrowDown className="w-4 h-4 text-danger animate-bounce" />}
               </div>
               <span className="text-xs text-muted-foreground font-normal">
                 ${formatNumber(displayPrice, 4)}

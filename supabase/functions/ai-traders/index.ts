@@ -20,6 +20,24 @@ const BOT_NAMES = [
   'lisa_moon', 'chris_pump', 'anna_degen', 'tom_whale', 'kate_diamond'
 ];
 
+// Trader tiers for realistic order sizes
+function getTraderTier(): { tier: string; minUsd: number; maxUsd: number } {
+  const roll = Math.random();
+  if (roll < 0.05) {
+    // 5% WHALES - $10k-$250k
+    return { tier: 'whale', minUsd: 10000, maxUsd: 250000 };
+  } else if (roll < 0.20) {
+    // 15% BIG TRADERS - $3k-$15k
+    return { tier: 'big', minUsd: 3000, maxUsd: 15000 };
+  } else if (roll < 0.50) {
+    // 30% MID - $800-$5k
+    return { tier: 'mid', minUsd: 800, maxUsd: 5000 };
+  } else {
+    // 50% SMALL - $100-$800
+    return { tier: 'small', minUsd: 100, maxUsd: 800 };
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -33,7 +51,7 @@ serve(async (req) => {
   try {
     console.log('[AI Traders] Starting cycle...');
 
-    // Get ALL tokens (listed and launch_pool)
+    // Get ALL tokens
     const { data: tokens } = await supabaseClient
       .from('tokens')
       .select('*');
@@ -62,16 +80,26 @@ serve(async (req) => {
         const suffix = Math.floor(i / BOT_NAMES.length);
         const botName = suffix > 0 ? `${BOT_NAMES[nameIndex]}_${suffix}` : BOT_NAMES[nameIndex];
         
+        // Give bots varied balances for whale orders
+        const tierRoll = Math.random();
+        let balance: number;
+        if (tierRoll < 0.05) {
+          balance = 100000 + Math.random() * 400000; // $100k-$500k for whales
+        } else if (tierRoll < 0.20) {
+          balance = 20000 + Math.random() * 80000; // $20k-$100k for big traders
+        } else {
+          balance = 800 + Math.random() * 49200; // $800-$50k for others
+        }
+        
         botsToCreate.push({
           wallet_address: `bot-${botName}`,
-          balance: Math.random() * 49200 + 800, // $800-$50k per bot
+          balance,
         });
       }
       
       if (botsToCreate.length > 0) {
         await supabaseClient.from('users').insert(botsToCreate);
         
-        // Reload bots
         const { data: newBots } = await supabaseClient
           .from('users')
           .select('id, wallet_address, balance')
@@ -90,11 +118,12 @@ serve(async (req) => {
 
     for (const token of tokens) {
       const currentPrice = parseFloat(String(token.current_price || token.market_price || 0.01));
+      const marketCap = parseFloat(String(token.market_cap || 0));
       const isLaunchPool = token.status === 'launch_pool' && token.launch_pool_active;
       
-      console.log(`[AI Traders] Processing ${token.symbol} (${token.status}), price: ${currentPrice}`);
+      console.log(`[AI Traders] Processing ${token.symbol} (${token.status}), price: ${currentPrice}, MC: ${marketCap}`);
 
-      // Get existing open orders for this token
+      // Get existing open orders
       const { data: existingOrders } = await supabaseClient
         .from('orders')
         .select('id, user_id, price, amount, side, is_bot, filled_amount')
@@ -107,7 +136,7 @@ serve(async (req) => {
       const buyOrders = botOrders.filter(o => o.side === 'buy');
       const sellOrders = botOrders.filter(o => o.side === 'sell');
 
-      // Create many more orders for massive liquidity (80-150 per token)
+      // Create orders with WHALE tier distribution
       const targetBuyOrders = 40 + Math.floor(Math.random() * 35);
       const targetSellOrders = 40 + Math.floor(Math.random() * 35);
       
@@ -115,17 +144,25 @@ serve(async (req) => {
       const neededSells = Math.max(0, targetSellOrders - sellOrders.length);
       
       if (neededBuys > 0 || neededSells > 0) {
-        console.log(`[AI Traders] Creating ${neededBuys} buy + ${neededSells} sell orders`);
+        console.log(`[AI Traders] Creating ${neededBuys} buy + ${neededSells} sell orders with whale distribution`);
         
         const ordersToCreate = [];
         
-        // Create buy orders at different price levels (±0.2% to ±8%)
+        // Create buy orders with tier distribution
         for (let i = 0; i < neededBuys; i++) {
           const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
+          const tier = getTraderTier();
           const spread = 0.002 + (Math.random() * 0.078); // 0.2% to 8%
           const orderPrice = currentPrice * (1 - spread);
-          const minTokens = 100 / orderPrice;
-          const amount = minTokens + (Math.random() * minTokens * 4);
+          
+          // Scale order size based on market cap
+          let scaleFactor = 1;
+          if (marketCap > 1000000) scaleFactor = 3;
+          else if (marketCap > 100000) scaleFactor = 2;
+          else if (marketCap > 50000) scaleFactor = 1.5;
+          
+          const usdValue = (tier.minUsd + Math.random() * (tier.maxUsd - tier.minUsd)) * scaleFactor;
+          const amount = usdValue / orderPrice;
 
           ordersToCreate.push({
             user_id: bot.id,
@@ -139,13 +176,20 @@ serve(async (req) => {
           });
         }
         
-        // Create sell orders at different price levels
+        // Create sell orders with tier distribution
         for (let i = 0; i < neededSells; i++) {
           const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
+          const tier = getTraderTier();
           const spread = 0.002 + (Math.random() * 0.078);
           const orderPrice = currentPrice * (1 + spread);
-          const minTokens = 100 / orderPrice;
-          const amount = minTokens + (Math.random() * minTokens * 4);
+          
+          let scaleFactor = 1;
+          if (marketCap > 1000000) scaleFactor = 3;
+          else if (marketCap > 100000) scaleFactor = 2;
+          else if (marketCap > 50000) scaleFactor = 1.5;
+          
+          const usdValue = (tier.minUsd + Math.random() * (tier.maxUsd - tier.minUsd)) * scaleFactor;
+          const amount = usdValue / orderPrice;
 
           ordersToCreate.push({
             user_id: bot.id,
@@ -177,7 +221,7 @@ serve(async (req) => {
         await supabaseClient.from('orders').update({ price: newPrice }).eq('id', order.id);
       }
 
-      // Get bot holdings for this token - give bots initial tokens if they don't have any
+      // Get bot holdings for this token
       const { data: botHoldings } = await supabaseClient
         .from('holdings')
         .select('*')
@@ -195,19 +239,18 @@ serve(async (req) => {
         });
       }
 
-      // Give tokens to bots that don't have any (simulating they bought earlier)
+      // Give tokens to bots that don't have any
       const botsWithoutTokens = botUsers.filter(b => !holdingsMap.has(b.id)).slice(0, 200);
       if (botsWithoutTokens.length > 0) {
         const holdingsToCreate = botsWithoutTokens.map(bot => ({
           user_id: bot.id,
           token_id: token.id,
-          amount: (Math.random() * 1000 + 100) / currentPrice,
+          amount: (Math.random() * 5000 + 500) / currentPrice, // More tokens
           buy_price: currentPrice * (0.5 + Math.random() * 1.5),
         }));
         
         await supabaseClient.from('holdings').insert(holdingsToCreate);
         
-        // Update holdings map
         holdingsToCreate.forEach(h => {
           holdingsMap.set(h.user_id, {
             amount: h.amount,
@@ -216,12 +259,12 @@ serve(async (req) => {
         });
       }
 
-      // Execute 5-15 trades per token per cycle - bots trade with each other
+      // Execute 5-15 trades per token per cycle
       const numTrades = Math.floor(Math.random() * 11) + 5;
       const tradesCreated: any[] = [];
+      let lastTradePrice = currentPrice;
       
       for (let t = 0; t < numTrades; t++) {
-        // Pick random buyer and seller bots
         const buyerBot = botUsers[Math.floor(Math.random() * botUsers.length)];
         const sellerBot = botUsers[Math.floor(Math.random() * botUsers.length)];
         
@@ -230,28 +273,30 @@ serve(async (req) => {
         const buyerBalance = parseFloat(String(buyerBot.balance || 0));
         const sellerHolding = holdingsMap.get(sellerBot.id);
         
-        // Check if seller has tokens to sell
         const canSell = sellerHolding && sellerHolding.amount > 0;
         const canBuy = buyerBalance > currentPrice * 10;
         
         if (!canBuy || !canSell) continue;
         
-        // Price movement (0.05% - 0.3%)
+        // Price movement
         const direction = Math.random() > 0.5 ? 1 : -1;
         const priceChange = (Math.random() * 0.0025 + 0.0005) * direction;
-        const tradePrice = currentPrice * (1 + priceChange);
+        const tradePrice = lastTradePrice * (1 + priceChange);
         
-        // Amount: minimum $100 USD
-        const minAmount = 100 / tradePrice;
+        // Get tier for trade size
+        const tier = getTraderTier();
+        const targetUsd = tier.minUsd + Math.random() * (tier.maxUsd - tier.minUsd);
+        const targetAmount = targetUsd / tradePrice;
+        
         const maxAmount = Math.min(
-          sellerHolding.amount * 0.3,
-          buyerBalance * 0.08 / tradePrice,
-          500 / tradePrice
+          sellerHolding.amount * 0.5,
+          buyerBalance * 0.3 / tradePrice,
+          targetAmount
         );
         
-        if (maxAmount < minAmount) continue;
+        if (maxAmount < 100 / tradePrice) continue; // Min $100
         
-        const amount = minAmount + Math.random() * (maxAmount - minAmount);
+        const amount = maxAmount * (0.5 + Math.random() * 0.5);
         const total = tradePrice * amount;
 
         if (buyerBalance < total) continue;
@@ -322,19 +367,22 @@ serve(async (req) => {
           .update({ balance: sellerBalance + total })
           .eq('id', sellerBot.id);
 
-        // Update token with last trade price
-        const totalSupply = parseFloat(String(token.total_supply || 0));
-        const marketCap = tradePrice * totalSupply;
-
-        await supabaseClient.from('tokens').update({
-          current_price: tradePrice,
-          market_cap: marketCap,
-          volume_24h: parseFloat(String(token.volume_24h || 0)) + total,
-        }).eq('id', token.id);
+        lastTradePrice = tradePrice;
       }
 
-      // Insert all trades
+      // Update token with last trade price - INSTANT UPDATE
       if (tradesCreated.length > 0) {
+        const totalSupply = parseFloat(String(token.total_supply || 0));
+        const newMarketCap = lastTradePrice * totalSupply;
+        const totalVolume = tradesCreated.reduce((sum, t) => sum + t.total, 0);
+
+        await supabaseClient.from('tokens').update({
+          current_price: lastTradePrice,
+          market_cap: newMarketCap,
+          volume_24h: parseFloat(String(token.volume_24h || 0)) + totalVolume,
+        }).eq('id', token.id);
+
+        // Insert all trades
         await supabaseClient.from('trades').insert(tradesCreated);
       }
 
@@ -350,7 +398,7 @@ serve(async (req) => {
         await supabaseClient.from('trades').delete().in('id', idsToDelete);
       }
 
-      // Clean up old filled/cancelled orders - keep only 100 open orders per side
+      // Clean up old filled/cancelled orders
       const { data: oldOrders } = await supabaseClient
         .from('orders')
         .select('id')
@@ -363,7 +411,7 @@ serve(async (req) => {
         await supabaseClient.from('orders').delete().in('id', orderIdsToDelete);
       }
 
-      console.log(`[AI Traders] ${token.symbol}: ${tradesCreated.length} trades executed`);
+      console.log(`[AI Traders] ${token.symbol}: ${tradesCreated.length} trades executed at price ${lastTradePrice}`);
     }
 
     console.log(`[AI Traders] Cycle complete`);
