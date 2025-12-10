@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/formatNumber";
 import { Maximize2 } from "lucide-react";
-
 interface Candle {
   timestamp: string;
   open_price: number;
@@ -11,14 +10,18 @@ interface Candle {
   close_price: number;
   volume: number;
 }
-
 interface CandlePattern {
   index: number;
   type: 'hammer' | 'doji' | 'engulfing_bullish' | 'engulfing_bearish';
   label: string;
 }
-
-export const TradingChart = ({ token, showCountdown }: { token: any; showCountdown?: boolean }) => {
+export const TradingChart = ({
+  token,
+  showCountdown
+}: {
+  token: any;
+  showCountdown?: boolean;
+}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
@@ -29,7 +32,7 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
   const [isMobile, setIsMobile] = useState(false);
   const [patterns, setPatterns] = useState<CandlePattern[]>([]);
   const [hoveredPattern, setHoveredPattern] = useState<CandlePattern | null>(null);
-  
+
   // Touch handling refs
   const isDragging = useRef(false);
   const lastX = useRef(0);
@@ -50,50 +53,37 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       setCountdown("");
       return;
     }
-
     const updateCountdown = () => {
       const endTime = new Date(token.launch_pool_end_time).getTime();
       const now = Date.now();
       const diff = endTime - now;
-
       if (diff <= 0) {
         setCountdown("");
         return;
       }
-
       const hours = Math.floor(diff / (1000 * 60 * 60));
-      const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const secs = Math.floor((diff % (1000 * 60)) / 1000);
+      const mins = Math.floor(diff % (1000 * 60 * 60) / (1000 * 60));
+      const secs = Math.floor(diff % (1000 * 60) / 1000);
       setCountdown(`${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
     };
-
     updateCountdown();
     const interval = setInterval(updateCountdown, 1000);
     return () => clearInterval(interval);
   }, [token?.launch_pool_active, token?.launch_pool_end_time]);
-
   useEffect(() => {
     if (!token?.id) return;
-
     setCandles([]);
     setPan(0);
     setZoom(1);
-
     loadCandles();
-
     const refreshInterval = timeframe === '1m' ? 5000 : timeframe === '5m' ? 15000 : 60000;
     const interval = setInterval(loadCandles, refreshInterval);
-
-    const channel = supabase
-      .channel(`realtime:${token.id}:${timeframe}`)
-      .on("postgres_changes", {
-        event: "*",
-        schema: "public",
-        table: "candles",
-        filter: `token_id=eq.${token.id}`,
-      }, loadCandles)
-      .subscribe();
-
+    const channel = supabase.channel(`realtime:${token.id}:${timeframe}`).on("postgres_changes", {
+      event: "*",
+      schema: "public",
+      table: "candles",
+      filter: `token_id=eq.${token.id}`
+    }, loadCandles).subscribe();
     return () => {
       clearInterval(interval);
       supabase.removeChannel(channel);
@@ -103,58 +93,64 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
   // Detect candle patterns
   const detectPatterns = useCallback((candleData: Candle[]) => {
     const detected: CandlePattern[] = [];
-    
     for (let i = 1; i < candleData.length; i++) {
       const curr = candleData[i];
       const prev = candleData[i - 1];
-      
       const bodySize = Math.abs(curr.close_price - curr.open_price);
       const wickSize = curr.high_price - curr.low_price;
       const upperWick = curr.high_price - Math.max(curr.open_price, curr.close_price);
       const lowerWick = Math.min(curr.open_price, curr.close_price) - curr.low_price;
-      
+
       // Doji: very small body compared to wick
       if (wickSize > 0 && bodySize / wickSize < 0.1) {
-        detected.push({ index: i, type: 'doji', label: 'Doji' });
+        detected.push({
+          index: i,
+          type: 'doji',
+          label: 'Doji'
+        });
       }
       // Hammer: small body at top, long lower wick
       else if (lowerWick > bodySize * 2 && upperWick < bodySize * 0.5) {
-        detected.push({ index: i, type: 'hammer', label: 'Hammer' });
+        detected.push({
+          index: i,
+          type: 'hammer',
+          label: 'Hammer'
+        });
       }
       // Bullish Engulfing
-      else if (
-        prev.close_price < prev.open_price && // prev is red
-        curr.close_price > curr.open_price && // curr is green
-        curr.open_price < prev.close_price &&
-        curr.close_price > prev.open_price
-      ) {
-        detected.push({ index: i, type: 'engulfing_bullish', label: 'Bullish Engulfing' });
+      else if (prev.close_price < prev.open_price &&
+      // prev is red
+      curr.close_price > curr.open_price &&
+      // curr is green
+      curr.open_price < prev.close_price && curr.close_price > prev.open_price) {
+        detected.push({
+          index: i,
+          type: 'engulfing_bullish',
+          label: 'Bullish Engulfing'
+        });
       }
       // Bearish Engulfing
-      else if (
-        prev.close_price > prev.open_price && // prev is green
-        curr.close_price < curr.open_price && // curr is red
-        curr.open_price > prev.close_price &&
-        curr.close_price < prev.open_price
-      ) {
-        detected.push({ index: i, type: 'engulfing_bearish', label: 'Bearish Engulfing' });
+      else if (prev.close_price > prev.open_price &&
+      // prev is green
+      curr.close_price < curr.open_price &&
+      // curr is red
+      curr.open_price > prev.close_price && curr.close_price < prev.open_price) {
+        detected.push({
+          index: i,
+          type: 'engulfing_bearish',
+          label: 'Bearish Engulfing'
+        });
       }
     }
-    
     setPatterns(detected);
   }, []);
-
   const loadCandles = async () => {
     if (!token?.id) return;
-
-    const { data } = await supabase
-      .from("candles")
-      .select("*")
-      .eq("token_id", token.id)
-      .eq("timeframe", timeframe)
-      .order("timestamp", { ascending: true })
-      .limit(200);
-
+    const {
+      data
+    } = await supabase.from("candles").select("*").eq("token_id", token.id).eq("timeframe", timeframe).order("timestamp", {
+      ascending: true
+    }).limit(200);
     if (data && data.length > 0) {
       const mappedCandles = data.map(c => ({
         timestamp: c.timestamp,
@@ -162,7 +158,7 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
         high_price: parseFloat(String(c.high_price)),
         low_price: parseFloat(String(c.low_price)),
         close_price: parseFloat(String(c.close_price)),
-        volume: parseFloat(String(c.volume)),
+        volume: parseFloat(String(c.volume))
       }));
       setCandles(mappedCandles);
       detectPatterns(mappedCandles);
@@ -172,21 +168,16 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
   // Draw chart
   useEffect(() => {
     if (!canvasRef.current || candles.length === 0) return;
-
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
-    
     const width = rect.width;
     const height = rect.height;
-    
     canvas.width = width * dpr;
     canvas.height = height * dpr;
     ctx.scale(dpr, dpr);
-
     ctx.clearRect(0, 0, width, height);
 
     // Default zoom shows 10-20 candles clearly
@@ -195,14 +186,11 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     const startIndex = Math.max(0, Math.min(candles.length - visibleCandles, candles.length - visibleCandles + Math.floor(pan)));
     const endIndex = Math.min(candles.length, startIndex + visibleCandles);
     const displayCandles = candles.slice(startIndex, endIndex);
-
     if (displayCandles.length === 0) return;
-
     const maxPrice = Math.max(...displayCandles.map(c => c.high_price));
     const minPrice = Math.min(...displayCandles.map(c => c.low_price));
     const priceRange = maxPrice - minPrice || 1;
     const padding = priceRange * 0.1;
-
     const candleWidth = Math.max(6, (width - 60) / displayCandles.length - 4);
     const chartHeight = height - 30;
 
@@ -210,13 +198,12 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
     ctx.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
-      const y = (chartHeight / 4) * i;
+      const y = chartHeight / 4 * i;
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(width, y);
       ctx.stroke();
-
-      const price = maxPrice + padding - ((priceRange + padding * 2) / 4) * i;
+      const price = maxPrice + padding - (priceRange + padding * 2) / 4 * i;
       ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
       ctx.font = "9px monospace";
       ctx.fillText(formatPrice(price), 5, y + 10);
@@ -225,11 +212,10 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     // Draw candles
     displayCandles.forEach((candle, i) => {
       const x = 40 + i * (candleWidth + 4);
-      const openY = chartHeight - ((candle.open_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
-      const closeY = chartHeight - ((candle.close_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
-      const highY = chartHeight - ((candle.high_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
-      const lowY = chartHeight - ((candle.low_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
-
+      const openY = chartHeight - (candle.open_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
+      const closeY = chartHeight - (candle.close_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
+      const highY = chartHeight - (candle.high_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
+      const lowY = chartHeight - (candle.low_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
       const isGreen = candle.close_price >= candle.open_price;
       ctx.fillStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
       ctx.strokeStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
@@ -251,24 +237,18 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       const pattern = patterns.find(p => p.index === realIndex);
       if (pattern) {
         const markerY = highY - 15;
-        
+
         // Pattern indicator dot
         ctx.beginPath();
         ctx.arc(x + candleWidth / 2, markerY, 4, 0, Math.PI * 2);
-        ctx.fillStyle = pattern.type.includes('bullish') || pattern.type === 'hammer' 
-          ? 'hsl(142, 76%, 50%)' 
-          : pattern.type.includes('bearish') 
-          ? 'hsl(0, 84%, 60%)'
-          : 'hsl(45, 90%, 50%)';
+        ctx.fillStyle = pattern.type.includes('bullish') || pattern.type === 'hammer' ? 'hsl(142, 76%, 50%)' : pattern.type.includes('bearish') ? 'hsl(0, 84%, 60%)' : 'hsl(45, 90%, 50%)';
         ctx.fill();
-        
+
         // Small label
         ctx.font = "bold 8px sans-serif";
         ctx.fillStyle = "rgba(255,255,255,0.8)";
         ctx.textAlign = "center";
-        const shortLabel = pattern.type === 'doji' ? 'D' : 
-          pattern.type === 'hammer' ? 'H' :
-          pattern.type === 'engulfing_bullish' ? '↑' : '↓';
+        const shortLabel = pattern.type === 'doji' ? 'D' : pattern.type === 'hammer' ? 'H' : pattern.type === 'engulfing_bullish' ? '↑' : '↓';
         ctx.fillText(shortLabel, x + candleWidth / 2, markerY + 3);
         ctx.textAlign = "left";
       }
@@ -277,8 +257,7 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     // Current price line
     if (candles.length > 0) {
       const lastCandle = candles[candles.length - 1];
-      const priceY = chartHeight - ((lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
-
+      const priceY = chartHeight - (lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
       ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
@@ -287,7 +266,6 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       ctx.lineTo(width, priceY);
       ctx.stroke();
       ctx.setLineDash([]);
-
       const isUp = lastCandle.close_price >= lastCandle.open_price;
       ctx.fillStyle = isUp ? "hsl(142, 76%, 50%)" : "hsl(0, 84%, 65%)";
       ctx.font = "bold 10px monospace";
@@ -307,14 +285,12 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     isDragging.current = true;
     lastX.current = e.clientX;
   }, []);
-
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     if (!isDragging.current) return;
     const dx = e.clientX - lastX.current;
     lastX.current = e.clientX;
-    setPan(prev => prev - (dx / 20));
+    setPan(prev => prev - dx / 20);
   }, []);
-
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
   }, []);
@@ -326,12 +302,10 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     const dy = touches[0].clientY - touches[1].clientY;
     return Math.sqrt(dx * dx + dy * dy);
   };
-
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (e.touches.length === 1) {
       isDragging.current = true;
       lastX.current = e.touches[0].clientX;
-      
       const now = Date.now();
       if (now - lastTapTime.current < 300) {
         setZoom(1);
@@ -343,14 +317,12 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       lastTouchDistance.current = getTouchDistance(e.touches);
     }
   }, []);
-
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     e.preventDefault();
-    
     if (e.touches.length === 1 && isDragging.current) {
       const dx = e.touches[0].clientX - lastX.current;
       lastX.current = e.touches[0].clientX;
-      setPan(prev => prev - (dx / 15));
+      setPan(prev => prev - dx / 15);
     } else if (e.touches.length === 2) {
       const distance = getTouchDistance(e.touches);
       if (lastTouchDistance.current > 0) {
@@ -360,111 +332,62 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       lastTouchDistance.current = distance;
     }
   }, []);
-
   const handleTouchEnd = useCallback(() => {
     isDragging.current = false;
     lastTouchDistance.current = 0;
   }, []);
-
-  const resetZoom = () => { setZoom(1); setPan(0); };
-
+  const resetZoom = () => {
+    setZoom(1);
+    setPan(0);
+  };
   if (!token) {
-    return (
-      <div className="h-full flex items-center justify-center text-muted-foreground">
+    return <div className="h-full flex items-center justify-center text-muted-foreground">
         Select a token to start trading
-      </div>
-    );
+      </div>;
   }
-
   const isLaunchPool = token?.launch_pool_active && token?.status === 'launch_pool';
-
-  return (
-    <div ref={containerRef} className="h-full flex flex-col bg-card overflow-hidden">
+  return <div ref={containerRef} className="h-full flex flex-col bg-card overflow-hidden">
       {/* Launch Pool - Show price and countdown */}
-      {isLaunchPool && countdown && (
-        <div className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 border-b border-amber-500/30 px-4 py-3 text-center">
+      {isLaunchPool && countdown && <div className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 border-b border-amber-500/30 px-4 py-3 text-center">
           <div className="text-2xl font-bold text-amber-400 mb-1">
             ${formatPrice(parseFloat(token.market_price || token.current_price || 0))}
           </div>
           <div className="text-sm text-amber-300">
             🚀 Launch Pool: <span className="font-mono">{countdown}</span>
           </div>
-        </div>
-      )}
+        </div>}
 
       {/* Timeframe buttons */}
       <div className="flex items-center justify-between px-3 py-1 border-b border-border shrink-0">
         <div className="flex gap-1 overflow-x-auto">
-          {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => (
-            <button
-              key={tf}
-              onClick={() => setTimeframe(tf)}
-              className={`px-2 py-1 text-xs font-medium rounded transition-all ${
-                timeframe === tf
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground hover:bg-secondary"
-              }`}
-            >
+          {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => <button key={tf} onClick={() => setTimeframe(tf)} className={`px-2 py-1 text-xs font-medium rounded transition-all ${timeframe === tf ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground hover:bg-secondary"}`}>
               {tf}
-            </button>
-          ))}
+            </button>)}
         </div>
         
         {/* Zoom controls - hide on mobile */}
-        {!isMobile && (
-          <div className="flex items-center gap-1">
-            <button
-              onClick={resetZoom}
-              className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground"
-            >
+        {!isMobile && <div className="flex items-center gap-1">
+            <button onClick={resetZoom} className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground">
               <Maximize2 className="w-3 h-3" />
             </button>
-          </div>
-        )}
+          </div>}
       </div>
 
       {/* Pattern Legend */}
-      {patterns.length > 0 && (
-        <div className="px-3 py-1 border-b border-border flex gap-3 text-[10px] text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-yellow-500"></span> Doji
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-success"></span> Hammer/Bullish
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-danger"></span> Bearish
-          </span>
-        </div>
-      )}
+      {patterns.length > 0}
 
       {/* Chart canvas */}
       <div className="flex-1 p-1 relative touch-none min-h-0">
-        {isLaunchPool && !candles.length ? (
-          <div className="w-full h-full flex items-center justify-center text-muted-foreground">
+        {isLaunchPool && !candles.length ? <div className="w-full h-full flex items-center justify-center text-muted-foreground">
             <div className="text-center">
               <div className="text-3xl font-bold text-amber-400 mb-1">
                 ${formatPrice(parseFloat(token.market_price || token.current_price || 0))}
               </div>
               <div className="text-xs">Trading starts after launch pool ends</div>
             </div>
-          </div>
-        ) : (
-          <canvas
-            ref={canvasRef}
-            className="w-full h-full cursor-grab active:cursor-grabbing"
-            style={{ touchAction: 'none' }}
-            onWheel={handleWheel}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-            onMouseLeave={handleMouseUp}
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
-          />
-        )}
+          </div> : <canvas ref={canvasRef} className="w-full h-full cursor-grab active:cursor-grabbing" style={{
+        touchAction: 'none'
+      }} onWheel={handleWheel} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} />}
       </div>
-    </div>
-  );
+    </div>;
 };
