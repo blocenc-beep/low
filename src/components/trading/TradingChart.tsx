@@ -12,6 +12,12 @@ interface Candle {
   volume: number;
 }
 
+interface CandlePattern {
+  index: number;
+  type: 'hammer' | 'doji' | 'engulfing_bullish' | 'engulfing_bearish';
+  label: string;
+}
+
 export const TradingChart = ({ token, showCountdown }: { token: any; showCountdown?: boolean }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -21,6 +27,8 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
   const [pan, setPan] = useState(0);
   const [countdown, setCountdown] = useState("");
   const [isMobile, setIsMobile] = useState(false);
+  const [patterns, setPatterns] = useState<CandlePattern[]>([]);
+  const [hoveredPattern, setHoveredPattern] = useState<CandlePattern | null>(null);
   
   // Touch handling refs
   const isDragging = useRef(false);
@@ -69,7 +77,7 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
 
     setCandles([]);
     setPan(0);
-    setZoom(1); // Reset zoom for new token
+    setZoom(1);
 
     loadCandles();
 
@@ -92,6 +100,50 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     };
   }, [token?.id, timeframe]);
 
+  // Detect candle patterns
+  const detectPatterns = useCallback((candleData: Candle[]) => {
+    const detected: CandlePattern[] = [];
+    
+    for (let i = 1; i < candleData.length; i++) {
+      const curr = candleData[i];
+      const prev = candleData[i - 1];
+      
+      const bodySize = Math.abs(curr.close_price - curr.open_price);
+      const wickSize = curr.high_price - curr.low_price;
+      const upperWick = curr.high_price - Math.max(curr.open_price, curr.close_price);
+      const lowerWick = Math.min(curr.open_price, curr.close_price) - curr.low_price;
+      
+      // Doji: very small body compared to wick
+      if (wickSize > 0 && bodySize / wickSize < 0.1) {
+        detected.push({ index: i, type: 'doji', label: 'Doji' });
+      }
+      // Hammer: small body at top, long lower wick
+      else if (lowerWick > bodySize * 2 && upperWick < bodySize * 0.5) {
+        detected.push({ index: i, type: 'hammer', label: 'Hammer' });
+      }
+      // Bullish Engulfing
+      else if (
+        prev.close_price < prev.open_price && // prev is red
+        curr.close_price > curr.open_price && // curr is green
+        curr.open_price < prev.close_price &&
+        curr.close_price > prev.open_price
+      ) {
+        detected.push({ index: i, type: 'engulfing_bullish', label: 'Bullish Engulfing' });
+      }
+      // Bearish Engulfing
+      else if (
+        prev.close_price > prev.open_price && // prev is green
+        curr.close_price < curr.open_price && // curr is red
+        curr.open_price > prev.close_price &&
+        curr.close_price < prev.open_price
+      ) {
+        detected.push({ index: i, type: 'engulfing_bearish', label: 'Bearish Engulfing' });
+      }
+    }
+    
+    setPatterns(detected);
+  }, []);
+
   const loadCandles = async () => {
     if (!token?.id) return;
 
@@ -104,14 +156,16 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       .limit(200);
 
     if (data && data.length > 0) {
-      setCandles(data.map(c => ({
+      const mappedCandles = data.map(c => ({
         timestamp: c.timestamp,
         open_price: parseFloat(String(c.open_price)),
         high_price: parseFloat(String(c.high_price)),
         low_price: parseFloat(String(c.low_price)),
         close_price: parseFloat(String(c.close_price)),
         volume: parseFloat(String(c.volume)),
-      })));
+      }));
+      setCandles(mappedCandles);
+      detectPatterns(mappedCandles);
     }
   };
 
@@ -168,7 +222,7 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       ctx.fillText(formatPrice(price), 5, y + 10);
     }
 
-    // Draw candles (no effects)
+    // Draw candles
     displayCandles.forEach((candle, i) => {
       const x = 40 + i * (candleWidth + 4);
       const openY = chartHeight - ((candle.open_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
@@ -191,9 +245,36 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       const bodyTop = Math.min(openY, closeY);
       const bodyHeight = Math.abs(closeY - openY) || 1;
       ctx.fillRect(x, bodyTop, candleWidth, bodyHeight);
+
+      // Draw pattern markers
+      const realIndex = startIndex + i;
+      const pattern = patterns.find(p => p.index === realIndex);
+      if (pattern) {
+        const markerY = highY - 15;
+        
+        // Pattern indicator dot
+        ctx.beginPath();
+        ctx.arc(x + candleWidth / 2, markerY, 4, 0, Math.PI * 2);
+        ctx.fillStyle = pattern.type.includes('bullish') || pattern.type === 'hammer' 
+          ? 'hsl(142, 76%, 50%)' 
+          : pattern.type.includes('bearish') 
+          ? 'hsl(0, 84%, 60%)'
+          : 'hsl(45, 90%, 50%)';
+        ctx.fill();
+        
+        // Small label
+        ctx.font = "bold 8px sans-serif";
+        ctx.fillStyle = "rgba(255,255,255,0.8)";
+        ctx.textAlign = "center";
+        const shortLabel = pattern.type === 'doji' ? 'D' : 
+          pattern.type === 'hammer' ? 'H' :
+          pattern.type === 'engulfing_bullish' ? '↑' : '↓';
+        ctx.fillText(shortLabel, x + candleWidth / 2, markerY + 3);
+        ctx.textAlign = "left";
+      }
     });
 
-    // Current price line (simple dashed line, NO background)
+    // Current price line
     if (candles.length > 0) {
       const lastCandle = candles[candles.length - 1];
       const priceY = chartHeight - ((lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2)) * chartHeight;
@@ -207,13 +288,12 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Price text only (no background box)
       const isUp = lastCandle.close_price >= lastCandle.open_price;
       ctx.fillStyle = isUp ? "hsl(142, 76%, 50%)" : "hsl(0, 84%, 65%)";
       ctx.font = "bold 10px monospace";
       ctx.fillText(formatPrice(lastCandle.close_price), width - 65, priceY - 3);
     }
-  }, [candles, zoom, pan]);
+  }, [candles, zoom, pan, patterns]);
 
   // Mouse wheel zoom
   const handleWheel = useCallback((e: React.WheelEvent) => {
@@ -252,7 +332,6 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
       isDragging.current = true;
       lastX.current = e.touches[0].clientX;
       
-      // Double tap detection - reset zoom
       const now = Date.now();
       if (now - lastTapTime.current < 300) {
         setZoom(1);
@@ -287,9 +366,6 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
     lastTouchDistance.current = 0;
   }, []);
 
-  // Zoom buttons
-  const zoomIn = () => setZoom(prev => Math.min(5, prev * 1.3));
-  const zoomOut = () => setZoom(prev => Math.max(0.3, prev / 1.3));
   const resetZoom = () => { setZoom(1); setPan(0); };
 
   if (!token) {
@@ -347,7 +423,22 @@ export const TradingChart = ({ token, showCountdown }: { token: any; showCountdo
         )}
       </div>
 
-      {/* Chart canvas - compact height */}
+      {/* Pattern Legend */}
+      {patterns.length > 0 && (
+        <div className="px-3 py-1 border-b border-border flex gap-3 text-[10px] text-muted-foreground">
+          <span className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-yellow-500"></span> Doji
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-success"></span> Hammer/Bullish
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-danger"></span> Bearish
+          </span>
+        </div>
+      )}
+
+      {/* Chart canvas */}
       <div className="flex-1 p-1 relative touch-none min-h-0">
         {isLaunchPool && !candles.length ? (
           <div className="w-full h-full flex items-center justify-center text-muted-foreground">
