@@ -32,26 +32,10 @@ const Trade = () => {
   const tokenInitialized = useRef(false);
   useTrading(); // Initialize trading system
 
-  // Restore token selection from localStorage on mount
+  // Token selection now handled by TokenSelector with auto-default to first token
+  // This just ensures we keep the ref for persistence
   useEffect(() => {
-    if (tokenInitialized.current) return;
-    
-    const savedTokenId = localStorage.getItem('nexus-selected-token');
-    if (savedTokenId) {
-      supabase
-        .from('tokens')
-        .select('*')
-        .eq('id', savedTokenId)
-        .single()
-        .then(({ data }) => {
-          if (data) {
-            setSelectedToken(data);
-          }
-          tokenInitialized.current = true;
-        });
-    } else {
-      tokenInitialized.current = true;
-    }
+    tokenInitialized.current = true;
   }, []);
 
   // Save token selection to localStorage
@@ -63,15 +47,13 @@ const Trade = () => {
   };
 
   useEffect(() => {
-    // Check auth status
+    // Check auth status - but don't redirect if not logged in (allow viewing)
     supabase.auth.getSession().then(({
       data: {
         session
       }
     }) => {
-      if (!session) {
-        navigate("/auth");
-      } else {
+      if (session) {
         setSession(session);
         setUserId(session.user.id);
         loadUserData(session.user.id);
@@ -82,16 +64,19 @@ const Trade = () => {
         subscription
       }
     } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!session) {
-        navigate("/auth");
-      } else {
+      if (session) {
         setSession(session);
         setUserId(session.user.id);
         loadUserData(session.user.id);
+      } else {
+        setSession(null);
+        setUserId("");
+        setBalance(0);
+        setHoldings({});
       }
     });
     return () => subscription.unsubscribe();
-  }, [navigate]);
+  }, []);
 
   const loadUserData = async (uid: string) => {
     // Load profile
@@ -188,38 +173,48 @@ const Trade = () => {
             Nexus Trade
           </h1>
           <TokenSelector selectedToken={selectedToken} onSelectToken={handleSelectToken} userId={userId} />
-          <Button variant="outline" size="sm" onClick={() => setSendMoneyOpen(true)} className="gap-1">
-            <Send className="h-3 w-3" />
-            <span className="text-xs">Send</span>
-          </Button>
+          {session && (
+            <Button variant="outline" size="sm" onClick={() => setSendMoneyOpen(true)} className="gap-1">
+              <Send className="h-3 w-3" />
+              <span className="text-xs">Send</span>
+            </Button>
+          )}
         </div>
         <div className="flex items-center gap-4">
-          <div 
-            className="text-sm cursor-pointer hover:bg-secondary/50 transition-all px-3 py-1.5 rounded-lg flex items-center gap-2"
-            onClick={() => setProfileOpen(true)}
-          >
-            <Wallet className="w-4 h-4 text-primary" />
-            <span className="text-foreground font-semibold">${formatNumber(balance)}</span>
-          </div>
-          {currentHolding && selectedToken && (
-            <div className="text-sm flex items-center gap-2">
-              <div>
-                <span className="text-muted-foreground">{selectedToken.symbol}: </span>
-                <span className="text-foreground font-semibold">{currentHolding.amount.toFixed(4)}</span>
+          {session ? (
+            <>
+              <div 
+                className="text-sm cursor-pointer hover:bg-secondary/50 transition-all px-3 py-1.5 rounded-lg flex items-center gap-2"
+                onClick={() => setProfileOpen(true)}
+              >
+                <Wallet className="w-4 h-4 text-primary" />
+                <span className="text-foreground font-semibold">${formatNumber(balance)}</span>
               </div>
-              {profitLoss && (
-                <div className={`text-xs font-medium ${profitLoss.amount >= 0 ? "text-success" : "text-danger"}`}>
-                  {profitLoss.amount >= 0 ? "+" : ""}{profitLoss.percent.toFixed(2)}%
-                  <span className="ml-1">
-                    ({profitLoss.amount >= 0 ? "+" : ""}${Math.abs(profitLoss.amount).toFixed(2)})
-                  </span>
+              {currentHolding && selectedToken && (
+                <div className="text-sm flex items-center gap-2">
+                  <div>
+                    <span className="text-muted-foreground">{selectedToken.symbol}: </span>
+                    <span className="text-foreground font-semibold">{currentHolding.amount.toFixed(4)}</span>
+                  </div>
+                  {profitLoss && (
+                    <div className={`text-xs font-medium ${profitLoss.amount >= 0 ? "text-success" : "text-danger"}`}>
+                      {profitLoss.amount >= 0 ? "+" : ""}{profitLoss.percent.toFixed(2)}%
+                      <span className="ml-1">
+                        ({profitLoss.amount >= 0 ? "+" : ""}${Math.abs(profitLoss.amount).toFixed(2)})
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
+              <Button variant="ghost" size="sm" onClick={handleLogout}>
+                <LogOut className="h-4 w-4" />
+              </Button>
+            </>
+          ) : (
+            <Button variant="default" size="sm" onClick={() => navigate("/auth")}>
+              Login to Trade
+            </Button>
           )}
-          <Button variant="ghost" size="sm" onClick={handleLogout}>
-            <LogOut className="h-4 w-4" />
-          </Button>
         </div>
       </header>
 

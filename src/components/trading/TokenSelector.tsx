@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { ChevronDown } from "lucide-react";
@@ -20,6 +20,7 @@ const formatNumber = (num: string | number) => {
 
 export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => {
   const [tokens, setTokens] = useState<any[]>([]);
+  const defaultTokenSet = React.useRef(false);
 
   useEffect(() => {
     loadTokens();
@@ -44,13 +45,55 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
     const { data } = await supabase
       .from("tokens")
       .select("*")
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: true }); // Oldest first
 
     if (data && data.length > 0) {
       setTokens(data);
       
-      // NO auto-select - user chooses their token manually
-      // Token stays selected until user manually changes it
+      // Auto-select FIRST (oldest) token if no token selected yet
+      if (!selectedToken && !defaultTokenSet.current) {
+        const savedTokenId = localStorage.getItem('nexus-selected-token');
+        if (savedTokenId) {
+          const savedToken = data.find(t => t.id === savedTokenId);
+          if (savedToken) {
+            onSelectToken(savedToken);
+          } else {
+            onSelectToken(data[0]); // First (oldest) token
+          }
+        } else {
+          onSelectToken(data[0]); // First (oldest) token as default
+        }
+        defaultTokenSet.current = true;
+      }
+    }
+  };
+
+  const handleDeleteToken = async (e: React.MouseEvent, token: any) => {
+    e.stopPropagation();
+    if (!confirm(`Delete ${token.symbol}? This will permanently delete ALL data (trades, orders, candles, holdings)`)) {
+      return;
+    }
+
+    try {
+      // Delete all related data first (in order to avoid FK violations)
+      await supabase.from("trades").delete().eq("token_id", token.id);
+      await supabase.from("orders").delete().eq("token_id", token.id);
+      await supabase.from("candles").delete().eq("token_id", token.id);
+      await supabase.from("holdings").delete().eq("token_id", token.id);
+      
+      // Finally delete the token
+      await supabase.from("tokens").delete().eq("id", token.id);
+
+      // Clear selection if this was the selected token
+      if (selectedToken?.id === token.id) {
+        localStorage.removeItem('nexus-selected-token');
+        onSelectToken(null);
+        defaultTokenSet.current = false;
+      }
+
+      alert(`Token ${token.symbol} and all data permanently deleted!`);
+    } catch (error: any) {
+      alert("Delete failed: " + error.message);
     }
   };
 
@@ -89,13 +132,8 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
                   )}
                   {token.creator_id === userId && (
                     <button
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        if (confirm(`Delete ${token.symbol}?`)) {
-                          await supabase.from("tokens").delete().eq("id", token.id);
-                        }
-                      }}
-                      className="text-xs text-red-500 hover:text-red-700"
+                      onClick={(e) => handleDeleteToken(e, token)}
+                      className="text-xs text-red-500 hover:text-red-700 font-bold"
                     >
                       ×
                     </button>

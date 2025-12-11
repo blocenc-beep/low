@@ -461,6 +461,20 @@ export const TradePanel = ({
     );
   }
 
+  if (!userId) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center text-muted-foreground p-4 gap-3">
+        <p>Login to start trading</p>
+        <Button 
+          onClick={() => window.location.href = "/auth"} 
+          className="bg-primary hover:bg-primary/90"
+        >
+          Login / Sign Up
+        </Button>
+      </div>
+    );
+  }
+
   const canSell = side === "sell" && (!holding || holding.amount === 0);
 
   return (
