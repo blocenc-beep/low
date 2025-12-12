@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Dialog,
@@ -7,9 +7,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { X, Trash2 } from "lucide-react";
+import { X, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Progress } from "@/components/ui/progress";
 
 interface UserOrder {
   id: string;
@@ -40,28 +39,24 @@ export const UserOrdersModal = ({
 }) => {
   const [orders, setOrders] = useState<UserOrder[]>([]);
   const [loading, setLoading] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const cancelCooldowns = useRef<Record<string, number>>({});
 
   useEffect(() => {
     if (open && userId) {
       loadOrders();
-      
-      // Real-time updates every 1 second
       const interval = setInterval(loadOrders, 1000);
-      
       return () => clearInterval(interval);
     }
   }, [open, userId, tokenId]);
 
   const loadOrders = async () => {
-    // Get ALL open orders for user (not just current token)
-    let query = supabase
+    const { data } = await supabase
       .from("orders")
       .select("*, tokens(symbol, name)")
       .eq("user_id", userId)
       .in("status", ["open", "partial"])
       .order("created_at", { ascending: false });
-
-    const { data } = await query;
 
     if (data) {
       setOrders(data as UserOrder[]);
@@ -69,40 +64,65 @@ export const UserOrdersModal = ({
   };
 
   const handleCancelOrder = async (orderId: string) => {
-    setLoading(true);
+    // Prevent double-click - 3 second cooldown per order
+    const now = Date.now();
+    if (cancelCooldowns.current[orderId] && now - cancelCooldowns.current[orderId] < 3000) {
+      toast.warning("Please wait before cancelling again");
+      return;
+    }
+    cancelCooldowns.current[orderId] = now;
     
-    const { data: order } = await supabase
+    setCancellingId(orderId);
+    
+    // First check if order still exists and not already filled
+    const { data: order, error: fetchError } = await supabase
       .from("orders")
       .select("*")
       .eq("id", orderId)
       .single();
 
-    if (!order) {
-      toast.error("Order not found");
-      setLoading(false);
+    if (fetchError || !order) {
+      toast.error("Order not found or already executed");
+      setCancellingId(null);
+      loadOrders();
       return;
     }
 
-    // Cancel order
+    if (order.status === "filled" || order.status === "cancelled") {
+      toast.error("Order already executed or cancelled");
+      setCancellingId(null);
+      loadOrders();
+      return;
+    }
+
+    // Cancel order first
     const { error } = await supabase
       .from("orders")
       .update({ status: "cancelled" })
-      .eq("id", orderId);
+      .eq("id", orderId)
+      .eq("status", order.status); // Ensure status hasn't changed
 
     if (error) {
       toast.error("Failed to cancel order");
-      setLoading(false);
+      setCancellingId(null);
       return;
     }
 
-    // Refund balance or tokens
+    // Calculate refund ONCE only
     const price = parseFloat(String(order.price || 0));
     const amount = parseFloat(String(order.amount || 0));
     const filledAmount = parseFloat(String(order.filled_amount || 0));
     const remainingAmount = amount - filledAmount;
 
+    if (remainingAmount <= 0) {
+      toast.success("Order cancelled (already fully filled)");
+      setCancellingId(null);
+      loadOrders();
+      return;
+    }
+
     if (order.side === "buy") {
-      // Refund USD
+      // Refund USD - ONE time only
       const refundAmount = price * remainingAmount;
       const { data: profile } = await supabase
         .from("profiles")
@@ -115,9 +135,11 @@ export const UserOrdersModal = ({
           .from("profiles")
           .update({ balance: parseFloat(String(profile.balance)) + refundAmount })
           .eq("id", userId);
+        
+        toast.success(`Order cancelled — $${refundAmount.toFixed(2)} refunded`);
       }
     } else {
-      // Refund tokens
+      // Refund tokens - ONE time only
       const { data: holding } = await supabase
         .from("holdings")
         .select("*")
@@ -143,10 +165,11 @@ export const UserOrdersModal = ({
             buy_price: price,
           });
       }
+      
+      toast.success(`Order cancelled — ${remainingAmount.toFixed(4)} tokens refunded`);
     }
 
-    toast.success("Order cancelled & funds returned!");
-    setLoading(false);
+    setCancellingId(null);
     loadOrders();
   };
 
@@ -156,9 +179,10 @@ export const UserOrdersModal = ({
     setLoading(true);
     for (const order of orders) {
       await handleCancelOrder(order.id);
+      // Small delay between cancellations
+      await new Promise(r => setTimeout(r, 100));
     }
     setLoading(false);
-    toast.success("All orders cancelled!");
   };
 
   const totalOpenValue = orders.reduce((sum, order) => {
@@ -187,7 +211,11 @@ export const UserOrdersModal = ({
               disabled={loading}
               className="w-full"
             >
-              <Trash2 className="h-4 w-4 mr-2" />
+              {loading ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Trash2 className="h-4 w-4 mr-2" />
+              )}
               Cancel All Orders
             </Button>
           </div>
@@ -208,6 +236,7 @@ export const UserOrdersModal = ({
               const fillPercent = (filled / amount) * 100;
               const isBuy = order.side === "buy";
               const tokenSymbol = (order as any).tokens?.symbol || "TOKEN";
+              const isCancelling = cancellingId === order.id;
 
               return (
                 <div
@@ -236,10 +265,14 @@ export const UserOrdersModal = ({
                       variant="ghost"
                       size="sm"
                       onClick={() => handleCancelOrder(order.id)}
-                      disabled={loading}
+                      disabled={isCancelling || loading}
                       className="h-8 w-8 p-0 rounded-full hover:bg-danger/20 hover:text-danger transition-colors"
                     >
-                      <X className="h-5 w-5" />
+                      {isCancelling ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <X className="h-5 w-5" />
+                      )}
                     </Button>
                   </div>
 

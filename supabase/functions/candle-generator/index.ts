@@ -31,12 +31,17 @@ serve(async (req) => {
     for (const token of tokens) {
       const currentPrice = parseFloat(String(token.current_price));
       
-      // Generate price movement
-      const volatility = 0.002; // 0.2% volatility
-      const priceChange = currentPrice * volatility * (Math.random() * 2 - 1);
-      const newPrice = currentPrice + priceChange;
+      if (!currentPrice || currentPrice <= 0) {
+        console.log(`[Candle Generator] Skipping token ${token.symbol} - no valid price`);
+        continue;
+      }
       
-      const volume = Math.random() * 1000 + 100;
+      // Small random price movement for heartbeat
+      const volatility = 0.001; // 0.1% volatility per heartbeat
+      const priceChange = currentPrice * volatility * (Math.random() * 2 - 1);
+      const newPrice = Math.max(0.00000001, currentPrice + priceChange);
+      
+      const volume = Math.random() * 500 + 50;
       
       for (const timeframe of timeframes) {
         const now = new Date();
@@ -74,7 +79,7 @@ serve(async (req) => {
           .maybeSingle();
 
         if (existingCandle) {
-          // Update existing candle
+          // Update existing candle with current price
           const highPrice = Math.max(parseFloat(String(existingCandle.high_price)), newPrice);
           const lowPrice = Math.min(parseFloat(String(existingCandle.low_price)), newPrice);
           
@@ -87,21 +92,47 @@ serve(async (req) => {
               volume: parseFloat(String(existingCandle.volume)) + volume,
             })
             .eq('id', existingCandle.id);
+            
+          console.log(`[Candle Generator] Updated ${timeframe} candle for ${token.symbol} @ $${newPrice.toFixed(8)}`);
         } else {
+          // Get the previous candle's close price for continuity
+          const { data: prevCandle } = await supabaseClient
+            .from('candles')
+            .select('close_price')
+            .eq('token_id', token.id)
+            .eq('timeframe', timeframe)
+            .order('timestamp', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          
+          const openPrice = prevCandle ? parseFloat(String(prevCandle.close_price)) : currentPrice;
+          
           // Create new candle
           await supabaseClient.from('candles').insert({
             token_id: token.id,
             timeframe,
-            open_price: currentPrice,
-            high_price: Math.max(currentPrice, newPrice),
-            low_price: Math.min(currentPrice, newPrice),
+            open_price: openPrice,
+            high_price: Math.max(openPrice, newPrice),
+            low_price: Math.min(openPrice, newPrice),
             close_price: newPrice,
             volume,
             timestamp: timestamp.toISOString(),
           });
+          
+          console.log(`[Candle Generator] Created new ${timeframe} candle for ${token.symbol} @ $${newPrice.toFixed(8)}`);
         }
+      }
 
-        // Delete old candles (keep only last 500 per token per timeframe)
+      // Update token price
+      await supabaseClient
+        .from('tokens')
+        .update({ 
+          current_price: newPrice,
+        })
+        .eq('id', token.id);
+
+      // Delete old candles (keep only last 500 per token per timeframe)
+      for (const timeframe of timeframes) {
         const { data: oldCandles } = await supabaseClient
           .from('candles')
           .select('id')
@@ -118,17 +149,9 @@ serve(async (req) => {
             .in('id', idsToDelete);
         }
       }
-
-      // Update token price (Market cap is updated by trading-engine and ai-traders)
-      await supabaseClient
-        .from('tokens')
-        .update({ 
-          current_price: newPrice,
-        })
-        .eq('id', token.id);
     }
 
-    return new Response(JSON.stringify({ success: true }), {
+    return new Response(JSON.stringify({ success: true, timestamp: new Date().toISOString() }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (error) {

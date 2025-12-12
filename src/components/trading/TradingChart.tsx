@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/formatNumber";
 import { Maximize2 } from "lucide-react";
+
 interface Candle {
   timestamp: string;
   open_price: number;
@@ -10,11 +11,13 @@ interface Candle {
   close_price: number;
   volume: number;
 }
+
 interface CandlePattern {
   index: number;
   type: 'hammer' | 'doji' | 'engulfing_bullish' | 'engulfing_bearish';
   label: string;
 }
+
 export const TradingChart = ({
   token,
   showCountdown
@@ -31,7 +34,7 @@ export const TradingChart = ({
   const [countdown, setCountdown] = useState("");
   const [isMobile, setIsMobile] = useState(false);
   const [patterns, setPatterns] = useState<CandlePattern[]>([]);
-  const [hoveredPattern, setHoveredPattern] = useState<CandlePattern | null>(null);
+  const [currentPrice, setCurrentPrice] = useState(0);
 
   // Touch handling refs
   const isDragging = useRef(false);
@@ -70,23 +73,104 @@ export const TradingChart = ({
     const interval = setInterval(updateCountdown, 1000);
     return () => clearInterval(interval);
   }, [token?.launch_pool_active, token?.launch_pool_end_time]);
+
+  // Per-second live update for current candle
+  useEffect(() => {
+    if (!token?.id) return;
+
+    // Update current price every second
+    const updateCurrentCandle = async () => {
+      // Get latest token price
+      const { data: latestToken } = await supabase
+        .from("tokens")
+        .select("current_price")
+        .eq("id", token.id)
+        .single();
+
+      if (latestToken) {
+        const newPrice = parseFloat(String(latestToken.current_price));
+        setCurrentPrice(newPrice);
+
+        // Update the last candle in real-time
+        setCandles(prev => {
+          if (prev.length === 0) return prev;
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          const last = { ...updated[lastIdx] };
+          
+          last.close_price = newPrice;
+          last.high_price = Math.max(last.high_price, newPrice);
+          last.low_price = Math.min(last.low_price, newPrice);
+          
+          updated[lastIdx] = last;
+          return updated;
+        });
+      }
+    };
+
+    // Update every 1 second for live candle
+    const interval = setInterval(updateCurrentCandle, 1000);
+    updateCurrentCandle();
+
+    return () => clearInterval(interval);
+  }, [token?.id]);
+
+  // Load candles and set up realtime
   useEffect(() => {
     if (!token?.id) return;
     setCandles([]);
     setPan(0);
     setZoom(1);
     loadCandles();
-    const refreshInterval = timeframe === '1m' ? 5000 : timeframe === '5m' ? 15000 : 60000;
+
+    // Subscribe to trades for instant price updates
+    const tradesChannel = supabase
+      .channel(`trades:${token.id}`)
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "trades",
+        filter: `token_id=eq.${token.id}`
+      }, (payload) => {
+        const tradePrice = parseFloat(String(payload.new.price));
+        setCurrentPrice(tradePrice);
+        
+        // Update current candle immediately on trade
+        setCandles(prev => {
+          if (prev.length === 0) return prev;
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          const last = { ...updated[lastIdx] };
+          
+          last.close_price = tradePrice;
+          last.high_price = Math.max(last.high_price, tradePrice);
+          last.low_price = Math.min(last.low_price, tradePrice);
+          
+          updated[lastIdx] = last;
+          return updated;
+        });
+      })
+      .subscribe();
+
+    // Also listen to candle changes
+    const candleChannel = supabase
+      .channel(`candles:${token.id}:${timeframe}`)
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "candles",
+        filter: `token_id=eq.${token.id}`
+      }, loadCandles)
+      .subscribe();
+
+    // Refresh candles periodically (less frequent as we have real-time)
+    const refreshInterval = timeframe === '1m' ? 10000 : timeframe === '5m' ? 30000 : 60000;
     const interval = setInterval(loadCandles, refreshInterval);
-    const channel = supabase.channel(`realtime:${token.id}:${timeframe}`).on("postgres_changes", {
-      event: "*",
-      schema: "public",
-      table: "candles",
-      filter: `token_id=eq.${token.id}`
-    }, loadCandles).subscribe();
+
     return () => {
       clearInterval(interval);
-      supabase.removeChannel(channel);
+      supabase.removeChannel(tradesChannel);
+      supabase.removeChannel(candleChannel);
     };
   }, [token?.id, timeframe]);
 
@@ -101,56 +185,36 @@ export const TradingChart = ({
       const upperWick = curr.high_price - Math.max(curr.open_price, curr.close_price);
       const lowerWick = Math.min(curr.open_price, curr.close_price) - curr.low_price;
 
-      // Doji: very small body compared to wick
       if (wickSize > 0 && bodySize / wickSize < 0.1) {
-        detected.push({
-          index: i,
-          type: 'doji',
-          label: 'Doji'
-        });
+        detected.push({ index: i, type: 'doji', label: 'Doji' });
       }
-      // Hammer: small body at top, long lower wick
       else if (lowerWick > bodySize * 2 && upperWick < bodySize * 0.5) {
-        detected.push({
-          index: i,
-          type: 'hammer',
-          label: 'Hammer'
-        });
+        detected.push({ index: i, type: 'hammer', label: 'Hammer' });
       }
-      // Bullish Engulfing
       else if (prev.close_price < prev.open_price &&
-      // prev is red
-      curr.close_price > curr.open_price &&
-      // curr is green
-      curr.open_price < prev.close_price && curr.close_price > prev.open_price) {
-        detected.push({
-          index: i,
-          type: 'engulfing_bullish',
-          label: 'Bullish Engulfing'
-        });
+        curr.close_price > curr.open_price &&
+        curr.open_price < prev.close_price && curr.close_price > prev.open_price) {
+        detected.push({ index: i, type: 'engulfing_bullish', label: 'Bullish Engulfing' });
       }
-      // Bearish Engulfing
       else if (prev.close_price > prev.open_price &&
-      // prev is green
-      curr.close_price < curr.open_price &&
-      // curr is red
-      curr.open_price > prev.close_price && curr.close_price < prev.open_price) {
-        detected.push({
-          index: i,
-          type: 'engulfing_bearish',
-          label: 'Bearish Engulfing'
-        });
+        curr.close_price < curr.open_price &&
+        curr.open_price > prev.close_price && curr.close_price < prev.open_price) {
+        detected.push({ index: i, type: 'engulfing_bearish', label: 'Bearish Engulfing' });
       }
     }
     setPatterns(detected);
   }, []);
+
   const loadCandles = async () => {
     if (!token?.id) return;
-    const {
-      data
-    } = await supabase.from("candles").select("*").eq("token_id", token.id).eq("timeframe", timeframe).order("timestamp", {
-      ascending: true
-    }).limit(200);
+    const { data } = await supabase
+      .from("candles")
+      .select("*")
+      .eq("token_id", token.id)
+      .eq("timeframe", timeframe)
+      .order("timestamp", { ascending: true })
+      .limit(200);
+      
     if (data && data.length > 0) {
       const mappedCandles = data.map(c => ({
         timestamp: c.timestamp,
@@ -162,6 +226,11 @@ export const TradingChart = ({
       }));
       setCandles(mappedCandles);
       detectPatterns(mappedCandles);
+      
+      // Set initial current price
+      if (mappedCandles.length > 0) {
+        setCurrentPrice(mappedCandles[mappedCandles.length - 1].close_price);
+      }
     }
   };
 
@@ -180,7 +249,6 @@ export const TradingChart = ({
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, width, height);
 
-    // Default zoom shows 10-20 candles clearly
     const baseVisibleCandles = 15;
     const visibleCandles = Math.max(5, Math.floor(baseVisibleCandles / zoom));
     const startIndex = Math.max(0, Math.min(candles.length - visibleCandles, candles.length - visibleCandles + Math.floor(pan)));
@@ -232,23 +300,22 @@ export const TradingChart = ({
       const bodyHeight = Math.abs(closeY - openY) || 1;
       ctx.fillRect(x, bodyTop, candleWidth, bodyHeight);
 
-      // Draw pattern markers
+      // Pattern markers
       const realIndex = startIndex + i;
       const pattern = patterns.find(p => p.index === realIndex);
       if (pattern) {
         const markerY = highY - 15;
-
-        // Pattern indicator dot
         ctx.beginPath();
         ctx.arc(x + candleWidth / 2, markerY, 4, 0, Math.PI * 2);
-        ctx.fillStyle = pattern.type.includes('bullish') || pattern.type === 'hammer' ? 'hsl(142, 76%, 50%)' : pattern.type.includes('bearish') ? 'hsl(0, 84%, 60%)' : 'hsl(45, 90%, 50%)';
+        ctx.fillStyle = pattern.type.includes('bullish') || pattern.type === 'hammer' 
+          ? 'hsl(142, 76%, 50%)' 
+          : pattern.type.includes('bearish') ? 'hsl(0, 84%, 60%)' : 'hsl(45, 90%, 50%)';
         ctx.fill();
-
-        // Small label
         ctx.font = "bold 8px sans-serif";
         ctx.fillStyle = "rgba(255,255,255,0.8)";
         ctx.textAlign = "center";
-        const shortLabel = pattern.type === 'doji' ? 'D' : pattern.type === 'hammer' ? 'H' : pattern.type === 'engulfing_bullish' ? '↑' : '↓';
+        const shortLabel = pattern.type === 'doji' ? 'D' : pattern.type === 'hammer' ? 'H' 
+          : pattern.type === 'engulfing_bullish' ? '↑' : '↓';
         ctx.fillText(shortLabel, x + candleWidth / 2, markerY + 3);
         ctx.textAlign = "left";
       }
@@ -271,7 +338,7 @@ export const TradingChart = ({
       ctx.font = "bold 10px monospace";
       ctx.fillText(formatPrice(lastCandle.close_price), width - 65, priceY - 3);
     }
-  }, [candles, zoom, pan, patterns]);
+  }, [candles, zoom, pan, patterns, currentPrice]);
 
   // Mouse wheel zoom
   const handleWheel = useCallback((e: React.WheelEvent) => {
@@ -295,7 +362,7 @@ export const TradingChart = ({
     isDragging.current = false;
   }, []);
 
-  // Touch handlers for mobile
+  // Touch handlers
   const getTouchDistance = (touches: React.TouchList) => {
     if (touches.length < 2) return 0;
     const dx = touches[0].clientX - touches[1].clientX;
@@ -340,54 +407,84 @@ export const TradingChart = ({
     setZoom(1);
     setPan(0);
   };
+
   if (!token) {
-    return <div className="h-full flex items-center justify-center text-muted-foreground">
+    return (
+      <div className="h-full flex items-center justify-center text-muted-foreground">
         Select a token to start trading
-      </div>;
+      </div>
+    );
   }
+
   const isLaunchPool = token?.launch_pool_active && token?.status === 'launch_pool';
-  return <div ref={containerRef} className="h-full flex flex-col bg-card overflow-hidden">
-      {/* Launch Pool - Show price and countdown */}
-      {isLaunchPool && countdown && <div className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 border-b border-amber-500/30 px-4 py-3 text-center">
+
+  return (
+    <div ref={containerRef} className="h-full flex flex-col bg-card overflow-hidden">
+      {isLaunchPool && countdown && (
+        <div className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 border-b border-amber-500/30 px-4 py-3 text-center">
           <div className="text-2xl font-bold text-amber-400 mb-1">
             ${formatPrice(parseFloat(token.market_price || token.current_price || 0))}
           </div>
           <div className="text-sm text-amber-300">
             🚀 Launch Pool: <span className="font-mono">{countdown}</span>
           </div>
-        </div>}
+        </div>
+      )}
 
       {/* Timeframe buttons */}
       <div className="flex items-center justify-between px-3 py-1 border-b border-border shrink-0">
         <div className="flex gap-1 overflow-x-auto">
-          {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => <button key={tf} onClick={() => setTimeframe(tf)} className={`px-2 py-1 text-xs font-medium rounded transition-all ${timeframe === tf ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground hover:bg-secondary"}`}>
+          {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => (
+            <button
+              key={tf}
+              onClick={() => setTimeframe(tf)}
+              className={`px-2 py-1 text-xs font-medium rounded transition-all ${
+                timeframe === tf 
+                  ? "bg-primary text-primary-foreground" 
+                  : "text-muted-foreground hover:text-foreground hover:bg-secondary"
+              }`}
+            >
               {tf}
-            </button>)}
+            </button>
+          ))}
         </div>
         
-        {/* Zoom controls - hide on mobile */}
-        {!isMobile && <div className="flex items-center gap-1">
+        {!isMobile && (
+          <div className="flex items-center gap-1">
             <button onClick={resetZoom} className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground">
               <Maximize2 className="w-3 h-3" />
             </button>
-          </div>}
+          </div>
+        )}
       </div>
-
-      {/* Pattern Legend */}
-      {patterns.length > 0}
 
       {/* Chart canvas */}
       <div className="flex-1 p-1 relative touch-none min-h-0">
-        {isLaunchPool && !candles.length ? <div className="w-full h-full flex items-center justify-center text-muted-foreground">
+        {isLaunchPool && !candles.length ? (
+          <div className="w-full h-full flex items-center justify-center text-muted-foreground">
             <div className="text-center">
               <div className="text-3xl font-bold text-amber-400 mb-1">
                 ${formatPrice(parseFloat(token.market_price || token.current_price || 0))}
               </div>
               <div className="text-xs">Trading starts after launch pool ends</div>
             </div>
-          </div> : <canvas ref={canvasRef} className="w-full h-full cursor-grab active:cursor-grabbing" style={{
-        touchAction: 'none'
-      }} onWheel={handleWheel} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} />}
+          </div>
+        ) : (
+          <canvas
+            ref={canvasRef}
+            className="w-full h-full cursor-grab active:cursor-grabbing"
+            style={{ touchAction: 'none' }}
+            onWheel={handleWheel}
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUp}
+            onMouseLeave={handleMouseUp}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+          />
+        )}
       </div>
-    </div>;
+    </div>
+  );
 };
