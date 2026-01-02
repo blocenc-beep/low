@@ -31,7 +31,7 @@ export const TradingChart = ({
   const [timeframe, setTimeframe] = useState("1m");
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState(0);
-  const [countdown, setCountdown] = useState("");
+  const [candleCountdown, setCandleCountdown] = useState("");
   const [isMobile, setIsMobile] = useState(false);
   const [patterns, setPatterns] = useState<CandlePattern[]>([]);
   const [currentPrice, setCurrentPrice] = useState(0);
@@ -50,37 +50,48 @@ export const TradingChart = ({
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // Countdown timer for launch pool
+  // Candle countdown timer
   useEffect(() => {
-    if (!token?.launch_pool_active || !token?.launch_pool_end_time) {
-      setCountdown("");
-      return;
-    }
     const updateCountdown = () => {
-      const endTime = new Date(token.launch_pool_end_time).getTime();
-      const now = Date.now();
-      const diff = endTime - now;
-      if (diff <= 0) {
-        setCountdown("");
-        return;
+      const now = new Date();
+      let secondsRemaining = 0;
+      
+      switch (timeframe) {
+        case "1m":
+          secondsRemaining = 60 - now.getSeconds();
+          break;
+        case "5m":
+          secondsRemaining = (5 - (now.getMinutes() % 5)) * 60 - now.getSeconds();
+          break;
+        case "15m":
+          secondsRemaining = (15 - (now.getMinutes() % 15)) * 60 - now.getSeconds();
+          break;
+        case "1h":
+          secondsRemaining = (60 - now.getMinutes()) * 60 - now.getSeconds();
+          break;
+        case "4h":
+          secondsRemaining = ((4 - (now.getHours() % 4)) * 60 - now.getMinutes()) * 60 - now.getSeconds();
+          break;
+        case "1D":
+          secondsRemaining = ((24 - now.getHours()) * 60 - now.getMinutes()) * 60 - now.getSeconds();
+          break;
       }
-      const hours = Math.floor(diff / (1000 * 60 * 60));
-      const mins = Math.floor(diff % (1000 * 60 * 60) / (1000 * 60));
-      const secs = Math.floor(diff % (1000 * 60) / 1000);
-      setCountdown(`${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
+      
+      const mins = Math.floor(secondsRemaining / 60);
+      const secs = secondsRemaining % 60;
+      setCandleCountdown(`${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
     };
+
     updateCountdown();
     const interval = setInterval(updateCountdown, 1000);
     return () => clearInterval(interval);
-  }, [token?.launch_pool_active, token?.launch_pool_end_time]);
+  }, [timeframe]);
 
-  // Per-second live update for current candle
+  // Per-second live update for current candle (every 5 seconds)
   useEffect(() => {
     if (!token?.id) return;
 
-    // Update current price every second
     const updateCurrentCandle = async () => {
-      // Get latest token price
       const { data: latestToken } = await supabase
         .from("tokens")
         .select("current_price")
@@ -91,7 +102,6 @@ export const TradingChart = ({
         const newPrice = parseFloat(String(latestToken.current_price));
         setCurrentPrice(newPrice);
 
-        // Update the last candle in real-time
         setCandles(prev => {
           if (prev.length === 0) return prev;
           const updated = [...prev];
@@ -108,8 +118,8 @@ export const TradingChart = ({
       }
     };
 
-    // Update every 1 second for live candle
-    const interval = setInterval(updateCurrentCandle, 1000);
+    // Update every 5 seconds as requested
+    const interval = setInterval(updateCurrentCandle, 5000);
     updateCurrentCandle();
 
     return () => clearInterval(interval);
@@ -123,7 +133,6 @@ export const TradingChart = ({
     setZoom(1);
     loadCandles();
 
-    // Subscribe to trades for instant price updates
     const tradesChannel = supabase
       .channel(`trades:${token.id}`)
       .on("postgres_changes", {
@@ -135,7 +144,6 @@ export const TradingChart = ({
         const tradePrice = parseFloat(String(payload.new.price));
         setCurrentPrice(tradePrice);
         
-        // Update current candle immediately on trade
         setCandles(prev => {
           if (prev.length === 0) return prev;
           const updated = [...prev];
@@ -152,7 +160,6 @@ export const TradingChart = ({
       })
       .subscribe();
 
-    // Also listen to candle changes
     const candleChannel = supabase
       .channel(`candles:${token.id}:${timeframe}`)
       .on("postgres_changes", {
@@ -163,7 +170,6 @@ export const TradingChart = ({
       }, loadCandles)
       .subscribe();
 
-    // Refresh candles periodically (less frequent as we have real-time)
     const refreshInterval = timeframe === '1m' ? 10000 : timeframe === '5m' ? 30000 : 60000;
     const interval = setInterval(loadCandles, refreshInterval);
 
@@ -213,7 +219,7 @@ export const TradingChart = ({
       .eq("token_id", token.id)
       .eq("timeframe", timeframe)
       .order("timestamp", { ascending: true })
-      .limit(200);
+      .limit(500);
       
     if (data && data.length > 0) {
       const mappedCandles = data.map(c => ({
@@ -227,7 +233,6 @@ export const TradingChart = ({
       setCandles(mappedCandles);
       detectPatterns(mappedCandles);
       
-      // Set initial current price
       if (mappedCandles.length > 0) {
         setCurrentPrice(mappedCandles[mappedCandles.length - 1].close_price);
       }
@@ -249,17 +254,25 @@ export const TradingChart = ({
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, width, height);
 
-    const baseVisibleCandles = 15;
-    const visibleCandles = Math.max(5, Math.floor(baseVisibleCandles / zoom));
+    const rightMargin = 80; // Space for price label on Y-axis
+    const chartWidth = width - rightMargin;
+    
+    // Max 120 candles on zoom-out
+    const baseVisibleCandles = 30;
+    const maxVisibleCandles = 120;
+    const visibleCandles = Math.max(5, Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom)));
+    
+    // Anchor zoom to right (current price)
     const startIndex = Math.max(0, Math.min(candles.length - visibleCandles, candles.length - visibleCandles + Math.floor(pan)));
     const endIndex = Math.min(candles.length, startIndex + visibleCandles);
     const displayCandles = candles.slice(startIndex, endIndex);
     if (displayCandles.length === 0) return;
+    
     const maxPrice = Math.max(...displayCandles.map(c => c.high_price));
     const minPrice = Math.min(...displayCandles.map(c => c.low_price));
     const priceRange = maxPrice - minPrice || 1;
     const padding = priceRange * 0.1;
-    const candleWidth = Math.max(6, (width - 60) / displayCandles.length - 4);
+    const candleWidth = Math.max(6, (chartWidth - 40) / displayCandles.length - 4);
     const chartHeight = height - 30;
 
     // Draw grid
@@ -269,7 +282,7 @@ export const TradingChart = ({
       const y = chartHeight / 4 * i;
       ctx.beginPath();
       ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
+      ctx.lineTo(chartWidth, y);
       ctx.stroke();
       const price = maxPrice + padding - (priceRange + padding * 2) / 4 * i;
       ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
@@ -321,33 +334,60 @@ export const TradingChart = ({
       }
     });
 
-    // Current price line
+    // Current price line + RIGHT Y-AXIS PRICE LABEL
     if (candles.length > 0) {
       const lastCandle = candles[candles.length - 1];
       const priceY = chartHeight - (lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+      
+      // Dashed price line
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
       ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
+      ctx.setLineDash([4, 4]);
       ctx.beginPath();
       ctx.moveTo(0, priceY);
-      ctx.lineTo(width, priceY);
+      ctx.lineTo(chartWidth, priceY);
       ctx.stroke();
       ctx.setLineDash([]);
-      const isUp = lastCandle.close_price >= lastCandle.open_price;
-      ctx.fillStyle = isUp ? "hsl(142, 76%, 50%)" : "hsl(0, 84%, 65%)";
-      ctx.font = "bold 10px monospace";
-      ctx.fillText(formatPrice(lastCandle.close_price), width - 65, priceY - 3);
-    }
-  }, [candles, zoom, pan, patterns, currentPrice]);
 
-  // Mouse wheel zoom
+      // Live price label on RIGHT Y-axis
+      const isUp = lastCandle.close_price >= lastCandle.open_price;
+      const labelBgColor = isUp ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
+      const priceText = formatPrice(lastCandle.close_price);
+      
+      // Draw price label box on right side
+      const labelWidth = 70;
+      const labelHeight = 24;
+      const labelX = chartWidth + 5;
+      const labelY = priceY - labelHeight / 2;
+      
+      // Price label background
+      ctx.fillStyle = labelBgColor;
+      ctx.beginPath();
+      ctx.roundRect(labelX, labelY, labelWidth, labelHeight, 4);
+      ctx.fill();
+      
+      // Price text
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 11px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(priceText, labelX + labelWidth / 2, labelY + 15);
+      
+      // Countdown timer below price label
+      ctx.fillStyle = "rgba(255,255,255,0.7)";
+      ctx.font = "10px monospace";
+      ctx.fillText(candleCountdown, labelX + labelWidth / 2, labelY + labelHeight + 12);
+      ctx.textAlign = "left";
+    }
+  }, [candles, zoom, pan, patterns, currentPrice, candleCountdown]);
+
+  // Mouse wheel zoom - anchor to right
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
     const delta = e.deltaY > 0 ? 0.9 : 1.1;
-    setZoom(prev => Math.max(0.3, Math.min(5, prev * delta)));
+    setZoom(prev => Math.max(0.25, Math.min(6, prev * delta)));
   }, []);
 
-  // Mouse drag
+  // Mouse drag for smooth left-scroll history
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     isDragging.current = true;
     lastX.current = e.clientX;
@@ -356,8 +396,8 @@ export const TradingChart = ({
     if (!isDragging.current) return;
     const dx = e.clientX - lastX.current;
     lastX.current = e.clientX;
-    setPan(prev => prev - dx / 20);
-  }, []);
+    setPan(prev => Math.max(-(candles.length - 5), Math.min(0, prev - dx / 15)));
+  }, [candles.length]);
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
   }, []);
@@ -389,16 +429,16 @@ export const TradingChart = ({
     if (e.touches.length === 1 && isDragging.current) {
       const dx = e.touches[0].clientX - lastX.current;
       lastX.current = e.touches[0].clientX;
-      setPan(prev => prev - dx / 15);
+      setPan(prev => Math.max(-(candles.length - 5), Math.min(0, prev - dx / 12)));
     } else if (e.touches.length === 2) {
       const distance = getTouchDistance(e.touches);
       if (lastTouchDistance.current > 0) {
         const scale = distance / lastTouchDistance.current;
-        setZoom(prev => Math.max(0.3, Math.min(5, prev * scale)));
+        setZoom(prev => Math.max(0.25, Math.min(6, prev * scale)));
       }
       lastTouchDistance.current = distance;
     }
-  }, []);
+  }, [candles.length]);
   const handleTouchEnd = useCallback(() => {
     isDragging.current = false;
     lastTouchDistance.current = 0;
@@ -420,17 +460,6 @@ export const TradingChart = ({
 
   return (
     <div ref={containerRef} className="h-full flex flex-col bg-card overflow-hidden">
-      {isLaunchPool && countdown && (
-        <div className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 border-b border-amber-500/30 px-4 py-3 text-center">
-          <div className="text-2xl font-bold text-amber-400 mb-1">
-            ${formatPrice(parseFloat(token.market_price || token.current_price || 0))}
-          </div>
-          <div className="text-sm text-amber-300">
-            🚀 Launch Pool: <span className="font-mono">{countdown}</span>
-          </div>
-        </div>
-      )}
-
       {/* Timeframe buttons */}
       <div className="flex items-center justify-between px-3 py-1 border-b border-border shrink-0">
         <div className="flex gap-1 overflow-x-auto">
@@ -449,13 +478,17 @@ export const TradingChart = ({
           ))}
         </div>
         
-        {!isMobile && (
-          <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2">
+          {/* Show current price + countdown inline for mobile */}
+          <div className="text-xs font-mono text-muted-foreground">
+            {candleCountdown}
+          </div>
+          {!isMobile && (
             <button onClick={resetZoom} className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground">
               <Maximize2 className="w-3 h-3" />
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Chart canvas */}
