@@ -462,12 +462,12 @@ export const MobileTradePanel = ({
         {orderType === "limit" && (
           <div className="bg-secondary/30 rounded-lg p-3">
             <div className="text-xs text-muted-foreground mb-1">Price (USDT)</div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
               <button 
                 onClick={() => adjustPrice(-1)}
-                className="w-7 h-9 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80 shrink-0"
+                className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80"
               >
-                <Minus className="w-3 h-3" />
+                <Minus className="w-4 h-4" />
               </button>
               <Input
                 type="text"
@@ -479,13 +479,13 @@ export const MobileTradePanel = ({
                     setPrice(val);
                   }
                 }}
-                className="flex-1 h-9 text-center font-mono text-sm bg-background border border-border rounded px-1"
+                className="flex-1 h-10 text-center font-mono text-lg bg-transparent border-0"
               />
               <button 
                 onClick={() => adjustPrice(1)}
-                className="w-7 h-9 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80 shrink-0"
+                className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80"
               >
-                <Plus className="w-3 h-3" />
+                <Plus className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -494,12 +494,12 @@ export const MobileTradePanel = ({
         {/* Amount Input */}
         <div className="bg-secondary/30 rounded-lg p-3">
           <div className="text-xs text-muted-foreground mb-1">Amount ({token.symbol})</div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
             <button 
               onClick={() => adjustAmount(-1)}
-              className="w-7 h-9 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80 shrink-0"
+              className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80"
             >
-              <Minus className="w-3 h-3" />
+              <Minus className="w-4 h-4" />
             </button>
             <Input
               type="text"
@@ -507,13 +507,13 @@ export const MobileTradePanel = ({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
-              className="flex-1 h-9 text-center font-mono text-sm bg-background border border-border rounded px-1"
+              className="flex-1 h-10 text-center font-mono text-lg bg-transparent border-0"
             />
             <button 
               onClick={() => adjustAmount(1)}
-              className="w-7 h-9 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80 shrink-0"
+              className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80"
             >
-              <Plus className="w-3 h-3" />
+              <Plus className="w-4 h-4" />
             </button>
           </div>
           <div className="text-xs text-muted-foreground mt-1 text-center">
