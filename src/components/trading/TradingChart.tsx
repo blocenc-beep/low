@@ -261,18 +261,19 @@ export const TradingChart = ({
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, width, height);
 
-    // Smaller right margin for mobile, leave space for price label
-    const rightMargin = isMobile ? 55 : 80;
+    // NO black background on right - chart uses full width, just leave space for price label overlay
+    const rightMargin = isMobile ? 52 : 75;
     const chartWidth = width - rightMargin;
     
-    // Better mobile defaults - show more candles on zoom out
-    const baseVisibleCandles = isMobile ? 40 : 30;
-    const maxVisibleCandles = 120;
+    // Allow up to 200 candles on max zoom out
+    const baseVisibleCandles = isMobile ? 35 : 30;
+    const maxVisibleCandles = 200;
     const minVisibleCandles = isMobile ? 8 : 5;
     const visibleCandles = Math.max(minVisibleCandles, Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom)));
     
-    // Anchor zoom to right (current price) - current candle always visible by default
-    const startIndex = Math.max(0, Math.min(candles.length - visibleCandles, candles.length - visibleCandles + Math.floor(pan)));
+    // Better default view - ensure current candle + price label visible with offset
+    const defaultOffset = isMobile ? 3 : 2; // Leave space so candles don't get hidden behind price label
+    const startIndex = Math.max(0, Math.min(candles.length - visibleCandles, candles.length - visibleCandles - defaultOffset + Math.floor(pan)));
     const endIndex = Math.min(candles.length, startIndex + visibleCandles);
     const displayCandles = candles.slice(startIndex, endIndex);
     if (displayCandles.length === 0) return;
@@ -411,7 +412,8 @@ export const TradingChart = ({
     if (!isDragging.current) return;
     const dx = e.clientX - lastX.current;
     lastX.current = e.clientX;
-    setPan(prev => Math.max(-(candles.length - 5), Math.min(0, prev - dx / 15)));
+    // FIXED: Natural scroll direction - drag right = go right (see newer candles)
+    setPan(prev => Math.max(-(candles.length - 5), Math.min(10, prev + dx / 15)));
   }, [candles.length]);
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
@@ -433,8 +435,9 @@ export const TradingChart = ({
       // Double tap to reset
       const now = Date.now();
       if (now - lastTapTime.current < 300) {
-        setZoom(0.8);
-        setPan(0);
+        // Double tap reset - use better default zoom showing candles clearly
+        setZoom(0.7);
+        setPan(3); // Slight offset so price label doesn't hide current candle
       }
       lastTapTime.current = now;
     } else if (e.touches.length === 2) {
@@ -448,17 +451,17 @@ export const TradingChart = ({
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     e.preventDefault();
     if (e.touches.length === 1 && isDragging.current && !isPinching.current) {
-      // Smooth horizontal scroll only - no auto-scroll
+      // FIXED: Natural scroll direction - swipe left = see older candles, swipe right = see newer
       const dx = e.touches[0].clientX - lastX.current;
       lastX.current = e.touches[0].clientX;
-      // Manual control only - allow scrolling left to view history
-      setPan(prev => Math.max(-(candles.length - 5), Math.min(0, prev + dx / 8)));
+      // Allow slight positive pan to ensure current candle visible
+      setPan(prev => Math.max(-(candles.length - 5), Math.min(10, prev + dx / 10)));
     } else if (e.touches.length === 2 && isPinching.current) {
-      // Pinch zoom - anchored to right
+      // Pinch zoom - anchored to right, allow more zoom out for 200 candles
       const distance = getTouchDistance(e.touches);
       if (lastTouchDistance.current > 0) {
         const scale = distance / lastTouchDistance.current;
-        setZoom(prev => Math.max(0.2, Math.min(4, prev * scale)));
+        setZoom(prev => Math.max(0.15, Math.min(4, prev * scale)));
       }
       lastTouchDistance.current = distance;
     }
