@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/formatNumber";
-import { Maximize2 } from "lucide-react";
+import { Maximize2, Navigation } from "lucide-react";
 
 interface Candle {
   timestamp: string;
@@ -29,18 +29,20 @@ export const TradingChart = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [timeframe, setTimeframe] = useState("1m");
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(0.8); // Better default zoom for mobile
   const [pan, setPan] = useState(0);
   const [candleCountdown, setCandleCountdown] = useState("");
   const [isMobile, setIsMobile] = useState(false);
   const [patterns, setPatterns] = useState<CandlePattern[]>([]);
   const [currentPrice, setCurrentPrice] = useState(0);
+  const [isScrolledAway, setIsScrolledAway] = useState(false);
 
   // Touch handling refs
   const isDragging = useRef(false);
   const lastX = useRef(0);
   const lastTouchDistance = useRef(0);
   const lastTapTime = useRef(0);
+  const isPinching = useRef(false);
 
   // Detect mobile
   useEffect(() => {
@@ -239,6 +241,11 @@ export const TradingChart = ({
     }
   };
 
+  // Track if scrolled away from current candle
+  useEffect(() => {
+    setIsScrolledAway(pan < -5);
+  }, [pan]);
+
   // Draw chart
   useEffect(() => {
     if (!canvasRef.current || candles.length === 0) return;
@@ -254,15 +261,17 @@ export const TradingChart = ({
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, width, height);
 
-    const rightMargin = 80; // Space for price label on Y-axis
+    // Smaller right margin for mobile, leave space for price label
+    const rightMargin = isMobile ? 55 : 80;
     const chartWidth = width - rightMargin;
     
-    // Max 120 candles on zoom-out
-    const baseVisibleCandles = 30;
+    // Better mobile defaults - show more candles on zoom out
+    const baseVisibleCandles = isMobile ? 40 : 30;
     const maxVisibleCandles = 120;
-    const visibleCandles = Math.max(5, Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom)));
+    const minVisibleCandles = isMobile ? 8 : 5;
+    const visibleCandles = Math.max(minVisibleCandles, Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom)));
     
-    // Anchor zoom to right (current price)
+    // Anchor zoom to right (current price) - current candle always visible by default
     const startIndex = Math.max(0, Math.min(candles.length - visibleCandles, candles.length - visibleCandles + Math.floor(pan)));
     const endIndex = Math.min(candles.length, startIndex + visibleCandles);
     const displayCandles = candles.slice(startIndex, endIndex);
@@ -272,7 +281,10 @@ export const TradingChart = ({
     const minPrice = Math.min(...displayCandles.map(c => c.low_price));
     const priceRange = maxPrice - minPrice || 1;
     const padding = priceRange * 0.1;
-    const candleWidth = Math.max(6, (chartWidth - 40) / displayCandles.length - 4);
+    
+    // Better candle sizing for mobile
+    const candleGap = isMobile ? 2 : 4;
+    const candleWidth = Math.max(isMobile ? 4 : 6, (chartWidth - 20) / displayCandles.length - candleGap);
     const chartHeight = height - 30;
 
     // Draw grid
@@ -284,15 +296,16 @@ export const TradingChart = ({
       ctx.moveTo(0, y);
       ctx.lineTo(chartWidth, y);
       ctx.stroke();
+      // Price labels on left (smaller for mobile)
       const price = maxPrice + padding - (priceRange + padding * 2) / 4 * i;
       ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
-      ctx.font = "9px monospace";
-      ctx.fillText(formatPrice(price), 5, y + 10);
+      ctx.font = isMobile ? "8px monospace" : "9px monospace";
+      ctx.fillText(formatPrice(price), 2, y + 10);
     }
 
     // Draw candles
     displayCandles.forEach((candle, i) => {
-      const x = 40 + i * (candleWidth + 4);
+      const x = 15 + i * (candleWidth + candleGap);
       const openY = chartHeight - (candle.open_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
       const closeY = chartHeight - (candle.close_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
       const highY = chartHeight - (candle.high_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
@@ -313,24 +326,26 @@ export const TradingChart = ({
       const bodyHeight = Math.abs(closeY - openY) || 1;
       ctx.fillRect(x, bodyTop, candleWidth, bodyHeight);
 
-      // Pattern markers
-      const realIndex = startIndex + i;
-      const pattern = patterns.find(p => p.index === realIndex);
-      if (pattern) {
-        const markerY = highY - 15;
-        ctx.beginPath();
-        ctx.arc(x + candleWidth / 2, markerY, 4, 0, Math.PI * 2);
-        ctx.fillStyle = pattern.type.includes('bullish') || pattern.type === 'hammer' 
-          ? 'hsl(142, 76%, 50%)' 
-          : pattern.type.includes('bearish') ? 'hsl(0, 84%, 60%)' : 'hsl(45, 90%, 50%)';
-        ctx.fill();
-        ctx.font = "bold 8px sans-serif";
-        ctx.fillStyle = "rgba(255,255,255,0.8)";
-        ctx.textAlign = "center";
-        const shortLabel = pattern.type === 'doji' ? 'D' : pattern.type === 'hammer' ? 'H' 
-          : pattern.type === 'engulfing_bullish' ? '↑' : '↓';
-        ctx.fillText(shortLabel, x + candleWidth / 2, markerY + 3);
-        ctx.textAlign = "left";
+      // Pattern markers (skip on mobile for cleaner view)
+      if (!isMobile) {
+        const realIndex = startIndex + i;
+        const pattern = patterns.find(p => p.index === realIndex);
+        if (pattern) {
+          const markerY = highY - 15;
+          ctx.beginPath();
+          ctx.arc(x + candleWidth / 2, markerY, 4, 0, Math.PI * 2);
+          ctx.fillStyle = pattern.type.includes('bullish') || pattern.type === 'hammer' 
+            ? 'hsl(142, 76%, 50%)' 
+            : pattern.type.includes('bearish') ? 'hsl(0, 84%, 60%)' : 'hsl(45, 90%, 50%)';
+          ctx.fill();
+          ctx.font = "bold 8px sans-serif";
+          ctx.fillStyle = "rgba(255,255,255,0.8)";
+          ctx.textAlign = "center";
+          const shortLabel = pattern.type === 'doji' ? 'D' : pattern.type === 'hammer' ? 'H' 
+            : pattern.type === 'engulfing_bullish' ? '↑' : '↓';
+          ctx.fillText(shortLabel, x + candleWidth / 2, markerY + 3);
+          ctx.textAlign = "left";
+        }
       }
     });
 
@@ -339,7 +354,7 @@ export const TradingChart = ({
       const lastCandle = candles[candles.length - 1];
       const priceY = chartHeight - (lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
       
-      // Dashed price line
+      // Dashed price line across chart
       ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
@@ -349,36 +364,36 @@ export const TradingChart = ({
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Live price label on RIGHT Y-axis
+      // Live price label on RIGHT Y-axis (smaller and compact for mobile)
       const isUp = lastCandle.close_price >= lastCandle.open_price;
       const labelBgColor = isUp ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
       const priceText = formatPrice(lastCandle.close_price);
       
-      // Draw price label box on right side
-      const labelWidth = 70;
-      const labelHeight = 24;
-      const labelX = chartWidth + 5;
-      const labelY = priceY - labelHeight / 2;
+      // Smaller label for mobile
+      const labelWidth = isMobile ? 50 : 70;
+      const labelHeight = isMobile ? 18 : 24;
+      const labelX = chartWidth + 2;
+      const labelY = Math.max(5, Math.min(chartHeight - labelHeight - 20, priceY - labelHeight / 2));
       
       // Price label background
       ctx.fillStyle = labelBgColor;
       ctx.beginPath();
-      ctx.roundRect(labelX, labelY, labelWidth, labelHeight, 4);
+      ctx.roundRect(labelX, labelY, labelWidth, labelHeight, 3);
       ctx.fill();
       
       // Price text
       ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 11px monospace";
+      ctx.font = isMobile ? "bold 9px monospace" : "bold 11px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(priceText, labelX + labelWidth / 2, labelY + 15);
+      ctx.fillText(priceText, labelX + labelWidth / 2, labelY + (isMobile ? 12 : 15));
       
       // Countdown timer below price label
       ctx.fillStyle = "rgba(255,255,255,0.7)";
-      ctx.font = "10px monospace";
-      ctx.fillText(candleCountdown, labelX + labelWidth / 2, labelY + labelHeight + 12);
+      ctx.font = isMobile ? "8px monospace" : "10px monospace";
+      ctx.fillText(candleCountdown, labelX + labelWidth / 2, labelY + labelHeight + (isMobile ? 9 : 12));
       ctx.textAlign = "left";
     }
-  }, [candles, zoom, pan, patterns, currentPrice, candleCountdown]);
+  }, [candles, zoom, pan, patterns, currentPrice, candleCountdown, isMobile]);
 
   // Mouse wheel zoom - anchor to right
   const handleWheel = useCallback((e: React.WheelEvent) => {
@@ -402,49 +417,66 @@ export const TradingChart = ({
     isDragging.current = false;
   }, []);
 
-  // Touch handlers
+  // Touch handlers - Bybit-style (no auto-scroll, manual only)
   const getTouchDistance = (touches: React.TouchList) => {
     if (touches.length < 2) return 0;
     const dx = touches[0].clientX - touches[1].clientX;
     const dy = touches[0].clientY - touches[1].clientY;
     return Math.sqrt(dx * dx + dy * dy);
   };
+
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (e.touches.length === 1) {
       isDragging.current = true;
+      isPinching.current = false;
       lastX.current = e.touches[0].clientX;
+      // Double tap to reset
       const now = Date.now();
       if (now - lastTapTime.current < 300) {
-        setZoom(1);
+        setZoom(0.8);
         setPan(0);
       }
       lastTapTime.current = now;
     } else if (e.touches.length === 2) {
+      // Pinch zoom - stop dragging, start pinching
       isDragging.current = false;
+      isPinching.current = true;
       lastTouchDistance.current = getTouchDistance(e.touches);
     }
   }, []);
+
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     e.preventDefault();
-    if (e.touches.length === 1 && isDragging.current) {
+    if (e.touches.length === 1 && isDragging.current && !isPinching.current) {
+      // Smooth horizontal scroll only - no auto-scroll
       const dx = e.touches[0].clientX - lastX.current;
       lastX.current = e.touches[0].clientX;
-      setPan(prev => Math.max(-(candles.length - 5), Math.min(0, prev - dx / 12)));
-    } else if (e.touches.length === 2) {
+      // Manual control only - allow scrolling left to view history
+      setPan(prev => Math.max(-(candles.length - 5), Math.min(0, prev + dx / 8)));
+    } else if (e.touches.length === 2 && isPinching.current) {
+      // Pinch zoom - anchored to right
       const distance = getTouchDistance(e.touches);
       if (lastTouchDistance.current > 0) {
         const scale = distance / lastTouchDistance.current;
-        setZoom(prev => Math.max(0.25, Math.min(6, prev * scale)));
+        setZoom(prev => Math.max(0.2, Math.min(4, prev * scale)));
       }
       lastTouchDistance.current = distance;
     }
   }, [candles.length]);
+
   const handleTouchEnd = useCallback(() => {
     isDragging.current = false;
+    isPinching.current = false;
     lastTouchDistance.current = 0;
   }, []);
+
+  // Snap back to current candle
+  const snapToCurrentCandle = useCallback(() => {
+    setPan(0);
+  }, []);
+
   const resetZoom = () => {
-    setZoom(1);
+    setZoom(0.8);
     setPan(0);
   };
 
@@ -491,7 +523,7 @@ export const TradingChart = ({
         </div>
       </div>
 
-      {/* Chart canvas */}
+      {/* Chart canvas with snap-to-current button */}
       <div className="flex-1 p-1 relative touch-none min-h-0">
         {isLaunchPool && !candles.length ? (
           <div className="w-full h-full flex items-center justify-center text-muted-foreground">
@@ -503,19 +535,32 @@ export const TradingChart = ({
             </div>
           </div>
         ) : (
-          <canvas
-            ref={canvasRef}
-            className="w-full h-full cursor-grab active:cursor-grabbing"
-            style={{ touchAction: 'none' }}
-            onWheel={handleWheel}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-            onMouseLeave={handleMouseUp}
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
-          />
+          <>
+            <canvas
+              ref={canvasRef}
+              className="w-full h-full cursor-grab active:cursor-grabbing"
+              style={{ touchAction: 'none' }}
+              onWheel={handleWheel}
+              onMouseDown={handleMouseDown}
+              onMouseMove={handleMouseMove}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseUp}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
+            />
+            
+            {/* Snap to current candle button - shows when scrolled away */}
+            {isMobile && isScrolledAway && (
+              <button
+                onClick={snapToCurrentCandle}
+                className="absolute right-1 bottom-1 bg-primary/90 hover:bg-primary text-primary-foreground px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1 shadow-lg animate-pulse"
+              >
+                <Navigation className="w-3 h-3" />
+                <span>Now</span>
+              </button>
+            )}
+          </>
         )}
       </div>
     </div>
