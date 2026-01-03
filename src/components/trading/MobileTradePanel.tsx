@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { X, Loader2, Plus, Minus, Info } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 import { Slider } from "@/components/ui/slider";
-
 interface MobileTradePanelProps {
   token: any;
   userId: string;
@@ -14,7 +13,6 @@ interface MobileTradePanelProps {
   holding: any;
   onOpenOrders?: () => void;
 }
-
 export const MobileTradePanel = ({
   token,
   userId,
@@ -53,11 +51,8 @@ export const MobileTradePanel = ({
   const handleSliderChange = (value: number[]) => {
     setSliderValue(value);
     const percent = value[0] / 100;
-    
     if (side === "buy") {
-      const tokenPrice = orderType === "market" 
-        ? parseFloat(token?.current_price || "0") 
-        : parseFloat(price || "0");
+      const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
       if (tokenPrice > 0 && balance > 0) {
         const availableUsd = balance * percent * 0.999; // 0.1% fee
         setAmount((availableUsd / tokenPrice).toFixed(8));
@@ -70,9 +65,7 @@ export const MobileTradePanel = ({
 
   // Calculate total USD
   const totalUsd = (() => {
-    const tokenPrice = orderType === "market" 
-      ? parseFloat(token?.current_price || "0") 
-      : parseFloat(price || "0");
+    const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
     const tokenAmount = parseFloat(amount || "0");
     return tokenPrice * tokenAmount;
   })();
@@ -90,64 +83,51 @@ export const MobileTradePanel = ({
     const step = current * 0.1 || 1;
     setAmount(Math.max(0, current + (delta > 0 ? step : -step)).toFixed(8));
   };
-
   const handleTrade = async () => {
     const now = Date.now();
     if (now - lastOrderTime.current < 2000) {
       toast.warning("Please wait before placing another order");
       return;
     }
-    
     if (!token || !userId) {
       toast.error("Please login to trade");
       return;
     }
-
     const tokenAmount = parseFloat(amount);
     if (!tokenAmount || tokenAmount <= 0) {
       toast.error("Please enter a valid amount");
       return;
     }
-
     if (orderType === "limit" && (!price || parseFloat(price) <= 0)) {
       toast.error("Please enter a valid price");
       return;
     }
-
     setIsLoading(true);
     lastOrderTime.current = now;
-
     try {
       const fee = 0.001;
       const orderPrice = orderType === "market" ? parseFloat(token.current_price) : parseFloat(price);
-
       if (orderType === "market") {
         // MARKET ORDER - Sweep the orderbook with price-time priority
         if (side === "buy") {
-          const { data: sellOrders } = await supabase
-            .from("orders")
-            .select("*")
-            .eq("token_id", token.id)
-            .eq("side", "sell")
-            .eq("status", "open")
-            .order("price", { ascending: true })
-            .order("created_at", { ascending: true })
-            .limit(100);
-
+          const {
+            data: sellOrders
+          } = await supabase.from("orders").select("*").eq("token_id", token.id).eq("side", "sell").eq("status", "open").order("price", {
+            ascending: true
+          }).order("created_at", {
+            ascending: true
+          }).limit(100);
           if (!sellOrders || sellOrders.length === 0) {
             toast.error("No sell orders available");
             setIsLoading(false);
             return;
           }
-
           let remainingAmount = tokenAmount;
           let totalCost = 0;
           let lastFilledPrice = 0;
           const tradesCreated: any[] = [];
-
           for (const order of sellOrders) {
             if (remainingAmount <= 0) break;
-
             const oPrice = parseFloat(String(order.price));
             const availableAmount = parseFloat(String(order.amount)) - parseFloat(String(order.filled_amount || 0));
             const fillAmount = Math.min(remainingAmount, availableAmount);
@@ -160,7 +140,6 @@ export const MobileTradePanel = ({
                 remainingAmount = affordableAmount;
               } else break;
             }
-
             const actualFill = Math.min(remainingAmount, availableAmount);
             const actualCost = actualFill * oPrice;
 
@@ -168,36 +147,41 @@ export const MobileTradePanel = ({
             const newFilledAmount = parseFloat(String(order.filled_amount || 0)) + actualFill;
             await supabase.from("orders").update({
               filled_amount: newFilledAmount,
-              status: newFilledAmount >= parseFloat(String(order.amount)) ? "filled" : "partial",
+              status: newFilledAmount >= parseFloat(String(order.amount)) ? "filled" : "partial"
             }).eq("id", order.id);
 
             // Transfer money to seller
             if (order.is_bot) {
-              const { data: botData } = await supabase.from("users").select("balance").eq("id", order.user_id).single();
+              const {
+                data: botData
+              } = await supabase.from("users").select("balance").eq("id", order.user_id).single();
               if (botData) {
-                await supabase.from("users").update({ balance: parseFloat(String(botData.balance)) + actualCost }).eq("id", order.user_id);
+                await supabase.from("users").update({
+                  balance: parseFloat(String(botData.balance)) + actualCost
+                }).eq("id", order.user_id);
               }
             } else {
-              const { data: sellerProfile } = await supabase.from("profiles").select("balance").eq("id", order.user_id).single();
+              const {
+                data: sellerProfile
+              } = await supabase.from("profiles").select("balance").eq("id", order.user_id).single();
               if (sellerProfile) {
-                await supabase.from("profiles").update({ balance: parseFloat(String(sellerProfile.balance)) + actualCost }).eq("id", order.user_id);
+                await supabase.from("profiles").update({
+                  balance: parseFloat(String(sellerProfile.balance)) + actualCost
+                }).eq("id", order.user_id);
               }
             }
-
             tradesCreated.push({
               token_id: token.id,
               buyer_id: userId,
               seller_id: order.user_id,
               price: oPrice,
               amount: actualFill,
-              total: actualCost,
+              total: actualCost
             });
-
             totalCost += actualCost;
             remainingAmount -= actualFill;
             lastFilledPrice = oPrice;
           }
-
           if (tradesCreated.length === 0) {
             toast.error("Could not fill any orders");
             setIsLoading(false);
@@ -205,107 +189,92 @@ export const MobileTradePanel = ({
           }
 
           // Deduct buyer's balance
-          await supabase.from("profiles").update({ balance: balance - totalCost }).eq("id", userId);
+          await supabase.from("profiles").update({
+            balance: balance - totalCost
+          }).eq("id", userId);
 
           // Add tokens to buyer
           const tokensReceived = (tokenAmount - remainingAmount) * (1 - fee);
           const currentHolding = holding?.amount || 0;
-          const avgBuyPrice = holding?.buy_price 
-            ? ((currentHolding * holding.buy_price) + (tokensReceived * lastFilledPrice)) / (currentHolding + tokensReceived)
-            : lastFilledPrice;
-
+          const avgBuyPrice = holding?.buy_price ? (currentHolding * holding.buy_price + tokensReceived * lastFilledPrice) / (currentHolding + tokensReceived) : lastFilledPrice;
           await supabase.from("holdings").upsert({
             user_id: userId,
             token_id: token.id,
             amount: currentHolding + tokensReceived,
-            buy_price: avgBuyPrice,
-          }, { onConflict: "user_id,token_id" });
-
+            buy_price: avgBuyPrice
+          }, {
+            onConflict: "user_id,token_id"
+          });
           await supabase.from("trades").insert(tradesCreated);
-          
+
           // Update token price
           await supabase.from("tokens").update({
             current_price: lastFilledPrice,
             market_cap: lastFilledPrice * parseFloat(String(token.total_supply)),
-            volume_24h: parseFloat(String(token.volume_24h || 0)) + totalCost,
+            volume_24h: parseFloat(String(token.volume_24h || 0)) + totalCost
           }).eq("id", token.id);
-
           toast.success(`Bought ${tokensReceived.toFixed(4)} ${token.symbol} @ avg $${(totalCost / (tokenAmount - remainingAmount)).toFixed(8)}`);
-
         } else {
           // MARKET SELL
-          const { data: buyOrders } = await supabase
-            .from("orders")
-            .select("*")
-            .eq("token_id", token.id)
-            .eq("side", "buy")
-            .eq("status", "open")
-            .order("price", { ascending: false })
-            .order("created_at", { ascending: true })
-            .limit(100);
-
+          const {
+            data: buyOrders
+          } = await supabase.from("orders").select("*").eq("token_id", token.id).eq("side", "buy").eq("status", "open").order("price", {
+            ascending: false
+          }).order("created_at", {
+            ascending: true
+          }).limit(100);
           if (!buyOrders || buyOrders.length === 0) {
             toast.error("No buy orders available");
             setIsLoading(false);
             return;
           }
-
           const currentHolding = holding?.amount || 0;
           if (tokenAmount > currentHolding) {
             toast.error("Insufficient tokens");
             setIsLoading(false);
             return;
           }
-
           let remainingAmount = tokenAmount;
           let totalReceived = 0;
           let lastFilledPrice = 0;
           const tradesCreated: any[] = [];
-
           for (const order of buyOrders) {
             if (remainingAmount <= 0) break;
-
             const oPrice = parseFloat(String(order.price));
             const availableAmount = parseFloat(String(order.amount)) - parseFloat(String(order.filled_amount || 0));
             const fillAmount = Math.min(remainingAmount, availableAmount);
             const fillValue = fillAmount * oPrice;
-
             const newFilledAmount = parseFloat(String(order.filled_amount || 0)) + fillAmount;
             await supabase.from("orders").update({
               filled_amount: newFilledAmount,
-              status: newFilledAmount >= parseFloat(String(order.amount)) ? "filled" : "partial",
+              status: newFilledAmount >= parseFloat(String(order.amount)) ? "filled" : "partial"
             }).eq("id", order.id);
 
             // Add tokens to buyer
-            const { data: buyerHolding } = await supabase
-              .from("holdings")
-              .select("*")
-              .eq("user_id", order.user_id)
-              .eq("token_id", token.id)
-              .single();
-
+            const {
+              data: buyerHolding
+            } = await supabase.from("holdings").select("*").eq("user_id", order.user_id).eq("token_id", token.id).single();
             const buyerCurrentAmount = buyerHolding ? parseFloat(String(buyerHolding.amount)) : 0;
             await supabase.from("holdings").upsert({
               user_id: order.user_id,
               token_id: token.id,
               amount: buyerCurrentAmount + fillAmount,
-              buy_price: oPrice,
-            }, { onConflict: "user_id,token_id" });
-
+              buy_price: oPrice
+            }, {
+              onConflict: "user_id,token_id"
+            });
             tradesCreated.push({
               token_id: token.id,
               buyer_id: order.user_id,
               seller_id: userId,
               price: oPrice,
               amount: fillAmount,
-              total: fillValue,
+              total: fillValue
             });
-
             totalReceived += fillValue;
             remainingAmount -= fillAmount;
             lastFilledPrice = oPrice;
           }
-
           if (tradesCreated.length === 0) {
             toast.error("Could not fill any orders");
             setIsLoading(false);
@@ -314,39 +283,35 @@ export const MobileTradePanel = ({
 
           // Add USD to seller
           const netReceived = totalReceived * (1 - fee);
-          await supabase.from("profiles").update({ balance: balance + netReceived }).eq("id", userId);
+          await supabase.from("profiles").update({
+            balance: balance + netReceived
+          }).eq("id", userId);
 
           // Remove tokens from seller
           const newHoldingAmount = currentHolding - (tokenAmount - remainingAmount);
           if (newHoldingAmount > 0.00000001) {
-            await supabase.from("holdings").update({ amount: newHoldingAmount })
-              .eq("user_id", userId).eq("token_id", token.id);
+            await supabase.from("holdings").update({
+              amount: newHoldingAmount
+            }).eq("user_id", userId).eq("token_id", token.id);
           } else {
-            await supabase.from("holdings").delete()
-              .eq("user_id", userId).eq("token_id", token.id);
+            await supabase.from("holdings").delete().eq("user_id", userId).eq("token_id", token.id);
           }
-
           await supabase.from("trades").insert(tradesCreated);
-          
           await supabase.from("tokens").update({
             current_price: lastFilledPrice,
             market_cap: lastFilledPrice * parseFloat(String(token.total_supply)),
-            volume_24h: parseFloat(String(token.volume_24h || 0)) + totalReceived,
+            volume_24h: parseFloat(String(token.volume_24h || 0)) + totalReceived
           }).eq("id", token.id);
-
           toast.success(`Sold ${(tokenAmount - remainingAmount).toFixed(4)} ${token.symbol} @ avg $${(totalReceived / (tokenAmount - remainingAmount)).toFixed(8)}`);
         }
-
       } else {
         // LIMIT ORDER
         const total = orderPrice * tokenAmount;
-
         if (side === "buy" && total > balance) {
           toast.error("Insufficient balance");
           setIsLoading(false);
           return;
         }
-
         if (side === "sell") {
           const currentHolding = holding?.amount || 0;
           if (tokenAmount > currentHolding) {
@@ -358,19 +323,20 @@ export const MobileTradePanel = ({
 
         // Deduct immediately
         if (side === "buy") {
-          await supabase.from("profiles").update({ balance: balance - total }).eq("id", userId);
+          await supabase.from("profiles").update({
+            balance: balance - total
+          }).eq("id", userId);
         } else {
           const currentAmount = holding?.amount || 0;
           const newAmount = currentAmount - tokenAmount;
           if (newAmount > 0.00000001) {
-            await supabase.from("holdings").update({ amount: newAmount })
-              .eq("user_id", userId).eq("token_id", token.id);
+            await supabase.from("holdings").update({
+              amount: newAmount
+            }).eq("user_id", userId).eq("token_id", token.id);
           } else {
-            await supabase.from("holdings").delete()
-              .eq("user_id", userId).eq("token_id", token.id);
+            await supabase.from("holdings").delete().eq("user_id", userId).eq("token_id", token.id);
           }
         }
-
         await supabase.from("orders").insert({
           user_id: userId,
           token_id: token.id,
@@ -379,12 +345,10 @@ export const MobileTradePanel = ({
           price: orderPrice,
           amount: tokenAmount,
           status: "open",
-          is_bot: false,
+          is_bot: false
         });
-
         toast.success(`Limit ${side} order placed @ $${orderPrice.toFixed(8)}`);
       }
-
     } catch (error) {
       console.error("Trade error:", error);
       toast.error("Trade failed. Please try again.");
@@ -394,52 +358,29 @@ export const MobileTradePanel = ({
       setSliderValue([0]);
     }
   };
-
   if (!token) {
-    return (
-      <div className="h-full flex items-center justify-center text-muted-foreground p-4">
+    return <div className="h-full flex items-center justify-center text-muted-foreground p-4">
         Select a token to start trading
-      </div>
-    );
+      </div>;
   }
-
   if (!userId) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center text-muted-foreground p-4 gap-3">
+    return <div className="h-full flex flex-col items-center justify-center text-muted-foreground p-4 gap-3">
         <p>Login to start trading</p>
         <Button onClick={() => window.location.href = "/auth"} className="bg-primary hover:bg-primary/90">
           Login / Sign Up
         </Button>
-      </div>
-    );
+      </div>;
   }
-
   const canSell = side === "sell" && (!holding || holding.amount === 0);
   const minBtc = 0.000001;
   const maxBtc = 1000000;
-
-  return (
-    <div className="flex flex-col h-full bg-card">
+  return <div className="flex flex-col h-full bg-card">
       {/* Buy/Sell Tabs */}
       <div className="flex border-b border-border">
-        <button
-          onClick={() => setSide("buy")}
-          className={`flex-1 py-3 text-sm font-semibold transition-colors ${
-            side === "buy" 
-              ? "text-foreground bg-success/20 border-b-2 border-success" 
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
+        <button onClick={() => setSide("buy")} className={`flex-1 py-3 text-sm font-semibold transition-colors ${side === "buy" ? "text-foreground bg-success/20 border-b-2 border-success" : "text-muted-foreground hover:text-foreground"}`}>
           Buy
         </button>
-        <button
-          onClick={() => setSide("sell")}
-          className={`flex-1 py-3 text-sm font-semibold transition-colors ${
-            side === "sell" 
-              ? "text-foreground bg-danger/20 border-b-2 border-danger" 
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
+        <button onClick={() => setSide("sell")} className={`flex-1 py-3 text-sm font-semibold transition-colors ${side === "sell" ? "text-foreground bg-danger/20 border-b-2 border-danger" : "text-muted-foreground hover:text-foreground"}`}>
           Sell
         </button>
       </div>
@@ -448,107 +389,58 @@ export const MobileTradePanel = ({
         {/* Order Type Selector */}
         <div className="flex items-center gap-2 bg-secondary/50 rounded-lg p-1">
           <Info className="w-4 h-4 text-muted-foreground ml-2" />
-          <select
-            value={orderType}
-            onChange={(e) => setOrderType(e.target.value as "market" | "limit")}
-            className="flex-1 bg-transparent text-foreground text-sm py-2 outline-none"
-          >
+          <select value={orderType} onChange={e => setOrderType(e.target.value as "market" | "limit")} className="flex-1 bg-transparent text-foreground text-sm py-2 outline-none">
             <option value="limit">Limit</option>
             <option value="market">Market</option>
           </select>
         </div>
 
         {/* Price Input (Limit only) */}
-        {orderType === "limit" && (
-          <div className="bg-secondary/30 rounded-lg p-3">
+        {orderType === "limit" && <div className="bg-secondary/30 rounded-lg p-3">
             <div className="text-xs text-muted-foreground mb-1">Price (USDT)</div>
             <div className="flex items-center gap-2">
-              <button 
-                onClick={() => adjustPrice(-1)}
-                className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80"
-              >
+              <button onClick={() => adjustPrice(-1)} className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80">
                 <Minus className="w-4 h-4" />
               </button>
-              <Input
-                type="text"
-                inputMode="decimal"
-                value={price}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
-                    setPrice(val);
-                  }
-                }}
-                className="flex-1 h-10 text-center font-mono text-lg bg-transparent border-0"
-              />
-              <button 
-                onClick={() => adjustPrice(1)}
-                className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80"
-              >
+              <Input type="text" inputMode="decimal" value={price} onChange={e => {
+            const val = e.target.value;
+            if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
+              setPrice(val);
+            }
+          }} className="flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0" />
+              <button onClick={() => adjustPrice(1)} className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80">
                 <Plus className="w-4 h-4" />
               </button>
             </div>
-          </div>
-        )}
+          </div>}
 
         {/* Amount Input */}
         <div className="bg-secondary/30 rounded-lg p-3">
           <div className="text-xs text-muted-foreground mb-1">Amount ({token.symbol})</div>
           <div className="flex items-center gap-2">
-            <button 
-              onClick={() => adjustAmount(-1)}
-              className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80"
-            >
+            <button onClick={() => adjustAmount(-1)} className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80">
               <Minus className="w-4 h-4" />
             </button>
-            <Input
-              type="text"
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0.00"
-              className="flex-1 h-10 text-center font-mono text-lg bg-transparent border-0"
-            />
-            <button 
-              onClick={() => adjustAmount(1)}
-              className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80"
-            >
+            <Input type="text" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" className="flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 mx-0 py-0 px-0" />
+            <button onClick={() => adjustAmount(1)} className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80">
               <Plus className="w-4 h-4" />
             </button>
           </div>
-          <div className="text-xs text-muted-foreground mt-1 text-center">
-            {minBtc.toFixed(6)} {token.symbol} - {formatNumber(maxBtc)} {token.symbol}
-          </div>
+          
         </div>
 
         {/* Percentage Slider */}
         <div className="space-y-2">
-          <Slider
-            value={sliderValue}
-            onValueChange={handleSliderChange}
-            max={100}
-            step={1}
-            className="w-full"
-          />
+          <Slider value={sliderValue} onValueChange={handleSliderChange} max={100} step={1} className="w-full" />
           <div className="flex justify-between">
-            {[0, 25, 50, 75, 100].map((percent) => (
-              <button
-                key={percent}
-                onClick={() => handleSliderChange([percent])}
-                className={`px-2 py-1 text-xs rounded ${
-                  sliderValue[0] === percent 
-                    ? "bg-primary text-primary-foreground" 
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
+            {[0, 25, 50, 75, 100].map(percent => <button key={percent} onClick={() => handleSliderChange([percent])} className={`px-2 py-1 text-xs rounded ${sliderValue[0] === percent ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
                 {percent}%
-              </button>
-            ))}
+              </button>)}
           </div>
         </div>
 
         {/* Total */}
-        <div className="bg-secondary/30 rounded-lg p-3">
+        <div className="bg-secondary/30 p-3 rounded-md">
           <div className="text-xs text-muted-foreground mb-1">Total (USDT)</div>
           <div className="text-center font-mono text-lg">
             {formatNumber(totalUsd, 2)}
@@ -560,34 +452,16 @@ export const MobileTradePanel = ({
           <span className="text-muted-foreground">Balance</span>
           <div className="flex items-center gap-1">
             <span className="font-medium">
-              {side === "buy" 
-                ? `${formatNumber(balance, 2)} USDT` 
-                : `${formatNumber(holding?.amount || 0, 4)} ${token.symbol}`
-              }
+              {side === "buy" ? `${formatNumber(balance, 2)} USDT` : `${formatNumber(holding?.amount || 0, 4)} ${token.symbol}`}
             </span>
             <span className="text-success text-lg">+</span>
           </div>
         </div>
 
         {/* Trade Button */}
-        <Button
-          onClick={handleTrade}
-          disabled={canSell || isLoading}
-          className={`w-full h-12 text-base font-semibold rounded-full ${
-            side === "buy" 
-              ? "bg-[#00B4D8] hover:bg-[#00B4D8]/90" 
-              : "bg-danger hover:bg-danger/90"
-          }`}
-        >
-          {isLoading ? (
-            <Loader2 className="w-5 h-5 animate-spin" />
-          ) : canSell ? (
-            "No tokens to sell"
-          ) : (
-            `${side === "buy" ? "BUY" : "SELL"} ${token.symbol}`
-          )}
+        <Button onClick={handleTrade} disabled={canSell || isLoading} className={`w-full h-12 text-base font-semibold rounded-full ${side === "buy" ? "bg-[#00B4D8] hover:bg-[#00B4D8]/90" : "bg-danger hover:bg-danger/90"}`}>
+          {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : canSell ? "No tokens to sell" : `${side === "buy" ? "BUY" : "SELL"} ${token.symbol}`}
         </Button>
       </div>
-    </div>
-  );
+    </div>;
 };
