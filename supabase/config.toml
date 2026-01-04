@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.launch-pool]
 verify_jwt = false
+
+[functions.lottery-draw]
+verify_jwt = false
