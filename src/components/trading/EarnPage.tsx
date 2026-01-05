@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { Ticket, Gift, Clock, Play, DollarSign, Trophy, Users, Timer } from "lucide-react";
+import { Ticket, Gift, Clock, Play, DollarSign, Trophy, Timer, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
@@ -31,6 +32,7 @@ export const EarnPage = () => {
   const [buyingTicket, setBuyingTicket] = useState(false);
   const [countdown, setCountdown] = useState("");
   const [userId, setUserId] = useState<string | null>(null);
+  const [ticketAmount, setTicketAmount] = useState(1);
 
   // Load lottery data
   useEffect(() => {
@@ -130,7 +132,7 @@ export const EarnPage = () => {
     const { data: winners } = await supabase
       .from('lottery_rounds')
       .select('round_number, pot_amount, winner_id')
-      .eq('status', 'completed')
+      .eq('status', 'finished')
       .not('winner_id', 'is', null)
       .order('round_number', { ascending: false })
       .limit(5);
@@ -140,7 +142,7 @@ export const EarnPage = () => {
     }
   };
 
-  const handleBuyTicket = async () => {
+  const handleBuyTickets = async () => {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) {
       toast.error("Please login to buy tickets");
@@ -152,10 +154,16 @@ export const EarnPage = () => {
       return;
     }
 
+    if (ticketAmount < 1) {
+      toast.error("Minimum 1 ticket");
+      return;
+    }
+
     setBuyingTicket(true);
 
     try {
       const ticketPrice = currentRound.ticket_price;
+      const totalCost = ticketPrice * ticketAmount;
 
       // Check balance
       const { data: profile } = await supabase
@@ -164,43 +172,48 @@ export const EarnPage = () => {
         .eq('id', session.user.id)
         .single();
 
-      if (!profile || parseFloat(String(profile.balance)) < ticketPrice) {
-        toast.error(`Insufficient balance. Need $${ticketPrice}`);
+      if (!profile || parseFloat(String(profile.balance)) < totalCost) {
+        toast.error(`Insufficient balance. Need $${totalCost.toFixed(4)}`);
         setBuyingTicket(false);
         return;
       }
 
       // Deduct balance
-      const newBalance = parseFloat(String(profile.balance)) - ticketPrice;
+      const newBalance = parseFloat(String(profile.balance)) - totalCost;
       await supabase
         .from('profiles')
         .update({ balance: newBalance })
         .eq('id', session.user.id);
 
-      // Create ticket
-      const ticketNumber = totalTickets + 1;
-      await supabase
-        .from('lottery_tickets')
-        .insert({
+      // Create tickets in bulk
+      const ticketsToInsert = [];
+      for (let i = 0; i < ticketAmount; i++) {
+        ticketsToInsert.push({
           round_id: currentRound.id,
           user_id: session.user.id,
-          ticket_number: ticketNumber
+          ticket_number: totalTickets + i + 1
         });
+      }
+
+      await supabase
+        .from('lottery_tickets')
+        .insert(ticketsToInsert);
 
       // Update pot amount
-      const newPot = parseFloat(String(currentRound.pot_amount)) + ticketPrice;
+      const newPot = parseFloat(String(currentRound.pot_amount)) + totalCost;
       await supabase
         .from('lottery_rounds')
         .update({ 
           pot_amount: newPot,
-          total_tickets: totalTickets + 1
+          total_tickets: totalTickets + ticketAmount
         })
         .eq('id', currentRound.id);
 
-      toast.success(`🎫 Ticket #${ticketNumber} purchased!`);
+      toast.success(`🎫 ${ticketAmount} ticket(s) purchased!`);
+      setTicketAmount(1);
       loadLotteryData();
     } catch (error) {
-      toast.error("Failed to buy ticket");
+      toast.error("Failed to buy tickets");
     }
 
     setBuyingTicket(false);
@@ -257,6 +270,9 @@ export const EarnPage = () => {
     ? ((userTickets / totalTickets) * 100).toFixed(1) 
     : "0";
 
+  const ticketPrice = currentRound?.ticket_price || 2;
+  const totalCost = ticketPrice * ticketAmount;
+
   return (
     <div className="h-full flex flex-col bg-background p-4 pb-20">
       <h1 className="text-2xl font-bold mb-4">Earn</h1>
@@ -278,7 +294,7 @@ export const EarnPage = () => {
           <div className="text-right">
             <div className="text-xs text-muted-foreground">Pot Amount</div>
             <div className="text-2xl font-bold text-purple-400">
-              ${formatNumber(currentRound?.pot_amount || 0)}
+              ${formatNumber(currentRound?.pot_amount || 0, 4)}
             </div>
           </div>
         </div>
@@ -312,9 +328,50 @@ export const EarnPage = () => {
           </div>
         </div>
 
+        {/* Ticket Amount Selector */}
+        <div className="bg-black/20 rounded-lg p-3 mb-4">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm text-muted-foreground">Tickets</span>
+            <span className="text-sm text-muted-foreground">Price (USDT)</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 flex-1">
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-10 w-10"
+                onClick={() => setTicketAmount(Math.max(1, ticketAmount - 1))}
+                disabled={ticketAmount <= 1}
+              >
+                <Minus className="w-4 h-4" />
+              </Button>
+              <Input
+                type="number"
+                value={ticketAmount}
+                onChange={(e) => setTicketAmount(Math.max(1, parseInt(e.target.value) || 1))}
+                className="text-center font-bold text-lg h-10"
+                min={1}
+              />
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-10 w-10"
+                onClick={() => setTicketAmount(ticketAmount + 1)}
+              >
+                <Plus className="w-4 h-4" />
+              </Button>
+            </div>
+            <div className="text-right min-w-[100px]">
+              <div className="text-xl font-bold text-white font-mono">
+                {totalCost.toFixed(4)}
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Buy Ticket Button */}
         <Button 
-          onClick={handleBuyTicket}
+          onClick={handleBuyTickets}
           disabled={buyingTicket}
           className="w-full bg-purple-500 hover:bg-purple-600 text-white font-semibold h-12"
         >
@@ -326,13 +383,13 @@ export const EarnPage = () => {
           ) : (
             <span className="flex items-center gap-2">
               <Ticket className="w-5 h-5" />
-              Buy Ticket - ${currentRound?.ticket_price || 2}
+              Buy {ticketAmount} Ticket{ticketAmount > 1 ? 's' : ''} - ${totalCost.toFixed(4)}
             </span>
           )}
         </Button>
 
         <p className="text-xs text-center text-muted-foreground mt-2">
-          Winner gets 90% of pot. No tickets = pot carries over.
+          Winner gets 90% of pot. More tickets = higher chance. No tickets = pot carries over.
         </p>
       </div>
 
@@ -348,7 +405,7 @@ export const EarnPage = () => {
               <div key={winner.round_number} className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Round #{winner.round_number}</span>
                 <span className="font-semibold text-success">
-                  ${formatNumber(parseFloat(String(winner.pot_amount)) * 0.9)}
+                  ${formatNumber(parseFloat(String(winner.pot_amount)) * 0.9, 4)}
                 </span>
               </div>
             ))}
