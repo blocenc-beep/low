@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { Ticket, Gift, Clock, Play, DollarSign, Trophy, Timer, Minus, Plus } from "lucide-react";
+import { Ticket, Gift, Clock, Play, DollarSign, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
@@ -14,12 +15,17 @@ interface LotteryRound {
   end_time: string;
   status: string;
   total_tickets: number;
+  winner_id: string | null;
+  prize_amount: number;
+  prize_claimed: boolean;
 }
 
-interface RecentWinner {
+interface WinnerRecord {
   round_number: number;
   pot_amount: number;
   winner_id: string;
+  prize_amount: number;
+  total_tickets: number;
 }
 
 export const EarnPage = () => {
@@ -28,11 +34,15 @@ export const EarnPage = () => {
   const [currentRound, setCurrentRound] = useState<LotteryRound | null>(null);
   const [userTickets, setUserTickets] = useState(0);
   const [totalTickets, setTotalTickets] = useState(0);
-  const [recentWinners, setRecentWinners] = useState<RecentWinner[]>([]);
+  const [leaderboard, setLeaderboard] = useState<WinnerRecord[]>([]);
   const [buyingTicket, setBuyingTicket] = useState(false);
   const [countdown, setCountdown] = useState("");
   const [userId, setUserId] = useState<string | null>(null);
   const [ticketAmount, setTicketAmount] = useState(1);
+  const [showWinPopup, setShowWinPopup] = useState(false);
+  const [unclaimedPrize, setUnclaimedPrize] = useState<LotteryRound | null>(null);
+  const [claiming, setClaiming] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
 
   // Load lottery data
   useEffect(() => {
@@ -41,6 +51,9 @@ export const EarnPage = () => {
     // Check session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUserId(session?.user?.id || null);
+      if (session?.user?.id) {
+        checkUnclaimedPrize(session.user.id);
+      }
     });
 
     // Subscribe to realtime updates
@@ -50,7 +63,13 @@ export const EarnPage = () => {
         event: '*',
         schema: 'public',
         table: 'lottery_rounds'
-      }, loadLotteryData)
+      }, (payload) => {
+        loadLotteryData();
+        // Check if user won when round finishes
+        if (payload.new && (payload.new as any).status === 'finished' && userId) {
+          checkUnclaimedPrize(userId);
+        }
+      })
       .subscribe();
 
     const ticketsChannel = supabase
@@ -66,7 +85,7 @@ export const EarnPage = () => {
       supabase.removeChannel(roundsChannel);
       supabase.removeChannel(ticketsChannel);
     };
-  }, []);
+  }, [userId]);
 
   // Update countdown timer
   useEffect(() => {
@@ -93,6 +112,23 @@ export const EarnPage = () => {
     const interval = setInterval(updateCountdown, 1000);
     return () => clearInterval(interval);
   }, [currentRound?.end_time]);
+
+  const checkUnclaimedPrize = async (uid: string) => {
+    const { data: unclaimedRound } = await supabase
+      .from('lottery_rounds')
+      .select('*')
+      .eq('winner_id', uid)
+      .eq('prize_claimed', false)
+      .eq('status', 'finished')
+      .order('round_number', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (unclaimedRound) {
+      setUnclaimedPrize(unclaimedRound as LotteryRound);
+      setShowWinPopup(true);
+    }
+  };
 
   const loadLotteryData = async () => {
     // Get active round
@@ -128,18 +164,56 @@ export const EarnPage = () => {
       }
     }
 
-    // Get recent winners
+    // Get leaderboard - all winners sorted by prize amount
     const { data: winners } = await supabase
       .from('lottery_rounds')
-      .select('round_number, pot_amount, winner_id')
+      .select('round_number, pot_amount, winner_id, prize_amount, total_tickets')
       .eq('status', 'finished')
       .not('winner_id', 'is', null)
-      .order('round_number', { ascending: false })
-      .limit(5);
+      .order('prize_amount', { ascending: false })
+      .limit(20);
 
     if (winners) {
-      setRecentWinners(winners as RecentWinner[]);
+      setLeaderboard(winners as WinnerRecord[]);
     }
+  };
+
+  const handleClaimPrize = async () => {
+    if (!unclaimedPrize || !userId) return;
+    
+    setClaiming(true);
+    try {
+      // Get current balance
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('balance')
+        .eq('id', userId)
+        .single();
+
+      if (!profile) throw new Error('Profile not found');
+
+      // Add prize to balance
+      const prizeAmount = parseFloat(String(unclaimedPrize.prize_amount || 0));
+      const newBalance = parseFloat(String(profile.balance || 0)) + prizeAmount;
+
+      await supabase
+        .from('profiles')
+        .update({ balance: newBalance })
+        .eq('id', userId);
+
+      // Mark as claimed
+      await supabase
+        .from('lottery_rounds')
+        .update({ prize_claimed: true })
+        .eq('id', unclaimedPrize.id);
+
+      toast.success(`🎉 $${formatNumber(prizeAmount, 4)} claimed to your balance!`);
+      setShowWinPopup(false);
+      setUnclaimedPrize(null);
+    } catch (error) {
+      toast.error('Failed to claim prize');
+    }
+    setClaiming(false);
   };
 
   const handleBuyTickets = async () => {
@@ -277,6 +351,49 @@ export const EarnPage = () => {
     <div className="h-full flex flex-col bg-background p-4 pb-20">
       <h1 className="text-2xl font-bold mb-4">Earn</h1>
       
+      {/* Winner Congratulations Popup */}
+      <Dialog open={showWinPopup} onOpenChange={setShowWinPopup}>
+        <DialogContent className="bg-gradient-to-b from-amber-900/90 to-background border-amber-500/50 max-w-sm text-center">
+          <div className="py-6">
+            <div className="flex justify-center mb-4">
+              <div className="relative">
+                <PartyPopper className="w-16 h-16 text-amber-400 animate-bounce" />
+                <Crown className="w-8 h-8 text-amber-300 absolute -top-2 -right-2" />
+              </div>
+            </div>
+            <h2 className="text-2xl font-bold text-amber-400 mb-2">
+              🎉 Congratulations! 🎉
+            </h2>
+            <p className="text-muted-foreground mb-4">
+              You won Round #{unclaimedPrize?.round_number}!
+            </p>
+            <div className="bg-black/30 rounded-xl p-4 mb-6">
+              <div className="text-sm text-muted-foreground mb-1">Your Prize</div>
+              <div className="text-3xl font-bold text-amber-400">
+                ${formatNumber(unclaimedPrize?.prize_amount || 0, 4)}
+              </div>
+            </div>
+            <Button
+              onClick={handleClaimPrize}
+              disabled={claiming}
+              className="w-full bg-amber-500 hover:bg-amber-600 text-black font-bold h-12 text-lg"
+            >
+              {claiming ? (
+                <span className="flex items-center gap-2">
+                  <span className="animate-spin">⏳</span>
+                  Claiming...
+                </span>
+              ) : (
+                <span className="flex items-center gap-2">
+                  <Trophy className="w-5 h-5" />
+                  Claim Prize
+                </span>
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* Lottery Card - Featured */}
       <div className="bg-gradient-to-r from-purple-500/20 to-pink-500/20 rounded-xl p-4 border border-purple-500/30 mb-4">
         <div className="flex items-center justify-between mb-4">
@@ -367,6 +484,20 @@ export const EarnPage = () => {
               </div>
             </div>
           </div>
+          {/* Quick Buy Presets */}
+          <div className="flex gap-2 mt-3">
+            {[5, 10, 25, 50].map((amount) => (
+              <Button
+                key={amount}
+                variant="outline"
+                size="sm"
+                className="flex-1 text-xs"
+                onClick={() => setTicketAmount(amount)}
+              >
+                {amount}
+              </Button>
+            ))}
+          </div>
         </div>
 
         {/* Buy Ticket Button */}
@@ -391,22 +522,59 @@ export const EarnPage = () => {
         <p className="text-xs text-center text-muted-foreground mt-2">
           Winner gets 90% of pot. More tickets = higher chance. No tickets = pot carries over.
         </p>
+
+        {/* Leaderboard Button */}
+        <Button
+          variant="outline"
+          className="w-full mt-3"
+          onClick={() => setShowLeaderboard(!showLeaderboard)}
+        >
+          <Award className="w-4 h-4 mr-2" />
+          {showLeaderboard ? 'Hide' : 'View'} Winner Leaderboard
+        </Button>
       </div>
 
-      {/* Recent Winners */}
-      {recentWinners.length > 0 && (
+      {/* Winner Leaderboard */}
+      {showLeaderboard && leaderboard.length > 0 && (
         <div className="bg-card rounded-xl p-4 border border-border mb-4">
-          <div className="flex items-center gap-2 mb-3">
-            <Trophy className="w-5 h-5 text-amber-500" />
-            <span className="font-medium">Recent Winners</span>
+          <div className="flex items-center gap-2 mb-4">
+            <Crown className="w-5 h-5 text-amber-500" />
+            <span className="font-semibold">Winner Leaderboard</span>
           </div>
-          <div className="space-y-2">
-            {recentWinners.slice(0, 3).map((winner) => (
-              <div key={winner.round_number} className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Round #{winner.round_number}</span>
-                <span className="font-semibold text-success">
-                  ${formatNumber(parseFloat(String(winner.pot_amount)) * 0.9, 4)}
-                </span>
+          <div className="space-y-2 max-h-64 overflow-y-auto">
+            {leaderboard.map((winner, index) => (
+              <div 
+                key={winner.round_number} 
+                className={`flex items-center justify-between p-3 rounded-lg ${
+                  index === 0 ? 'bg-amber-500/20 border border-amber-500/30' :
+                  index === 1 ? 'bg-gray-400/20 border border-gray-400/30' :
+                  index === 2 ? 'bg-orange-700/20 border border-orange-700/30' :
+                  'bg-black/20'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm ${
+                    index === 0 ? 'bg-amber-500 text-black' :
+                    index === 1 ? 'bg-gray-400 text-black' :
+                    index === 2 ? 'bg-orange-700 text-white' :
+                    'bg-muted text-muted-foreground'
+                  }`}>
+                    {index + 1}
+                  </div>
+                  <div>
+                    <div className="text-sm font-medium">
+                      {winner.winner_id.slice(0, 8)}...
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      Round #{winner.round_number} • {winner.total_tickets} tickets
+                    </div>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="font-bold text-success">
+                    ${formatNumber(winner.prize_amount || winner.pot_amount * 0.9, 2)}
+                  </div>
+                </div>
               </div>
             ))}
           </div>
