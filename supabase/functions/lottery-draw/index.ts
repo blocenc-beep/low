@@ -169,36 +169,23 @@ serve(async (req) => {
         currentIndex += data.count;
       }
 
-      // Winner gets 90% of pot
+      // Winner gets 90% of pot - BUT don't auto-credit, user must claim
       const winnerPrize = potAmount * 0.9;
       const winnerChance = ((winnerTicketCount / totalTicketCount) * 100).toFixed(1);
       
       console.log(`Winner selected: ${winnerId.slice(0, 8)}... with ${winnerTicketCount} tickets (${winnerChance}% chance), Prize: $${winnerPrize}`);
 
-      // Update winner's balance
-      const { data: winnerProfile } = await supabaseClient
-        .from('profiles')
-        .select('balance')
-        .eq('id', winnerId)
-        .single();
-
-      if (winnerProfile) {
-        await supabaseClient
-          .from('profiles')
-          .update({ 
-            balance: parseFloat(String(winnerProfile.balance || 0)) + winnerPrize 
-          })
-          .eq('id', winnerId);
-      }
-
-      // Step 3: Finalize Round - Record winner_id and mark status as 'finished'
+      // Step 3: Finalize Round - Record winner_id, prize_amount and mark status as 'finished'
+      // DO NOT auto-credit balance - user must claim
       await supabaseClient
         .from('lottery_rounds')
         .update({ 
           status: 'finished',
           winner_id: winnerId,
           winner_ticket_number: winnerTicketCount,
-          total_tickets: totalTicketCount
+          total_tickets: totalTicketCount,
+          prize_amount: winnerPrize,
+          prize_claimed: false
         })
         .eq('id', activeRound.id);
 

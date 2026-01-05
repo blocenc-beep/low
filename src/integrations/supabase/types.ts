@@ -105,6 +105,8 @@ export type Database = {
           end_time: string | null
           id: string
           pot_amount: number | null
+          prize_amount: number | null
+          prize_claimed: boolean | null
           round_number: number
           start_time: string | null
           status: string | null
@@ -118,6 +120,8 @@ export type Database = {
           end_time?: string | null
           id?: string
           pot_amount?: number | null
+          prize_amount?: number | null
+          prize_claimed?: boolean | null
           round_number: number
           start_time?: string | null
           status?: string | null
@@ -131,6 +135,8 @@ export type Database = {
           end_time?: string | null
           id?: string
           pot_amount?: number | null
+          prize_amount?: number | null
+          prize_claimed?: boolean | null
           round_number?: number
           start_time?: string | null
           status?: string | null
