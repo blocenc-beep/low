@@ -1,45 +1,76 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
-// Trading system runs with client-side intervals for fast real-time trading
 export const useTrading = () => {
-  const initialized = useRef(false);
-  
   useEffect(() => {
-    if (initialized.current) return;
-    initialized.current = true;
-    
-    // One-time initialization
-    supabase.functions.invoke('init-trading').catch(err => {
-      console.error('Error initializing trading:', err);
-    });
+    // Initialize trading system
+    const initTrading = async () => {
+      try {
+        await supabase.functions.invoke('init-trading');
+      } catch (error) {
+        console.error('Error initializing trading:', error);
+      }
+    };
 
-    // Fast trading intervals for real-time orderbook activity
-    const aiTradersInterval = setInterval(() => {
-      supabase.functions.invoke('ai-traders').catch(console.error);
-    }, 8000);
+    initTrading();
 
-    const tradingEngineInterval = setInterval(() => {
-      supabase.functions.invoke('trading-engine').catch(console.error);
-    }, 5000);
+    // Set up intervals for continuous trading with cost optimization
+    const candleInterval = setInterval(async () => {
+      try {
+        await supabase.functions.invoke('candle-generator');
+      } catch (error) {
+        console.error('Error generating candles:', error);
+      }
+    }, 8000); // Every 8 seconds (optimized)
 
-    const candleGeneratorInterval = setInterval(() => {
-      supabase.functions.invoke('candle-generator').catch(console.error);
-    }, 10000);
+    const tradersInterval = setInterval(async () => {
+      try {
+        await supabase.functions.invoke('ai-traders');
+      } catch (error) {
+        console.error('Error running AI traders:', error);
+      }
+    }, 8000); // Every 8 seconds (batch trades)
 
-    const cleanupOrdersInterval = setInterval(() => {
-      supabase.functions.invoke('cleanup-orders').catch(console.error);
-    }, 30000);
+    const engineInterval = setInterval(async () => {
+      try {
+        await supabase.functions.invoke('trading-engine');
+      } catch (error) {
+        console.error('Error running trading engine:', error);
+      }
+    }, 5000); // Every 5 seconds (optimized)
 
-    const launchPoolInterval = setInterval(() => {
-      supabase.functions.invoke('launch-pool').catch(console.error);
-    }, 10000);
+    const cleanupInterval = setInterval(async () => {
+      try {
+        await supabase.functions.invoke('cleanup-orders');
+      } catch (error) {
+        console.error('Error cleaning up orders:', error);
+      }
+    }, 300000); // Every 5 minutes
+
+    // Reset 24h volume every 24 hours
+    const volumeResetInterval = setInterval(async () => {
+      try {
+        await supabase.functions.invoke('reset-24h-volume');
+      } catch (error) {
+        console.error('Error resetting 24h volume:', error);
+      }
+    }, 86400000); // Every 24 hours
+
+    // Launch pool processing every 10 seconds
+    const launchPoolInterval = setInterval(async () => {
+      try {
+        await supabase.functions.invoke('launch-pool');
+      } catch (error) {
+        console.error('Error processing launch pool:', error);
+      }
+    }, 10000); // Every 10 seconds
 
     return () => {
-      clearInterval(aiTradersInterval);
-      clearInterval(tradingEngineInterval);
-      clearInterval(candleGeneratorInterval);
-      clearInterval(cleanupOrdersInterval);
+      clearInterval(candleInterval);
+      clearInterval(tradersInterval);
+      clearInterval(engineInterval);
+      clearInterval(cleanupInterval);
+      clearInterval(volumeResetInterval);
       clearInterval(launchPoolInterval);
     };
   }, []);

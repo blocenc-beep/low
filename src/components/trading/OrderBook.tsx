@@ -34,7 +34,7 @@ export const OrderBook = ({
     loadOrders();
     loadLastPrice();
 
-    // Refresh every 500ms for real-time feel
+    // Refresh every 500ms for real-time updates
     const interval = setInterval(() => {
       loadOrders();
       loadLastPrice();
