@@ -34,11 +34,11 @@ export const OrderBook = ({
     loadOrders();
     loadLastPrice();
 
-    // Refresh every 500ms for real-time updates
+    // Refresh every 2 seconds - realtime handles instant updates
     const interval = setInterval(() => {
       loadOrders();
       loadLastPrice();
-    }, 500);
+    }, 2000);
 
     const ordersChannel = supabase.channel(`orders-${token.id}`).on("postgres_changes", {
       event: "*",

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -20,11 +20,15 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
   const [stats, setStats] = useState({ totalTrades: 0, winRate: 0, totalPnL: 0 });
   const [activeTab, setActiveTab] = useState<'overview' | 'holdings' | 'orders' | 'history' | 'pnl'>('overview');
   const [cancelling, setCancelling] = useState<string | null>(null);
+  
+  // Cooldown tracker to prevent double refunds
+  const cancelCooldowns = useRef<Record<string, number>>({});
 
   useEffect(() => {
     if (open && userId) {
       loadData();
-      const interval = setInterval(loadData, 1000);
+      // Reduced polling frequency to 2 seconds
+      const interval = setInterval(loadData, 2000);
       return () => clearInterval(interval);
     }
   }, [open, userId]);
@@ -79,14 +83,68 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
   };
 
   const cancelOrder = async (orderId: string, order: any) => {
+    // 3-second cooldown per order to prevent double clicks/refunds
+    const now = Date.now();
+    if (cancelCooldowns.current[orderId] && now - cancelCooldowns.current[orderId] < 3000) {
+      toast.warning("Please wait before cancelling again");
+      return;
+    }
+    cancelCooldowns.current[orderId] = now;
+    
     setCancelling(orderId);
+    
     try {
-      const price = parseFloat(String(order.price || 0));
-      const amount = parseFloat(String(order.amount || 0));
-      const filledAmount = parseFloat(String(order.filled_amount || 0));
+      // Server-side verification FIRST - check actual order status
+      const { data: freshOrder, error: fetchError } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('id', orderId)
+        .single();
+      
+      if (fetchError || !freshOrder) {
+        toast.error("Order not found");
+        loadData();
+        setCancelling(null);
+        return;
+      }
+      
+      // Prevent double refund - check if already cancelled/filled
+      if (freshOrder.status === 'cancelled' || freshOrder.status === 'filled') {
+        toast.info("Order already processed");
+        loadData();
+        setCancelling(null);
+        return;
+      }
+      
+      // Use fresh data from server, not stale local state
+      const price = parseFloat(String(freshOrder.price || 0));
+      const amount = parseFloat(String(freshOrder.amount || 0));
+      const filledAmount = parseFloat(String(freshOrder.filled_amount || 0));
       const remainingAmount = amount - filledAmount;
+      
+      if (remainingAmount <= 0) {
+        toast.info("Order already fully filled");
+        loadData();
+        setCancelling(null);
+        return;
+      }
 
-      if (order.side === 'buy') {
+      // Mark as cancelled FIRST to prevent race conditions
+      const { error: updateError } = await supabase
+        .from('orders')
+        .update({ status: 'cancelled' })
+        .eq('id', orderId)
+        .eq('status', freshOrder.status); // Only update if status hasn't changed
+      
+      if (updateError) {
+        toast.error("Failed to cancel order - it may have been modified");
+        loadData();
+        setCancelling(null);
+        return;
+      }
+
+      // Now process refund
+      if (freshOrder.side === 'buy') {
         const refundAmount = price * remainingAmount;
         const { data: profile } = await supabase
           .from('profiles')
@@ -106,7 +164,7 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
           .from('holdings')
           .select('*')
           .eq('user_id', userId)
-          .eq('token_id', order.token_id)
+          .eq('token_id', freshOrder.token_id)
           .maybeSingle();
         
         if (holding) {
@@ -119,18 +177,13 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
             .from('holdings')
             .insert({
               user_id: userId,
-              token_id: order.token_id,
+              token_id: freshOrder.token_id,
               amount: remainingAmount,
               buy_price: price,
             });
         }
         toast.success(`Order cancelled — ${remainingAmount.toFixed(4)} tokens refunded`);
       }
-
-      await supabase
-        .from('orders')
-        .update({ status: 'cancelled' })
-        .eq('id', orderId);
 
       loadData();
     } catch (error) {
