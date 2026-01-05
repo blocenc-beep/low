@@ -295,7 +295,7 @@ export const EarnPage = () => {
   const ticketPrice = currentRound?.ticket_price || 2;
   const totalCost = ticketPrice * ticketAmount;
   return <div className="h-full flex flex-col bg-background p-4 pb-20">
-      <h1 className="text-2xl font-bold mb-4">Earn</h1>
+      
       
       {/* Winner Congratulations Popup */}
       <Dialog open={showWinPopup} onOpenChange={setShowWinPopup}>
