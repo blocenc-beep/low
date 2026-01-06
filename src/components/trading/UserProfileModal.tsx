@@ -23,12 +23,11 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
   
   // Cooldown tracker to prevent double refunds
   const cancelCooldowns = useRef<Record<string, number>>({});
-  // Track orders being processed
-  const processingOrders = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (open && userId) {
       loadData();
+      // Reduced polling frequency to 2 seconds
       const interval = setInterval(loadData, 2000);
       return () => clearInterval(interval);
     }
@@ -70,7 +69,7 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
       setHoldings(holdingsData);
     }
 
-    // Load open orders - filter out any that are being cancelled
+    // Load open orders
     const { data: ordersData } = await supabase
       .from('orders')
       .select('*, tokens(*)')
@@ -79,19 +78,11 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
       .order('created_at', { ascending: false });
     
     if (ordersData) {
-      // Filter out orders that are currently being processed
-      const filteredOrders = ordersData.filter(o => !processingOrders.current.has(o.id));
-      setOrders(filteredOrders);
+      setOrders(ordersData);
     }
   };
 
-  const cancelOrder = async (orderId: string) => {
-    // Prevent if already processing
-    if (processingOrders.current.has(orderId)) {
-      toast.warning("Order is being cancelled...");
-      return;
-    }
-
+  const cancelOrder = async (orderId: string, order: any) => {
     // 3-second cooldown per order to prevent double clicks/refunds
     const now = Date.now();
     if (cancelCooldowns.current[orderId] && now - cancelCooldowns.current[orderId] < 3000) {
@@ -100,12 +91,7 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
     }
     cancelCooldowns.current[orderId] = now;
     
-    // Mark as processing immediately
-    processingOrders.current.add(orderId);
     setCancelling(orderId);
-    
-    // Immediately remove from UI
-    setOrders(prev => prev.filter(o => o.id !== orderId));
     
     try {
       // Server-side verification FIRST - check actual order status
@@ -117,7 +103,6 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
       
       if (fetchError || !freshOrder) {
         toast.error("Order not found");
-        processingOrders.current.delete(orderId);
         loadData();
         setCancelling(null);
         return;
@@ -126,7 +111,6 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
       // Prevent double refund - check if already cancelled/filled
       if (freshOrder.status === 'cancelled' || freshOrder.status === 'filled') {
         toast.info("Order already processed");
-        processingOrders.current.delete(orderId);
         loadData();
         setCancelling(null);
         return;
@@ -140,24 +124,20 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
       
       if (remainingAmount <= 0) {
         toast.info("Order already fully filled");
-        processingOrders.current.delete(orderId);
         loadData();
         setCancelling(null);
         return;
       }
 
-      // Mark as cancelled FIRST with atomic update to prevent race conditions
-      const { error: updateError, data: updatedOrder } = await supabase
+      // Mark as cancelled FIRST to prevent race conditions
+      const { error: updateError } = await supabase
         .from('orders')
         .update({ status: 'cancelled' })
         .eq('id', orderId)
-        .eq('status', freshOrder.status) // Only update if status hasn't changed
-        .select()
-        .single();
+        .eq('status', freshOrder.status); // Only update if status hasn't changed
       
-      if (updateError || !updatedOrder) {
+      if (updateError) {
         toast.error("Failed to cancel order - it may have been modified");
-        processingOrders.current.delete(orderId);
         loadData();
         setCancelling(null);
         return;
@@ -205,12 +185,9 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
         toast.success(`Order cancelled — ${remainingAmount.toFixed(4)} tokens refunded`);
       }
 
-      processingOrders.current.delete(orderId);
       loadData();
     } catch (error) {
       toast.error('Failed to cancel order');
-      processingOrders.current.delete(orderId);
-      loadData();
     }
     setCancelling(null);
   };
@@ -447,44 +424,42 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
                 orders.map(o => {
                   const amount = parseFloat(String(o.amount));
                   const filled = parseFloat(String(o.filled_amount || 0));
-                  const remaining = amount - filled;
                   const fillPercent = (filled / amount) * 100;
-                  const isCancelling = cancelling === o.id;
                   
                   return (
                     <div key={o.id} className="flex items-center justify-between p-4 bg-secondary/30 rounded-xl">
                       <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className={`text-xs px-2 py-0.5 rounded ${o.side === 'buy' ? 'bg-success/20 text-success' : 'bg-danger/20 text-danger'}`}>
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded ${
+                            o.side === 'buy' ? 'bg-success/20 text-success' : 'bg-danger/20 text-danger'
+                          }`}>
                             {o.side.toUpperCase()}
                           </span>
-                          <span className="font-semibold">{o.tokens?.symbol}</span>
+                          <span className="font-medium">{o.tokens?.symbol}</span>
                         </div>
                         <div className="text-sm text-muted-foreground">
-                          {formatNumber(remaining)} @ ${formatPrice(parseFloat(String(o.price)))}
+                          {formatNumber(amount)} @ ${formatPrice(parseFloat(String(o.price)))}
                         </div>
-                        {filled > 0 && (
-                          <div className="mt-2">
-                            <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
-                              <div 
-                                className="h-full bg-primary rounded-full" 
-                                style={{ width: `${fillPercent}%` }}
-                              />
-                            </div>
-                            <div className="text-xs text-muted-foreground mt-1">
-                              {fillPercent.toFixed(1)}% filled
-                            </div>
+                        <div className="mt-2">
+                          <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
+                            <div 
+                              className={`h-full rounded-full ${o.side === 'buy' ? 'bg-success' : 'bg-danger'}`}
+                              style={{ width: `${fillPercent}%` }}
+                            />
                           </div>
-                        )}
+                          <div className="text-xs text-muted-foreground mt-1">
+                            {fillPercent.toFixed(1)}% filled
+                          </div>
+                        </div>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => cancelOrder(o.id)}
-                        disabled={isCancelling}
-                        className="text-danger hover:text-danger hover:bg-danger/10"
+                      <Button 
+                        variant="ghost" 
+                        size="sm"
+                        onClick={() => cancelOrder(o.id, o)}
+                        disabled={cancelling === o.id}
+                        className="text-danger hover:text-danger hover:bg-danger/10 ml-4"
                       >
-                        {isCancelling ? (
+                        {cancelling === o.id ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
                           <X className="w-4 h-4" />
@@ -498,23 +473,25 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
           )}
 
           {activeTab === 'history' && (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {trades.length === 0 ? (
                 <div className="text-center text-muted-foreground py-12">
-                  <div className="text-4xl mb-4">📈</div>
-                  <p>No trade history yet</p>
+                  <div className="text-4xl mb-4">📜</div>
+                  <p>No trade history</p>
                 </div>
               ) : (
-                trades.map(t => {
+                trades.slice(0, 30).map(t => {
                   const isBuy = t.buyer_id === userId;
                   return (
-                    <div key={t.id} className="flex items-center justify-between p-4 bg-secondary/30 rounded-xl">
+                    <div key={t.id} className="flex items-center justify-between p-3 bg-secondary/30 rounded-lg">
                       <div className="flex items-center gap-3">
-                        <div className={`p-2 rounded-full ${isBuy ? 'bg-success/20' : 'bg-danger/20'}`}>
-                          {isBuy ? <TrendingUp className="w-4 h-4 text-success" /> : <TrendingDown className="w-4 h-4 text-danger" />}
-                        </div>
+                        <span className={`text-xs font-bold px-2 py-0.5 rounded ${
+                          isBuy ? 'bg-success/20 text-success' : 'bg-danger/20 text-danger'
+                        }`}>
+                          {isBuy ? 'BUY' : 'SELL'}
+                        </span>
                         <div>
-                          <div className="font-semibold">{isBuy ? 'Bought' : 'Sold'} {t.tokens?.symbol}</div>
+                          <div className="font-medium">{t.tokens?.symbol}</div>
                           <div className="text-xs text-muted-foreground flex items-center gap-1">
                             <Clock className="w-3 h-3" />
                             {new Date(t.created_at).toLocaleString()}
@@ -522,12 +499,8 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className={`font-semibold ${isBuy ? 'text-success' : 'text-danger'}`}>
-                          {isBuy ? '-' : '+'}${formatNumber(parseFloat(String(t.total)))}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {formatNumber(parseFloat(String(t.amount)))} @ ${formatPrice(parseFloat(String(t.price)))}
-                        </div>
+                        <div className="font-medium">{formatNumber(parseFloat(String(t.amount)))}</div>
+                        <div className="text-sm text-muted-foreground">${formatNumber(parseFloat(String(t.total)))}</div>
                       </div>
                     </div>
                   );
@@ -538,56 +511,64 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
 
           {activeTab === 'pnl' && (
             <div className="space-y-6">
+              {/* P/L Summary */}
               <div className="grid grid-cols-2 gap-4">
-                <div className="bg-success/10 rounded-xl p-6 text-center">
-                  <div className="text-sm text-muted-foreground mb-2">Realized Gains</div>
-                  <div className="text-3xl font-bold text-success">
-                    +${formatNumber(Math.max(0, stats.totalPnL))}
-                  </div>
-                </div>
-                <div className="bg-danger/10 rounded-xl p-6 text-center">
-                  <div className="text-sm text-muted-foreground mb-2">Realized Losses</div>
-                  <div className="text-3xl font-bold text-danger">
-                    -${formatNumber(Math.abs(Math.min(0, stats.totalPnL)))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-secondary/30 rounded-xl p-6">
-                <div className="text-center">
+                <div className="bg-secondary/30 rounded-xl p-5">
                   <div className="text-sm text-muted-foreground mb-2">Unrealized P/L</div>
-                  <div className={`text-4xl font-bold ${totalUnrealizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
-                    {totalUnrealizedPnL >= 0 ? '+' : ''}{formatNumber(totalUnrealizedPnL)}
+                  <div className={`text-2xl font-bold ${totalUnrealizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
+                    {totalUnrealizedPnL >= 0 ? '+' : ''}${formatNumber(totalUnrealizedPnL)}
+                  </div>
+                </div>
+                <div className="bg-secondary/30 rounded-xl p-5">
+                  <div className="text-sm text-muted-foreground mb-2">Realized P/L (Approx)</div>
+                  <div className={`text-2xl font-bold ${stats.totalPnL >= 0 ? 'text-success' : 'text-danger'}`}>
+                    {stats.totalPnL >= 0 ? '+' : ''}${formatNumber(stats.totalPnL)}
                   </div>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <h3 className="font-semibold">P/L by Token</h3>
-                {holdings.map(h => {
-                  const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
-                  const buyPrice = parseFloat(String(h.buy_price || 0));
-                  const amount = parseFloat(String(h.amount));
-                  const pnlUsd = (currentPrice - buyPrice) * amount;
-                  const pnlPercent = buyPrice > 0 ? ((currentPrice - buyPrice) / buyPrice) * 100 : 0;
-                  
-                  return (
-                    <div key={h.id} className="flex items-center justify-between p-4 bg-secondary/30 rounded-xl">
-                      <div>
-                        <div className="font-semibold">{h.tokens?.symbol}</div>
-                        <div className="text-sm text-muted-foreground">
-                          Entry: ${formatPrice(buyPrice)} → Current: ${formatPrice(currentPrice)}
+              {/* P/L by Token */}
+              <div>
+                <h3 className="text-lg font-semibold mb-4">P/L by Token</h3>
+                <div className="space-y-3">
+                  {holdings.map(h => {
+                    const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
+                    const buyPrice = parseFloat(String(h.buy_price || 0));
+                    const amount = parseFloat(String(h.amount));
+                    const pnlPercent = buyPrice > 0 ? ((currentPrice - buyPrice) / buyPrice) * 100 : 0;
+                    const pnlUsd = (currentPrice - buyPrice) * amount;
+                    
+                    return (
+                      <div key={h.id} className="flex items-center justify-between p-4 bg-secondary/30 rounded-xl">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                            pnlPercent >= 0 ? 'bg-success/20' : 'bg-danger/20'
+                          }`}>
+                            {pnlPercent >= 0 ? (
+                              <TrendingUp className="w-5 h-5 text-success" />
+                            ) : (
+                              <TrendingDown className="w-5 h-5 text-danger" />
+                            )}
+                          </div>
+                          <div>
+                            <div className="font-semibold">{h.tokens?.symbol}</div>
+                            <div className="text-sm text-muted-foreground">
+                              {formatNumber(amount)} tokens
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className={`text-lg font-bold ${pnlPercent >= 0 ? 'text-success' : 'text-danger'}`}>
+                            {pnlPercent >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%
+                          </div>
+                          <div className={`text-sm ${pnlUsd >= 0 ? 'text-success' : 'text-danger'}`}>
+                            {pnlUsd >= 0 ? '+' : ''}${pnlUsd.toFixed(2)}
+                          </div>
                         </div>
                       </div>
-                      <div className={`text-right font-bold ${pnlUsd >= 0 ? 'text-success' : 'text-danger'}`}>
-                        {pnlUsd >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%
-                        <div className="text-sm">
-                          {pnlUsd >= 0 ? '+' : ''}${formatNumber(pnlUsd)}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}
