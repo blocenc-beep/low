@@ -546,28 +546,28 @@ export const TradingChart = ({
 
   return (
     <div className="h-full flex flex-col" ref={containerRef}>
-      {/* Timeframe Selector */}
-      <div className="flex gap-1 p-2 border-b border-border overflow-x-auto">
+      {/* Timeframe Selector - Fixed Visibility */}
+      <div className="flex gap-1.5 p-2 border-b border-border overflow-x-auto bg-background/95 backdrop-blur-sm shrink-0">
         {["1m", "5m", "15m", "1h", "4h", "1D"].map((tf) => (
           <button
             key={tf}
             onClick={() => handleTimeframeChange(tf)}
             disabled={isLoading}
-            className={`px-2 py-1 text-xs rounded transition-colors whitespace-nowrap ${
+            className={`px-3 py-1.5 text-xs rounded-md font-medium transition-all whitespace-nowrap shadow-sm ${
               timeframe === tf
-                ? "bg-primary text-primary-foreground"
-                : "bg-secondary text-muted-foreground hover:text-foreground"
-            } ${isLoading ? 'opacity-50' : ''}`}
+                ? "bg-primary text-primary-foreground shadow-md"
+                : "bg-secondary/80 text-foreground hover:bg-secondary border border-border/50"
+            } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
             {tf}
           </button>
         ))}
         <button
           onClick={resetZoom}
-          className="ml-auto px-2 py-1 text-xs rounded bg-secondary text-muted-foreground hover:text-foreground"
+          className="ml-auto px-2.5 py-1.5 text-xs rounded-md bg-secondary/80 text-foreground hover:bg-secondary border border-border/50 shadow-sm"
           title="Reset zoom"
         >
-          <Maximize2 className="w-3 h-3" />
+          <Maximize2 className="w-3.5 h-3.5" />
         </button>
       </div>
 

@@ -180,24 +180,26 @@ const Trade = () => {
         </div>
       </div>
 
-      {/* Mobile Layout - Binance Style */}
+      {/* Mobile Layout - Binance Style with Tab Caching */}
       <div className="lg:hidden flex-1 overflow-hidden pb-14">
-        {mobileTab === "exchange" && (
-          <div className="h-full flex flex-col">
-            <div className="h-[200px] border-b border-border">
-              <TradingChart token={selectedToken} />
+        {/* Exchange Tab - keep mounted but hidden when not active */}
+        <div className={`h-full flex flex-col ${mobileTab === "exchange" ? "block" : "hidden"}`}>
+          <div className="h-[200px] border-b border-border">
+            <TradingChart token={selectedToken} />
+          </div>
+          <div className="flex-1 flex overflow-hidden">
+            <div className="w-[45%] border-r border-border overflow-y-auto">
+              <OrderBook token={selectedToken} userId={userId} />
             </div>
-            <div className="flex-1 flex overflow-hidden">
-              <div className="w-[45%] border-r border-border overflow-y-auto">
-                <OrderBook token={selectedToken} userId={userId} />
-              </div>
-              <div className="w-[55%] overflow-y-auto">
-                <MobileTradePanel token={selectedToken} userId={userId} balance={balance} holding={currentHolding} />
-              </div>
+            <div className="w-[55%] overflow-y-auto">
+              <MobileTradePanel token={selectedToken} userId={userId} balance={balance} holding={currentHolding} />
             </div>
           </div>
-        )}
-        {mobileTab === "earn" && <EarnPage />}
+        </div>
+        {/* Earn Tab - keep mounted but hidden when not active */}
+        <div className={mobileTab === "earn" ? "block h-full" : "hidden"}>
+          <EarnPage />
+        </div>
       </div>
 
       {/* Mobile Bottom Navigation */}
