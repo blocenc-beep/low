@@ -37,13 +37,15 @@ export const TradePanel = ({
     return () => window.removeEventListener("orderbook-price-click", handlePriceClick);
   }, [orderType]);
 
+  // FIXED: Use full percentage without reducing by fee
   const handlePercentage = (percent: number) => {
-    const fee = 0.001;
-    const effectivePercent = percent * (1 - fee);
-    
     if (side === "buy") {
-      const availableUsd = balance * (effectivePercent / 100);
-      const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
+      // Use FULL balance percentage - no fee reduction here
+      const availableUsd = balance * (percent / 100);
+      const tokenPrice = orderType === "market" 
+        ? parseFloat(token?.current_price || "0") 
+        : parseFloat(price || "0");
+      
       if (tokenPrice > 0) {
         if (inputMode === "token") {
           setAmount((availableUsd / tokenPrice).toFixed(8));
@@ -52,12 +54,16 @@ export const TradePanel = ({
         }
       }
     } else {
-      const availableTokens = holding ? holding.amount : 0;
-      const tokenAmount = availableTokens * (effectivePercent / 100);
+      // SELL - use FULL token amount
+      const availableTokens = holding ? parseFloat(String(holding.amount)) : 0;
+      const tokenAmount = availableTokens * (percent / 100);
+      
       if (inputMode === "token") {
         setAmount(tokenAmount.toFixed(8));
       } else {
-        const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
+        const tokenPrice = orderType === "market" 
+          ? parseFloat(token?.current_price || "0") 
+          : parseFloat(price || "0");
         setAmount((tokenAmount * tokenPrice).toFixed(2));
       }
     }
@@ -158,7 +164,6 @@ export const TradePanel = ({
             const isSellerBot = order.is_bot;
 
             if (isSellerBot) {
-              // Update bot balance
               const { data: botData } = await supabase.from("users").select("balance").eq("id", sellerId).single();
               if (botData) {
                 await supabase.from("users").update({ 
@@ -166,7 +171,6 @@ export const TradePanel = ({
                 }).eq("id", sellerId);
               }
             } else {
-              // Update real user profile
               const { data: sellerProfile } = await supabase.from("profiles").select("balance").eq("id", sellerId).single();
               if (sellerProfile) {
                 await supabase.from("profiles").update({ 
@@ -222,9 +226,9 @@ export const TradePanel = ({
 
           // Add tokens to buyer with fee
           const tokensReceived = (tokenAmount - remainingAmount) * (1 - fee);
-          const currentHolding = holding ? holding.amount : 0;
+          const currentHolding = holding ? parseFloat(String(holding.amount)) : 0;
           const avgBuyPrice = holding?.buy_price 
-            ? ((currentHolding * holding.buy_price) + (tokensReceived * lastFilledPrice)) / (currentHolding + tokensReceived)
+            ? ((currentHolding * parseFloat(String(holding.buy_price))) + (tokensReceived * lastFilledPrice)) / (currentHolding + tokensReceived)
             : lastFilledPrice;
 
           await supabase.from("holdings").upsert({
@@ -264,7 +268,7 @@ export const TradePanel = ({
             return;
           }
 
-          const currentHolding = holding ? holding.amount : 0;
+          const currentHolding = holding ? parseFloat(String(holding.amount)) : 0;
           if (tokenAmount > currentHolding) {
             toast.error("Insufficient tokens");
             setIsLoading(false);
@@ -298,15 +302,12 @@ export const TradePanel = ({
             const isBuyerBot = order.is_bot;
 
             if (isBuyerBot) {
-              // Update bot balance (deduct)
               const { data: botData } = await supabase.from("users").select("balance").eq("id", buyerId).single();
               if (botData) {
                 await supabase.from("users").update({ 
                   balance: Math.max(0, parseFloat(String(botData.balance)) - fillValue)
                 }).eq("id", buyerId);
               }
-            } else {
-              // Real user - balance was already deducted when they placed limit order
             }
 
             // Add tokens to buyer
@@ -346,14 +347,10 @@ export const TradePanel = ({
             return;
           }
 
-          // Add USD to seller (with fee)
-          const netReceived = totalReceived * (1 - fee);
-          await supabase.from("profiles").update({ 
-            balance: balance + netReceived 
-          }).eq("id", userId);
-
-          // Remove tokens from seller
-          const newHoldingAmount = currentHolding - (tokenAmount - remainingAmount);
+          // FIXED: First remove tokens from seller, THEN add USD
+          const soldAmount = tokenAmount - remainingAmount;
+          const newHoldingAmount = currentHolding - soldAmount;
+          
           if (newHoldingAmount > 0.00000001) {
             await supabase.from("holdings").update({ amount: newHoldingAmount })
               .eq("user_id", userId).eq("token_id", token.id);
@@ -361,6 +358,12 @@ export const TradePanel = ({
             await supabase.from("holdings").delete()
               .eq("user_id", userId).eq("token_id", token.id);
           }
+
+          // Now add USD to seller (with fee)
+          const netReceived = totalReceived * (1 - fee);
+          await supabase.from("profiles").update({ 
+            balance: balance + netReceived 
+          }).eq("id", userId);
 
           // Insert all trades
           await supabase.from("trades").insert(tradesCreated);
@@ -373,7 +376,7 @@ export const TradePanel = ({
             volume_24h: parseFloat(String(token.volume_24h || 0)) + totalReceived,
           }).eq("id", token.id);
 
-          toast.success(`Sold ${(tokenAmount - remainingAmount).toFixed(4)} ${token.symbol} @ $${lastFilledPrice.toFixed(8)}`);
+          toast.success(`Sold ${soldAmount.toFixed(4)} ${token.symbol} @ $${lastFilledPrice.toFixed(8)}`);
         }
 
       } else {
@@ -388,7 +391,7 @@ export const TradePanel = ({
         }
 
         if (side === "sell") {
-          const currentHolding = holding ? holding.amount : 0;
+          const currentHolding = holding ? parseFloat(String(holding.amount)) : 0;
           if (tokenAmount > currentHolding) {
             toast.error("Insufficient tokens");
             setIsLoading(false);
@@ -400,7 +403,7 @@ export const TradePanel = ({
         if (side === "buy") {
           await supabase.from("profiles").update({ balance: balance - total }).eq("id", userId);
         } else {
-          const currentAmount = holding ? holding.amount : 0;
+          const currentAmount = holding ? parseFloat(String(holding.amount)) : 0;
           const newAmount = currentAmount - tokenAmount;
           if (newAmount > 0.00000001) {
             await supabase.from("holdings").update({ amount: newAmount })
@@ -433,7 +436,6 @@ export const TradePanel = ({
         .order("created_at", { ascending: false });
 
       if (oldTrades && oldTrades.length > 500) {
-        // Keep user's own trades + last 500
         const tradesToDelete = oldTrades.slice(500).filter(t => t.buyer_id !== userId && t.seller_id !== userId);
         if (tradesToDelete.length > 0) {
           await supabase.from("trades").delete().in("id", tradesToDelete.map(t => t.id));
@@ -475,7 +477,7 @@ export const TradePanel = ({
     );
   }
 
-  const canSell = side === "sell" && (!holding || holding.amount === 0);
+  const canSell = side === "sell" && (!holding || parseFloat(String(holding?.amount || 0)) === 0);
 
   return (
     <div className="h-full p-4">
@@ -517,109 +519,96 @@ export const TradePanel = ({
         </button>
       </div>
 
-      <div className="space-y-3">
-        {orderType === "limit" && (
-          <div>
-            <label className="text-xs text-muted-foreground mb-1 block">Price (up to 12 decimals)</label>
-            <div className="relative">
-              <Input
-                type="text"
-                inputMode="decimal"
-                placeholder="0.000000000000"
-                value={price}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
-                    setPrice(val);
-                  }
-                }}
-                className="h-9 pr-8"
-              />
-              {price && (
-                <button
-                  onClick={clearPrice}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-danger transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        <div>
-          <div className="flex justify-between items-center mb-1">
-            <label className="text-xs text-muted-foreground">Amount</label>
-            <div className="flex gap-1">
+      {orderType === "limit" && (
+        <div className="mb-4">
+          <label className="text-xs text-muted-foreground mb-1 block">Price (USD)</label>
+          <div className="relative">
+            <Input
+              type="number"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              placeholder="0.00000000"
+              className="bg-secondary border-border pr-8"
+              step="0.00000001"
+            />
+            {price && (
               <button
-                onClick={() => setInputMode("token")}
-                className={`text-xs px-2 py-0.5 rounded ${
-                  inputMode === "token" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-                }`}
+                onClick={clearPrice}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
-                Token
+                <X className="w-4 h-4" />
               </button>
-              <button
-                onClick={() => setInputMode("usd")}
-                className={`text-xs px-2 py-0.5 rounded ${
-                  inputMode === "usd" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-                }`}
-              >
-                USD
-              </button>
-            </div>
-          </div>
-          <Input
-            type="number"
-            placeholder="0.00000000"
-            step="0.00000001"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className="h-9"
-          />
-          <div className="flex gap-2 mt-2">
-            <button onClick={() => handlePercentage(1)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80">
-              1%
-            </button>
-            <button onClick={() => handlePercentage(25)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80">
-              25%
-            </button>
-            <button onClick={() => handlePercentage(50)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80">
-              50%
-            </button>
-            <button onClick={() => handlePercentage(100)} className="text-xs px-2 py-1 rounded bg-secondary hover:bg-secondary/80">
-              100%
-            </button>
+            )}
           </div>
         </div>
+      )}
 
-        <div className="text-xs text-muted-foreground">
-          Total: {inputMode === "token" && amount && token.current_price
-            ? (parseFloat(amount) * parseFloat(token.current_price)).toFixed(8)
-            : price && amount && inputMode === "token"
-            ? (parseFloat(price) * parseFloat(amount)).toFixed(8)
-            : inputMode === "usd" && amount
-            ? parseFloat(amount).toFixed(8)
-            : "0.00000000"}{" "}
-          USDT
+      <div className="mb-4">
+        <div className="flex items-center justify-between mb-1">
+          <label className="text-xs text-muted-foreground">Amount</label>
+          <button
+            onClick={() => setInputMode(inputMode === "token" ? "usd" : "token")}
+            className="text-xs text-primary hover:underline"
+          >
+            {inputMode === "token" ? "Switch to USD" : "Switch to Token"}
+          </button>
         </div>
-
-        <Button
-          onClick={handleTrade}
-          disabled={canSell || isLoading}
-          className={`w-full ${
-            side === "buy" ? "bg-success hover:bg-success/90" : "bg-danger hover:bg-danger/90"
-          }`}
-        >
-          {isLoading ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : canSell ? (
-            "No tokens to sell"
+        <Input
+          type="number"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder={inputMode === "token" ? "0.00000000" : "0.00"}
+          className="bg-secondary border-border"
+          step={inputMode === "token" ? "0.00000001" : "0.01"}
+        />
+        <div className="text-xs text-muted-foreground mt-1">
+          {inputMode === "token" ? (
+            <>
+              ≈ ${((parseFloat(amount) || 0) * parseFloat(token?.current_price || "0")).toFixed(2)} USD
+            </>
           ) : (
-            `${side === "buy" ? "Buy" : "Sell"} ${token.symbol}`
+            <>
+              ≈ {((parseFloat(amount) || 0) / parseFloat(token?.current_price || "1")).toFixed(8)} {token?.symbol}
+            </>
           )}
-        </Button>
+        </div>
       </div>
+
+      <div className="flex gap-2 mb-4">
+        {[1, 25, 50, 100].map((percent) => (
+          <button
+            key={percent}
+            onClick={() => handlePercentage(percent)}
+            className="flex-1 py-1 text-xs bg-secondary rounded hover:bg-secondary/80 transition-colors"
+          >
+            {percent}%
+          </button>
+        ))}
+      </div>
+
+      <div className="text-xs text-muted-foreground mb-4">
+        {side === "buy" ? (
+          <span>Available: ${balance.toFixed(2)}</span>
+        ) : (
+          <span>Available: {holding ? parseFloat(String(holding.amount)).toFixed(8) : "0.00000000"} {token?.symbol}</span>
+        )}
+      </div>
+
+      <Button
+        onClick={handleTrade}
+        disabled={isLoading || canSell || !amount}
+        className={`w-full ${
+          side === "buy" ? "bg-success hover:bg-success/90" : "bg-danger hover:bg-danger/90"
+        } text-white font-medium`}
+      >
+        {isLoading ? (
+          <Loader2 className="w-4 h-4 animate-spin" />
+        ) : canSell ? (
+          "No tokens to sell"
+        ) : (
+          `${side === "buy" ? "Buy" : "Sell"} ${token?.symbol}`
+        )}
+      </Button>
     </div>
   );
 };

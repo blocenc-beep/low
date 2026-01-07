@@ -18,6 +18,8 @@ interface CandlePattern {
   label: string;
 }
 
+const CANDLES_PER_LOAD = 500;
+
 export const TradingChart = ({
   token,
   showCountdown
@@ -29,13 +31,15 @@ export const TradingChart = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [timeframe, setTimeframe] = useState("1m");
-  const [zoom, setZoom] = useState(0.8); // Better default zoom for mobile
+  const [zoom, setZoom] = useState(0.8);
   const [pan, setPan] = useState(0);
   const [candleCountdown, setCandleCountdown] = useState("");
   const [isMobile, setIsMobile] = useState(false);
   const [patterns, setPatterns] = useState<CandlePattern[]>([]);
   const [currentPrice, setCurrentPrice] = useState(0);
   const [isScrolledAway, setIsScrolledAway] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [candleOffset, setCandleOffset] = useState(0);
 
   // Touch handling refs
   const isDragging = useRef(false);
@@ -43,6 +47,8 @@ export const TradingChart = ({
   const lastTouchDistance = useRef(0);
   const lastTapTime = useRef(0);
   const isPinching = useRef(false);
+  const loadingRef = useRef(false);
+  const timeframeRef = useRef(timeframe);
 
   // Detect mobile
   useEffect(() => {
@@ -89,7 +95,7 @@ export const TradingChart = ({
     return () => clearInterval(interval);
   }, [timeframe]);
 
-  // Per-second live update for current candle (every 5 seconds)
+  // Live price update every 5 seconds
   useEffect(() => {
     if (!token?.id) return;
 
@@ -120,20 +126,108 @@ export const TradingChart = ({
       }
     };
 
-    // Update every 5 seconds as requested
     const interval = setInterval(updateCurrentCandle, 5000);
     updateCurrentCandle();
 
     return () => clearInterval(interval);
   }, [token?.id]);
 
-  // Load candles and set up realtime
-  useEffect(() => {
-    if (!token?.id) return;
+  // Detect candle patterns
+  const detectPatterns = useCallback((candleData: Candle[]) => {
+    const detected: CandlePattern[] = [];
+    for (let i = 1; i < candleData.length; i++) {
+      const curr = candleData[i];
+      const prev = candleData[i - 1];
+      const bodySize = Math.abs(curr.close_price - curr.open_price);
+      const wickSize = curr.high_price - curr.low_price;
+      const upperWick = curr.high_price - Math.max(curr.open_price, curr.close_price);
+      const lowerWick = Math.min(curr.open_price, curr.close_price) - curr.low_price;
+
+      if (wickSize > 0 && bodySize / wickSize < 0.1) {
+        detected.push({ index: i, type: 'doji', label: 'Doji' });
+      }
+      else if (lowerWick > bodySize * 2 && upperWick < bodySize * 0.5) {
+        detected.push({ index: i, type: 'hammer', label: 'Hammer' });
+      }
+      else if (prev.close_price < prev.open_price &&
+        curr.close_price > curr.open_price &&
+        curr.open_price < prev.close_price && curr.close_price > prev.open_price) {
+        detected.push({ index: i, type: 'engulfing_bullish', label: 'Bullish Engulfing' });
+      }
+      else if (prev.close_price > prev.open_price &&
+        curr.close_price < curr.open_price &&
+        curr.open_price > prev.close_price && curr.close_price < prev.open_price) {
+        detected.push({ index: i, type: 'engulfing_bearish', label: 'Bearish Engulfing' });
+      }
+    }
+    setPatterns(detected);
+  }, []);
+
+  // Load candles with pagination
+  const loadCandles = useCallback(async (offset = 0, append = false) => {
+    if (!token?.id || loadingRef.current) return;
+    
+    loadingRef.current = true;
+    setIsLoading(true);
+    
+    const currentTimeframe = timeframeRef.current;
+    
+    const { data } = await supabase
+      .from("candles")
+      .select("*")
+      .eq("token_id", token.id)
+      .eq("timeframe", currentTimeframe)
+      .order("timestamp", { ascending: false })
+      .range(offset, offset + CANDLES_PER_LOAD - 1);
+    
+    // Only update if timeframe hasn't changed during fetch
+    if (timeframeRef.current === currentTimeframe && data) {
+      const mappedCandles = data.map(c => ({
+        timestamp: c.timestamp,
+        open_price: parseFloat(String(c.open_price)),
+        high_price: parseFloat(String(c.high_price)),
+        low_price: parseFloat(String(c.low_price)),
+        close_price: parseFloat(String(c.close_price)),
+        volume: parseFloat(String(c.volume))
+      })).reverse(); // Reverse to oldest-first order
+      
+      if (append && offset > 0) {
+        setCandles(prev => [...mappedCandles, ...prev]);
+      } else {
+        setCandles(mappedCandles);
+        detectPatterns(mappedCandles);
+        if (mappedCandles.length > 0) {
+          setCurrentPrice(mappedCandles[mappedCandles.length - 1].close_price);
+        }
+      }
+    }
+    
+    loadingRef.current = false;
+    setIsLoading(false);
+  }, [token?.id, detectPatterns]);
+
+  // Handle timeframe change with debounce
+  const handleTimeframeChange = useCallback((newTimeframe: string) => {
+    if (newTimeframe === timeframe || loadingRef.current) return;
+    
+    // Reset state immediately
     setCandles([]);
     setPan(0);
     setZoom(1);
-    loadCandles();
+    setPatterns([]);
+    setCandleOffset(0);
+    
+    timeframeRef.current = newTimeframe;
+    setTimeframe(newTimeframe);
+  }, [timeframe]);
+
+  // Load candles and set up realtime
+  useEffect(() => {
+    if (!token?.id) return;
+    
+    timeframeRef.current = timeframe;
+    setCandleOffset(0);
+    loadCandles(0, false);
 
     const tradesChannel = supabase
       .channel(`trades:${token.id}`)
@@ -169,82 +263,31 @@ export const TradingChart = ({
         schema: "public",
         table: "candles",
         filter: `token_id=eq.${token.id}`
-      }, loadCandles)
+      }, () => loadCandles(0, false))
       .subscribe();
 
     const refreshInterval = timeframe === '1m' ? 10000 : timeframe === '5m' ? 30000 : 60000;
-    const interval = setInterval(loadCandles, refreshInterval);
+    const interval = setInterval(() => loadCandles(0, false), refreshInterval);
 
     return () => {
       clearInterval(interval);
       supabase.removeChannel(tradesChannel);
       supabase.removeChannel(candleChannel);
     };
-  }, [token?.id, timeframe]);
-
-  // Detect candle patterns
-  const detectPatterns = useCallback((candleData: Candle[]) => {
-    const detected: CandlePattern[] = [];
-    for (let i = 1; i < candleData.length; i++) {
-      const curr = candleData[i];
-      const prev = candleData[i - 1];
-      const bodySize = Math.abs(curr.close_price - curr.open_price);
-      const wickSize = curr.high_price - curr.low_price;
-      const upperWick = curr.high_price - Math.max(curr.open_price, curr.close_price);
-      const lowerWick = Math.min(curr.open_price, curr.close_price) - curr.low_price;
-
-      if (wickSize > 0 && bodySize / wickSize < 0.1) {
-        detected.push({ index: i, type: 'doji', label: 'Doji' });
-      }
-      else if (lowerWick > bodySize * 2 && upperWick < bodySize * 0.5) {
-        detected.push({ index: i, type: 'hammer', label: 'Hammer' });
-      }
-      else if (prev.close_price < prev.open_price &&
-        curr.close_price > curr.open_price &&
-        curr.open_price < prev.close_price && curr.close_price > prev.open_price) {
-        detected.push({ index: i, type: 'engulfing_bullish', label: 'Bullish Engulfing' });
-      }
-      else if (prev.close_price > prev.open_price &&
-        curr.close_price < curr.open_price &&
-        curr.open_price > prev.close_price && curr.close_price < prev.open_price) {
-        detected.push({ index: i, type: 'engulfing_bearish', label: 'Bearish Engulfing' });
-      }
-    }
-    setPatterns(detected);
-  }, []);
-
-  const loadCandles = async () => {
-    if (!token?.id) return;
-    const { data } = await supabase
-      .from("candles")
-      .select("*")
-      .eq("token_id", token.id)
-      .eq("timeframe", timeframe)
-      .order("timestamp", { ascending: true })
-      .limit(500);
-      
-    if (data && data.length > 0) {
-      const mappedCandles = data.map(c => ({
-        timestamp: c.timestamp,
-        open_price: parseFloat(String(c.open_price)),
-        high_price: parseFloat(String(c.high_price)),
-        low_price: parseFloat(String(c.low_price)),
-        close_price: parseFloat(String(c.close_price)),
-        volume: parseFloat(String(c.volume))
-      }));
-      setCandles(mappedCandles);
-      detectPatterns(mappedCandles);
-      
-      if (mappedCandles.length > 0) {
-        setCurrentPrice(mappedCandles[mappedCandles.length - 1].close_price);
-      }
-    }
-  };
+  }, [token?.id, timeframe, loadCandles]);
 
   // Track if scrolled away from current candle
   useEffect(() => {
     setIsScrolledAway(pan < -5);
   }, [pan]);
+
+  // Load more candles when scrolling left
+  const loadMoreCandles = useCallback(() => {
+    if (isLoading || !token?.id) return;
+    const newOffset = candleOffset + CANDLES_PER_LOAD;
+    setCandleOffset(newOffset);
+    loadCandles(newOffset, true);
+  }, [candleOffset, isLoading, token?.id, loadCandles]);
 
   // Draw chart
   useEffect(() => {
@@ -261,17 +304,14 @@ export const TradingChart = ({
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, width, height);
 
-    // Smaller right margin for mobile, leave space for price label
     const rightMargin = isMobile ? 55 : 80;
     const chartWidth = width - rightMargin;
     
-    // Better mobile defaults - show more candles on zoom out
     const baseVisibleCandles = isMobile ? 40 : 30;
     const maxVisibleCandles = 120;
     const minVisibleCandles = isMobile ? 8 : 5;
     const visibleCandles = Math.max(minVisibleCandles, Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom)));
     
-    // Anchor zoom to right (current price) - current candle always visible by default
     const startIndex = Math.max(0, Math.min(candles.length - visibleCandles, candles.length - visibleCandles + Math.floor(pan)));
     const endIndex = Math.min(candles.length, startIndex + visibleCandles);
     const displayCandles = candles.slice(startIndex, endIndex);
@@ -282,7 +322,6 @@ export const TradingChart = ({
     const priceRange = maxPrice - minPrice || 1;
     const padding = priceRange * 0.1;
     
-    // Better candle sizing for mobile
     const candleGap = isMobile ? 2 : 4;
     const candleWidth = Math.max(isMobile ? 4 : 6, (chartWidth - 20) / displayCandles.length - candleGap);
     const chartHeight = height - 30;
@@ -296,7 +335,6 @@ export const TradingChart = ({
       ctx.moveTo(0, y);
       ctx.lineTo(chartWidth, y);
       ctx.stroke();
-      // Price labels on left (smaller for mobile)
       const price = maxPrice + padding - (priceRange + padding * 2) / 4 * i;
       ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
       ctx.font = isMobile ? "8px monospace" : "9px monospace";
@@ -326,7 +364,7 @@ export const TradingChart = ({
       const bodyHeight = Math.abs(closeY - openY) || 1;
       ctx.fillRect(x, bodyTop, candleWidth, bodyHeight);
 
-      // Pattern markers (skip on mobile for cleaner view)
+      // Pattern markers
       if (!isMobile) {
         const realIndex = startIndex + i;
         const pattern = patterns.find(p => p.index === realIndex);
@@ -354,7 +392,6 @@ export const TradingChart = ({
       const lastCandle = candles[candles.length - 1];
       const priceY = chartHeight - (lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
       
-      // Dashed price line across chart
       ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
@@ -364,30 +401,25 @@ export const TradingChart = ({
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Live price label on RIGHT Y-axis (smaller and compact for mobile)
       const isUp = lastCandle.close_price >= lastCandle.open_price;
       const labelBgColor = isUp ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
       const priceText = formatPrice(lastCandle.close_price);
       
-      // Smaller label for mobile
       const labelWidth = isMobile ? 50 : 70;
       const labelHeight = isMobile ? 18 : 24;
       const labelX = chartWidth + 2;
       const labelY = Math.max(5, Math.min(chartHeight - labelHeight - 20, priceY - labelHeight / 2));
       
-      // Price label background
       ctx.fillStyle = labelBgColor;
       ctx.beginPath();
       ctx.roundRect(labelX, labelY, labelWidth, labelHeight, 3);
       ctx.fill();
       
-      // Price text
       ctx.fillStyle = "#ffffff";
       ctx.font = isMobile ? "bold 9px monospace" : "bold 11px monospace";
       ctx.textAlign = "center";
       ctx.fillText(priceText, labelX + labelWidth / 2, labelY + (isMobile ? 12 : 15));
       
-      // Countdown timer below price label
       ctx.fillStyle = "rgba(255,255,255,0.7)";
       ctx.font = isMobile ? "8px monospace" : "10px monospace";
       ctx.fillText(candleCountdown, labelX + labelWidth / 2, labelY + labelHeight + (isMobile ? 9 : 12));
@@ -395,29 +427,39 @@ export const TradingChart = ({
     }
   }, [candles, zoom, pan, patterns, currentPrice, candleCountdown, isMobile]);
 
-  // Mouse wheel zoom - anchor to right
+  // Mouse wheel zoom
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
     const delta = e.deltaY > 0 ? 0.9 : 1.1;
     setZoom(prev => Math.max(0.25, Math.min(6, prev * delta)));
   }, []);
 
-  // Mouse drag for smooth left-scroll history
+  // Mouse drag - FIXED DIRECTION (drag right = go back in time)
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     isDragging.current = true;
     lastX.current = e.clientX;
   }, []);
+  
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     if (!isDragging.current) return;
     const dx = e.clientX - lastX.current;
     lastX.current = e.clientX;
-    setPan(prev => Math.max(-(candles.length - 5), Math.min(0, prev - dx / 15)));
-  }, [candles.length]);
+    // Fixed: positive dx (drag right) = negative pan (go back in time)
+    setPan(prev => {
+      const newPan = Math.max(-(candles.length - 5), Math.min(0, prev + dx / 15));
+      // Load more candles when scrolled to left edge
+      if (newPan <= -(candles.length - 20) && !isLoading) {
+        loadMoreCandles();
+      }
+      return newPan;
+    });
+  }, [candles.length, isLoading, loadMoreCandles]);
+  
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
   }, []);
 
-  // Touch handlers - Bybit-style (no auto-scroll, manual only)
+  // Touch handlers - FIXED DIRECTION
   const getTouchDistance = (touches: React.TouchList) => {
     if (touches.length < 2) return 0;
     const dx = touches[0].clientX - touches[1].clientX;
@@ -430,7 +472,6 @@ export const TradingChart = ({
       isDragging.current = true;
       isPinching.current = false;
       lastX.current = e.touches[0].clientX;
-      // Double tap to reset
       const now = Date.now();
       if (now - lastTapTime.current < 300) {
         setZoom(0.8);
@@ -438,7 +479,6 @@ export const TradingChart = ({
       }
       lastTapTime.current = now;
     } else if (e.touches.length === 2) {
-      // Pinch zoom - stop dragging, start pinching
       isDragging.current = false;
       isPinching.current = true;
       lastTouchDistance.current = getTouchDistance(e.touches);
@@ -448,13 +488,17 @@ export const TradingChart = ({
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     e.preventDefault();
     if (e.touches.length === 1 && isDragging.current && !isPinching.current) {
-      // Smooth horizontal scroll only - no auto-scroll
       const dx = e.touches[0].clientX - lastX.current;
       lastX.current = e.touches[0].clientX;
-      // Manual control only - allow scrolling left to view history
-      setPan(prev => Math.max(-(candles.length - 5), Math.min(0, prev + dx / 8)));
+      // Fixed: swipe right = go back in time (natural scroll direction)
+      setPan(prev => {
+        const newPan = Math.max(-(candles.length - 5), Math.min(0, prev + dx / 8));
+        if (newPan <= -(candles.length - 20) && !isLoading) {
+          loadMoreCandles();
+        }
+        return newPan;
+      });
     } else if (e.touches.length === 2 && isPinching.current) {
-      // Pinch zoom - anchored to right
       const distance = getTouchDistance(e.touches);
       if (lastTouchDistance.current > 0) {
         const scale = distance / lastTouchDistance.current;
@@ -462,7 +506,7 @@ export const TradingChart = ({
       }
       lastTouchDistance.current = distance;
     }
-  }, [candles.length]);
+  }, [candles.length, isLoading, loadMoreCandles]);
 
   const handleTouchEnd = useCallback(() => {
     isDragging.current = false;
@@ -483,84 +527,79 @@ export const TradingChart = ({
   if (!token) {
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground">
-        Select a token to start trading
+        Select a token to view chart
       </div>
     );
   }
 
-  const isLaunchPool = token?.launch_pool_active && token?.status === 'launch_pool';
-
-  return (
-    <div ref={containerRef} className="h-full flex flex-col bg-card overflow-hidden">
-      {/* Timeframe buttons */}
-      <div className="flex items-center justify-between px-3 py-1 border-b border-border shrink-0">
-        <div className="flex gap-1 overflow-x-auto">
-          {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => (
-            <button
-              key={tf}
-              onClick={() => setTimeframe(tf)}
-              className={`px-2 py-1 text-xs font-medium rounded transition-all ${
-                timeframe === tf 
-                  ? "bg-primary text-primary-foreground" 
-                  : "text-muted-foreground hover:text-foreground hover:bg-secondary"
-              }`}
-            >
-              {tf}
-            </button>
-          ))}
-        </div>
-        
-        <div className="flex items-center gap-2">
-          {/* Show current price + countdown inline for mobile */}
-          <div className="text-xs font-mono text-muted-foreground">
-            {candleCountdown}
-          </div>
-          {!isMobile && (
-            <button onClick={resetZoom} className="p-1 rounded bg-secondary hover:bg-secondary/80 text-foreground">
-              <Maximize2 className="w-3 h-3" />
-            </button>
-          )}
+  if (token.status === 'launch_pool' && token.launch_pool_active) {
+    return (
+      <div className="h-full flex items-center justify-center text-muted-foreground">
+        <div className="text-center">
+          <div className="text-4xl mb-4">🚀</div>
+          <div className="text-lg font-semibold text-primary">Launch Pool Active</div>
+          <div className="text-sm text-muted-foreground">Chart will be available after trading begins</div>
         </div>
       </div>
+    );
+  }
 
-      {/* Chart canvas with snap-to-current button */}
-      <div className="flex-1 p-1 relative touch-none min-h-0">
-        {isLaunchPool && !candles.length ? (
-          <div className="w-full h-full flex items-center justify-center text-muted-foreground">
-            <div className="text-center">
-              <div className="text-3xl font-bold text-amber-400 mb-1">
-                ${formatPrice(parseFloat(token.market_price || token.current_price || 0))}
-              </div>
-              <div className="text-xs">Trading starts after launch pool ends</div>
-            </div>
+  return (
+    <div className="h-full flex flex-col" ref={containerRef}>
+      {/* Timeframe Selector */}
+      <div className="flex gap-1 p-2 border-b border-border overflow-x-auto">
+        {["1m", "5m", "15m", "1h", "4h", "1D"].map((tf) => (
+          <button
+            key={tf}
+            onClick={() => handleTimeframeChange(tf)}
+            disabled={isLoading}
+            className={`px-2 py-1 text-xs rounded transition-colors whitespace-nowrap ${
+              timeframe === tf
+                ? "bg-primary text-primary-foreground"
+                : "bg-secondary text-muted-foreground hover:text-foreground"
+            } ${isLoading ? 'opacity-50' : ''}`}
+          >
+            {tf}
+          </button>
+        ))}
+        <button
+          onClick={resetZoom}
+          className="ml-auto px-2 py-1 text-xs rounded bg-secondary text-muted-foreground hover:text-foreground"
+          title="Reset zoom"
+        >
+          <Maximize2 className="w-3 h-3" />
+        </button>
+      </div>
+
+      {/* Chart */}
+      <div className="flex-1 relative">
+        {isLoading && candles.length === 0 && (
+          <div className="absolute inset-0 flex items-center justify-center bg-background/50">
+            <div className="text-muted-foreground">Loading...</div>
           </div>
-        ) : (
-          <>
-            <canvas
-              ref={canvasRef}
-              className="w-full h-full cursor-grab active:cursor-grabbing"
-              style={{ touchAction: 'none' }}
-              onWheel={handleWheel}
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-              onMouseLeave={handleMouseUp}
-              onTouchStart={handleTouchStart}
-              onTouchMove={handleTouchMove}
-              onTouchEnd={handleTouchEnd}
-            />
-            
-            {/* Snap to current candle button - shows when scrolled away */}
-            {isMobile && isScrolledAway && (
-              <button
-                onClick={snapToCurrentCandle}
-                className="absolute right-1 bottom-1 bg-primary/90 hover:bg-primary text-primary-foreground px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1 shadow-lg animate-pulse"
-              >
-                <Navigation className="w-3 h-3" />
-                <span>Now</span>
-              </button>
-            )}
-          </>
+        )}
+        <canvas
+          ref={canvasRef}
+          className="w-full h-full touch-none"
+          onWheel={handleWheel}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseUp}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+        />
+        
+        {/* Snap to Now button on mobile */}
+        {isMobile && isScrolledAway && (
+          <button
+            onClick={snapToCurrentCandle}
+            className="absolute bottom-4 right-4 bg-primary text-primary-foreground px-3 py-2 rounded-lg shadow-lg flex items-center gap-2 text-sm font-medium"
+          >
+            <Navigation className="w-4 h-4" />
+            Snap to Now
+          </button>
         )}
       </div>
     </div>

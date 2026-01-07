@@ -19,6 +19,43 @@ serve(async (req) => {
   try {
     console.log('Starting lottery draw process...');
     
+    // Step 0: Close any stale active rounds that have ended but weren't processed
+    const { data: staleRounds } = await supabaseClient
+      .from('lottery_rounds')
+      .select('id, round_number')
+      .eq('status', 'active')
+      .lte('end_time', new Date().toISOString());
+
+    if (staleRounds && staleRounds.length > 1) {
+      console.log(`Found ${staleRounds.length} stale rounds, keeping newest only`);
+      // Keep the newest, finish the rest without processing
+      const sortedStale = staleRounds.sort((a, b) => b.round_number - a.round_number);
+      for (let i = 1; i < sortedStale.length; i++) {
+        await supabaseClient
+          .from('lottery_rounds')
+          .update({ status: 'finished' })
+          .eq('id', sortedStale[i].id);
+      }
+    }
+
+    // Ensure only ONE active round exists at a time
+    const { data: allActiveRounds } = await supabaseClient
+      .from('lottery_rounds')
+      .select('id, round_number')
+      .eq('status', 'active')
+      .order('round_number', { ascending: false });
+
+    if (allActiveRounds && allActiveRounds.length > 1) {
+      console.log(`Multiple active rounds detected (${allActiveRounds.length}), fixing...`);
+      // Keep only the newest active round
+      for (let i = 1; i < allActiveRounds.length; i++) {
+        await supabaseClient
+          .from('lottery_rounds')
+          .update({ status: 'finished' })
+          .eq('id', allActiveRounds[i].id);
+      }
+    }
+    
     // Step 1: Identify Active Round that has ended
     const { data: activeRound, error: roundError } = await supabaseClient
       .from('lottery_rounds')
@@ -56,7 +93,7 @@ serve(async (req) => {
         });
       }
 
-      // No active round, create one
+      // No active round at all, create one
       const { data: lastRound } = await supabaseClient
         .from('lottery_rounds')
         .select('round_number, pot_amount')
@@ -74,7 +111,9 @@ serve(async (req) => {
           pot_amount: carryOverPot,
           ticket_price: 2,
           end_time: new Date(Date.now() + 60 * 60 * 1000).toISOString(), // 1 hour
-          status: 'active'
+          status: 'active',
+          prize_claimed: false,
+          prize_amount: 0,
         });
 
       console.log('Created new round:', newRoundNumber);
@@ -89,7 +128,7 @@ serve(async (req) => {
 
     console.log('Processing round:', activeRound.round_number);
 
-    // Step 2: Get all tickets for this round and count per user
+    // Step 2: Get all tickets for this round
     const { data: tickets, error: ticketsError } = await supabaseClient
       .from('lottery_tickets')
       .select('user_id, id')
@@ -115,30 +154,30 @@ serve(async (req) => {
       // Mark current round as finished (no winner)
       await supabaseClient
         .from('lottery_rounds')
-        .update({ status: 'finished' })
+        .update({ 
+          status: 'finished',
+          total_tickets: 0,
+        })
         .eq('id', activeRound.id);
 
-      // Step 5: Start New Round with carried over pot
-      const { data: newRound, error: newRoundError } = await supabaseClient
+      // Start New Round with carried over pot
+      await supabaseClient
         .from('lottery_rounds')
         .insert({
           round_number: activeRound.round_number + 1,
-          pot_amount: potAmount, // Carry over
+          pot_amount: potAmount,
           ticket_price: 2,
           end_time: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-          status: 'active'
-        })
-        .select()
-        .single();
-
-      if (newRoundError) throw newRoundError;
+          status: 'active',
+          prize_claimed: false,
+          prize_amount: 0,
+        });
 
       result.message = 'No tickets sold, pot carried over';
-      result.newRound = newRound.round_number;
+      result.newRound = activeRound.round_number + 1;
       result.carryOverPot = potAmount;
     } else {
-      // Step 2: Select Winner using Weighted Random Algorithm
-      // Count tickets per user for weighted selection
+      // Select Winner using Weighted Random Algorithm
       const userTicketCounts: Record<string, { count: number; tickets: string[] }> = {};
       
       tickets.forEach(ticket => {
@@ -151,11 +190,10 @@ serve(async (req) => {
 
       console.log('User ticket distribution:', Object.entries(userTicketCounts).map(([id, data]) => ({ user: id.slice(0, 8), tickets: data.count })));
 
-      // Weighted random selection - more tickets = higher chance
+      // Weighted random selection
       const totalTicketCount = tickets.length;
       const randomTicketIndex = Math.floor(Math.random() * totalTicketCount);
       
-      // Find which user owns the random ticket
       let currentIndex = 0;
       let winnerId = '';
       let winnerTicketCount = 0;
@@ -169,14 +207,13 @@ serve(async (req) => {
         currentIndex += data.count;
       }
 
-      // Winner gets 90% of pot - BUT don't auto-credit, user must claim
+      // Winner gets 90% of pot - user must claim manually
       const winnerPrize = potAmount * 0.9;
       const winnerChance = ((winnerTicketCount / totalTicketCount) * 100).toFixed(1);
       
-      console.log(`Winner selected: ${winnerId.slice(0, 8)}... with ${winnerTicketCount} tickets (${winnerChance}% chance), Prize: $${winnerPrize}`);
+      console.log(`Winner: ${winnerId.slice(0, 8)}... tickets: ${winnerTicketCount}, prize: $${winnerPrize}`);
 
-      // Step 3: Finalize Round - Record winner_id, prize_amount and mark status as 'finished'
-      // DO NOT auto-credit balance - user must claim
+      // Finalize Round
       await supabaseClient
         .from('lottery_rounds')
         .update({ 
@@ -189,15 +226,15 @@ serve(async (req) => {
         })
         .eq('id', activeRound.id);
 
-      // Step 4: Auto-Cleanup - Delete all rows from lottery_tickets for this round
+      // Auto-Cleanup tickets
       await supabaseClient
         .from('lottery_tickets')
         .delete()
         .eq('round_id', activeRound.id);
 
-      console.log(`Cleaned up ${totalTicketCount} tickets from round ${activeRound.round_number}`);
+      console.log(`Cleaned up ${totalTicketCount} tickets`);
 
-      // Step 5: Start New Round
+      // Start New Round
       await supabaseClient
         .from('lottery_rounds')
         .insert({
@@ -205,7 +242,9 @@ serve(async (req) => {
           pot_amount: 0,
           ticket_price: 2,
           end_time: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-          status: 'active'
+          status: 'active',
+          prize_claimed: false,
+          prize_amount: 0,
         });
 
       result.message = 'Winner selected!';
@@ -214,7 +253,6 @@ serve(async (req) => {
       result.winnerChance = winnerChance + '%';
       result.winnerPrize = winnerPrize;
       result.newRound = activeRound.round_number + 1;
-      result.ticketsCleanedUp = totalTicketCount;
     }
 
     console.log('Lottery draw completed:', result);
