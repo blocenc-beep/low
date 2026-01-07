@@ -17,37 +17,92 @@ serve(async (req) => {
   );
 
   try {
-    // Delete filled/cancelled orders older than 1 hour
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    
-    await supabaseClient
+    console.log('[Cleanup] Starting aggressive cleanup...');
+
+    // 1. Delete ALL filled/cancelled orders immediately (no time limit)
+    const { data: deletedOrders, error: deleteError } = await supabaseClient
       .from('orders')
       .delete()
       .in('status', ['filled', 'cancelled'])
-      .lt('created_at', oneHourAgo);
+      .select('id');
 
-    // For each token, keep only last 200 open orders
+    if (deleteError) {
+      console.error('Error deleting completed orders:', deleteError);
+    } else {
+      console.log(`[Cleanup] Deleted ${deletedOrders?.length || 0} completed orders`);
+    }
+
+    // 2. For each token, keep only last 150 open orders per side
     const { data: tokens } = await supabaseClient.from('tokens').select('id');
     
     if (tokens) {
       for (const token of tokens) {
-        const { data: openOrders } = await supabaseClient
+        // Cleanup excess buy orders
+        const { data: buyOrders } = await supabaseClient
           .from('orders')
           .select('id')
           .eq('token_id', token.id)
+          .eq('side', 'buy')
           .eq('status', 'open')
-          .order('created_at', { ascending: false })
-          .range(200, 1000);
+          .order('created_at', { ascending: false });
 
-        if (openOrders && openOrders.length > 0) {
-          const idsToDelete = openOrders.map(o => o.id);
-          await supabaseClient
-            .from('orders')
-            .delete()
-            .in('id', idsToDelete);
+        if (buyOrders && buyOrders.length > 150) {
+          const idsToDelete = buyOrders.slice(150).map(o => o.id);
+          await supabaseClient.from('orders').delete().in('id', idsToDelete);
+          console.log(`[Cleanup] Deleted ${idsToDelete.length} excess buy orders for token ${token.id}`);
+        }
+
+        // Cleanup excess sell orders
+        const { data: sellOrders } = await supabaseClient
+          .from('orders')
+          .select('id')
+          .eq('token_id', token.id)
+          .eq('side', 'sell')
+          .eq('status', 'open')
+          .order('created_at', { ascending: false });
+
+        if (sellOrders && sellOrders.length > 150) {
+          const idsToDelete = sellOrders.slice(150).map(o => o.id);
+          await supabaseClient.from('orders').delete().in('id', idsToDelete);
+          console.log(`[Cleanup] Deleted ${idsToDelete.length} excess sell orders for token ${token.id}`);
+        }
+
+        // 3. Cleanup old trades - keep only last 300 per token
+        const { data: trades } = await supabaseClient
+          .from('trades')
+          .select('id')
+          .eq('token_id', token.id)
+          .order('created_at', { ascending: false });
+
+        if (trades && trades.length > 300) {
+          const tradeIdsToDelete = trades.slice(300).map(t => t.id);
+          await supabaseClient.from('trades').delete().in('id', tradeIdsToDelete);
+          console.log(`[Cleanup] Deleted ${tradeIdsToDelete.length} old trades for token ${token.id}`);
         }
       }
     }
+
+    // 4. Cleanup old candles (keep last 2000 per token per timeframe)
+    const timeframes = ['1m', '5m', '15m', '1h', '4h', '1D'];
+    if (tokens) {
+      for (const token of tokens) {
+        for (const tf of timeframes) {
+          const { data: candles } = await supabaseClient
+            .from('candles')
+            .select('id')
+            .eq('token_id', token.id)
+            .eq('timeframe', tf)
+            .order('timestamp', { ascending: false });
+
+          if (candles && candles.length > 2000) {
+            const idsToDelete = candles.slice(2000).map(c => c.id);
+            await supabaseClient.from('candles').delete().in('id', idsToDelete);
+          }
+        }
+      }
+    }
+
+    console.log('[Cleanup] Completed successfully');
 
     return new Response(JSON.stringify({ success: true }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
