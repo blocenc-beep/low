@@ -16,8 +16,8 @@ import { EarnPage } from "@/components/trading/EarnPage";
 import { useTrading } from "@/hooks/useTrading";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { LogOut, Send, Wallet } from "lucide-react";
-import { formatNumber } from "@/lib/formatNumber";
+import { LogOut, Send, Wallet, TrendingUp, TrendingDown } from "lucide-react";
+import { formatNumber, formatPrice } from "@/lib/formatNumber";
 
 const Trade = () => {
   const [selectedToken, setSelectedToken] = useState<any>(null);
@@ -31,6 +31,7 @@ const Trade = () => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState("exchange");
+  const [stats24h, setStats24h] = useState({ change: 0, high: 0, low: 0 });
   const navigate = useNavigate();
   const clickTimeout = useRef<NodeJS.Timeout | null>(null);
   const clickCount = useRef(0);
@@ -40,6 +41,31 @@ const Trade = () => {
     setSelectedToken(token);
     if (token?.id) {
       localStorage.setItem('nexus-selected-token', token.id);
+      load24hStats(token.id, parseFloat(token.current_price || 0));
+    }
+  };
+
+  // Load 24h stats for token
+  const load24hStats = async (tokenId: string, currentPrice: number) => {
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    
+    const { data: trades } = await supabase
+      .from('trades')
+      .select('price')
+      .eq('token_id', tokenId)
+      .gte('created_at', twentyFourHoursAgo)
+      .order('created_at', { ascending: true });
+
+    if (trades && trades.length > 0) {
+      const prices = trades.map(t => parseFloat(String(t.price)));
+      const oldestPrice = prices[0];
+      const high = Math.max(...prices);
+      const low = Math.min(...prices);
+      const change = oldestPrice > 0 ? ((currentPrice - oldestPrice) / oldestPrice) * 100 : 0;
+      
+      setStats24h({ change, high, low });
+    } else {
+      setStats24h({ change: 0, high: currentPrice, low: currentPrice });
     }
   };
 
@@ -65,6 +91,20 @@ const Trade = () => {
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  // Update 24h stats when token price changes
+  useEffect(() => {
+    if (selectedToken?.id) {
+      load24hStats(selectedToken.id, parseFloat(selectedToken.current_price || 0));
+      
+      // Refresh every 30 seconds
+      const interval = setInterval(() => {
+        load24hStats(selectedToken.id, parseFloat(selectedToken.current_price || 0));
+      }, 30000);
+      
+      return () => clearInterval(interval);
+    }
+  }, [selectedToken?.id, selectedToken?.current_price]);
 
   const loadUserData = async (uid: string) => {
     const { data: profile } = await supabase.from("profiles").select("*").eq("id", uid).single();
@@ -144,9 +184,26 @@ const Trade = () => {
         </div>
       </header>
 
-      {/* Mobile Header */}
-      <header className="lg:hidden border-b border-border px-3 py-2 flex items-center justify-between shrink-0">
-        <h1 className="text-lg font-bold">Nexus</h1>
+      {/* Mobile Header with 24h Stats */}
+      <header className="lg:hidden border-b border-border px-2 py-1.5 flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-1">
+          <h1 className="text-sm font-bold">Nexus</h1>
+          {/* 24h Stats */}
+          {selectedToken && (
+            <div className="flex items-center gap-1 text-[10px]">
+              <span className={`flex items-center ${stats24h.change >= 0 ? "text-success" : "text-danger"}`}>
+                {stats24h.change >= 0 ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
+                {stats24h.change >= 0 ? "+" : ""}{stats24h.change.toFixed(1)}%
+              </span>
+              <span className="text-muted-foreground">
+                H:{formatPrice(stats24h.high)}
+              </span>
+              <span className="text-muted-foreground">
+                L:{formatPrice(stats24h.low)}
+              </span>
+            </div>
+          )}
+        </div>
         <TokenSelector selectedToken={selectedToken} onSelectToken={handleSelectToken} userId={userId} />
       </header>
 
@@ -180,9 +237,9 @@ const Trade = () => {
         </div>
       </div>
 
-      {/* Mobile Layout - Binance Style with Tab Caching */}
+      {/* Mobile Layout - Tab Caching */}
       <div className="lg:hidden flex-1 overflow-hidden pb-14">
-        {/* Exchange Tab - keep mounted but hidden when not active */}
+        {/* Exchange Tab */}
         <div className={`h-full flex flex-col ${mobileTab === "exchange" ? "block" : "hidden"}`}>
           <div className="h-[200px] border-b border-border">
             <TradingChart token={selectedToken} />
@@ -196,7 +253,7 @@ const Trade = () => {
             </div>
           </div>
         </div>
-        {/* Earn Tab - keep mounted but hidden when not active */}
+        {/* Earn Tab */}
         <div className={mobileTab === "earn" ? "block h-full" : "hidden"}>
           <EarnPage />
         </div>

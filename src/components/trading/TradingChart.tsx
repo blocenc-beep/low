@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, memo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/formatNumber";
-import { Maximize2, Navigation } from "lucide-react";
+import { Maximize2 } from "lucide-react";
+
 interface Candle {
   timestamp: string;
   open_price: number;
@@ -10,13 +11,16 @@ interface Candle {
   close_price: number;
   volume: number;
 }
+
 interface CandlePattern {
   index: number;
   type: 'hammer' | 'doji' | 'engulfing_bullish' | 'engulfing_bearish';
   label: string;
 }
+
 const CANDLES_PER_LOAD = 500;
-export const TradingChart = ({
+
+export const TradingChart = memo(({
   token,
   showCountdown
 }: {
@@ -33,7 +37,6 @@ export const TradingChart = ({
   const [isMobile, setIsMobile] = useState(false);
   const [patterns, setPatterns] = useState<CandlePattern[]>([]);
   const [currentPrice, setCurrentPrice] = useState(0);
-  const [isScrolledAway, setIsScrolledAway] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [candleOffset, setCandleOffset] = useState(0);
 
@@ -45,6 +48,7 @@ export const TradingChart = ({
   const isPinching = useRef(false);
   const loadingRef = useRef(false);
   const timeframeRef = useRef(timeframe);
+  const timeframeChangeTimeout = useRef<NodeJS.Timeout | null>(null);
 
   // Detect mobile
   useEffect(() => {
@@ -92,9 +96,7 @@ export const TradingChart = ({
   useEffect(() => {
     if (!token?.id) return;
     const updateCurrentCandle = async () => {
-      const {
-        data: latestToken
-      } = await supabase.from("tokens").select("current_price").eq("id", token.id).single();
+      const { data: latestToken } = await supabase.from("tokens").select("current_price").eq("id", token.id).single();
       if (latestToken) {
         const newPrice = parseFloat(String(latestToken.current_price));
         setCurrentPrice(newPrice);
@@ -102,9 +104,7 @@ export const TradingChart = ({
           if (prev.length === 0) return prev;
           const updated = [...prev];
           const lastIdx = updated.length - 1;
-          const last = {
-            ...updated[lastIdx]
-          };
+          const last = { ...updated[lastIdx] };
           last.close_price = newPrice;
           last.high_price = Math.max(last.high_price, newPrice);
           last.low_price = Math.min(last.low_price, newPrice);
@@ -129,29 +129,13 @@ export const TradingChart = ({
       const upperWick = curr.high_price - Math.max(curr.open_price, curr.close_price);
       const lowerWick = Math.min(curr.open_price, curr.close_price) - curr.low_price;
       if (wickSize > 0 && bodySize / wickSize < 0.1) {
-        detected.push({
-          index: i,
-          type: 'doji',
-          label: 'Doji'
-        });
+        detected.push({ index: i, type: 'doji', label: 'Doji' });
       } else if (lowerWick > bodySize * 2 && upperWick < bodySize * 0.5) {
-        detected.push({
-          index: i,
-          type: 'hammer',
-          label: 'Hammer'
-        });
+        detected.push({ index: i, type: 'hammer', label: 'Hammer' });
       } else if (prev.close_price < prev.open_price && curr.close_price > curr.open_price && curr.open_price < prev.close_price && curr.close_price > prev.open_price) {
-        detected.push({
-          index: i,
-          type: 'engulfing_bullish',
-          label: 'Bullish Engulfing'
-        });
+        detected.push({ index: i, type: 'engulfing_bullish', label: 'Bullish Engulfing' });
       } else if (prev.close_price > prev.open_price && curr.close_price < curr.open_price && curr.open_price > prev.close_price && curr.close_price < prev.open_price) {
-        detected.push({
-          index: i,
-          type: 'engulfing_bearish',
-          label: 'Bearish Engulfing'
-        });
+        detected.push({ index: i, type: 'engulfing_bearish', label: 'Bearish Engulfing' });
       }
     }
     setPatterns(detected);
@@ -163,13 +147,8 @@ export const TradingChart = ({
     loadingRef.current = true;
     setIsLoading(true);
     const currentTimeframe = timeframeRef.current;
-    const {
-      data
-    } = await supabase.from("candles").select("*").eq("token_id", token.id).eq("timeframe", currentTimeframe).order("timestamp", {
-      ascending: false
-    }).range(offset, offset + CANDLES_PER_LOAD - 1);
+    const { data } = await supabase.from("candles").select("*").eq("token_id", token.id).eq("timeframe", currentTimeframe).order("timestamp", { ascending: false }).range(offset, offset + CANDLES_PER_LOAD - 1);
 
-    // Only update if timeframe hasn't changed during fetch
     if (timeframeRef.current === currentTimeframe && data) {
       const mappedCandles = data.map(c => ({
         timestamp: c.timestamp,
@@ -178,7 +157,7 @@ export const TradingChart = ({
         low_price: parseFloat(String(c.low_price)),
         close_price: parseFloat(String(c.close_price)),
         volume: parseFloat(String(c.volume))
-      })).reverse(); // Reverse to oldest-first order
+      })).reverse();
 
       if (append && offset > 0) {
         setCandles(prev => [...mappedCandles, ...prev]);
@@ -194,18 +173,25 @@ export const TradingChart = ({
     setIsLoading(false);
   }, [token?.id, detectPatterns]);
 
-  // Handle timeframe change with debounce
+  // Handle timeframe change with debounce to prevent flicker
   const handleTimeframeChange = useCallback((newTimeframe: string) => {
     if (newTimeframe === timeframe || loadingRef.current) return;
 
-    // Reset state immediately
-    setCandles([]);
-    setPan(0);
-    setZoom(1);
-    setPatterns([]);
-    setCandleOffset(0);
-    timeframeRef.current = newTimeframe;
-    setTimeframe(newTimeframe);
+    // Clear any pending timeout
+    if (timeframeChangeTimeout.current) {
+      clearTimeout(timeframeChangeTimeout.current);
+    }
+
+    // Debounce to prevent rapid changes
+    timeframeChangeTimeout.current = setTimeout(() => {
+      setCandles([]);
+      setPan(0);
+      setZoom(1);
+      setPatterns([]);
+      setCandleOffset(0);
+      timeframeRef.current = newTimeframe;
+      setTimeframe(newTimeframe);
+    }, 100);
   }, [timeframe]);
 
   // Load candles and set up realtime
@@ -214,6 +200,7 @@ export const TradingChart = ({
     timeframeRef.current = timeframe;
     setCandleOffset(0);
     loadCandles(0, false);
+    
     const tradesChannel = supabase.channel(`trades:${token.id}`).on("postgres_changes", {
       event: "INSERT",
       schema: "public",
@@ -226,9 +213,7 @@ export const TradingChart = ({
         if (prev.length === 0) return prev;
         const updated = [...prev];
         const lastIdx = updated.length - 1;
-        const last = {
-          ...updated[lastIdx]
-        };
+        const last = { ...updated[lastIdx] };
         last.close_price = tradePrice;
         last.high_price = Math.max(last.high_price, tradePrice);
         last.low_price = Math.min(last.low_price, tradePrice);
@@ -236,25 +221,26 @@ export const TradingChart = ({
         return updated;
       });
     }).subscribe();
+    
     const candleChannel = supabase.channel(`candles:${token.id}:${timeframe}`).on("postgres_changes", {
       event: "*",
       schema: "public",
       table: "candles",
       filter: `token_id=eq.${token.id}`
     }, () => loadCandles(0, false)).subscribe();
+    
     const refreshInterval = timeframe === '1m' ? 10000 : timeframe === '5m' ? 30000 : 60000;
     const interval = setInterval(() => loadCandles(0, false), refreshInterval);
+    
     return () => {
       clearInterval(interval);
       supabase.removeChannel(tradesChannel);
       supabase.removeChannel(candleChannel);
+      if (timeframeChangeTimeout.current) {
+        clearTimeout(timeframeChangeTimeout.current);
+      }
     };
   }, [token?.id, timeframe, loadCandles]);
-
-  // Track if scrolled away from current candle
-  useEffect(() => {
-    setIsScrolledAway(pan < -5);
-  }, [pan]);
 
   // Load more candles when scrolling left
   const loadMoreCandles = useCallback(() => {
@@ -278,6 +264,7 @@ export const TradingChart = ({
     canvas.height = height * dpr;
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, width, height);
+    
     const rightMargin = isMobile ? 55 : 80;
     const chartWidth = width - rightMargin;
     const baseVisibleCandles = isMobile ? 40 : 30;
@@ -288,6 +275,7 @@ export const TradingChart = ({
     const endIndex = Math.min(candles.length, startIndex + visibleCandles);
     const displayCandles = candles.slice(startIndex, endIndex);
     if (displayCandles.length === 0) return;
+    
     const maxPrice = Math.max(...displayCandles.map(c => c.high_price));
     const minPrice = Math.min(...displayCandles.map(c => c.low_price));
     const priceRange = maxPrice - minPrice || 1;
@@ -395,36 +383,37 @@ export const TradingChart = ({
     setZoom(prev => Math.max(0.25, Math.min(6, prev * delta)));
   }, []);
 
-  // Mouse drag - FIXED DIRECTION (drag right = go back in time)
+  // Mouse drag - FIXED DIRECTION
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     isDragging.current = true;
     lastX.current = e.clientX;
   }, []);
+  
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     if (!isDragging.current) return;
     const dx = e.clientX - lastX.current;
     lastX.current = e.clientX;
-    // Fixed: positive dx (drag right) = negative pan (go back in time)
     setPan(prev => {
       const newPan = Math.max(-(candles.length - 5), Math.min(0, prev + dx / 15));
-      // Load more candles when scrolled to left edge
       if (newPan <= -(candles.length - 20) && !isLoading) {
         loadMoreCandles();
       }
       return newPan;
     });
   }, [candles.length, isLoading, loadMoreCandles]);
+  
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
   }, []);
 
-  // Touch handlers - FIXED DIRECTION
+  // Touch handlers - FIXED DIRECTION for mobile
   const getTouchDistance = (touches: React.TouchList) => {
     if (touches.length < 2) return 0;
     const dx = touches[0].clientX - touches[1].clientX;
     const dy = touches[0].clientY - touches[1].clientY;
     return Math.sqrt(dx * dx + dy * dy);
   };
+  
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (e.touches.length === 1) {
       isDragging.current = true;
@@ -442,12 +431,13 @@ export const TradingChart = ({
       lastTouchDistance.current = getTouchDistance(e.touches);
     }
   }, []);
+  
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     e.preventDefault();
     if (e.touches.length === 1 && isDragging.current && !isPinching.current) {
       const dx = e.touches[0].clientX - lastX.current;
       lastX.current = e.touches[0].clientX;
-      // Fixed: swipe right = go back in time (natural scroll direction)
+      // FIXED: Correct direction - swipe right sees older candles, swipe left sees newer
       setPan(prev => {
         const newPan = Math.max(-(candles.length - 5), Math.min(0, prev + dx / 8));
         if (newPan <= -(candles.length - 20) && !isLoading) {
@@ -464,57 +454,88 @@ export const TradingChart = ({
       lastTouchDistance.current = distance;
     }
   }, [candles.length, isLoading, loadMoreCandles]);
+  
   const handleTouchEnd = useCallback(() => {
     isDragging.current = false;
     isPinching.current = false;
     lastTouchDistance.current = 0;
   }, []);
 
-  // Snap back to current candle
-  const snapToCurrentCandle = useCallback(() => {
-    setPan(0);
-  }, []);
   const resetZoom = () => {
     setZoom(0.8);
     setPan(0);
   };
+  
   if (!token) {
-    return <div className="h-full flex items-center justify-center text-muted-foreground">
+    return (
+      <div className="h-full flex items-center justify-center text-muted-foreground">
         Select a token to view chart
-      </div>;
+      </div>
+    );
   }
+  
   if (token.status === 'launch_pool' && token.launch_pool_active) {
-    return <div className="h-full flex items-center justify-center text-muted-foreground">
+    return (
+      <div className="h-full flex items-center justify-center text-muted-foreground">
         <div className="text-center">
           <div className="text-4xl mb-4">🚀</div>
           <div className="text-lg font-semibold text-primary">Launch Pool Active</div>
           <div className="text-sm text-muted-foreground">Chart will be available after trading begins</div>
         </div>
-      </div>;
+      </div>
+    );
   }
-  return <div className="h-full flex flex-col" ref={containerRef}>
-      {/* Timeframe Selector - Fixed Visibility */}
-      <div className="gap-1.5 p-2 border-b border-border overflow-x-auto bg-background/95 backdrop-blur-sm shrink-0 py-0 px-0 flex items-start justify-center">
-        {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => <button key={tf} onClick={() => handleTimeframeChange(tf)} disabled={isLoading} className={`px-3 py-1.5 text-xs rounded-md font-medium transition-all whitespace-nowrap shadow-sm ${timeframe === tf ? "bg-primary text-primary-foreground shadow-md" : "bg-secondary/80 text-foreground hover:bg-secondary border border-border/50"} ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}>
+  
+  return (
+    <div className="h-full flex flex-col" ref={containerRef}>
+      {/* Compact Timeframe Selector - smaller buttons, no flicker */}
+      <div className="flex items-center gap-0.5 px-1 py-0.5 border-b border-border bg-background shrink-0">
+        {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => (
+          <button
+            key={tf}
+            onClick={() => handleTimeframeChange(tf)}
+            disabled={isLoading}
+            className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors ${
+              timeframe === tf
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+            } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+          >
             {tf}
-          </button>)}
-        <button onClick={resetZoom} className="ml-auto px-2.5 py-1.5 text-xs rounded-md bg-secondary/80 text-foreground hover:bg-secondary border border-border/50 shadow-sm" title="Reset zoom">
-          <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+        ))}
+        <button
+          onClick={resetZoom}
+          className="ml-auto px-1.5 py-0.5 text-[10px] rounded text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+          title="Reset zoom"
+        >
+          <Maximize2 className="w-3 h-3" />
         </button>
       </div>
 
       {/* Chart */}
       <div className="flex-1 relative">
-        {isLoading && candles.length === 0 && <div className="absolute inset-0 flex items-center justify-center bg-background/50">
-            <div className="text-muted-foreground">Loading...</div>
-          </div>}
-        <canvas ref={canvasRef} className="w-full h-full touch-none" onWheel={handleWheel} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} />
-        
-        {/* Snap to Now button on mobile */}
-        {isMobile && isScrolledAway && <button onClick={snapToCurrentCandle} className="absolute bottom-4 right-4 bg-primary text-primary-foreground px-3 py-2 rounded-lg shadow-lg flex items-center gap-2 text-sm font-medium">
-            <Navigation className="w-4 h-4" />
-            Snap to Now
-          </button>}
+        {isLoading && candles.length === 0 && (
+          <div className="absolute inset-0 flex items-center justify-center bg-background/50">
+            <div className="text-muted-foreground text-sm">Loading...</div>
+          </div>
+        )}
+        <canvas
+          ref={canvasRef}
+          className="w-full h-full touch-none"
+          onWheel={handleWheel}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseUp}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+        />
+        {/* Removed Snap to Now button */}
       </div>
-    </div>;
-};
+    </div>
+  );
+});
+
+TradingChart.displayName = 'TradingChart';
