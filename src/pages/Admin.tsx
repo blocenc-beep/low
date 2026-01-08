@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Bot, DollarSign, TrendingUp, TrendingDown, Users, Activity, Settings, RefreshCw, Save } from "lucide-react";
+import { Bot, DollarSign, TrendingUp, TrendingDown, Users, Activity, Settings, RefreshCw, Save, Percent } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
 
 interface BotConfig {
@@ -18,20 +18,13 @@ interface BotConfig {
   small_trader_percent: number;
   trades_per_cycle_min: number;
   trades_per_cycle_max: number;
-}
-
-interface BotStats {
-  total_bots: number;
-  total_profit: number;
-  total_loss: number;
-  net_pnl: number;
-  total_trades: number;
-  total_usd_traded: number;
+  buyer_ratio: number;
+  seller_ratio: number;
 }
 
 const Admin = () => {
   const [botConfig, setBotConfig] = useState<BotConfig>({
-    total_bots: 830,
+    total_bots: 100,
     min_balance: 10000,
     max_balance: 100000,
     token_allocation_percent: 60,
@@ -41,22 +34,17 @@ const Admin = () => {
     small_trader_percent: 50,
     trades_per_cycle_min: 5,
     trades_per_cycle_max: 15,
-  });
-  
-  const [botStats, setBotStats] = useState<BotStats>({
-    total_bots: 0,
-    total_profit: 0,
-    total_loss: 0,
-    net_pnl: 0,
-    total_trades: 0,
-    total_usd_traded: 0,
+    buyer_ratio: 50,
+    seller_ratio: 50,
   });
   
   const [systemStats, setSystemStats] = useState({
     total_users: 0,
+    total_bots: 0,
     total_tokens: 0,
     total_orders: 0,
     total_volume_24h: 0,
+    total_trades: 0,
   });
   
   const [saving, setSaving] = useState(false);
@@ -64,8 +52,6 @@ const Admin = () => {
 
   useEffect(() => {
     loadData();
-    
-    // Set up refresh interval
     const interval = setInterval(loadData, 30000);
     return () => clearInterval(interval);
   }, []);
@@ -83,41 +69,24 @@ const Admin = () => {
         setBotConfig(prev => ({ ...prev, ...configData.setting_value as any }));
       }
 
-      // Load bot stats
-      const { data: statsData } = await supabase
-        .from('bot_stats')
-        .select('total_profit, total_loss, total_trades, total_usd_traded');
-      
-      if (statsData) {
-        const aggregated = statsData.reduce((acc, stat) => ({
-          total_profit: acc.total_profit + parseFloat(String(stat.total_profit || 0)),
-          total_loss: acc.total_loss + parseFloat(String(stat.total_loss || 0)),
-          total_trades: acc.total_trades + parseInt(String(stat.total_trades || 0)),
-          total_usd_traded: acc.total_usd_traded + parseFloat(String(stat.total_usd_traded || 0)),
-        }), { total_profit: 0, total_loss: 0, total_trades: 0, total_usd_traded: 0 });
-        
-        setBotStats({
-          total_bots: statsData.length,
-          ...aggregated,
-          net_pnl: aggregated.total_profit - aggregated.total_loss,
-        });
-      }
-
       // Load system stats
-      const [usersRes, botsRes, tokensRes, ordersRes] = await Promise.all([
+      const [usersRes, botsRes, tokensRes, ordersRes, tradesRes] = await Promise.all([
         supabase.from('profiles').select('id', { count: 'exact', head: true }),
         supabase.from('users').select('id', { count: 'exact', head: true }).like('wallet_address', 'bot-%'),
         supabase.from('tokens').select('id, volume_24h'),
         supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+        supabase.from('trades').select('id', { count: 'exact', head: true }),
       ]);
 
       const totalVolume = tokensRes.data?.reduce((sum, t) => sum + parseFloat(String(t.volume_24h || 0)), 0) || 0;
 
       setSystemStats({
-        total_users: (usersRes.count || 0),
+        total_users: usersRes.count || 0,
+        total_bots: botsRes.count || 0,
         total_tokens: tokensRes.data?.length || 0,
         total_orders: ordersRes.count || 0,
         total_volume_24h: totalVolume,
+        total_trades: tradesRes.count || 0,
       });
 
       setLoading(false);
@@ -130,7 +99,6 @@ const Admin = () => {
   const saveConfig = async () => {
     setSaving(true);
     try {
-      // First try to update existing
       const { data: existing } = await supabase
         .from('admin_settings')
         .select('id')
@@ -173,6 +141,26 @@ const Admin = () => {
     }
   };
 
+  const triggerLotteryDraw = async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke('lottery-draw');
+      if (error) throw error;
+      toast.success('Lottery draw triggered');
+    } catch (error) {
+      toast.error('Failed to trigger lottery draw');
+    }
+  };
+
+  // Handle buyer/seller ratio changes
+  const handleBuyerRatioChange = (value: number) => {
+    const clamped = Math.max(0, Math.min(100, value));
+    setBotConfig({
+      ...botConfig,
+      buyer_ratio: clamped,
+      seller_ratio: 100 - clamped,
+    });
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -201,7 +189,7 @@ const Admin = () => {
         </div>
 
         {/* System Overview */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-3">
@@ -218,7 +206,7 @@ const Admin = () => {
               <div className="flex items-center gap-3">
                 <Bot className="w-8 h-8 text-purple-500" />
                 <div>
-                  <div className="text-2xl font-bold">{botStats.total_bots}</div>
+                  <div className="text-2xl font-bold">{systemStats.total_bots}</div>
                   <div className="text-sm text-muted-foreground">Active Bots</div>
                 </div>
               </div>
@@ -238,7 +226,18 @@ const Admin = () => {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center gap-3">
-                <DollarSign className="w-8 h-8 text-green-500" />
+                <TrendingUp className="w-8 h-8 text-green-500" />
+                <div>
+                  <div className="text-2xl font-bold">{formatNumber(systemStats.total_trades)}</div>
+                  <div className="text-sm text-muted-foreground">Total Trades</div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <DollarSign className="w-8 h-8 text-emerald-500" />
                 <div>
                   <div className="text-2xl font-bold">${formatNumber(systemStats.total_volume_24h)}</div>
                   <div className="text-sm text-muted-foreground">24h Volume</div>
@@ -246,46 +245,48 @@ const Admin = () => {
               </div>
             </CardContent>
           </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <TrendingDown className="w-8 h-8 text-amber-500" />
+                <div>
+                  <div className="text-2xl font-bold">{systemStats.total_tokens}</div>
+                  <div className="text-sm text-muted-foreground">Tokens</div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
-        {/* Bot Statistics */}
+        {/* Buyer/Seller Ratio Control */}
         <Card className="mb-8">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Bot className="w-5 h-5" />
-              Bot Trading Statistics
+              <Percent className="w-5 h-5" />
+              Market Direction Control
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-              <div className="bg-secondary/50 rounded-lg p-4">
-                <div className="text-sm text-muted-foreground mb-1">Total Trades</div>
-                <div className="text-2xl font-bold">{formatNumber(botStats.total_trades)}</div>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-success font-medium">Buyers: {botConfig.buyer_ratio}%</span>
+                <span className="text-danger font-medium">Sellers: {botConfig.seller_ratio}%</span>
               </div>
-              <div className="bg-secondary/50 rounded-lg p-4">
-                <div className="text-sm text-muted-foreground mb-1">Total USD Traded</div>
-                <div className="text-2xl font-bold">${formatNumber(botStats.total_usd_traded)}</div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={botConfig.buyer_ratio}
+                onChange={(e) => handleBuyerRatioChange(parseInt(e.target.value))}
+                className="w-full h-2 bg-gradient-to-r from-success to-danger rounded-lg appearance-none cursor-pointer"
+              />
+              <div className="h-2 rounded-full overflow-hidden flex">
+                <div className="bg-success" style={{ width: `${botConfig.buyer_ratio}%` }} />
+                <div className="bg-danger" style={{ width: `${botConfig.seller_ratio}%` }} />
               </div>
-              <div className="bg-success/20 rounded-lg p-4">
-                <div className="flex items-center gap-1 text-sm text-success mb-1">
-                  <TrendingUp className="w-4 h-4" />
-                  Total Profit
-                </div>
-                <div className="text-2xl font-bold text-success">${formatNumber(botStats.total_profit)}</div>
-              </div>
-              <div className="bg-danger/20 rounded-lg p-4">
-                <div className="flex items-center gap-1 text-sm text-danger mb-1">
-                  <TrendingDown className="w-4 h-4" />
-                  Total Loss
-                </div>
-                <div className="text-2xl font-bold text-danger">${formatNumber(botStats.total_loss)}</div>
-              </div>
-              <div className={`rounded-lg p-4 ${botStats.net_pnl >= 0 ? 'bg-success/20' : 'bg-danger/20'}`}>
-                <div className="text-sm text-muted-foreground mb-1">Net P/L</div>
-                <div className={`text-2xl font-bold ${botStats.net_pnl >= 0 ? 'text-success' : 'text-danger'}`}>
-                  {botStats.net_pnl >= 0 ? '+' : ''}${formatNumber(botStats.net_pnl)}
-                </div>
-              </div>
+              <p className="text-xs text-muted-foreground">
+                Adjust the balance of buy vs sell pressure from bots. 50/50 = neutral market.
+              </p>
             </div>
           </CardContent>
         </Card>
@@ -294,10 +295,13 @@ const Admin = () => {
         <Card className="mb-8">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2">
-              <Settings className="w-5 h-5" />
+              <Bot className="w-5 h-5" />
               Bot Configuration
             </CardTitle>
             <div className="flex gap-2">
+              <Button variant="outline" onClick={triggerLotteryDraw}>
+                🎫 Trigger Lottery
+              </Button>
               <Button variant="outline" onClick={triggerBotCycle}>
                 <RefreshCw className="w-4 h-4 mr-2" />
                 Trigger Bot Cycle

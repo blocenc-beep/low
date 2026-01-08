@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 
 export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; open: boolean; setOpen: (open: boolean) => void }) => {
@@ -12,20 +12,52 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
   const [marketCap, setMarketCap] = useState("");
   const [marketPrice, setMarketPrice] = useState("");
   const [ownerReservePercent, setOwnerReservePercent] = useState("");
-  const [launchPoolDuration, setLaunchPoolDuration] = useState("");
-  const [useLaunchPool, setUseLaunchPool] = useState(false);
+  const [algorithmPercent, setAlgorithmPercent] = useState("60");
   const [loading, setLoading] = useState(false);
+  const [userBalance, setUserBalance] = useState(0);
+
+  // Load user balance
+  useEffect(() => {
+    if (open && userId) {
+      loadBalance();
+    }
+  }, [open, userId]);
+
+  const loadBalance = async () => {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("balance")
+      .eq("id", userId)
+      .single();
+    
+    if (profile) {
+      setUserBalance(parseFloat(String(profile.balance)));
+    }
+  };
 
   // Auto-calculate market price from market cap and supply
-  const calculateMarketPrice = () => {
-    if (marketCap && supply) {
-      const mc = parseFloat(marketCap);
-      const ts = parseFloat(supply);
-      if (mc > 0 && ts > 0) {
-        const price = mc / ts;
-        setMarketPrice(price.toFixed(8));
-      }
+  const calculateMarketPrice = (mc: string, ts: string) => {
+    const mcValue = parseFloat(mc);
+    const tsValue = parseFloat(ts);
+    if (mcValue > 0 && tsValue > 0) {
+      const price = mcValue / tsValue;
+      setMarketPrice(price.toFixed(8));
     }
+  };
+
+  const handleMarketCapChange = (value: string) => {
+    const numValue = parseFloat(value);
+    
+    // Prevent typing more than balance
+    if (numValue > userBalance) {
+      toast.error(`Cannot exceed your balance: $${userBalance.toFixed(2)}`);
+      setMarketCap(userBalance.toString());
+      calculateMarketPrice(userBalance.toString(), supply);
+      return;
+    }
+    
+    setMarketCap(value);
+    calculateMarketPrice(value, supply);
   };
 
   const handleCreate = async () => {
@@ -38,9 +70,15 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
     const marketCapValue = parseFloat(marketCap);
     const initialPrice = marketCapValue / totalSupply;
     const reservePercent = ownerReservePercent ? parseFloat(ownerReservePercent) : 0;
+    const algoPercent = algorithmPercent ? parseFloat(algorithmPercent) : 60;
 
-    if (totalSupply <= 0 || marketCapValue <= 0 || reservePercent < 0 || reservePercent > 115) {
-      toast.error("Invalid values (reserve must be 0-115%)");
+    if (totalSupply <= 0 || marketCapValue <= 0 || reservePercent < 0 || reservePercent > 100) {
+      toast.error("Invalid values (reserve must be 0-100%)");
+      return;
+    }
+
+    if (marketCapValue > userBalance) {
+      toast.error(`Insufficient balance. Need $${marketCapValue.toFixed(2)}, you have $${userBalance.toFixed(2)}`);
       return;
     }
 
@@ -50,23 +88,6 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
     setLoading(true);
 
     try {
-      // Check user balance - user needs to have marketCap in balance
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("balance")
-        .eq("id", userId)
-        .single();
-
-      if (!profile || parseFloat(String(profile.balance)) < marketCapValue) {
-        toast.error(`Insufficient balance. Need $${marketCapValue.toFixed(2)} for market cap`);
-        setLoading(false);
-        return;
-      }
-
-      const launchPoolEndTime = useLaunchPool && launchPoolDuration 
-        ? new Date(Date.now() + parseFloat(launchPoolDuration) * 60 * 1000).toISOString()
-        : null;
-
       const { data: token, error } = await supabase
         .from("tokens")
         .insert({
@@ -74,16 +95,13 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           symbol: symbol.toUpperCase(),
           total_supply: totalSupply,
           circulating_supply: circulatingSupply,
-          liquidity: 0, // Will be calculated from orders
+          liquidity: 0,
           market_cap: marketCapValue,
           current_price: initialPrice,
           market_price: initialPrice,
           owner_reserve: reserve,
           creator_id: userId,
-          launch_pool_active: useLaunchPool,
-          launch_pool_end_time: launchPoolEndTime,
-          launch_pool_duration: useLaunchPool ? parseFloat(launchPoolDuration) : 0,
-          status: useLaunchPool ? 'launch_pool' : 'listed',
+          status: 'listed',
         })
         .select()
         .single();
@@ -93,7 +111,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
       // Deduct market cap from user balance
       await supabase
         .from("profiles")
-        .update({ balance: parseFloat(String(profile.balance)) - marketCapValue })
+        .update({ balance: userBalance - marketCapValue })
         .eq("id", userId);
 
       // Create holding for owner if they have reserve
@@ -108,10 +126,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           });
       }
 
-      const message = useLaunchPool 
-        ? `Token ${symbol} created! Launch pool active for ${launchPoolDuration} minutes`
-        : `Token ${symbol} created successfully!`;
-      toast.success(message);
+      toast.success(`Token ${symbol.toUpperCase()} created successfully!`);
       setOpen(false);
       setName("");
       setSymbol("");
@@ -119,8 +134,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
       setMarketCap("");
       setMarketPrice("");
       setOwnerReservePercent("");
-      setLaunchPoolDuration("");
-      setUseLaunchPool(false);
+      setAlgorithmPercent("60");
     } catch (error: any) {
       toast.error(error.message);
     } finally {
@@ -159,20 +173,21 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
               value={supply}
               onChange={(e) => {
                 setSupply(e.target.value);
-                calculateMarketPrice();
+                calculateMarketPrice(marketCap, e.target.value);
               }}
             />
           </div>
           <div>
-            <label className="text-sm font-medium mb-2 block">Market Cap (USDT)</label>
+            <label className="text-sm font-medium mb-2 block">
+              Market Cap (USDT) 
+              <span className="text-muted-foreground ml-2">Max: ${userBalance.toFixed(2)}</span>
+            </label>
             <Input
               type="number"
               placeholder="1000000"
               value={marketCap}
-              onChange={(e) => {
-                setMarketCap(e.target.value);
-                calculateMarketPrice();
-              }}
+              max={userBalance}
+              onChange={(e) => handleMarketCapChange(e.target.value)}
             />
           </div>
           <div>
@@ -186,7 +201,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
             />
           </div>
           <div>
-            <label className="text-sm font-medium mb-2 block">Owner Reserve (0-115%)</label>
+            <label className="text-sm font-medium mb-2 block">Owner Reserve (0-100%)</label>
             <Input
               type="number"
               placeholder="0"
@@ -197,34 +212,21 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
               Percentage of supply reserved for owner
             </p>
           </div>
-          
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={useLaunchPool}
-              onChange={(e) => setUseLaunchPool(e.target.checked)}
-              className="w-4 h-4"
+          <div>
+            <label className="text-sm font-medium mb-2 block">Algorithm Trading % (Bot Liquidity)</label>
+            <Input
+              type="number"
+              placeholder="60"
+              value={algorithmPercent}
+              onChange={(e) => setAlgorithmPercent(e.target.value)}
             />
-            <label className="text-sm font-medium">Enable Launch Pool (Optional)</label>
+            <p className="text-xs text-muted-foreground mt-1">
+              Percentage of circulating supply for bot liquidity
+            </p>
           </div>
 
-          {useLaunchPool && (
-            <div>
-              <label className="text-sm font-medium mb-2 block">Launch Pool Duration (minutes) - Optional</label>
-              <Input
-                type="number"
-                placeholder="Leave empty for no timer"
-                value={launchPoolDuration}
-                onChange={(e) => setLaunchPoolDuration(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                Optional: Set pre-market price, bots buy before listing
-              </p>
-            </div>
-          )}
-
           <Button onClick={handleCreate} disabled={loading} className="w-full">
-            {loading ? "Creating..." : useLaunchPool ? "Create with Launch Pool" : "Create Token"}
+            {loading ? "Creating..." : "Create Token"}
           </Button>
         </div>
       </DialogContent>
