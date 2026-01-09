@@ -54,7 +54,7 @@ export const MobileTradePanel = ({
     if (side === "buy") {
       const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
       if (tokenPrice > 0 && balance > 0) {
-        const availableUsd = balance * percent * 0.999; // 0.1% fee
+        const availableUsd = balance * percent; // No fee
         setAmount((availableUsd / tokenPrice).toFixed(8));
       }
     } else {
@@ -105,7 +105,7 @@ export const MobileTradePanel = ({
     setIsLoading(true);
     lastOrderTime.current = now;
     try {
-      const fee = 0.001;
+      const fee = 0; // No trading fee
       const orderPrice = orderType === "market" ? parseFloat(token.current_price) : parseFloat(price);
       if (orderType === "market") {
         // MARKET ORDER - Sweep the orderbook with price-time priority
@@ -193,8 +193,8 @@ export const MobileTradePanel = ({
             balance: balance - totalCost
           }).eq("id", userId);
 
-          // Add tokens to buyer
-          const tokensReceived = (tokenAmount - remainingAmount) * (1 - fee);
+          // Add tokens to buyer (no fee)
+          const tokensReceived = tokenAmount - remainingAmount;
           const currentHolding = holding?.amount || 0;
           const avgBuyPrice = holding?.buy_price ? (currentHolding * holding.buy_price + tokensReceived * lastFilledPrice) / (currentHolding + tokensReceived) : lastFilledPrice;
           await supabase.from("holdings").upsert({
@@ -281,14 +281,10 @@ export const MobileTradePanel = ({
             return;
           }
 
-          // Add USD to seller
-          const netReceived = totalReceived * (1 - fee);
-          await supabase.from("profiles").update({
-            balance: balance + netReceived
-          }).eq("id", userId);
-
-          // Remove tokens from seller
-          const newHoldingAmount = currentHolding - (tokenAmount - remainingAmount);
+          // FIXED ORDER: First remove tokens from seller, THEN add USD
+          const soldAmount = tokenAmount - remainingAmount;
+          const newHoldingAmount = currentHolding - soldAmount;
+          
           if (newHoldingAmount > 0.00000001) {
             await supabase.from("holdings").update({
               amount: newHoldingAmount
@@ -296,13 +292,19 @@ export const MobileTradePanel = ({
           } else {
             await supabase.from("holdings").delete().eq("user_id", userId).eq("token_id", token.id);
           }
+
+          // Now add USD to seller (no fee)
+          await supabase.from("profiles").update({
+            balance: balance + totalReceived
+          }).eq("id", userId);
+
           await supabase.from("trades").insert(tradesCreated);
           await supabase.from("tokens").update({
             current_price: lastFilledPrice,
             market_cap: lastFilledPrice * parseFloat(String(token.total_supply)),
             volume_24h: parseFloat(String(token.volume_24h || 0)) + totalReceived
           }).eq("id", token.id);
-          toast.success(`Sold ${(tokenAmount - remainingAmount).toFixed(4)} ${token.symbol} @ avg $${(totalReceived / (tokenAmount - remainingAmount)).toFixed(8)}`);
+          toast.success(`Sold ${soldAmount.toFixed(4)} ${token.symbol} @ avg $${(totalReceived / soldAmount).toFixed(8)}`);
         }
       } else {
         // LIMIT ORDER

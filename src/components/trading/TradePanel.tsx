@@ -104,7 +104,7 @@ export const TradePanel = ({
     lastOrderTime.current = now;
 
     try {
-      const fee = 0.001;
+      const fee = 0; // No trading fee
 
       if (orderType === "market") {
         // MARKET ORDER - EAT FROM ORDERBOOK
@@ -224,8 +224,8 @@ export const TradePanel = ({
             balance: balance - totalCost 
           }).eq("id", userId);
 
-          // Add tokens to buyer with fee
-          const tokensReceived = (tokenAmount - remainingAmount) * (1 - fee);
+          // Add tokens to buyer (no fee)
+          const tokensReceived = tokenAmount - remainingAmount;
           const currentHolding = holding ? parseFloat(String(holding.amount)) : 0;
           const avgBuyPrice = holding?.buy_price 
             ? ((currentHolding * parseFloat(String(holding.buy_price))) + (tokensReceived * lastFilledPrice)) / (currentHolding + tokensReceived)
@@ -359,10 +359,9 @@ export const TradePanel = ({
               .eq("user_id", userId).eq("token_id", token.id);
           }
 
-          // Now add USD to seller (with fee)
-          const netReceived = totalReceived * (1 - fee);
+          // Now add USD to seller (no fee)
           await supabase.from("profiles").update({ 
-            balance: balance + netReceived 
+            balance: balance + totalReceived 
           }).eq("id", userId);
 
           // Insert all trades
