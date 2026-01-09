@@ -474,17 +474,7 @@ export const TradingChart = memo(({
     );
   }
   
-  if (token.status === 'launch_pool' && token.launch_pool_active) {
-    return (
-      <div className="h-full flex items-center justify-center text-muted-foreground">
-        <div className="text-center">
-          <div className="text-4xl mb-4">🚀</div>
-          <div className="text-lg font-semibold text-primary">Launch Pool Active</div>
-          <div className="text-sm text-muted-foreground">Chart will be available after trading begins</div>
-        </div>
-      </div>
-    );
-  }
+  // Launch pool removed - no longer needed
   
   return (
     <div className="h-full flex flex-col" ref={containerRef}>
@@ -495,7 +485,7 @@ export const TradingChart = memo(({
             key={tf}
             onClick={() => handleTimeframeChange(tf)}
             disabled={isLoading}
-            className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors ${
+            className={`px-2 py-0.5 text-[10px] rounded font-medium ${
               timeframe === tf
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"

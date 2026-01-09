@@ -38,53 +38,6 @@ export type Database = {
         }
         Relationships: []
       }
-      bot_stats: {
-        Row: {
-          bot_id: string | null
-          created_at: string | null
-          id: string
-          last_trade_at: string | null
-          total_loss: number | null
-          total_profit: number | null
-          total_tokens_traded: number | null
-          total_trades: number | null
-          total_usd_traded: number | null
-          updated_at: string | null
-        }
-        Insert: {
-          bot_id?: string | null
-          created_at?: string | null
-          id?: string
-          last_trade_at?: string | null
-          total_loss?: number | null
-          total_profit?: number | null
-          total_tokens_traded?: number | null
-          total_trades?: number | null
-          total_usd_traded?: number | null
-          updated_at?: string | null
-        }
-        Update: {
-          bot_id?: string | null
-          created_at?: string | null
-          id?: string
-          last_trade_at?: string | null
-          total_loss?: number | null
-          total_profit?: number | null
-          total_tokens_traded?: number | null
-          total_trades?: number | null
-          total_usd_traded?: number | null
-          updated_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "bot_stats_bot_id_fkey"
-            columns: ["bot_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       candles: {
         Row: {
           close_price: number
@@ -328,9 +281,6 @@ export type Database = {
           creator_id: string | null
           current_price: number | null
           id: string
-          launch_pool_active: boolean | null
-          launch_pool_duration: number | null
-          launch_pool_end_time: string | null
           liquidity: number | null
           market_cap: number | null
           market_price: number | null
@@ -348,9 +298,6 @@ export type Database = {
           creator_id?: string | null
           current_price?: number | null
           id?: string
-          launch_pool_active?: boolean | null
-          launch_pool_duration?: number | null
-          launch_pool_end_time?: string | null
           liquidity?: number | null
           market_cap?: number | null
           market_price?: number | null
@@ -368,9 +315,6 @@ export type Database = {
           creator_id?: string | null
           current_price?: number | null
           id?: string
-          launch_pool_active?: boolean | null
-          launch_pool_duration?: number | null
-          launch_pool_end_time?: string | null
           liquidity?: number | null
           market_cap?: number | null
           market_price?: number | null

@@ -261,13 +261,13 @@ serve(async (req) => {
       if (neededBuys > 0 || neededSells > 0) {
         const ordersToCreate = [];
         
-        // Create buy orders with TIGHT spread (0.1% - 2%)
+        // Create buy orders with ULTRA TIGHT spread (0.01% - 0.5%)
         for (let i = 0; i < neededBuys; i++) {
           const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
           const tier = getTraderTier(botConfig);
           
-          // TIGHT SPREAD: 0.001 to 0.02 (0.1% to 2%)
-          const spread = 0.001 + (Math.random() * 0.019);
+          // ULTRA TIGHT SPREAD: 0.0001 to 0.005 (0.01% to 0.5%)
+          const spread = 0.0001 + (Math.random() * 0.005);
           const orderPrice = currentPrice * (1 - spread);
           
           let scaleFactor = 1;
@@ -306,8 +306,8 @@ serve(async (req) => {
           
           const tier = getTraderTier(botConfig);
           
-          // TIGHT SPREAD: 0.001 to 0.02 (0.1% to 2%)
-          const spread = 0.001 + (Math.random() * 0.019);
+          // ULTRA TIGHT SPREAD: 0.0001 to 0.005 (0.01% to 0.5%)
+          const spread = 0.0001 + (Math.random() * 0.005);
           const orderPrice = currentPrice * (1 + spread);
           
           let scaleFactor = 1;
@@ -341,7 +341,7 @@ serve(async (req) => {
       const ordersToUpdate = botOrders.slice(0, 50);
       for (const order of ordersToUpdate) {
         const isAsk = order.side === 'sell';
-        const spread = 0.001 + (Math.random() * 0.015);
+        const spread = 0.0001 + (Math.random() * 0.004);
         const newPrice = isAsk 
           ? currentPrice * (1 + spread)
           : currentPrice * (1 - spread);
@@ -410,9 +410,9 @@ serve(async (req) => {
         
         if (!canBuy || !canSell) continue;
         
-        // Price movement - SMALLER for tighter spreads
+        // Price movement - ULTRA SMALL for tighter spreads
         const direction = Math.random() > 0.5 ? 1 : -1;
-        const priceChange = (Math.random() * 0.001 + 0.0001) * direction;
+        const priceChange = (Math.random() * 0.0005 + 0.00001) * direction;
         const tradePrice = lastTradePrice * (1 + priceChange);
         
         const tier = getTraderTier(botConfig);
