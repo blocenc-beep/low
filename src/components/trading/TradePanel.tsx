@@ -253,25 +253,6 @@ export const TradePanel = ({
 
         } else {
           // MARKET SELL - eat from buy orders
-          // CRITICAL FIX: Get FRESH holding from database, not from stale props
-          const { data: freshHolding } = await supabase
-            .from("holdings")
-            .select("amount")
-            .eq("user_id", userId)
-            .eq("token_id", token.id)
-            .single();
-
-          const actualHolding = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
-          
-          if (actualHolding <= 0) {
-            toast.error("No tokens to sell");
-            setIsLoading(false);
-            return;
-          }
-
-          // Cap tokenAmount at actual holding (fixes 100% sell bug)
-          const actualTokenAmount = Math.min(tokenAmount, actualHolding);
-
           const { data: buyOrders } = await supabase
             .from("orders")
             .select("*")
@@ -283,6 +264,13 @@ export const TradePanel = ({
 
           if (!buyOrders || buyOrders.length === 0) {
             toast.error("No buy orders available");
+            setIsLoading(false);
+            return;
+          }
+
+          const currentHolding = holding ? parseFloat(String(holding.amount)) : 0;
+          if (tokenAmount > currentHolding) {
+            toast.error("Insufficient tokens");
             setIsLoading(false);
             return;
           }
@@ -360,8 +348,8 @@ export const TradePanel = ({
           }
 
           // FIXED: First remove tokens from seller, THEN add USD
-          const soldAmount = actualTokenAmount - remainingAmount;
-          const newHoldingAmount = actualHolding - soldAmount;
+          const soldAmount = tokenAmount - remainingAmount;
+          const newHoldingAmount = currentHolding - soldAmount;
           
           if (newHoldingAmount > 0.00000001) {
             await supabase.from("holdings").update({ amount: newHoldingAmount })
