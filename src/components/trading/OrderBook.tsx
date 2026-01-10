@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo, useRef, memo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowUp, ArrowDown } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
@@ -12,7 +12,12 @@ interface Order {
   is_bot: boolean;
 }
 
-export const OrderBook = ({
+interface OrderBookProps {
+  token: any;
+  userId: string;
+}
+
+const OrderBookComponent = ({
   token,
   userId
 }: {
@@ -34,11 +39,11 @@ export const OrderBook = ({
     loadOrders();
     loadLastPrice();
 
-    // Refresh every 500ms for real-time feel
+    // Refresh every 1000ms (optimized from 500ms)
     const interval = setInterval(() => {
       loadOrders();
       loadLastPrice();
-    }, 500);
+    }, 1000);
 
     const ordersChannel = supabase.channel(`orders-${token.id}`).on("postgres_changes", {
       event: "*",
@@ -321,3 +326,5 @@ export const OrderBook = ({
     </div>
   );
 };
+
+export const OrderBook = memo(OrderBookComponent);

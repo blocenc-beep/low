@@ -15,4 +15,20 @@ export default defineConfig(({ mode }) => ({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom', 'react-router-dom'],
+          supabase: ['@supabase/supabase-js'],
+          ui: ['@radix-ui/react-dialog', '@radix-ui/react-tabs', '@radix-ui/react-slider', '@radix-ui/react-tooltip'],
+          charts: ['recharts'],
+        },
+      },
+    },
+    chunkSizeWarningLimit: 600,
+    minify: 'esbuild',
+    target: 'esnext',
+    cssMinify: true,
+  },
 }));
