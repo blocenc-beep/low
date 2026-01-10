@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
-import { Ticket, Gift, Clock, Play, DollarSign, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper } from "lucide-react";
+import { useState, useEffect, useCallback, memo } from "react";
+import { Ticket, Gift, Clock, Play, DollarSign, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, Dice1, Coins } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -28,7 +28,15 @@ interface WinnerRecord {
   total_tickets: number;
 }
 
-export const EarnPage = () => {
+interface UserReward {
+  id: string;
+  reward_type: string;
+  amount: number;
+  claimed: boolean;
+  created_at: string;
+}
+
+const EarnPageComponent = () => {
   const [watchingAd, setWatchingAd] = useState(false);
   const [adCooldown, setAdCooldown] = useState(false);
   const [currentRound, setCurrentRound] = useState<LotteryRound | null>(null);
@@ -43,6 +51,21 @@ export const EarnPage = () => {
   const [unclaimedPrize, setUnclaimedPrize] = useState<LotteryRound | null>(null);
   const [claiming, setClaiming] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  // Reward Hub state
+  const [unclaimedRewards, setUnclaimedRewards] = useState<UserReward[]>([]);
+  const [showCaptcha, setShowCaptcha] = useState(false);
+  const [captchaAnswer, setCaptchaAnswer] = useState("");
+  const [currentCaptcha, setCurrentCaptcha] = useState({ question: "", answer: 0 });
+  const [claimingRewardId, setClaimingRewardId] = useState<string | null>(null);
+  // Mini-games state
+  const [diceResult, setDiceResult] = useState<number | null>(null);
+  const [diceGuess, setDiceGuess] = useState<"high" | "low" | null>(null);
+  const [diceBet, setDiceBet] = useState("");
+  const [playingDice, setPlayingDice] = useState(false);
+  const [coinResult, setCoinResult] = useState<"heads" | "tails" | null>(null);
+  const [coinGuess, setCoinGuess] = useState<"heads" | "tails" | null>(null);
+  const [coinBet, setCoinBet] = useState("");
+  const [flippingCoin, setFlippingCoin] = useState(false);
 
   // Load lottery data
   const loadLotteryData = useCallback(async () => {
@@ -103,6 +126,7 @@ export const EarnPage = () => {
       setUserId(session?.user?.id || null);
       if (session?.user?.id) {
         checkUnclaimedPrize(session.user.id);
+        loadUnclaimedRewards(session.user.id);
       }
     });
 
@@ -117,11 +141,178 @@ export const EarnPage = () => {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'lottery_tickets' }, loadLotteryData)
       .subscribe();
 
+    const rewardsChannel = supabase.channel('user-rewards')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_rewards' }, () => {
+        if (userId) loadUnclaimedRewards(userId);
+      })
+      .subscribe();
+
     return () => {
       supabase.removeChannel(roundsChannel);
       supabase.removeChannel(ticketsChannel);
+      supabase.removeChannel(rewardsChannel);
     };
   }, [userId, loadLotteryData]);
+
+  // Load unclaimed rewards
+  const loadUnclaimedRewards = async (uid: string) => {
+    const { data } = await supabase
+      .from('user_rewards')
+      .select('*')
+      .eq('user_id', uid)
+      .eq('claimed', false)
+      .order('created_at', { ascending: false });
+
+    if (data) {
+      setUnclaimedRewards(data as UserReward[]);
+    }
+  };
+
+  // Generate CAPTCHA
+  const generateCaptcha = () => {
+    const a = Math.floor(Math.random() * 20) + 1;
+    const b = Math.floor(Math.random() * 20) + 1;
+    setCurrentCaptcha({ question: `${a} + ${b} = ?`, answer: a + b });
+  };
+
+  // Initiate claim with CAPTCHA
+  const initiateClaimReward = (rewardId: string) => {
+    setClaimingRewardId(rewardId);
+    generateCaptcha();
+    setCaptchaAnswer("");
+    setShowCaptcha(true);
+  };
+
+  // Verify CAPTCHA and claim reward
+  const verifyCaptchaAndClaim = async () => {
+    if (parseInt(captchaAnswer) !== currentCaptcha.answer) {
+      toast.error("Wrong answer! Try again.");
+      generateCaptcha();
+      setCaptchaAnswer("");
+      return;
+    }
+
+    if (!claimingRewardId || !userId) return;
+
+    setClaiming(true);
+    try {
+      const reward = unclaimedRewards.find(r => r.id === claimingRewardId);
+      if (!reward) throw new Error("Reward not found");
+
+      // Get current balance
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('balance')
+        .eq('id', userId)
+        .single();
+
+      if (!profile) throw new Error("Profile not found");
+
+      // Add reward to balance
+      const newBalance = parseFloat(String(profile.balance || 0)) + reward.amount;
+      await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
+
+      // Mark reward as claimed
+      await supabase.from('user_rewards').update({ claimed: true }).eq('id', claimingRewardId);
+
+      toast.success(`🎁 Claimed $${formatNumber(reward.amount, 2)}!`);
+      setShowCaptcha(false);
+      setClaimingRewardId(null);
+      loadUnclaimedRewards(userId);
+    } catch (error) {
+      toast.error("Failed to claim reward");
+    }
+    setClaiming(false);
+  };
+
+  // Dice game
+  const playDice = async () => {
+    if (!userId) {
+      toast.error("Please login to play");
+      return;
+    }
+    const bet = parseFloat(diceBet);
+    if (!bet || bet < 1) {
+      toast.error("Minimum bet is $1");
+      return;
+    }
+
+    // Get balance
+    const { data: profile } = await supabase.from('profiles').select('balance').eq('id', userId).single();
+    if (!profile || parseFloat(String(profile.balance)) < bet) {
+      toast.error("Insufficient balance");
+      return;
+    }
+
+    setPlayingDice(true);
+    
+    // Roll dice (1-6)
+    const roll = Math.floor(Math.random() * 6) + 1;
+    setDiceResult(roll);
+    
+    // High = 4,5,6 | Low = 1,2,3
+    const isHigh = roll >= 4;
+    const won = (diceGuess === "high" && isHigh) || (diceGuess === "low" && !isHigh);
+    
+    setTimeout(async () => {
+      if (won) {
+        const winnings = bet * 1.9; // 1.9x payout (5% house edge)
+        const newBalance = parseFloat(String(profile.balance)) + winnings - bet;
+        await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
+        toast.success(`🎲 You won $${formatNumber(winnings - bet, 2)}!`);
+      } else {
+        const newBalance = parseFloat(String(profile.balance)) - bet;
+        await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
+        toast.error(`🎲 You lost $${formatNumber(bet, 2)}`);
+      }
+      setPlayingDice(false);
+      setDiceResult(null);
+      setDiceGuess(null);
+      setDiceBet("");
+    }, 1500);
+  };
+
+  // Coin flip game
+  const playCoinFlip = async () => {
+    if (!userId) {
+      toast.error("Please login to play");
+      return;
+    }
+    const bet = parseFloat(coinBet);
+    if (!bet || bet < 1) {
+      toast.error("Minimum bet is $1");
+      return;
+    }
+
+    const { data: profile } = await supabase.from('profiles').select('balance').eq('id', userId).single();
+    if (!profile || parseFloat(String(profile.balance)) < bet) {
+      toast.error("Insufficient balance");
+      return;
+    }
+
+    setFlippingCoin(true);
+    
+    const result = Math.random() < 0.5 ? "heads" : "tails";
+    setCoinResult(result);
+    
+    setTimeout(async () => {
+      const won = coinGuess === result;
+      if (won) {
+        const winnings = bet * 1.95; // 1.95x payout (2.5% house edge)
+        const newBalance = parseFloat(String(profile.balance)) + winnings - bet;
+        await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
+        toast.success(`🪙 ${result.toUpperCase()}! You won $${formatNumber(winnings - bet, 2)}!`);
+      } else {
+        const newBalance = parseFloat(String(profile.balance)) - bet;
+        await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
+        toast.error(`🪙 ${result.toUpperCase()}! You lost $${formatNumber(bet, 2)}`);
+      }
+      setFlippingCoin(false);
+      setCoinResult(null);
+      setCoinGuess(null);
+      setCoinBet("");
+    }, 1500);
+  };
 
   // Update countdown timer
   useEffect(() => {
@@ -321,6 +512,58 @@ export const EarnPage = () => {
         </DialogContent>
       </Dialog>
 
+      {/* CAPTCHA Dialog for Reward Hub */}
+      <Dialog open={showCaptcha} onOpenChange={setShowCaptcha}>
+        <DialogContent className="max-w-sm text-center">
+          <div className="py-4">
+            <div className="flex justify-center mb-4">
+              <ShieldCheck className="w-12 h-12 text-primary" />
+            </div>
+            <h3 className="text-lg font-semibold mb-2">Verify You're Human</h3>
+            <p className="text-muted-foreground mb-4">Solve this to claim your reward</p>
+            <div className="bg-secondary rounded-lg p-4 mb-4">
+              <div className="text-2xl font-bold font-mono">{currentCaptcha.question}</div>
+            </div>
+            <Input
+              type="number"
+              placeholder="Your answer"
+              value={captchaAnswer}
+              onChange={(e) => setCaptchaAnswer(e.target.value)}
+              className="text-center text-lg mb-4"
+            />
+            <Button onClick={verifyCaptchaAndClaim} disabled={claiming} className="w-full">
+              {claiming ? "Claiming..." : "Verify & Claim"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reward Hub Card */}
+      {unclaimedRewards.length > 0 && (
+        <div className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 rounded-xl p-4 border border-amber-500/30 mb-4">
+          <div className="flex items-center gap-2 mb-4">
+            <Gift className="w-6 h-6 text-amber-400" />
+            <span className="font-semibold text-lg">Reward Hub</span>
+            <span className="text-xs bg-amber-500/20 px-2 py-1 rounded text-amber-400 ml-auto">
+              {unclaimedRewards.length} pending
+            </span>
+          </div>
+          <div className="space-y-2">
+            {unclaimedRewards.map(reward => (
+              <div key={reward.id} className="flex justify-between items-center p-3 bg-black/20 rounded-lg">
+                <div>
+                  <div className="font-medium capitalize">{reward.reward_type.replace('_', ' ')}</div>
+                  <div className="text-sm text-amber-400 font-semibold">+${formatNumber(reward.amount, 2)}</div>
+                </div>
+                <Button size="sm" onClick={() => initiateClaimReward(reward.id)} className="bg-amber-500 hover:bg-amber-600 text-black">
+                  Claim
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Lottery Card */}
       <div className="bg-gradient-to-r from-purple-500/20 to-pink-500/20 rounded-xl p-4 border border-purple-500/30 mb-4">
         <div className="flex items-center justify-between mb-4">
@@ -498,6 +741,112 @@ export const EarnPage = () => {
           </div>
         </div>
       </div>
+
+      {/* Mini Games Section */}
+      <div className="bg-card rounded-xl p-4 border border-border mb-4">
+        <h3 className="font-semibold mb-4 flex items-center gap-2">
+          <Dice1 className="w-5 h-5 text-primary" />
+          Mini Games
+        </h3>
+        
+        {/* Dice Game */}
+        <div className="bg-secondary/30 rounded-lg p-3 mb-3">
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-medium">🎲 Dice Roll</span>
+            <span className="text-xs text-muted-foreground">1.9x payout</span>
+          </div>
+          <div className="flex gap-2 mb-3">
+            <Button 
+              variant={diceGuess === "low" ? "default" : "outline"} 
+              size="sm" 
+              onClick={() => setDiceGuess("low")}
+              className="flex-1"
+            >
+              Low (1-3)
+            </Button>
+            <Button 
+              variant={diceGuess === "high" ? "default" : "outline"} 
+              size="sm" 
+              onClick={() => setDiceGuess("high")}
+              className="flex-1"
+            >
+              High (4-6)
+            </Button>
+          </div>
+          <div className="flex gap-2">
+            <Input
+              type="number"
+              placeholder="Bet amount"
+              value={diceBet}
+              onChange={(e) => setDiceBet(e.target.value)}
+              className="flex-1"
+            />
+            <Button 
+              onClick={playDice} 
+              disabled={!diceGuess || playingDice}
+              className="bg-primary"
+            >
+              {playingDice ? (
+                <span className="text-2xl animate-spin">🎲</span>
+              ) : diceResult ? (
+                <span className="text-xl">{diceResult}</span>
+              ) : (
+                "Roll"
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {/* Coin Flip Game */}
+        <div className="bg-secondary/30 rounded-lg p-3">
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-medium">🪙 Coin Flip</span>
+            <span className="text-xs text-muted-foreground">1.95x payout</span>
+          </div>
+          <div className="flex gap-2 mb-3">
+            <Button 
+              variant={coinGuess === "heads" ? "default" : "outline"} 
+              size="sm" 
+              onClick={() => setCoinGuess("heads")}
+              className="flex-1"
+            >
+              Heads
+            </Button>
+            <Button 
+              variant={coinGuess === "tails" ? "default" : "outline"} 
+              size="sm" 
+              onClick={() => setCoinGuess("tails")}
+              className="flex-1"
+            >
+              Tails
+            </Button>
+          </div>
+          <div className="flex gap-2">
+            <Input
+              type="number"
+              placeholder="Bet amount"
+              value={coinBet}
+              onChange={(e) => setCoinBet(e.target.value)}
+              className="flex-1"
+            />
+            <Button 
+              onClick={playCoinFlip} 
+              disabled={!coinGuess || flippingCoin}
+              className="bg-primary"
+            >
+              {flippingCoin ? (
+                <span className="text-xl animate-spin">🪙</span>
+              ) : coinResult ? (
+                <span className="capitalize">{coinResult}</span>
+              ) : (
+                "Flip"
+              )}
+            </Button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 };
+
+export const EarnPage = memo(EarnPageComponent);

@@ -85,6 +85,33 @@ export type Database = {
           },
         ]
       }
+      chat_messages: {
+        Row: {
+          created_at: string | null
+          gift_amount: number | null
+          gift_recipient_id: string | null
+          id: string
+          message: string
+          sender_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          gift_amount?: number | null
+          gift_recipient_id?: string | null
+          id?: string
+          message: string
+          sender_id: string
+        }
+        Update: {
+          created_at?: string | null
+          gift_amount?: number | null
+          gift_recipient_id?: string | null
+          id?: string
+          message?: string
+          sender_id?: string
+        }
+        Relationships: []
+      }
       holdings: {
         Row: {
           amount: number
@@ -368,6 +395,36 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      user_rewards: {
+        Row: {
+          amount: number
+          claimed: boolean | null
+          created_at: string | null
+          expires_at: string | null
+          id: string
+          reward_type: string
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          claimed?: boolean | null
+          created_at?: string | null
+          expires_at?: string | null
+          id?: string
+          reward_type: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          claimed?: boolean | null
+          created_at?: string | null
+          expires_at?: string | null
+          id?: string
+          reward_type?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       users: {
         Row: {
