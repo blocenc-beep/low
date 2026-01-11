@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, memo } from "react";
-import { Ticket, Gift, Clock, Play, DollarSign, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, Dice1, Coins } from "lucide-react";
+import { Ticket, Gift, Clock, Play, DollarSign, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, TrendingUp, TrendingDown, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -36,6 +36,20 @@ interface UserReward {
   created_at: string;
 }
 
+interface PredictionRound {
+  id: string;
+  token_id: string;
+  start_time: string;
+  end_time: string;
+  starting_price: number;
+  ending_price: number | null;
+  result: string | null;
+  total_pot: number;
+  up_pot: number;
+  down_pot: number;
+  status: string;
+}
+
 const EarnPageComponent = () => {
   const [watchingAd, setWatchingAd] = useState(false);
   const [adCooldown, setAdCooldown] = useState(false);
@@ -57,15 +71,13 @@ const EarnPageComponent = () => {
   const [captchaAnswer, setCaptchaAnswer] = useState("");
   const [currentCaptcha, setCurrentCaptcha] = useState({ question: "", answer: 0 });
   const [claimingRewardId, setClaimingRewardId] = useState<string | null>(null);
-  // Mini-games state
-  const [diceResult, setDiceResult] = useState<number | null>(null);
-  const [diceGuess, setDiceGuess] = useState<"high" | "low" | null>(null);
-  const [diceBet, setDiceBet] = useState("");
-  const [playingDice, setPlayingDice] = useState(false);
-  const [coinResult, setCoinResult] = useState<"heads" | "tails" | null>(null);
-  const [coinGuess, setCoinGuess] = useState<"heads" | "tails" | null>(null);
-  const [coinBet, setCoinBet] = useState("");
-  const [flippingCoin, setFlippingCoin] = useState(false);
+  // Price Prediction Arena state
+  const [predictionRound, setPredictionRound] = useState<PredictionRound | null>(null);
+  const [predictionBet, setPredictionBet] = useState("");
+  const [userPrediction, setUserPrediction] = useState<"up" | "down" | null>(null);
+  const [predictionCountdown, setPredictionCountdown] = useState("");
+  const [placingPrediction, setPlacingPrediction] = useState(false);
+  const [userPredictionData, setUserPredictionData] = useState<{ prediction: string; amount: number } | null>(null);
 
   // Load lottery data
   const loadLotteryData = useCallback(async () => {
@@ -112,15 +124,47 @@ const EarnPageComponent = () => {
       .eq('status', 'finished')
       .not('winner_id', 'is', null)
       .order('prize_amount', { ascending: false })
-      .limit(20);
+      .limit(10);
 
     if (winners) {
       setLeaderboard(winners as WinnerRecord[]);
     }
   }, []);
 
+  // Load prediction round data
+  const loadPredictionData = useCallback(async () => {
+    const { data: round } = await supabase
+      .from('prediction_rounds')
+      .select('*')
+      .eq('status', 'active')
+      .order('start_time', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (round) {
+      setPredictionRound(round as PredictionRound);
+
+      // Check if user has already placed a bet
+      if (userId) {
+        const { data: bet } = await supabase
+          .from('prediction_bets')
+          .select('prediction, amount')
+          .eq('round_id', round.id)
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (bet) {
+          setUserPredictionData({ prediction: bet.prediction, amount: bet.amount });
+        } else {
+          setUserPredictionData(null);
+        }
+      }
+    }
+  }, [userId]);
+
   useEffect(() => {
     loadLotteryData();
+    loadPredictionData();
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUserId(session?.user?.id || null);
@@ -147,12 +191,17 @@ const EarnPageComponent = () => {
       })
       .subscribe();
 
+    const predictionChannel = supabase.channel('prediction-rounds')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'prediction_rounds' }, loadPredictionData)
+      .subscribe();
+
     return () => {
       supabase.removeChannel(roundsChannel);
       supabase.removeChannel(ticketsChannel);
       supabase.removeChannel(rewardsChannel);
+      supabase.removeChannel(predictionChannel);
     };
-  }, [userId, loadLotteryData]);
+  }, [userId, loadLotteryData, loadPredictionData]);
 
   // Load unclaimed rewards
   const loadUnclaimedRewards = async (uid: string) => {
@@ -161,7 +210,8 @@ const EarnPageComponent = () => {
       .select('*')
       .eq('user_id', uid)
       .eq('claimed', false)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(10);
 
     if (data) {
       setUnclaimedRewards(data as UserReward[]);
@@ -225,60 +275,21 @@ const EarnPageComponent = () => {
     setClaiming(false);
   };
 
-  // Dice game
-  const playDice = async () => {
+  // Price Prediction functions
+  const handlePlacePrediction = async () => {
     if (!userId) {
       toast.error("Please login to play");
       return;
     }
-    const bet = parseFloat(diceBet);
-    if (!bet || bet < 1) {
-      toast.error("Minimum bet is $1");
+    if (!predictionRound) {
+      toast.error("No active prediction round");
       return;
     }
-
-    // Get balance
-    const { data: profile } = await supabase.from('profiles').select('balance').eq('id', userId).single();
-    if (!profile || parseFloat(String(profile.balance)) < bet) {
-      toast.error("Insufficient balance");
+    if (!userPrediction) {
+      toast.error("Please select UP or DOWN");
       return;
     }
-
-    setPlayingDice(true);
-    
-    // Roll dice (1-6)
-    const roll = Math.floor(Math.random() * 6) + 1;
-    setDiceResult(roll);
-    
-    // High = 4,5,6 | Low = 1,2,3
-    const isHigh = roll >= 4;
-    const won = (diceGuess === "high" && isHigh) || (diceGuess === "low" && !isHigh);
-    
-    setTimeout(async () => {
-      if (won) {
-        const winnings = bet * 1.9; // 1.9x payout (5% house edge)
-        const newBalance = parseFloat(String(profile.balance)) + winnings - bet;
-        await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
-        toast.success(`🎲 You won $${formatNumber(winnings - bet, 2)}!`);
-      } else {
-        const newBalance = parseFloat(String(profile.balance)) - bet;
-        await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
-        toast.error(`🎲 You lost $${formatNumber(bet, 2)}`);
-      }
-      setPlayingDice(false);
-      setDiceResult(null);
-      setDiceGuess(null);
-      setDiceBet("");
-    }, 1500);
-  };
-
-  // Coin flip game
-  const playCoinFlip = async () => {
-    if (!userId) {
-      toast.error("Please login to play");
-      return;
-    }
-    const bet = parseFloat(coinBet);
+    const bet = parseFloat(predictionBet);
     if (!bet || bet < 1) {
       toast.error("Minimum bet is $1");
       return;
@@ -290,31 +301,43 @@ const EarnPageComponent = () => {
       return;
     }
 
-    setFlippingCoin(true);
-    
-    const result = Math.random() < 0.5 ? "heads" : "tails";
-    setCoinResult(result);
-    
-    setTimeout(async () => {
-      const won = coinGuess === result;
-      if (won) {
-        const winnings = bet * 1.95; // 1.95x payout (2.5% house edge)
-        const newBalance = parseFloat(String(profile.balance)) + winnings - bet;
-        await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
-        toast.success(`🪙 ${result.toUpperCase()}! You won $${formatNumber(winnings - bet, 2)}!`);
-      } else {
-        const newBalance = parseFloat(String(profile.balance)) - bet;
-        await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
-        toast.error(`🪙 ${result.toUpperCase()}! You lost $${formatNumber(bet, 2)}`);
-      }
-      setFlippingCoin(false);
-      setCoinResult(null);
-      setCoinGuess(null);
-      setCoinBet("");
-    }, 1500);
+    setPlacingPrediction(true);
+    try {
+      // Deduct balance
+      const newBalance = parseFloat(String(profile.balance)) - bet;
+      await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
+
+      // Place bet
+      await supabase.from('prediction_bets').insert({
+        round_id: predictionRound.id,
+        user_id: userId,
+        prediction: userPrediction,
+        amount: bet
+      });
+
+      // Update round pots
+      const newTotalPot = predictionRound.total_pot + bet;
+      const newUpPot = userPrediction === 'up' ? predictionRound.up_pot + bet : predictionRound.up_pot;
+      const newDownPot = userPrediction === 'down' ? predictionRound.down_pot + bet : predictionRound.down_pot;
+
+      await supabase.from('prediction_rounds').update({
+        total_pot: newTotalPot,
+        up_pot: newUpPot,
+        down_pot: newDownPot
+      }).eq('id', predictionRound.id);
+
+      toast.success(`🎯 Prediction placed! ${userPrediction.toUpperCase()} with $${formatNumber(bet, 2)}`);
+      setUserPredictionData({ prediction: userPrediction, amount: bet });
+      setPredictionBet("");
+      setUserPrediction(null);
+      loadPredictionData();
+    } catch (error) {
+      toast.error("Failed to place prediction");
+    }
+    setPlacingPrediction(false);
   };
 
-  // Update countdown timer
+  // Update countdown timers
   useEffect(() => {
     if (!currentRound?.end_time) return;
 
@@ -325,9 +348,7 @@ const EarnPageComponent = () => {
 
       if (diff <= 0) {
         setCountdown("Drawing...");
-        // Trigger lottery draw
         await supabase.functions.invoke('lottery-draw');
-        // Reload data after a short delay
         setTimeout(loadLotteryData, 2000);
         return;
       }
@@ -342,6 +363,31 @@ const EarnPageComponent = () => {
     const interval = setInterval(updateCountdown, 1000);
     return () => clearInterval(interval);
   }, [currentRound?.end_time, loadLotteryData]);
+
+  // Prediction countdown
+  useEffect(() => {
+    if (!predictionRound?.end_time) return;
+
+    const updatePredictionCountdown = () => {
+      const now = new Date().getTime();
+      const end = new Date(predictionRound.end_time).getTime();
+      const diff = end - now;
+
+      if (diff <= 0) {
+        setPredictionCountdown("Settling...");
+        loadPredictionData();
+        return;
+      }
+
+      const minutes = Math.floor(diff / (1000 * 60));
+      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+      setPredictionCountdown(`${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`);
+    };
+
+    updatePredictionCountdown();
+    const interval = setInterval(updatePredictionCountdown, 1000);
+    return () => clearInterval(interval);
+  }, [predictionRound?.end_time, loadPredictionData]);
 
   const checkUnclaimedPrize = async (uid: string) => {
     const { data: unclaimedRound } = await supabase
@@ -487,6 +533,14 @@ const EarnPageComponent = () => {
   const ticketPrice = currentRound?.ticket_price || 2;
   const totalCost = ticketPrice * ticketAmount;
 
+  // Calculate prediction odds
+  const upOdds = predictionRound && predictionRound.up_pot > 0 
+    ? ((predictionRound.total_pot / predictionRound.up_pot) * 0.95).toFixed(2) 
+    : "1.90";
+  const downOdds = predictionRound && predictionRound.down_pot > 0 
+    ? ((predictionRound.total_pot / predictionRound.down_pot) * 0.95).toFixed(2) 
+    : "1.90";
+
   return (
     <div className="h-full flex flex-col bg-background p-4 pb-20 overflow-y-auto">
       {/* Winner Congratulations Popup */}
@@ -505,7 +559,7 @@ const EarnPageComponent = () => {
               <div className="text-sm text-muted-foreground mb-1">Your Prize</div>
               <div className="text-3xl font-bold text-amber-400">${formatNumber(unclaimedPrize?.prize_amount || 0, 4)}</div>
             </div>
-            <Button onClick={handleClaimPrize} disabled={claiming} className="w-full bg-amber-500 hover:bg-amber-600 text-black font-bold h-12 text-lg">
+            <Button onClick={handleClaimPrize} disabled={claiming} className="w-full bg-amber-500 hover:bg-amber-600 text-black font-bold h-12 text-lg" aria-label="Claim prize">
               {claiming ? "Claiming..." : <><Trophy className="w-5 h-5 mr-2" />Claim Prize</>}
             </Button>
           </div>
@@ -531,7 +585,7 @@ const EarnPageComponent = () => {
               onChange={(e) => setCaptchaAnswer(e.target.value)}
               className="text-center text-lg mb-4"
             />
-            <Button onClick={verifyCaptchaAndClaim} disabled={claiming} className="w-full">
+            <Button onClick={verifyCaptchaAndClaim} disabled={claiming} className="w-full" aria-label="Verify and claim">
               {claiming ? "Claiming..." : "Verify & Claim"}
             </Button>
           </div>
@@ -555,7 +609,7 @@ const EarnPageComponent = () => {
                   <div className="font-medium capitalize">{reward.reward_type.replace('_', ' ')}</div>
                   <div className="text-sm text-amber-400 font-semibold">+${formatNumber(reward.amount, 2)}</div>
                 </div>
-                <Button size="sm" onClick={() => initiateClaimReward(reward.id)} className="bg-amber-500 hover:bg-amber-600 text-black">
+                <Button size="sm" onClick={() => initiateClaimReward(reward.id)} className="bg-amber-500 hover:bg-amber-600 text-black" aria-label={`Claim ${reward.reward_type} reward`}>
                   Claim
                 </Button>
               </div>
@@ -563,6 +617,119 @@ const EarnPageComponent = () => {
           </div>
         </div>
       )}
+
+      {/* Price Prediction Arena - NEW UNIQUE GAME */}
+      <div className="bg-gradient-to-r from-cyan-500/20 to-blue-500/20 rounded-xl p-4 border border-cyan-500/30 mb-4">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-lg bg-cyan-500/20">
+              <TrendingUp className="w-6 h-6 text-cyan-400" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-lg">Price Prediction Arena</h3>
+              <p className="text-xs text-muted-foreground">Predict price movement, split the pot!</p>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-xs text-muted-foreground">Total Pot</div>
+            <div className="text-2xl font-bold text-cyan-400">${formatNumber(predictionRound?.total_pot || 0, 2)}</div>
+          </div>
+        </div>
+
+        {/* Countdown Timer */}
+        <div className="bg-black/30 rounded-lg p-3 mb-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Timer className="w-4 h-4 text-muted-foreground" />
+              <span className="text-sm text-muted-foreground">Round Ends</span>
+            </div>
+            <div className="text-xl font-mono font-bold text-white">{predictionCountdown || "--:--"}</div>
+          </div>
+        </div>
+
+        {/* Pools Display */}
+        <div className="grid grid-cols-2 gap-3 mb-4">
+          <div className={`p-3 rounded-lg text-center transition-all ${userPrediction === 'up' ? 'bg-success/30 border-2 border-success' : 'bg-success/10 border border-success/30'}`}>
+            <div className="flex items-center justify-center gap-1 mb-1">
+              <TrendingUp className="w-4 h-4 text-success" />
+              <span className="font-semibold text-success">UP</span>
+            </div>
+            <div className="text-lg font-bold">${formatNumber(predictionRound?.up_pot || 0, 2)}</div>
+            <div className="text-xs text-muted-foreground">{upOdds}x payout</div>
+            <div className="text-[10px] text-muted-foreground flex items-center justify-center gap-1 mt-1">
+              <Users className="w-3 h-3" />
+              {predictionRound?.up_pot ? Math.ceil(predictionRound.up_pot / 10) : 0} players
+            </div>
+          </div>
+          <div className={`p-3 rounded-lg text-center transition-all ${userPrediction === 'down' ? 'bg-danger/30 border-2 border-danger' : 'bg-danger/10 border border-danger/30'}`}>
+            <div className="flex items-center justify-center gap-1 mb-1">
+              <TrendingDown className="w-4 h-4 text-danger" />
+              <span className="font-semibold text-danger">DOWN</span>
+            </div>
+            <div className="text-lg font-bold">${formatNumber(predictionRound?.down_pot || 0, 2)}</div>
+            <div className="text-xs text-muted-foreground">{downOdds}x payout</div>
+            <div className="text-[10px] text-muted-foreground flex items-center justify-center gap-1 mt-1">
+              <Users className="w-3 h-3" />
+              {predictionRound?.down_pot ? Math.ceil(predictionRound.down_pot / 10) : 0} players
+            </div>
+          </div>
+        </div>
+
+        {/* User's existing bet or place bet */}
+        {userPredictionData ? (
+          <div className="bg-black/30 rounded-lg p-3 text-center">
+            <div className="text-sm text-muted-foreground mb-1">Your Prediction</div>
+            <div className={`text-lg font-bold flex items-center justify-center gap-2 ${userPredictionData.prediction === 'up' ? 'text-success' : 'text-danger'}`}>
+              {userPredictionData.prediction === 'up' ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
+              {userPredictionData.prediction.toUpperCase()} • ${formatNumber(userPredictionData.amount, 2)}
+            </div>
+            <div className="text-xs text-muted-foreground mt-2">Waiting for round to end...</div>
+          </div>
+        ) : (
+          <>
+            {/* Bet Selection */}
+            <div className="flex gap-2 mb-3">
+              <Button 
+                variant={userPrediction === "up" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setUserPrediction("up")}
+                className={`flex-1 ${userPrediction === "up" ? "bg-success hover:bg-success/90" : ""}`}
+                aria-label="Predict price up"
+              >
+                <TrendingUp className="w-4 h-4 mr-1" /> UP
+              </Button>
+              <Button 
+                variant={userPrediction === "down" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setUserPrediction("down")}
+                className={`flex-1 ${userPrediction === "down" ? "bg-danger hover:bg-danger/90" : ""}`}
+                aria-label="Predict price down"
+              >
+                <TrendingDown className="w-4 h-4 mr-1" /> DOWN
+              </Button>
+            </div>
+
+            {/* Bet Amount */}
+            <div className="flex gap-2">
+              <Input
+                type="number"
+                placeholder="Bet amount ($1 min)"
+                value={predictionBet}
+                onChange={(e) => setPredictionBet(e.target.value)}
+                className="flex-1"
+              />
+              <Button
+                onClick={handlePlacePrediction}
+                disabled={!userPrediction || placingPrediction}
+                className="bg-cyan-500 hover:bg-cyan-600"
+                aria-label="Place prediction"
+              >
+                {placingPrediction ? "..." : "Predict"}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
 
       {/* Lottery Card */}
       <div className="bg-gradient-to-r from-purple-500/20 to-pink-500/20 rounded-xl p-4 border border-purple-500/30 mb-4">
@@ -617,7 +784,7 @@ const EarnPageComponent = () => {
           </div>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 flex-1">
-              <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setTicketAmount(Math.max(1, ticketAmount - 1))} disabled={ticketAmount <= 1}>
+              <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setTicketAmount(Math.max(1, ticketAmount - 1))} disabled={ticketAmount <= 1} aria-label="Decrease ticket amount">
                 <Minus className="w-4 h-4" />
               </Button>
               <Input
@@ -628,7 +795,7 @@ const EarnPageComponent = () => {
                 min={1}
                 max={100}
               />
-              <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setTicketAmount(Math.min(100, ticketAmount + 1))}>
+              <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setTicketAmount(Math.min(100, ticketAmount + 1))} aria-label="Increase ticket amount">
                 <Plus className="w-4 h-4" />
               </Button>
             </div>
@@ -639,12 +806,12 @@ const EarnPageComponent = () => {
         </div>
 
         {/* Buy Ticket Button */}
-        <Button onClick={handleBuyTickets} disabled={buyingTicket} className="w-full bg-purple-500 hover:bg-purple-600 text-white font-semibold h-12">
+        <Button onClick={handleBuyTickets} disabled={buyingTicket} className="w-full bg-purple-500 hover:bg-purple-600 text-white font-semibold h-12" aria-label="Buy lottery tickets">
           {buyingTicket ? "Buying..." : <><Ticket className="w-5 h-5 mr-2" />Buy {ticketAmount} Ticket{ticketAmount > 1 ? 's' : ''} - ${totalCost.toFixed(4)}</>}
         </Button>
 
         {/* Leaderboard Button */}
-        <Button variant="outline" className="w-full mt-3" onClick={() => setShowLeaderboard(!showLeaderboard)}>
+        <Button variant="outline" className="w-full mt-3" onClick={() => setShowLeaderboard(!showLeaderboard)} aria-label="Toggle leaderboard">
           <Award className="w-4 h-4 mr-2" />
           {showLeaderboard ? 'Hide' : 'View'} Winner Leaderboard
         </Button>
@@ -703,7 +870,7 @@ const EarnPageComponent = () => {
             <div className="text-2xl font-bold text-green-400">$10</div>
           </div>
         </div>
-        <Button onClick={handleWatchAd} disabled={watchingAd || adCooldown} className="w-full bg-green-500 hover:bg-green-600 text-white font-semibold h-12">
+        <Button onClick={handleWatchAd} disabled={watchingAd || adCooldown} className="w-full bg-green-500 hover:bg-green-600 text-white font-semibold h-12" aria-label="Watch ad to earn">
           {watchingAd ? "Watching..." : adCooldown ? "Please Wait (30s)" : <><Play className="w-5 h-5 mr-2" />Watch Ad</>}
         </Button>
       </div>
@@ -738,110 +905,6 @@ const EarnPageComponent = () => {
               </div>
             </div>
             <span className="text-xs bg-purple-500/20 px-2 py-1 rounded text-purple-400">Coming Soon</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Mini Games Section */}
-      <div className="bg-card rounded-xl p-4 border border-border mb-4">
-        <h3 className="font-semibold mb-4 flex items-center gap-2">
-          <Dice1 className="w-5 h-5 text-primary" />
-          Mini Games
-        </h3>
-        
-        {/* Dice Game */}
-        <div className="bg-secondary/30 rounded-lg p-3 mb-3">
-          <div className="flex items-center justify-between mb-3">
-            <span className="font-medium">🎲 Dice Roll</span>
-            <span className="text-xs text-muted-foreground">1.9x payout</span>
-          </div>
-          <div className="flex gap-2 mb-3">
-            <Button 
-              variant={diceGuess === "low" ? "default" : "outline"} 
-              size="sm" 
-              onClick={() => setDiceGuess("low")}
-              className="flex-1"
-            >
-              Low (1-3)
-            </Button>
-            <Button 
-              variant={diceGuess === "high" ? "default" : "outline"} 
-              size="sm" 
-              onClick={() => setDiceGuess("high")}
-              className="flex-1"
-            >
-              High (4-6)
-            </Button>
-          </div>
-          <div className="flex gap-2">
-            <Input
-              type="number"
-              placeholder="Bet amount"
-              value={diceBet}
-              onChange={(e) => setDiceBet(e.target.value)}
-              className="flex-1"
-            />
-            <Button 
-              onClick={playDice} 
-              disabled={!diceGuess || playingDice}
-              className="bg-primary"
-            >
-              {playingDice ? (
-                <span className="text-2xl animate-spin">🎲</span>
-              ) : diceResult ? (
-                <span className="text-xl">{diceResult}</span>
-              ) : (
-                "Roll"
-              )}
-            </Button>
-          </div>
-        </div>
-
-        {/* Coin Flip Game */}
-        <div className="bg-secondary/30 rounded-lg p-3">
-          <div className="flex items-center justify-between mb-3">
-            <span className="font-medium">🪙 Coin Flip</span>
-            <span className="text-xs text-muted-foreground">1.95x payout</span>
-          </div>
-          <div className="flex gap-2 mb-3">
-            <Button 
-              variant={coinGuess === "heads" ? "default" : "outline"} 
-              size="sm" 
-              onClick={() => setCoinGuess("heads")}
-              className="flex-1"
-            >
-              Heads
-            </Button>
-            <Button 
-              variant={coinGuess === "tails" ? "default" : "outline"} 
-              size="sm" 
-              onClick={() => setCoinGuess("tails")}
-              className="flex-1"
-            >
-              Tails
-            </Button>
-          </div>
-          <div className="flex gap-2">
-            <Input
-              type="number"
-              placeholder="Bet amount"
-              value={coinBet}
-              onChange={(e) => setCoinBet(e.target.value)}
-              className="flex-1"
-            />
-            <Button 
-              onClick={playCoinFlip} 
-              disabled={!coinGuess || flippingCoin}
-              className="bg-primary"
-            >
-              {flippingCoin ? (
-                <span className="text-xl animate-spin">🪙</span>
-              ) : coinResult ? (
-                <span className="capitalize">{coinResult}</span>
-              ) : (
-                "Flip"
-              )}
-            </Button>
           </div>
         </div>
       </div>

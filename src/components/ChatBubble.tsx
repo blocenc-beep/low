@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, memo } from "react";
-import { MessageCircle, X, Send, Gift, Maximize2, Minimize2 } from "lucide-react";
+import { MessageCircle, X, Send, Gift, Maximize2, Minimize2, Move } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -28,6 +28,25 @@ export const ChatBubble = memo(() => {
   const [userId, setUserId] = useState<string | null>(null);
   const [userBalance, setUserBalance] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  
+  // Draggable state
+  const [position, setPosition] = useState({ x: 16, y: 80 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragRef = useRef<{ startX: number; startY: number; initialX: number; initialY: number } | null>(null);
+  
+  // Chat enabled state from localStorage
+  const [chatEnabled, setChatEnabled] = useState(() => {
+    return localStorage.getItem('chat-enabled') !== 'false';
+  });
+
+  // Listen for chat toggle events
+  useEffect(() => {
+    const handleChatToggle = (e: CustomEvent) => {
+      setChatEnabled(e.detail);
+    };
+    window.addEventListener('chat-toggle' as any, handleChatToggle);
+    return () => window.removeEventListener('chat-toggle' as any, handleChatToggle);
+  }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -65,7 +84,7 @@ export const ChatBubble = memo(() => {
       .from('chat_messages')
       .select('*')
       .order('created_at', { ascending: true })
-      .limit(100);
+      .limit(50); // Reduced from 100 to 50 for performance
 
     if (data) {
       setMessages(data as ChatMessage[]);
@@ -199,15 +218,91 @@ export const ChatBubble = memo(() => {
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
+  // Drag handlers
+  const handleMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      initialX: position.x,
+      initialY: position.y
+    };
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    setIsDragging(true);
+    dragRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      initialX: position.x,
+      initialY: position.y
+    };
+  };
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isDragging || !dragRef.current) return;
+      const deltaX = e.clientX - dragRef.current.startX;
+      const deltaY = e.clientY - dragRef.current.startY;
+      setPosition({
+        x: Math.max(0, Math.min(window.innerWidth - 48, dragRef.current.initialX + deltaX)),
+        y: Math.max(0, Math.min(window.innerHeight - 48, dragRef.current.initialY + deltaY))
+      });
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!isDragging || !dragRef.current) return;
+      const touch = e.touches[0];
+      const deltaX = touch.clientX - dragRef.current.startX;
+      const deltaY = touch.clientY - dragRef.current.startY;
+      setPosition({
+        x: Math.max(0, Math.min(window.innerWidth - 48, dragRef.current.initialX + deltaX)),
+        y: Math.max(0, Math.min(window.innerHeight - 48, dragRef.current.initialY + deltaY))
+      });
+    };
+
+    const handleEnd = () => {
+      setIsDragging(false);
+      dragRef.current = null;
+    };
+
+    if (isDragging) {
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleEnd);
+      window.addEventListener('touchmove', handleTouchMove);
+      window.addEventListener('touchend', handleEnd);
+    }
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleEnd);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleEnd);
+    };
+  }, [isDragging]);
+
+  // Don't render if chat is disabled
+  if (!chatEnabled) return null;
+
   if (!isOpen) {
     return (
       <button
-        onClick={() => setIsOpen(true)}
-        className="fixed bottom-20 right-4 z-50 w-14 h-14 bg-primary rounded-full flex items-center justify-center shadow-lg hover:bg-primary/90 transition-all hover:scale-110 md:bottom-6"
+        onClick={() => !isDragging && setIsOpen(true)}
+        onMouseDown={handleMouseDown}
+        onTouchStart={handleTouchStart}
+        aria-label="Open chat"
+        style={{ 
+          right: `${position.x}px`, 
+          bottom: `${position.y}px`,
+          cursor: isDragging ? 'grabbing' : 'grab'
+        }}
+        className="fixed z-50 w-10 h-10 bg-primary/80 backdrop-blur-sm rounded-full flex items-center justify-center shadow-lg hover:bg-primary/90 transition-all hover:scale-105 touch-none"
       >
-        <MessageCircle className="w-6 h-6 text-primary-foreground" />
+        <MessageCircle className="w-5 h-5 text-primary-foreground" />
         {messages.length > 0 && (
-          <span className="absolute -top-1 -right-1 w-5 h-5 bg-danger rounded-full text-[10px] flex items-center justify-center text-white font-bold">
+          <span className="absolute -top-1 -right-1 w-4 h-4 bg-danger rounded-full text-[9px] flex items-center justify-center text-white font-bold">
             {Math.min(messages.length, 99)}
           </span>
         )}
@@ -216,49 +311,49 @@ export const ChatBubble = memo(() => {
   }
 
   const chatContent = (
-    <div className={`flex flex-col bg-card ${isFullscreen ? 'h-full' : 'h-[500px]'}`}>
+    <div className={`flex flex-col bg-card/95 backdrop-blur-md ${isFullscreen ? 'h-full' : 'h-[400px]'}`}>
       {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-border">
+      <div className="flex items-center justify-between p-3 border-b border-border/50">
         <div className="flex items-center gap-2">
-          <MessageCircle className="w-5 h-5 text-primary" />
-          <span className="font-semibold">Global Chat</span>
-          <span className="text-xs text-muted-foreground">($1/msg)</span>
+          <MessageCircle className="w-4 h-4 text-primary" />
+          <span className="font-medium text-sm">Chat</span>
+          <span className="text-[10px] text-muted-foreground">($1/msg)</span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">Balance: ${formatNumber(userBalance, 2)}</span>
-          <button onClick={() => setIsFullscreen(!isFullscreen)} className="p-1 hover:bg-secondary rounded">
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+        <div className="flex items-center gap-1">
+          <span className="text-[10px] text-muted-foreground">${formatNumber(userBalance, 2)}</span>
+          <button onClick={() => setIsFullscreen(!isFullscreen)} className="p-1 hover:bg-secondary/80 rounded" aria-label="Toggle fullscreen">
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
-          <button onClick={() => setIsOpen(false)} className="p-1 hover:bg-secondary rounded">
-            <X className="w-4 h-4" />
+          <button onClick={() => setIsOpen(false)} className="p-1 hover:bg-secondary/80 rounded" aria-label="Close chat">
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="flex-1 overflow-y-auto p-3 space-y-2">
         {messages.map((msg) => (
           <div
             key={msg.id}
             className={`flex flex-col ${msg.sender_id === userId ? 'items-end' : 'items-start'}`}
           >
-            <div className={`max-w-[80%] rounded-lg px-3 py-2 ${
+            <div className={`max-w-[85%] rounded-lg px-2.5 py-1.5 ${
               msg.sender_id === userId 
                 ? 'bg-primary text-primary-foreground' 
                 : msg.gift_amount > 0 
                   ? 'bg-amber-500/20 border border-amber-500/30' 
-                  : 'bg-secondary'
+                  : 'bg-secondary/80'
             }`}>
               {msg.gift_amount > 0 && (
-                <div className="flex items-center gap-1 text-amber-400 text-xs mb-1">
-                  <Gift className="w-3 h-3" />
-                  Gift: ${formatNumber(msg.gift_amount, 2)}
+                <div className="flex items-center gap-1 text-amber-400 text-[10px] mb-0.5">
+                  <Gift className="w-2.5 h-2.5" />
+                  ${formatNumber(msg.gift_amount, 2)}
                 </div>
               )}
-              <p className="text-sm break-words">{msg.message}</p>
+              <p className="text-xs break-words">{msg.message}</p>
             </div>
-            <span className="text-[10px] text-muted-foreground mt-1">
-              {msg.sender_id.slice(0, 6)}... • {formatTime(msg.created_at)}
+            <span className="text-[9px] text-muted-foreground mt-0.5">
+              {msg.sender_id.slice(0, 4)}... • {formatTime(msg.created_at)}
             </span>
           </div>
         ))}
@@ -267,55 +362,56 @@ export const ChatBubble = memo(() => {
 
       {/* Gift Form */}
       {showGiftForm && (
-        <div className="p-3 border-t border-border bg-secondary/30">
-          <div className="flex items-center gap-2 mb-2">
-            <Gift className="w-4 h-4 text-amber-400" />
-            <span className="text-sm font-medium">Send Gift</span>
+        <div className="p-2 border-t border-border/50 bg-secondary/30">
+          <div className="flex items-center gap-1.5 mb-2">
+            <Gift className="w-3.5 h-3.5 text-amber-400" />
+            <span className="text-xs font-medium">Send Gift</span>
           </div>
-          <div className="flex gap-2 mb-2">
+          <div className="flex gap-1.5 mb-2">
             <Input
               placeholder="User ID or email"
               value={giftRecipient}
               onChange={(e) => setGiftRecipient(e.target.value)}
-              className="flex-1 h-9 text-sm"
+              className="flex-1 h-8 text-xs"
             />
             <Input
               type="number"
-              placeholder="Amount"
+              placeholder="$"
               value={giftAmount}
               onChange={(e) => setGiftAmount(e.target.value)}
-              className="w-24 h-9 text-sm"
+              className="w-16 h-8 text-xs"
             />
           </div>
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => setShowGiftForm(false)} className="flex-1">
+          <div className="flex gap-1.5">
+            <Button size="sm" variant="outline" onClick={() => setShowGiftForm(false)} className="flex-1 h-7 text-xs">
               Cancel
             </Button>
-            <Button size="sm" onClick={handleSendGift} disabled={sending} className="flex-1 bg-amber-500 hover:bg-amber-600">
-              {sending ? "Sending..." : "Send Gift"}
+            <Button size="sm" onClick={handleSendGift} disabled={sending} className="flex-1 h-7 text-xs bg-amber-500 hover:bg-amber-600">
+              {sending ? "..." : "Send"}
             </Button>
           </div>
         </div>
       )}
 
       {/* Input */}
-      <div className="p-3 border-t border-border">
-        <div className="flex items-center gap-2">
+      <div className="p-2 border-t border-border/50">
+        <div className="flex items-center gap-1.5">
           <button
             onClick={() => setShowGiftForm(!showGiftForm)}
-            className={`p-2 rounded-lg transition-colors ${showGiftForm ? 'bg-amber-500/20 text-amber-400' : 'bg-secondary hover:bg-secondary/80'}`}
+            aria-label="Toggle gift form"
+            className={`p-1.5 rounded-lg transition-colors ${showGiftForm ? 'bg-amber-500/20 text-amber-400' : 'bg-secondary/80 hover:bg-secondary'}`}
           >
-            <Gift className="w-5 h-5" />
+            <Gift className="w-4 h-4" />
           </button>
           <Input
-            placeholder="Type a message... ($1 fee)"
+            placeholder="Message... ($1)"
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
             onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
-            className="flex-1"
+            className="flex-1 h-8 text-xs"
           />
-          <Button onClick={handleSendMessage} disabled={sending} size="icon">
-            <Send className="w-4 h-4" />
+          <Button onClick={handleSendMessage} disabled={sending} size="icon" className="h-8 w-8" aria-label="Send message">
+            <Send className="w-3.5 h-3.5" />
           </Button>
         </div>
       </div>
@@ -325,7 +421,7 @@ export const ChatBubble = memo(() => {
   if (isFullscreen) {
     return (
       <Dialog open={true} onOpenChange={() => setIsFullscreen(false)}>
-        <DialogContent className="max-w-2xl h-[80vh] p-0">
+        <DialogContent className="max-w-lg h-[70vh] p-0">
           {chatContent}
         </DialogContent>
       </Dialog>
@@ -333,7 +429,10 @@ export const ChatBubble = memo(() => {
   }
 
   return (
-    <div className="fixed bottom-20 right-4 z-50 w-80 rounded-xl overflow-hidden shadow-2xl border border-border md:bottom-6">
+    <div 
+      style={{ right: `${position.x}px`, bottom: `${position.y}px` }}
+      className="fixed z-50 w-72 rounded-xl overflow-hidden shadow-2xl border border-border/50 md:bottom-6"
+    >
       {chatContent}
     </div>
   );

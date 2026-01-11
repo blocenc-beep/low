@@ -1,5 +1,7 @@
-import { X, User, Settings, HelpCircle, LogOut, PlusCircle, Send, History, Shield } from "lucide-react";
+import { X, User, Settings, HelpCircle, LogOut, PlusCircle, Send, History, Shield, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { useState, useEffect } from "react";
 
 interface MobileMenuProps {
   open: boolean;
@@ -20,6 +22,17 @@ export const MobileMenu = ({
   onOpenProfile,
   isLoggedIn
 }: MobileMenuProps) => {
+  const [chatEnabled, setChatEnabled] = useState(() => {
+    return localStorage.getItem('chat-enabled') !== 'false';
+  });
+
+  const handleChatToggle = (enabled: boolean) => {
+    setChatEnabled(enabled);
+    localStorage.setItem('chat-enabled', enabled ? 'true' : 'false');
+    // Emit custom event to notify ChatBubble
+    window.dispatchEvent(new CustomEvent('chat-toggle', { detail: enabled }));
+  };
+
   if (!open) return null;
 
   const menuItems = [
@@ -46,6 +59,7 @@ export const MobileMenu = ({
           <h2 className="text-lg font-semibold">Menu</h2>
           <button 
             onClick={onClose}
+            aria-label="Close menu"
             className="p-2 hover:bg-secondary rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
@@ -64,6 +78,7 @@ export const MobileMenu = ({
                   item.onClick();
                   onClose();
                 }}
+                aria-label={item.label}
                 className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-foreground hover:bg-secondary/80 transition-colors"
               >
                 <Icon className="w-5 h-5 text-muted-foreground" />
@@ -71,6 +86,19 @@ export const MobileMenu = ({
               </button>
             );
           })}
+
+          {/* Chat Toggle */}
+          <div className="flex items-center justify-between px-4 py-3 rounded-lg bg-secondary/30">
+            <div className="flex items-center gap-3">
+              <MessageCircle className="w-5 h-5 text-muted-foreground" />
+              <span className="text-sm font-medium">Chat</span>
+            </div>
+            <Switch 
+              checked={chatEnabled} 
+              onCheckedChange={handleChatToggle}
+              aria-label="Toggle chat"
+            />
+          </div>
         </div>
 
         {isLoggedIn && (
@@ -82,6 +110,7 @@ export const MobileMenu = ({
                 onLogout();
                 onClose();
               }}
+              aria-label="Logout"
             >
               <LogOut className="w-4 h-4" />
               Logout
@@ -96,6 +125,7 @@ export const MobileMenu = ({
               onClick={() => {
                 window.location.href = "/auth";
               }}
+              aria-label="Login or Sign Up"
             >
               Login / Sign Up
             </Button>

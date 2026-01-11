@@ -287,7 +287,7 @@ export const TradePanel = ({
             return;
           }
 
-          let remainingAmount = tokenAmount;
+          let remainingAmount = actualTokenAmount; // FIXED: Use capped amount, not original tokenAmount
           let totalReceived = 0;
           let lastFilledPrice = 0;
           const tradesCreated: any[] = [];
@@ -402,7 +402,15 @@ export const TradePanel = ({
         }
 
         if (side === "sell") {
-          const currentHolding = holding ? parseFloat(String(holding.amount)) : 0;
+          // CRITICAL FIX: Get fresh holding for limit sell
+          const { data: freshHolding } = await supabase
+            .from("holdings")
+            .select("amount")
+            .eq("user_id", userId)
+            .eq("token_id", token.id)
+            .single();
+          
+          const currentHolding = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
           if (tokenAmount > currentHolding) {
             toast.error("Insufficient tokens");
             setIsLoading(false);

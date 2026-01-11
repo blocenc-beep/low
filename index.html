@@ -4,26 +4,85 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Nextus Trade – Next-Gen Crypto Trading</title>
-    <meta name="description" content="Real-time decentralized crypto trading platform">
+    <meta name="description" content="Real-time decentralized crypto trading platform with live charts, orderbook, and instant trades.">
     <meta name="author" content="Nexus Trade" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#0f172a" />
 
+    <!-- Preconnect for faster resource loading -->
+    <link rel="preconnect" href="https://qmhifmpegueovftdaxsu.supabase.co" crossorigin />
+    <link rel="dns-prefetch" href="https://qmhifmpegueovftdaxsu.supabase.co" />
     
+    <!-- Preload critical assets -->
+    <link rel="modulepreload" href="/src/main.tsx" />
     
+    <!-- Open Graph -->
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/hIsSqvZpa0QhmVcVhoUENZeY0Uy2/social-images/social-1765351175155-Airbrush-IMAGE-ENHANCER-1765351162917-1765351162917.png">
-
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:site" content="@Lovable" />
-    <meta name="twitter:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/hIsSqvZpa0QhmVcVhoUENZeY0Uy2/social-images/social-1765351175155-Airbrush-IMAGE-ENHANCER-1765351162917-1765351162917.png">
     <meta property="og:title" content="Nextus Trade – Next-Gen Crypto Trading">
-  <meta name="twitter:title" content="Nextus Trade – Next-Gen Crypto Trading">
-  <meta property="og:description" content="Real-time decentralized crypto trading platform">
-  <meta name="twitter:description" content="Real-time decentralized crypto trading platform">
-  <link rel="icon" type="image/x-icon" href="https://storage.googleapis.com/gpt-engineer-file-uploads/hIsSqvZpa0QhmVcVhoUENZeY0Uy2/uploads/1765351211840-Airbrush-IMAGE-ENHANCER-1765351162917-1765351162917.png">
-</head>
+    <meta property="og:description" content="Real-time decentralized crypto trading platform with live charts, orderbook, and instant trades.">
+    <meta property="og:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/hIsSqvZpa0QhmVcVhoUENZeY0Uy2/social-images/social-1765351175155-Airbrush-IMAGE-ENHANCER-1765351162917-1765351162917.png">
+    <meta property="og:url" content="https://nexustrade.app" />
+    <meta property="og:site_name" content="Nexus Trade" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@NexusTrade" />
+    <meta name="twitter:title" content="Nextus Trade – Next-Gen Crypto Trading">
+    <meta name="twitter:description" content="Real-time decentralized crypto trading platform with live charts, orderbook, and instant trades.">
+    <meta name="twitter:image" content="https://storage.googleapis.com/gpt-engineer-file-uploads/hIsSqvZpa0QhmVcVhoUENZeY0Uy2/social-images/social-1765351175155-Airbrush-IMAGE-ENHANCER-1765351162917-1765351162917.png">
+    
+    <!-- Favicon -->
+    <link rel="icon" type="image/x-icon" href="https://storage.googleapis.com/gpt-engineer-file-uploads/hIsSqvZpa0QhmVcVhoUENZeY0Uy2/uploads/1765351211840-Airbrush-IMAGE-ENHANCER-1765351162917-1765351162917.png">
+    <link rel="apple-touch-icon" href="https://storage.googleapis.com/gpt-engineer-file-uploads/hIsSqvZpa0QhmVcVhoUENZeY0Uy2/uploads/1765351211840-Airbrush-IMAGE-ENHANCER-1765351162917-1765351162917.png">
+    
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Nexus Trade",
+      "description": "Real-time decentralized crypto trading platform",
+      "applicationCategory": "FinanceApplication",
+      "operatingSystem": "Web Browser",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    }
+    </script>
+
+    <style>
+      /* Critical CSS for LCP optimization */
+      body { margin: 0; background: #0f172a; color: #f8fafc; }
+      #root { min-height: 100vh; }
+      .initial-loader {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        width: 100vw;
+      }
+      .initial-loader .spinner {
+        width: 32px;
+        height: 32px;
+        border: 2px solid transparent;
+        border-top-color: #3b82f6;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+    </style>
+  </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="initial-loader">
+        <div class="spinner"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
