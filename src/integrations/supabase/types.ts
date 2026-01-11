@@ -112,6 +112,33 @@ export type Database = {
         }
         Relationships: []
       }
+      chat_messages_archive: {
+        Row: {
+          created_at: string | null
+          gift_amount: number | null
+          gift_recipient_id: string | null
+          id: string
+          message: string
+          sender_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          gift_amount?: number | null
+          gift_recipient_id?: string | null
+          id: string
+          message: string
+          sender_id: string
+        }
+        Update: {
+          created_at?: string | null
+          gift_amount?: number | null
+          gift_recipient_id?: string | null
+          id?: string
+          message?: string
+          sender_id?: string
+        }
+        Relationships: []
+      }
       holdings: {
         Row: {
           amount: number
@@ -273,6 +300,100 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "orders_token_id_fkey"
+            columns: ["token_id"]
+            isOneToOne: false
+            referencedRelation: "tokens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      prediction_bets: {
+        Row: {
+          amount: number
+          claimed: boolean | null
+          created_at: string | null
+          id: string
+          payout: number | null
+          prediction: string
+          round_id: string | null
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          claimed?: boolean | null
+          created_at?: string | null
+          id?: string
+          payout?: number | null
+          prediction: string
+          round_id?: string | null
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          claimed?: boolean | null
+          created_at?: string | null
+          id?: string
+          payout?: number | null
+          prediction?: string
+          round_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prediction_bets_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "prediction_rounds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      prediction_rounds: {
+        Row: {
+          created_at: string | null
+          down_pot: number | null
+          end_time: string
+          ending_price: number | null
+          id: string
+          result: string | null
+          start_time: string
+          starting_price: number
+          status: string | null
+          token_id: string | null
+          total_pot: number | null
+          up_pot: number | null
+        }
+        Insert: {
+          created_at?: string | null
+          down_pot?: number | null
+          end_time?: string
+          ending_price?: number | null
+          id?: string
+          result?: string | null
+          start_time?: string
+          starting_price: number
+          status?: string | null
+          token_id?: string | null
+          total_pot?: number | null
+          up_pot?: number | null
+        }
+        Update: {
+          created_at?: string | null
+          down_pot?: number | null
+          end_time?: string
+          ending_price?: number | null
+          id?: string
+          result?: string | null
+          start_time?: string
+          starting_price?: number
+          status?: string | null
+          token_id?: string | null
+          total_pot?: number | null
+          up_pot?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prediction_rounds_token_id_fkey"
             columns: ["token_id"]
             isOneToOne: false
             referencedRelation: "tokens"
