@@ -127,6 +127,9 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
               <div className="flex items-center justify-between w-full">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold">{token.symbol}/USDT</span>
+                  {token.launch_pool_active && (
+                    <span className="text-xs bg-warning/20 text-warning px-2 py-0.5 rounded">🚀 Launch</span>
+                  )}
                   {token.creator_id === userId && (
                     <button
                       onClick={(e) => handleDeleteToken(e, token)}

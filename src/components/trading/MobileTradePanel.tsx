@@ -350,25 +350,8 @@ export const MobileTradePanel = ({
             balance: balance - total
           }).eq("id", userId);
         } else {
-          // Get FRESH holding from database to prevent stale data issues
-          const { data: freshHolding } = await supabase
-            .from("holdings")
-            .select("amount")
-            .eq("user_id", userId)
-            .eq("token_id", token.id)
-            .single();
-          
-          const currentAmount = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
-          
-          // Validate amount doesn't exceed actual holdings
-          const actualSellAmount = Math.min(tokenAmount, currentAmount);
-          if (actualSellAmount <= 0) {
-            toast.error("No tokens to sell");
-            setIsLoading(false);
-            return;
-          }
-          
-          const newAmount = currentAmount - actualSellAmount;
+          const currentAmount = holding?.amount || 0;
+          const newAmount = currentAmount - tokenAmount;
           if (newAmount > 0.00000001) {
             await supabase.from("holdings").update({
               amount: newAmount

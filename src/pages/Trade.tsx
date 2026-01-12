@@ -39,21 +39,12 @@ const Trade = () => {
   const clickCount = useRef(0);
   useTrading();
 
-  // Check if user needs onboarding - ONLY for truly new users (created in last 5 minutes)
+  // Check if user needs onboarding
   useEffect(() => {
     const onboardingComplete = localStorage.getItem('onboarding-complete');
-    if (!onboardingComplete && session?.user) {
-      // Check if user was created in last 5 minutes (truly new)
-      const userCreatedAt = new Date(session.user.created_at);
-      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-      
-      if (userCreatedAt > fiveMinutesAgo) {
-        // Truly new user - show onboarding after small delay
-        setTimeout(() => setShowOnboarding(true), 800);
-      } else {
-        // Old user - mark as complete to not show again
-        localStorage.setItem('onboarding-complete', 'true');
-      }
+    if (!onboardingComplete && session) {
+      // Small delay to ensure UI is rendered
+      setTimeout(() => setShowOnboarding(true), 500);
     }
   }, [session]);
 
