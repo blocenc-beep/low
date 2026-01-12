@@ -45,7 +45,8 @@ export const UserOrdersModal = ({
   useEffect(() => {
     if (open && userId) {
       loadOrders();
-      const interval = setInterval(loadOrders, 1000);
+      // OPTIMIZED: 10 second polling to reduce server load
+      const interval = setInterval(loadOrders, 10000);
       return () => clearInterval(interval);
     }
   }, [open, userId, tokenId]);

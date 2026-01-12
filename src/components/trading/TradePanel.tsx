@@ -422,8 +422,25 @@ export const TradePanel = ({
         if (side === "buy") {
           await supabase.from("profiles").update({ balance: balance - total }).eq("id", userId);
         } else {
-          const currentAmount = holding ? parseFloat(String(holding.amount)) : 0;
-          const newAmount = currentAmount - tokenAmount;
+          // Get FRESH holding from database to prevent stale data issues
+          const { data: freshHolding } = await supabase
+            .from("holdings")
+            .select("amount")
+            .eq("user_id", userId)
+            .eq("token_id", token.id)
+            .single();
+          
+          const currentAmount = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
+          
+          // Validate amount doesn't exceed actual holdings
+          const actualSellAmount = Math.min(tokenAmount, currentAmount);
+          if (actualSellAmount <= 0) {
+            toast.error("No tokens to sell");
+            setIsLoading(false);
+            return;
+          }
+          
+          const newAmount = currentAmount - actualSellAmount;
           if (newAmount > 0.00000001) {
             await supabase.from("holdings").update({ amount: newAmount })
               .eq("user_id", userId).eq("token_id", token.id);

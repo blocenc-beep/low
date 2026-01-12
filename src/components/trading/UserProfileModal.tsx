@@ -29,7 +29,8 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
   useEffect(() => {
     if (open && userId) {
       loadData();
-      const interval = setInterval(loadData, 2000);
+      // OPTIMIZED: 15 second polling to reduce server load
+      const interval = setInterval(loadData, 15000);
       return () => clearInterval(interval);
     }
   }, [open, userId]);

@@ -50,7 +50,7 @@ export const HoldingsPnL = ({ token, userId, holding }: HoldingsPnLProps) => {
         const price = parseFloat(String(data.current_price || data.market_price || 0));
         if (price > 0) setCurrentPrice(price);
       }
-    }, 1000);
+    }, 10000);
 
     return () => {
       supabase.removeChannel(channel);

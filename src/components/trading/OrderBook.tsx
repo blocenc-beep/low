@@ -43,7 +43,7 @@ const OrderBookComponent = ({
     const interval = setInterval(() => {
       loadOrders();
       loadLastPrice();
-    }, 1000);
+    }, 5000);
 
     const ordersChannel = supabase.channel(`orders-${token.id}`).on("postgres_changes", {
       event: "*",
