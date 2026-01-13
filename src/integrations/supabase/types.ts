@@ -257,6 +257,56 @@ export type Database = {
           },
         ]
       }
+      market_maker_bots: {
+        Row: {
+          bot_index: number
+          created_at: string | null
+          defensive_mode: boolean | null
+          id: string
+          inventory_ratio: number | null
+          last_trade_at: string | null
+          status: string | null
+          token_balance: number | null
+          token_id: string | null
+          trades_last_minute: number | null
+          usdt_balance: number | null
+        }
+        Insert: {
+          bot_index: number
+          created_at?: string | null
+          defensive_mode?: boolean | null
+          id?: string
+          inventory_ratio?: number | null
+          last_trade_at?: string | null
+          status?: string | null
+          token_balance?: number | null
+          token_id?: string | null
+          trades_last_minute?: number | null
+          usdt_balance?: number | null
+        }
+        Update: {
+          bot_index?: number
+          created_at?: string | null
+          defensive_mode?: boolean | null
+          id?: string
+          inventory_ratio?: number | null
+          last_trade_at?: string | null
+          status?: string | null
+          token_balance?: number | null
+          token_id?: string | null
+          trades_last_minute?: number | null
+          usdt_balance?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "market_maker_bots_token_id_fkey"
+            columns: ["token_id"]
+            isOneToOne: false
+            referencedRelation: "tokens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           amount: number
@@ -424,6 +474,8 @@ export type Database = {
       }
       tokens: {
         Row: {
+          bot_initial_liquidity_usdt: number | null
+          bot_token_allocation_percent: number | null
           circulating_supply: number
           created_at: string | null
           creator_id: string | null
@@ -441,6 +493,8 @@ export type Database = {
           volume_24h: number | null
         }
         Insert: {
+          bot_initial_liquidity_usdt?: number | null
+          bot_token_allocation_percent?: number | null
           circulating_supply: number
           created_at?: string | null
           creator_id?: string | null
@@ -458,6 +512,8 @@ export type Database = {
           volume_24h?: number | null
         }
         Update: {
+          bot_initial_liquidity_usdt?: number | null
+          bot_token_allocation_percent?: number | null
           circulating_supply?: number
           created_at?: string | null
           creator_id?: string | null
@@ -573,7 +629,27 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      atomic_match_order: {
+        Args: {
+          p_amount: number
+          p_order_id: string
+          p_order_type: string
+          p_price: number
+          p_side: string
+          p_token_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      initialize_market_makers: {
+        Args: {
+          p_initial_price: number
+          p_token_allocation: number
+          p_token_id: string
+          p_usdt_allocation: number
+        }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

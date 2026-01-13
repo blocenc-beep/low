@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { formatNumber } from "@/lib/formatNumber";
 
 export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; open: boolean; setOpen: (open: boolean) => void }) => {
   const [name, setName] = useState("");
@@ -12,7 +13,9 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
   const [marketCap, setMarketCap] = useState("");
   const [marketPrice, setMarketPrice] = useState("");
   const [ownerReservePercent, setOwnerReservePercent] = useState("");
-  const [algorithmPercent, setAlgorithmPercent] = useState("60");
+  // NEW: Bot allocation fields
+  const [botTokenPercent, setBotTokenPercent] = useState("10"); // 10% of supply for bots
+  const [botLiquidityUsdt, setBotLiquidityUsdt] = useState(""); // USDT for bot liquidity
   const [loading, setLoading] = useState(false);
   const [userBalance, setUserBalance] = useState(0);
 
