@@ -410,7 +410,7 @@ export const MobileTradePanel = ({
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {/* Order Type Selector */}
-        <div className="flex items-center gap-2 bg-secondary/50 rounded-lg p-1 py-0 px-0">
+        <div className="flex items-center gap-2 bg-secondary/50 rounded-lg p-1 px-0 py-[4px]">
           <Info className="w-4 h-4 text-muted-foreground ml-2" />
           <select value={orderType} onChange={e => setOrderType(e.target.value as "market" | "limit")} className="flex-1 bg-transparent text-foreground text-sm outline-none py-0">
             <option value="limit">Limit</option>
