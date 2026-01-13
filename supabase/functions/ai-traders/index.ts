@@ -6,7 +6,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// Human-like bot names
+// Human-like bot names (reduced to 50 for 100 bots max)
 const BOT_NAMES = [
   'alex_69', 'moonboy420', 'crypto_king', 'jessica_trades', 'whale_hunter',
   'diamond_hands', 'lambo_soon', 'degen_trader', 'btc_maxi', 'eth_lover',
@@ -36,16 +36,11 @@ interface BotConfig {
   small_max_usd: number;
   trades_per_cycle_min: number;
   trades_per_cycle_max: number;
-  min_balance: number;
-  max_balance: number;
-  token_allocation_percent: number;
-  buyer_ratio: number;
-  seller_ratio: number;
 }
 
-// Default config - INCREASED LIQUIDITY, TIGHTER SPREADS
+// OPTIMIZED config - ONLY 100 bots, virtual balance system
 const DEFAULT_BOT_CONFIG: BotConfig = {
-  total_bots: 100,
+  total_bots: 100,        // HARD LIMIT: 100 bots only
   whale_percent: 5,
   big_trader_percent: 15,
   mid_trader_percent: 30,
@@ -58,13 +53,8 @@ const DEFAULT_BOT_CONFIG: BotConfig = {
   mid_max_usd: 15000,
   small_min_usd: 500,
   small_max_usd: 5000,
-  trades_per_cycle_min: 10,
-  trades_per_cycle_max: 30,
-  min_balance: 50000,
-  max_balance: 500000,
-  token_allocation_percent: 60,
-  buyer_ratio: 50,
-  seller_ratio: 50,
+  trades_per_cycle_min: 5,   // Reduced from 10
+  trades_per_cycle_max: 15,  // Reduced from 30
 };
 
 interface BotStrategy {
@@ -98,6 +88,19 @@ function getRandomStrategy(): BotStrategy {
   return BOT_STRATEGIES[Math.floor(Math.random() * BOT_STRATEGIES.length)];
 }
 
+// Virtual balance system - no database rows for bot holdings
+const virtualBalances = new Map<string, { usd: number; tokens: Map<string, { amount: number; buyPrice: number }> }>();
+
+function getVirtualBalance(botId: string) {
+  if (!virtualBalances.has(botId)) {
+    virtualBalances.set(botId, {
+      usd: 50000 + Math.random() * 450000, // 50k-500k virtual USD
+      tokens: new Map(),
+    });
+  }
+  return virtualBalances.get(botId)!;
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -109,7 +112,7 @@ serve(async (req) => {
   );
 
   try {
-    console.log('[AI Traders] Starting cycle...');
+    console.log('[AI Traders] Starting optimized cycle...');
 
     // Load bot config from admin_settings
     let botConfig: BotConfig = DEFAULT_BOT_CONFIG;
@@ -121,6 +124,8 @@ serve(async (req) => {
     
     if (configData?.setting_value) {
       botConfig = { ...DEFAULT_BOT_CONFIG, ...configData.setting_value as any };
+      // ENFORCE 100 bot limit
+      botConfig.total_bots = Math.min(botConfig.total_bots, 100);
     }
 
     // Get ALL tokens
@@ -134,29 +139,42 @@ serve(async (req) => {
       });
     }
 
-    console.log(`[AI Traders] Found ${tokens.length} tokens, config: ${botConfig.total_bots} bots`);
+    console.log(`[AI Traders] Found ${tokens.length} tokens, config: ${botConfig.total_bots} bots (max 100)`);
 
-    // Create bot traders if they don't exist
+    // Get or create exactly 100 bot users (no more)
     const { data: existingBots } = await supabaseClient
       .from('users')
       .select('id, wallet_address, balance')
-      .like('wallet_address', 'bot-%');
+      .like('wallet_address', 'bot-%')
+      .limit(100);
 
     let botUsers = existingBots || [];
     
+    // CLEANUP: Delete excess bots if more than 100
+    if (botUsers.length > 100) {
+      const excessBots = botUsers.slice(100);
+      console.log(`[AI Traders] Cleaning up ${excessBots.length} excess bots...`);
+      
+      for (const bot of excessBots) {
+        await supabaseClient.from('holdings').delete().eq('user_id', bot.id);
+        await supabaseClient.from('orders').delete().eq('user_id', bot.id);
+        await supabaseClient.from('users').delete().eq('id', bot.id);
+      }
+      botUsers = botUsers.slice(0, 100);
+    }
+    
+    // Create bots if needed (up to 100 only)
     if (botUsers.length < botConfig.total_bots) {
-      console.log(`[AI Traders] Creating bots, current: ${botUsers.length}`);
+      console.log(`[AI Traders] Creating bots, current: ${botUsers.length}, target: ${botConfig.total_bots}`);
       const botsToCreate = [];
-      for (let i = botUsers.length; i < botConfig.total_bots; i++) {
+      for (let i = botUsers.length; i < Math.min(botConfig.total_bots, 100); i++) {
         const nameIndex = i % BOT_NAMES.length;
         const suffix = Math.floor(i / BOT_NAMES.length);
         const botName = suffix > 0 ? `${BOT_NAMES[nameIndex]}_${suffix}` : BOT_NAMES[nameIndex];
         
-        const balance = botConfig.min_balance + Math.random() * (botConfig.max_balance - botConfig.min_balance);
-        
         botsToCreate.push({
           wallet_address: `bot-${botName}`,
-          balance,
+          balance: 100000, // Fixed balance - virtual system handles trading
         });
       }
       
@@ -166,7 +184,8 @@ serve(async (req) => {
         const { data: newBots } = await supabaseClient
           .from('users')
           .select('id, wallet_address, balance')
-          .like('wallet_address', 'bot-%');
+          .like('wallet_address', 'bot-%')
+          .limit(100);
         botUsers = newBots || [];
       }
     }
@@ -177,83 +196,43 @@ serve(async (req) => {
       });
     }
 
-    console.log(`[AI Traders] ${botUsers.length} bots active`);
+    console.log(`[AI Traders] ${botUsers.length} bots active (max 100)`);
 
+    // Process each token
     for (const token of tokens) {
       const currentPrice = parseFloat(String(token.current_price || token.market_price || 0.01));
       const marketCap = parseFloat(String(token.market_cap || 0));
       const circulatingSupply = parseFloat(String(token.circulating_supply || 0));
       
-      console.log(`[AI Traders] Processing ${token.symbol}, price: ${currentPrice}`);
+      console.log(`[AI Traders] Processing ${token.symbol}, price: ${currentPrice.toFixed(8)}`);
 
-      // Get bot holdings for this token
-      const { data: botHoldings } = await supabaseClient
-        .from('holdings')
-        .select('*')
-        .eq('token_id', token.id)
-        .in('user_id', botUsers.map(b => b.id));
-
-      const holdingsMap = new Map();
-      let totalBotHoldings = 0;
-      if (botHoldings) {
-        botHoldings.forEach(h => {
-          const amount = parseFloat(String(h.amount));
-          holdingsMap.set(h.user_id, {
-            amount,
-            buy_price: parseFloat(String(h.buy_price || currentPrice)),
-            id: h.id,
-          });
-          totalBotHoldings += amount;
-        });
-      }
-
-      // LIQUIDITY BALANCING: Ensure bots have tokens to sell
-      const targetBotHoldings = circulatingSupply * (botConfig.token_allocation_percent / 100);
-      
-      if (totalBotHoldings < targetBotHoldings * 0.3) {
-        console.log(`[AI Traders] Low bot holdings (${totalBotHoldings}), distributing tokens...`);
-        
-        const tokensToDistribute = Math.min(targetBotHoldings * 0.5, circulatingSupply * 0.4);
-        const numBotsToGive = Math.min(30, botUsers.length);
-        const perBotAmount = tokensToDistribute / numBotsToGive;
-        
-        for (let i = 0; i < numBotsToGive; i++) {
-          const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
-          const existingHolding = holdingsMap.get(bot.id);
-          const newAmount = (existingHolding?.amount || 0) + perBotAmount * (0.5 + Math.random());
-          
-          await supabaseClient.from('holdings').upsert({
-            user_id: bot.id,
-            token_id: token.id,
-            amount: newAmount,
-            buy_price: currentPrice,
-          }, { onConflict: 'user_id,token_id' });
-          
-          holdingsMap.set(bot.id, {
-            amount: newAmount,
-            buy_price: currentPrice,
-            id: existingHolding?.id,
-          });
-          totalBotHoldings += perBotAmount;
+      // VIRTUAL holdings system - no database rows
+      // Randomly assign virtual holdings to bots for this token
+      for (const bot of botUsers) {
+        const vBalance = getVirtualBalance(bot.id);
+        if (!vBalance.tokens.has(token.id) && Math.random() > 0.5) {
+          // Randomly give bots some tokens to trade with
+          const amount = (circulatingSupply * 0.001 * Math.random());
+          vBalance.tokens.set(token.id, { amount, buyPrice: currentPrice });
         }
       }
 
-      // Get existing open orders
+      // Get existing open orders (limit to reduce DB load)
       const { data: existingOrders } = await supabaseClient
         .from('orders')
         .select('id, user_id, price, amount, side, is_bot, filled_amount')
         .eq('token_id', token.id)
         .eq('status', 'open')
-        .order('created_at', { ascending: false })
-        .limit(200);
+        .eq('is_bot', true)
+        .limit(100);
 
-      const botOrders = existingOrders?.filter(o => o.is_bot) || [];
+      const botOrders = existingOrders || [];
       const buyOrders = botOrders.filter(o => o.side === 'buy');
       const sellOrders = botOrders.filter(o => o.side === 'sell');
 
-      // Create MORE orders with TIGHTER spreads
-      const targetBuyOrders = 60 + Math.floor(Math.random() * 40);
-      const targetSellOrders = 60 + Math.floor(Math.random() * 40);
+      // Create FEWER orders with TIGHT spreads - COST OPTIMIZED
+      const targetBuyOrders = 20 + Math.floor(Math.random() * 20);  // Reduced from 60-100
+      const targetSellOrders = 20 + Math.floor(Math.random() * 20);
       
       const neededBuys = Math.max(0, targetBuyOrders - buyOrders.length);
       const neededSells = Math.max(0, targetSellOrders - sellOrders.length);
@@ -261,21 +240,15 @@ serve(async (req) => {
       if (neededBuys > 0 || neededSells > 0) {
         const ordersToCreate = [];
         
-        // Create buy orders with ULTRA TIGHT spread (0.01% - 0.5%)
-        for (let i = 0; i < neededBuys; i++) {
+        // Create buy orders with tight spread
+        for (let i = 0; i < Math.min(neededBuys, 10); i++) {  // Max 10 per cycle
           const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
           const tier = getTraderTier(botConfig);
           
-          // ULTRA TIGHT SPREAD: 0.0001 to 0.005 (0.01% to 0.5%)
-          const spread = 0.0001 + (Math.random() * 0.005);
+          const spread = 0.001 + (Math.random() * 0.01);  // 0.1% - 1% spread
           const orderPrice = currentPrice * (1 - spread);
           
-          let scaleFactor = 1;
-          if (marketCap > 1000000) scaleFactor = 3;
-          else if (marketCap > 100000) scaleFactor = 2;
-          else if (marketCap > 50000) scaleFactor = 1.5;
-          
-          const usdValue = (tier.minUsd + Math.random() * (tier.maxUsd - tier.minUsd)) * scaleFactor;
+          const usdValue = tier.minUsd + Math.random() * (tier.maxUsd - tier.minUsd);
           const amount = usdValue / orderPrice;
 
           ordersToCreate.push({
@@ -290,35 +263,23 @@ serve(async (req) => {
           });
         }
         
-        // Create sell orders - ONLY if bots have tokens
-        for (let i = 0; i < neededSells; i++) {
-          const botsWithTokens = botUsers.filter(b => {
-            const holding = holdingsMap.get(b.id);
-            return holding && holding.amount > 0;
-          });
+        // Create sell orders
+        for (let i = 0; i < Math.min(neededSells, 10); i++) {  // Max 10 per cycle
+          const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
+          const vBalance = getVirtualBalance(bot.id);
+          const holding = vBalance.tokens.get(token.id);
           
-          if (botsWithTokens.length === 0) break;
-          
-          const bot = botsWithTokens[Math.floor(Math.random() * botsWithTokens.length)];
-          const botHolding = holdingsMap.get(bot.id);
-          
-          if (!botHolding || botHolding.amount <= 0) continue;
+          if (!holding || holding.amount <= 0) continue;
           
           const tier = getTraderTier(botConfig);
           
-          // ULTRA TIGHT SPREAD: 0.0001 to 0.005 (0.01% to 0.5%)
-          const spread = 0.0001 + (Math.random() * 0.005);
+          const spread = 0.001 + (Math.random() * 0.01);
           const orderPrice = currentPrice * (1 + spread);
           
-          let scaleFactor = 1;
-          if (marketCap > 1000000) scaleFactor = 3;
-          else if (marketCap > 100000) scaleFactor = 2;
-          else if (marketCap > 50000) scaleFactor = 1.5;
+          const usdValue = tier.minUsd + Math.random() * (tier.maxUsd - tier.minUsd);
+          const amount = Math.min(usdValue / orderPrice, holding.amount * 0.3);
           
-          const usdValue = (tier.minUsd + Math.random() * (tier.maxUsd - tier.minUsd)) * scaleFactor;
-          let amount = Math.min(usdValue / orderPrice, botHolding.amount * 0.3);
-          
-          if (amount < 500 / orderPrice) continue;
+          if (amount < 100 / orderPrice) continue;
 
           ordersToCreate.push({
             user_id: bot.id,
@@ -337,11 +298,11 @@ serve(async (req) => {
         }
       }
 
-      // Update existing bot orders with new prices - TIGHTER
-      const ordersToUpdate = botOrders.slice(0, 50);
+      // Update a FEW existing bot orders with new prices
+      const ordersToUpdate = botOrders.slice(0, 10);  // Reduced from 50
       for (const order of ordersToUpdate) {
         const isAsk = order.side === 'sell';
-        const spread = 0.0001 + (Math.random() * 0.004);
+        const spread = 0.0005 + (Math.random() * 0.005);
         const newPrice = isAsk 
           ? currentPrice * (1 + spread)
           : currentPrice * (1 - spread);
@@ -349,70 +310,29 @@ serve(async (req) => {
         await supabaseClient.from('orders').update({ price: newPrice }).eq('id', order.id);
       }
 
-      // HUMAN-LIKE TRADING: Bots execute profit-taking and stop-loss
-      for (const [botId, holding] of holdingsMap) {
-        if (holding.amount <= 0) continue;
-        
-        const pnlPercent = (currentPrice - holding.buy_price) / holding.buy_price;
-        const strategy = getRandomStrategy();
-        
-        // Take profit
-        if (pnlPercent >= strategy.profit_target && Math.random() > 0.5) {
-          const sellAmount = holding.amount * (0.2 + Math.random() * 0.4);
-          const sellPrice = currentPrice * (1 + Math.random() * 0.005);
-          
-          await supabaseClient.from('orders').insert({
-            user_id: botId,
-            token_id: token.id,
-            order_type: 'limit',
-            side: 'sell',
-            price: sellPrice,
-            amount: sellAmount,
-            is_bot: true,
-            status: 'open',
-          });
-        }
-        
-        // Stop loss
-        if (pnlPercent <= -strategy.stop_loss && Math.random() > 0.3) {
-          const sellAmount = holding.amount * (0.3 + Math.random() * 0.5);
-          const sellPrice = currentPrice * (1 - Math.random() * 0.003);
-          
-          await supabaseClient.from('orders').insert({
-            user_id: botId,
-            token_id: token.id,
-            order_type: 'limit',
-            side: 'sell',
-            price: sellPrice,
-            amount: sellAmount,
-            is_bot: true,
-            status: 'open',
-          });
-        }
-      }
-
-      // Execute trades between bots
+      // Execute FEWER trades between bots - COST OPTIMIZED
       const numTrades = botConfig.trades_per_cycle_min + Math.floor(Math.random() * (botConfig.trades_per_cycle_max - botConfig.trades_per_cycle_min + 1));
       const tradesCreated: any[] = [];
       let lastTradePrice = currentPrice;
       
-      for (let t = 0; t < numTrades; t++) {
+      for (let t = 0; t < Math.min(numTrades, 10); t++) {  // Max 10 trades per cycle
         const buyerBot = botUsers[Math.floor(Math.random() * botUsers.length)];
         const sellerBot = botUsers[Math.floor(Math.random() * botUsers.length)];
         
         if (buyerBot.id === sellerBot.id) continue;
         
-        const buyerBalance = parseFloat(String(buyerBot.balance || 0));
-        const sellerHolding = holdingsMap.get(sellerBot.id);
+        const buyerVBalance = getVirtualBalance(buyerBot.id);
+        const sellerVBalance = getVirtualBalance(sellerBot.id);
+        const sellerHolding = sellerVBalance.tokens.get(token.id);
         
         const canSell = sellerHolding && sellerHolding.amount > 0;
-        const canBuy = buyerBalance > currentPrice * 10;
+        const canBuy = buyerVBalance.usd > currentPrice * 10;
         
         if (!canBuy || !canSell) continue;
         
-        // Price movement - ULTRA SMALL for tighter spreads
+        // Small price movement
         const direction = Math.random() > 0.5 ? 1 : -1;
-        const priceChange = (Math.random() * 0.0005 + 0.00001) * direction;
+        const priceChange = (Math.random() * 0.002 + 0.0001) * direction;
         const tradePrice = lastTradePrice * (1 + priceChange);
         
         const tier = getTraderTier(botConfig);
@@ -421,16 +341,16 @@ serve(async (req) => {
         
         const maxAmount = Math.min(
           sellerHolding.amount * 0.5,
-          buyerBalance * 0.3 / tradePrice,
+          buyerVBalance.usd * 0.3 / tradePrice,
           targetAmount
         );
         
-        if (maxAmount < 500 / tradePrice) continue;
+        if (maxAmount < 100 / tradePrice) continue;
         
         const amount = maxAmount * (0.5 + Math.random() * 0.5);
         const total = tradePrice * amount;
 
-        if (buyerBalance < total) continue;
+        if (buyerVBalance.usd < total) continue;
         if (sellerHolding.amount < amount) continue;
 
         tradesCreated.push({
@@ -442,58 +362,19 @@ serve(async (req) => {
           total,
         });
 
-        // Update buyer holdings
-        const buyerHolding = holdingsMap.get(buyerBot.id);
-        const buyerNewAmount = (buyerHolding?.amount || 0) + amount;
-        const buyerNewAvgPrice = buyerHolding 
-          ? ((buyerHolding.amount * buyerHolding.buy_price) + (amount * tradePrice)) / buyerNewAmount
-          : tradePrice;
+        // Update virtual balances (no DB writes for bot holdings)
+        buyerVBalance.usd -= total;
+        const buyerHolding = buyerVBalance.tokens.get(token.id) || { amount: 0, buyPrice: tradePrice };
+        buyerHolding.amount += amount;
+        buyerVBalance.tokens.set(token.id, buyerHolding);
         
-        await supabaseClient.from('holdings').upsert({
-          user_id: buyerBot.id,
-          token_id: token.id,
-          amount: buyerNewAmount,
-          buy_price: buyerNewAvgPrice,
-        }, { onConflict: 'user_id,token_id' });
-
-        holdingsMap.set(buyerBot.id, {
-          amount: buyerNewAmount,
-          buy_price: buyerNewAvgPrice,
-          id: buyerHolding?.id,
-        });
-
-        // Update seller holdings
-        const sellerNewAmount = sellerHolding.amount - amount;
-        if (sellerNewAmount > 0.00001) {
-          await supabaseClient.from('holdings').update({
-            amount: sellerNewAmount,
-          }).eq('user_id', sellerBot.id).eq('token_id', token.id);
-          holdingsMap.set(sellerBot.id, { ...sellerHolding, amount: sellerNewAmount });
-        } else {
-          await supabaseClient.from('holdings').delete()
-            .eq('user_id', sellerBot.id).eq('token_id', token.id);
-          holdingsMap.delete(sellerBot.id);
-        }
-
-        // Update bot balances
-        await supabaseClient.from('users').update({ 
-          balance: buyerBalance - total 
-        }).eq('id', buyerBot.id);
-        buyerBot.balance = buyerBalance - total;
-        
-        const sellerBotData = botUsers.find(b => b.id === sellerBot.id);
-        if (sellerBotData) {
-          const sellerBalance = parseFloat(String(sellerBotData.balance || 0));
-          await supabaseClient.from('users').update({ 
-            balance: sellerBalance + total 
-          }).eq('id', sellerBot.id);
-          sellerBotData.balance = sellerBalance + total;
-        }
+        sellerVBalance.usd += total;
+        sellerHolding.amount -= amount;
 
         lastTradePrice = tradePrice;
       }
 
-      // Insert all trades
+      // Insert trades (reduced batch)
       if (tradesCreated.length > 0) {
         await supabaseClient.from('trades').insert(tradesCreated);
         
@@ -509,12 +390,13 @@ serve(async (req) => {
       }
     }
 
-    console.log('[AI Traders] Cycle completed');
+    console.log('[AI Traders] Optimized cycle completed');
 
     return new Response(JSON.stringify({ 
       success: true, 
-      botsActive: botUsers.length,
+      botsActive: Math.min(botUsers.length, 100),
       tokensProcessed: tokens.length,
+      message: 'Cost-optimized: virtual balance system active'
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
