@@ -217,15 +217,10 @@ export const MobileTradePanel = ({
         } else {
           // MARKET SELL
           // CRITICAL FIX: Get FRESH holding from database, not from stale props
-          const { data: freshHolding } = await supabase
-            .from("holdings")
-            .select("amount")
-            .eq("user_id", userId)
-            .eq("token_id", token.id)
-            .single();
-
+          const {
+            data: freshHolding
+          } = await supabase.from("holdings").select("amount").eq("user_id", userId).eq("token_id", token.id).single();
           const actualHolding = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
-          
           if (actualHolding <= 0) {
             toast.error("No tokens to sell");
             setIsLoading(false);
@@ -234,7 +229,6 @@ export const MobileTradePanel = ({
 
           // Cap tokenAmount at actual holding (fixes 100% sell bug)
           const actualTokenAmount = Math.min(tokenAmount, actualHolding);
-
           const {
             data: buyOrders
           } = await supabase.from("orders").select("*").eq("token_id", token.id).eq("side", "buy").eq("status", "open").order("price", {
@@ -297,7 +291,6 @@ export const MobileTradePanel = ({
           // FIXED ORDER: First remove tokens from seller, THEN add USD
           const soldAmount = actualTokenAmount - remainingAmount;
           const newHoldingAmount = actualHolding - soldAmount;
-          
           if (newHoldingAmount > 0.00000001) {
             await supabase.from("holdings").update({
               amount: newHoldingAmount
@@ -310,7 +303,6 @@ export const MobileTradePanel = ({
           await supabase.from("profiles").update({
             balance: balance + totalReceived
           }).eq("id", userId);
-
           await supabase.from("trades").insert(tradesCreated);
           await supabase.from("tokens").update({
             current_price: lastFilledPrice,
@@ -329,13 +321,9 @@ export const MobileTradePanel = ({
         }
         if (side === "sell") {
           // CRITICAL FIX: Get fresh holding for limit sell
-          const { data: freshHolding } = await supabase
-            .from("holdings")
-            .select("amount")
-            .eq("user_id", userId)
-            .eq("token_id", token.id)
-            .single();
-          
+          const {
+            data: freshHolding
+          } = await supabase.from("holdings").select("amount").eq("user_id", userId).eq("token_id", token.id).single();
           const currentHolding = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
           if (tokenAmount > currentHolding) {
             toast.error("Insufficient tokens");
@@ -351,15 +339,11 @@ export const MobileTradePanel = ({
           }).eq("id", userId);
         } else {
           // Get FRESH holding from database to prevent stale data issues
-          const { data: freshHolding } = await supabase
-            .from("holdings")
-            .select("amount")
-            .eq("user_id", userId)
-            .eq("token_id", token.id)
-            .single();
-          
+          const {
+            data: freshHolding
+          } = await supabase.from("holdings").select("amount").eq("user_id", userId).eq("token_id", token.id).single();
           const currentAmount = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
-          
+
           // Validate amount doesn't exceed actual holdings
           const actualSellAmount = Math.min(tokenAmount, currentAmount);
           if (actualSellAmount <= 0) {
@@ -367,7 +351,6 @@ export const MobileTradePanel = ({
             setIsLoading(false);
             return;
           }
-          
           const newAmount = currentAmount - actualSellAmount;
           if (newAmount > 0.00000001) {
             await supabase.from("holdings").update({
@@ -427,16 +410,16 @@ export const MobileTradePanel = ({
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {/* Order Type Selector */}
-        <div className="flex items-center gap-2 bg-secondary/50 rounded-lg p-1">
+        <div className="flex items-center gap-2 bg-secondary/50 rounded-lg p-1 py-0 px-0">
           <Info className="w-4 h-4 text-muted-foreground ml-2" />
-          <select value={orderType} onChange={e => setOrderType(e.target.value as "market" | "limit")} className="flex-1 bg-transparent text-foreground text-sm py-2 outline-none">
+          <select value={orderType} onChange={e => setOrderType(e.target.value as "market" | "limit")} className="flex-1 bg-transparent text-foreground text-sm outline-none py-0">
             <option value="limit">Limit</option>
             <option value="market">Market</option>
           </select>
         </div>
 
         {/* Price Input (Limit only) */}
-        {orderType === "limit" && <div className="bg-secondary/30 rounded-lg p-3">
+        {orderType === "limit" && <div className="bg-secondary/30 rounded-lg p-3 py-0 px-0">
             <div className="text-xs text-muted-foreground mb-1">Price (USDT)</div>
             <div className="flex items-center gap-2">
               <button onClick={() => adjustPrice(-1)} className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80">
@@ -455,7 +438,7 @@ export const MobileTradePanel = ({
           </div>}
 
         {/* Amount Input */}
-        <div className="bg-secondary/30 rounded-lg p-3">
+        <div className="bg-secondary/30 rounded-lg p-3 py-0 px-0">
           <div className="text-xs text-muted-foreground mb-1">Amount ({token.symbol})</div>
           <div className="flex items-center gap-2">
             <button onClick={() => adjustAmount(-1)} className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80">
@@ -480,7 +463,7 @@ export const MobileTradePanel = ({
         </div>
 
         {/* Total */}
-        <div className="bg-secondary/30 p-3 rounded-md">
+        <div className="bg-secondary/30 p-3 rounded-md px-0 py-0">
           <div className="text-xs text-muted-foreground mb-1">Total (USDT)</div>
           <div className="text-center font-mono text-lg">
             {formatNumber(totalUsd, 2)}

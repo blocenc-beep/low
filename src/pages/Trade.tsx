@@ -19,7 +19,6 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { LogOut, Send, Wallet, TrendingUp, TrendingDown } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
-
 const Trade = () => {
   const [selectedToken, setSelectedToken] = useState<any>(null);
   const [balance, setBalance] = useState(0);
@@ -32,7 +31,11 @@ const Trade = () => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState("exchange");
-  const [stats24h, setStats24h] = useState({ change: 0, high: 0, low: 0 });
+  const [stats24h, setStats24h] = useState({
+    change: 0,
+    high: 0,
+    low: 0
+  });
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
   const clickTimeout = useRef<NodeJS.Timeout | null>(null);
@@ -46,7 +49,6 @@ const Trade = () => {
       // Check if user was created in last 5 minutes (truly new)
       const userCreatedAt = new Date(session.user.created_at);
       const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-      
       if (userCreatedAt > fiveMinutesAgo) {
         // Truly new user - show onboarding after small delay
         setTimeout(() => setShowOnboarding(true), 800);
@@ -56,7 +58,6 @@ const Trade = () => {
       }
     }
   }, [session]);
-
   const handleSelectToken = (token: any) => {
     setSelectedToken(token);
     if (token?.id) {
@@ -68,37 +69,48 @@ const Trade = () => {
   // Load 24h stats for token
   const load24hStats = async (tokenId: string, currentPrice: number) => {
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    
-    const { data: trades } = await supabase
-      .from('trades')
-      .select('price')
-      .eq('token_id', tokenId)
-      .gte('created_at', twentyFourHoursAgo)
-      .order('created_at', { ascending: true })
-      .limit(100); // Limit for performance
+    const {
+      data: trades
+    } = await supabase.from('trades').select('price').eq('token_id', tokenId).gte('created_at', twentyFourHoursAgo).order('created_at', {
+      ascending: true
+    }).limit(100); // Limit for performance
 
     if (trades && trades.length > 0) {
       const prices = trades.map(t => parseFloat(String(t.price)));
       const oldestPrice = prices[0];
       const high = Math.max(...prices);
       const low = Math.min(...prices);
-      const change = oldestPrice > 0 ? ((currentPrice - oldestPrice) / oldestPrice) * 100 : 0;
-      
-      setStats24h({ change, high, low });
+      const change = oldestPrice > 0 ? (currentPrice - oldestPrice) / oldestPrice * 100 : 0;
+      setStats24h({
+        change,
+        high,
+        low
+      });
     } else {
-      setStats24h({ change: 0, high: currentPrice, low: currentPrice });
+      setStats24h({
+        change: 0,
+        high: currentPrice,
+        low: currentPrice
+      });
     }
   };
-
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(({
+      data: {
+        session
+      }
+    }) => {
       if (session) {
         setSession(session);
         setUserId(session.user.id);
         loadUserData(session.user.id);
       }
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const {
+      data: {
+        subscription
+      }
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
         setSession(session);
         setUserId(session.user.id);
@@ -117,21 +129,22 @@ const Trade = () => {
   useEffect(() => {
     if (selectedToken?.id) {
       load24hStats(selectedToken.id, parseFloat(selectedToken.current_price || 0));
-      
+
       // Refresh every 60 seconds (increased from 30s for performance)
       const interval = setInterval(() => {
         load24hStats(selectedToken.id, parseFloat(selectedToken.current_price || 0));
       }, 60000);
-      
       return () => clearInterval(interval);
     }
   }, [selectedToken?.id, selectedToken?.current_price]);
-
   const loadUserData = async (uid: string) => {
-    const { data: profile } = await supabase.from("profiles").select("*").eq("id", uid).single();
+    const {
+      data: profile
+    } = await supabase.from("profiles").select("*").eq("id", uid).single();
     if (profile) setBalance(parseFloat(String(profile.balance)));
-
-    const { data: holdingsData } = await supabase.from("holdings").select("*, tokens(*)").eq("user_id", uid);
+    const {
+      data: holdingsData
+    } = await supabase.from("holdings").select("*, tokens(*)").eq("user_id", uid);
     if (holdingsData) {
       const holdingsMap: any = {};
       holdingsData.forEach((h: any) => {
@@ -144,69 +157,58 @@ const Trade = () => {
       setHoldings(holdingsMap);
     }
   };
-
   useEffect(() => {
     if (!userId) return;
     const profileChannel = supabase.channel("user-profile").on("postgres_changes", {
-      event: "UPDATE", schema: "public", table: "profiles", filter: `id=eq.${userId}`
+      event: "UPDATE",
+      schema: "public",
+      table: "profiles",
+      filter: `id=eq.${userId}`
     }, payload => setBalance(parseFloat(String(payload.new.balance)))).subscribe();
-
     const holdingsChannel = supabase.channel("user-holdings").on("postgres_changes", {
-      event: "*", schema: "public", table: "holdings", filter: `user_id=eq.${userId}`
+      event: "*",
+      schema: "public",
+      table: "holdings",
+      filter: `user_id=eq.${userId}`
     }, () => loadUserData(userId)).subscribe();
-
     return () => {
       supabase.removeChannel(profileChannel);
       supabase.removeChannel(holdingsChannel);
     };
   }, [userId]);
-
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate("/auth");
   };
-
   const currentHolding = selectedToken ? holdings[selectedToken.id] : null;
   const profitLoss = currentHolding && selectedToken ? {
     amount: parseFloat(selectedToken.current_price) * currentHolding.amount - (currentHolding.buy_price || parseFloat(selectedToken.current_price)) * currentHolding.amount,
     percent: currentHolding.buy_price ? (parseFloat(selectedToken.current_price) - currentHolding.buy_price) / currentHolding.buy_price * 100 : 0
   } : null;
-
-  return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
+  return <div className="min-h-screen bg-background text-foreground flex flex-col">
       {/* Onboarding Tutorial */}
-      {showOnboarding && (
-        <OnboardingTutorial onComplete={() => setShowOnboarding(false)} />
-      )}
+      {showOnboarding && <OnboardingTutorial onComplete={() => setShowOnboarding(false)} />}
 
       {/* Desktop Header */}
       <header className="hidden lg:flex border-b border-border px-4 py-2 items-center justify-between shrink-0">
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-bold">Nexus Trade</h1>
           <TokenSelector selectedToken={selectedToken} onSelectToken={handleSelectToken} userId={userId} />
-          {session && (
-            <Button variant="outline" size="sm" onClick={() => setSendMoneyOpen(true)} className="gap-1" aria-label="Send money">
+          {session && <Button variant="outline" size="sm" onClick={() => setSendMoneyOpen(true)} className="gap-1" aria-label="Send money">
               <Send className="h-3 w-3" /><span className="text-xs">Send</span>
-            </Button>
-          )}
+            </Button>}
         </div>
         <div className="flex items-center gap-4">
-          {session ? (
-            <>
+          {session ? <>
               <div className="text-sm cursor-pointer hover:bg-secondary/50 px-3 py-1.5 rounded-lg flex items-center gap-2" onClick={() => setProfileOpen(true)} role="button" aria-label="View profile">
                 <Wallet className="w-4 h-4 text-primary" />
                 <span className="font-semibold">${formatNumber(balance)}</span>
               </div>
-              {currentHolding && selectedToken && profitLoss && (
-                <div className={`text-xs font-medium ${profitLoss.amount >= 0 ? "text-success" : "text-danger"}`}>
+              {currentHolding && selectedToken && profitLoss && <div className={`text-xs font-medium ${profitLoss.amount >= 0 ? "text-success" : "text-danger"}`}>
                   {profitLoss.amount >= 0 ? "+" : ""}{profitLoss.percent.toFixed(2)}% (${Math.abs(profitLoss.amount).toFixed(2)})
-                </div>
-              )}
+                </div>}
               <Button variant="ghost" size="sm" onClick={handleLogout} aria-label="Logout"><LogOut className="h-4 w-4" /></Button>
-            </>
-          ) : (
-            <Button variant="default" size="sm" onClick={() => navigate("/auth")} aria-label="Login to trade">Login to Trade</Button>
-          )}
+            </> : <Button variant="default" size="sm" onClick={() => navigate("/auth")} aria-label="Login to trade">Login to Trade</Button>}
         </div>
       </header>
 
@@ -215,8 +217,7 @@ const Trade = () => {
         <div className="flex items-center gap-1">
           <h1 className="text-sm font-bold">Nexus</h1>
           {/* 24h Stats */}
-          {selectedToken && (
-            <div className="flex items-center gap-1 text-[10px]">
+          {selectedToken && <div className="flex items-center gap-1 text-[10px]">
               <span className={`flex items-center ${stats24h.change >= 0 ? "text-success" : "text-danger"}`}>
                 {stats24h.change >= 0 ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
                 {stats24h.change >= 0 ? "+" : ""}{stats24h.change.toFixed(1)}%
@@ -224,11 +225,10 @@ const Trade = () => {
               <span className="text-muted-foreground">
                 H:{formatPrice(stats24h.high)}
               </span>
-              <span className="text-muted-foreground">
+              <span className="text-muted-foreground font-sans">
                 L:{formatPrice(stats24h.low)}
               </span>
-            </div>
-          )}
+            </div>}
         </div>
         <TokenSelector selectedToken={selectedToken} onSelectToken={handleSelectToken} userId={userId} />
       </header>
@@ -237,15 +237,7 @@ const Trade = () => {
       <SendMoneyModal userId={userId} open={sendMoneyOpen} setOpen={setSendMoneyOpen} />
       <UserOrdersModal open={userOrdersOpen} setOpen={setUserOrdersOpen} userId={userId} tokenId={selectedToken?.id || ""} />
       <UserProfileModal open={profileOpen} setOpen={setProfileOpen} userId={userId} balance={balance} />
-      <MobileMenu 
-        open={menuOpen} 
-        onClose={() => setMenuOpen(false)} 
-        onLogout={handleLogout}
-        onCreateToken={() => setCreateTokenOpen(true)}
-        onSendMoney={() => setSendMoneyOpen(true)}
-        onOpenProfile={() => setProfileOpen(true)}
-        isLoggedIn={!!session}
-      />
+      <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} onLogout={handleLogout} onCreateToken={() => setCreateTokenOpen(true)} onSendMoney={() => setSendMoneyOpen(true)} onOpenProfile={() => setProfileOpen(true)} isLoggedIn={!!session} />
 
       {/* Desktop Layout */}
       <div className="hidden lg:grid lg:grid-cols-[1fr_280px] flex-1 overflow-hidden">
@@ -286,15 +278,7 @@ const Trade = () => {
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <MobileBottomNav
-        activeTab={mobileTab}
-        onTabChange={setMobileTab}
-        onWalletClick={() => setProfileOpen(true)}
-        onMenuClick={() => setMenuOpen(true)}
-        balance={balance}
-      />
-    </div>
-  );
+      <MobileBottomNav activeTab={mobileTab} onTabChange={setMobileTab} onWalletClick={() => setProfileOpen(true)} onMenuClick={() => setMenuOpen(true)} balance={balance} />
+    </div>;
 };
-
 export default Trade;
