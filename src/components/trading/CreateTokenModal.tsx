@@ -13,9 +13,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
   const [marketCap, setMarketCap] = useState("");
   const [marketPrice, setMarketPrice] = useState("");
   const [ownerReservePercent, setOwnerReservePercent] = useState("");
-  // NEW: Bot allocation fields
-  const [botTokenPercent, setBotTokenPercent] = useState("10"); // 10% of supply for bots
-  const [botLiquidityUsdt, setBotLiquidityUsdt] = useState(""); // USDT for bot liquidity
+  const [algorithmPercent, setAlgorithmPercent] = useState("60");
   const [loading, setLoading] = useState(false);
   const [userBalance, setUserBalance] = useState(0);
 
