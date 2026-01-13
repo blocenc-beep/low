@@ -73,7 +73,8 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
     const marketCapValue = parseFloat(marketCap);
     const initialPrice = marketCapValue / totalSupply;
     const reservePercent = ownerReservePercent ? parseFloat(ownerReservePercent) : 0;
-    const algoPercent = algorithmPercent ? parseFloat(algorithmPercent) : 60;
+    const botTokenPercentValue = botTokenPercent ? parseFloat(botTokenPercent) : 10;
+    const botLiquidityValue = botLiquidityUsdt ? parseFloat(botLiquidityUsdt) : 0;
 
     if (totalSupply <= 0 || marketCapValue <= 0 || reservePercent < 0 || reservePercent > 100) {
       toast.error("Invalid values (reserve must be 0-100%)");
@@ -137,7 +138,8 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
       setMarketCap("");
       setMarketPrice("");
       setOwnerReservePercent("");
-      setAlgorithmPercent("60");
+      setBotTokenPercent("10");
+      setBotLiquidityUsdt("");
     } catch (error: any) {
       toast.error(error.message);
     } finally {
@@ -216,15 +218,27 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
             </p>
           </div>
           <div>
-            <label className="text-sm font-medium mb-2 block">Algorithm Trading % (Bot Liquidity)</label>
+            <label className="text-sm font-medium mb-2 block">Bot Token Allocation %</label>
             <Input
               type="number"
-              placeholder="60"
-              value={algorithmPercent}
-              onChange={(e) => setAlgorithmPercent(e.target.value)}
+              placeholder="10"
+              value={botTokenPercent}
+              onChange={(e) => setBotTokenPercent(e.target.value)}
             />
             <p className="text-xs text-muted-foreground mt-1">
-              Percentage of circulating supply for bot liquidity
+              Percentage of supply allocated to market maker bots
+            </p>
+          </div>
+          <div>
+            <label className="text-sm font-medium mb-2 block">Bot Initial Liquidity (USDT)</label>
+            <Input
+              type="number"
+              placeholder="1000"
+              value={botLiquidityUsdt}
+              onChange={(e) => setBotLiquidityUsdt(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              USDT allocated for bot trading liquidity
             </p>
           </div>
 
