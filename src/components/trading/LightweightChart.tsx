@@ -16,6 +16,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const [timeframe, setTimeframe] = useState('1m');
   const [isLoading, setIsLoading] = useState(true);
   const [countdown, setCountdown] = useState('');
+  const [currentPrice, setCurrentPrice] = useState(0);
   const isPausedRef = useRef(false);
   const lastDataRef = useRef<CandlestickData[]>([]);
 
@@ -202,27 +203,19 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     }
   }, [token?.id, timeframe]);
 
-  // Update current candle in real-time
-  const updateCurrentCandle = useCallback(async () => {
-    if (!token?.id || !seriesRef.current || isPausedRef.current) return;
+  // Update current candle with token's current_price (SINGLE SOURCE OF TRUTH)
+  const updateCurrentCandle = useCallback((newPrice: number) => {
+    if (!seriesRef.current || lastDataRef.current.length === 0 || newPrice <= 0) return;
 
-    const { data: tokenData } = await supabase
-      .from('tokens')
-      .select('current_price')
-      .eq('id', token.id)
-      .single();
-
-    if (tokenData && lastDataRef.current.length > 0) {
-      const newPrice = parseFloat(String(tokenData.current_price));
-      const lastCandle = { ...lastDataRef.current[lastDataRef.current.length - 1] };
-      
-      lastCandle.close = newPrice;
-      lastCandle.high = Math.max(lastCandle.high, newPrice);
-      lastCandle.low = Math.min(lastCandle.low, newPrice);
-      
-      seriesRef.current.update(lastCandle);
-    }
-  }, [token?.id]);
+    setCurrentPrice(newPrice);
+    
+    const lastCandle = { ...lastDataRef.current[lastDataRef.current.length - 1] };
+    lastCandle.close = newPrice;
+    lastCandle.high = Math.max(lastCandle.high, newPrice);
+    lastCandle.low = Math.min(lastCandle.low, newPrice);
+    
+    seriesRef.current.update(lastCandle);
+  }, []);
 
   // Visibility pause
   useEffect(() => {
@@ -241,34 +234,59 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     };
   }, [loadCandles]);
 
-  // Initial load and realtime
+  // Initial load and realtime subscription to tokens table (SINGLE SOURCE)
   useEffect(() => {
     if (!token?.id) return;
 
     loadCandles(false);
 
-    // Delta refresh every 10s for 1m, 30s for others
-    const refreshInterval = timeframe === '1m' ? 10000 : 30000;
-    const interval = setInterval(() => loadCandles(true), refreshInterval);
+    // Initial price fetch
+    const fetchPrice = async () => {
+      const { data } = await supabase
+        .from('tokens')
+        .select('current_price')
+        .eq('id', token.id)
+        .single();
+      if (data) {
+        updateCurrentCandle(parseFloat(String(data.current_price)));
+      }
+    };
+    fetchPrice();
 
-    // Current candle update every 5s
-    const priceInterval = setInterval(updateCurrentCandle, 5000);
-
-    // Realtime subscription
-    const channel = supabase
-      .channel(`chart:${token.id}:${timeframe}`)
+    // Subscribe to token price changes - SINGLE SOURCE OF TRUTH
+    const tokenChannel = supabase
+      .channel(`token-price:${token.id}`)
       .on('postgres_changes', {
-        event: '*',
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'tokens',
+        filter: `id=eq.${token.id}`,
+      }, (payload) => {
+        const newPrice = parseFloat(String(payload.new.current_price));
+        if (newPrice > 0) {
+          updateCurrentCandle(newPrice);
+        }
+      })
+      .subscribe();
+
+    // Candle refresh on new candles only
+    const candleChannel = supabase
+      .channel(`candles:${token.id}:${timeframe}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
         schema: 'public',
         table: 'candles',
         filter: `token_id=eq.${token.id}`,
       }, () => loadCandles(true))
       .subscribe();
 
+    // Fallback polling every 30 seconds for candle refresh
+    const interval = setInterval(() => loadCandles(true), 30000);
+
     return () => {
       clearInterval(interval);
-      clearInterval(priceInterval);
-      supabase.removeChannel(channel);
+      supabase.removeChannel(tokenChannel);
+      supabase.removeChannel(candleChannel);
     };
   }, [token?.id, timeframe, loadCandles, updateCurrentCandle]);
 
@@ -289,9 +307,16 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
             {tf}
           </button>
         ))}
-        <span className="ml-auto text-[10px] text-muted-foreground">
-          {countdown}
-        </span>
+        <div className="ml-auto flex items-center gap-2">
+          {currentPrice > 0 && (
+            <span className="text-[10px] font-mono text-primary">
+              ${currentPrice.toFixed(8)}
+            </span>
+          )}
+          <span className="text-[10px] text-muted-foreground">
+            {countdown}
+          </span>
+        </div>
         {isLoading && (
           <span className="text-[10px] text-muted-foreground animate-pulse">
             Loading...

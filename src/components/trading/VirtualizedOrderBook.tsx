@@ -18,7 +18,7 @@ interface VirtualizedOrderBookProps {
 const POLLING_INTERVAL = 5000; // 5 seconds
 const THROTTLE_MS = 300; // Throttle UI updates
 
-// Simple order row component (no virtualization - simpler for small lists)
+// Simple order row component
 const OrderRow = memo(({ 
   order,
   type,
@@ -100,7 +100,7 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
     return levels.slice(0, 15); // Max 15 levels each side
   }, []);
 
-  // Load from IndexedDB first, then fetch delta
+  // Load orders only (price comes from realtime subscription)
   const loadOrders = useCallback(async () => {
     if (!token?.id || isPausedRef.current) return;
     
@@ -120,8 +120,8 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
         }
       }
       
-      // Fetch fresh data
-      const [buyRes, sellRes, priceRes] = await Promise.all([
+      // Fetch fresh orders
+      const [buyRes, sellRes] = await Promise.all([
         supabase
           .from('orders')
           .select('price, amount, filled_amount')
@@ -138,35 +138,33 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
           .in('status', ['open', 'partial'])
           .order('price', { ascending: true })
           .limit(50),
-        supabase
-          .from('tokens')
-          .select('current_price')
-          .eq('id', token.id)
-          .single(),
       ]);
       
       const newBids = processOrders(buyRes.data || [], 'buy');
       const newAsks = processOrders(sellRes.data || [], 'sell');
-      const newPrice = priceRes.data ? parseFloat(String(priceRes.data.current_price)) : 0;
       
       setBids(newBids);
       setAsks(newAsks);
-      
-      // Price change animation
-      if (previousPriceRef.current !== 0 && newPrice !== previousPriceRef.current) {
-        setPriceChange(newPrice > previousPriceRef.current ? 'up' : 'down');
-        setTimeout(() => setPriceChange(null), 500);
-      }
-      previousPriceRef.current = newPrice;
-      setLastPrice(newPrice);
       setIsLoading(false);
       
       // Cache for next load
-      await cacheOrderbook(token.id, newBids, newAsks, newPrice);
+      await cacheOrderbook(token.id, newBids, newAsks, lastPrice);
     } catch (error) {
       console.error('OrderBook load error:', error);
     }
-  }, [token?.id, processOrders, isLoading]);
+  }, [token?.id, processOrders, isLoading, lastPrice]);
+
+  // Update price from token changes (SINGLE SOURCE OF TRUTH)
+  const updatePrice = useCallback((newPrice: number) => {
+    if (newPrice <= 0) return;
+    
+    if (previousPriceRef.current !== 0 && newPrice !== previousPriceRef.current) {
+      setPriceChange(newPrice > previousPriceRef.current ? 'up' : 'down');
+      setTimeout(() => setPriceChange(null), 500);
+    }
+    previousPriceRef.current = newPrice;
+    setLastPrice(newPrice);
+  }, []);
 
   // Visibility-based pause
   useEffect(() => {
@@ -185,16 +183,44 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
     };
   }, [loadOrders]);
 
-  // Polling with longer interval
+  // Initial load and subscriptions
   useEffect(() => {
     if (!token?.id) return;
     
     loadOrders();
+    
+    // Initial price fetch
+    const fetchPrice = async () => {
+      const { data } = await supabase
+        .from('tokens')
+        .select('current_price')
+        .eq('id', token.id)
+        .single();
+      if (data) {
+        updatePrice(parseFloat(String(data.current_price)));
+      }
+    };
+    fetchPrice();
+    
     const interval = setInterval(loadOrders, POLLING_INTERVAL);
     
-    // Realtime subscription for delta updates only
-    const channel = supabase
-      .channel(`orderbook:${token.id}`)
+    // Subscribe to TOKEN price changes - SINGLE SOURCE OF TRUTH
+    const tokenChannel = supabase
+      .channel(`orderbook-token:${token.id}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'tokens',
+        filter: `id=eq.${token.id}`,
+      }, (payload) => {
+        const newPrice = parseFloat(String(payload.new.current_price));
+        updatePrice(newPrice);
+      })
+      .subscribe();
+    
+    // Subscribe to order changes for orderbook refresh
+    const ordersChannel = supabase
+      .channel(`orderbook-orders:${token.id}`)
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
@@ -210,9 +236,10 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
     
     return () => {
       clearInterval(interval);
-      supabase.removeChannel(channel);
+      supabase.removeChannel(tokenChannel);
+      supabase.removeChannel(ordersChannel);
     };
-  }, [token?.id, loadOrders]);
+  }, [token?.id, loadOrders, updatePrice]);
 
   if (isLoading && bids.length === 0 && asks.length === 0) {
     return (
@@ -235,7 +262,7 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
       <div className="flex-1 overflow-auto">
         {asks.length > 0 ? (
           <div className="flex flex-col-reverse">
-            {asks.map((order, i) => (
+            {asks.map((order) => (
               <OrderRow key={order.price} order={order} type="ask" onPriceClick={onPriceClick} />
             ))}
           </div>
@@ -246,7 +273,7 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
         )}
       </div>
       
-      {/* Spread / Last Price */}
+      {/* Spread / Last Price - FROM tokens.current_price */}
       <div className={`py-2 text-center font-bold transition-colors duration-300 ${
         priceChange === 'up' ? 'text-success bg-success/10' : 
         priceChange === 'down' ? 'text-destructive bg-destructive/10' : 
@@ -264,7 +291,7 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
       <div className="flex-1 overflow-auto">
         {bids.length > 0 ? (
           <div>
-            {bids.map((order, i) => (
+            {bids.map((order) => (
               <OrderRow key={order.price} order={order} type="bid" onPriceClick={onPriceClick} />
             ))}
           </div>
