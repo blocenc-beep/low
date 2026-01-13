@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback, memo } from "react";
-import { createChart, CandlestickSeries, IChartApi, ISeriesApi, CandlestickData, Time } from 'lightweight-charts';
+import { createChart, IChartApi, ISeriesApi, CandlestickData, Time } from 'lightweight-charts';
 import { supabase } from "@/integrations/supabase/client";
 import { cacheCandles, getCachedCandles, getLatestCachedCandleTimestamp } from "@/lib/indexedDB";
 
@@ -12,7 +12,7 @@ const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1D'];
 export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const seriesRef = useRef<any>(null);
+  const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const [timeframe, setTimeframe] = useState('1m');
   const [isLoading, setIsLoading] = useState(true);
   const [countdown, setCountdown] = useState('');
@@ -82,7 +82,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       handleScale: { mouseWheel: true, pinch: true },
     });
 
-    const series = chart.addSeries(CandlestickSeries, {
+    const series = chart.addCandlestickSeries({
       upColor: 'hsl(142, 76%, 36%)',
       downColor: 'hsl(0, 84%, 60%)',
       borderUpColor: 'hsl(142, 76%, 36%)',
@@ -90,6 +90,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       wickUpColor: 'hsl(142, 76%, 36%)',
       wickDownColor: 'hsl(0, 84%, 60%)',
     });
+
     chartRef.current = chart;
     seriesRef.current = series;
 

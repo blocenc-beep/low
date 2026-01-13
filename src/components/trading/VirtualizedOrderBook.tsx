@@ -1,6 +1,7 @@
 import { memo, useEffect, useState, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
+import { FixedSizeList as List } from 'react-window';
 import { cacheOrderbook, getCachedOrderbook } from "@/lib/indexedDB";
 
 interface OrderLevel {
@@ -20,22 +21,26 @@ const THROTTLE_MS = 300; // Throttle UI updates
 
 // Memoized row component
 const OrderRow = memo(({ 
-  order, 
-  type,
-  onPriceClick
+  data, 
+  index, 
+  style 
 }: { 
-  order: OrderLevel;
-  type: 'bid' | 'ask';
-  onPriceClick?: (price: number) => void;
+  data: { orders: OrderLevel[]; type: 'bid' | 'ask'; onPriceClick?: (price: number) => void }; 
+  index: number; 
+  style: React.CSSProperties;
 }) => {
-  const isBid = type === 'bid';
+  const order = data.orders[index];
+  if (!order) return null;
+  
+  const isBid = data.type === 'bid';
   const bgColor = isBid ? 'bg-success/10' : 'bg-destructive/10';
   const textColor = isBid ? 'text-success' : 'text-destructive';
   
   return (
     <div 
-      className={`flex items-center text-xs cursor-pointer hover:bg-accent/20 transition-colors relative h-6`}
-      onClick={() => onPriceClick?.(order.price)}
+      style={style}
+      className={`flex items-center text-xs cursor-pointer hover:bg-accent/20 transition-colors relative`}
+      onClick={() => data.onPriceClick?.(order.price)}
     >
       {/* Depth bar */}
       <div 
@@ -79,14 +84,14 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
       if (amount <= 0.00000001) return acc;
       
       if (!acc[price]) {
-        acc[price] = { price, amount: 0, total: 0, percent: 0 };
+        acc[price] = { price, amount: 0, total: 0 };
       }
       acc[price].amount += amount;
       acc[price].total = acc[price].price * acc[price].amount;
       return acc;
     }, {} as Record<number, OrderLevel>);
     
-    const levels = Object.values(grouped) as OrderLevel[];
+    const levels = Object.values(grouped);
     
     // Sort: bids descending, asks ascending
     levels.sort((a, b) => side === 'buy' ? b.price - a.price : a.price - b.price);
@@ -222,6 +227,9 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
     );
   }
 
+  const rowHeight = 24;
+  const listHeight = Math.min(180, Math.max(bids.length, asks.length) * rowHeight);
+
   return (
     <div className="h-full flex flex-col text-xs">
       {/* Header */}
@@ -232,11 +240,17 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
       </div>
       
       {/* Asks (reversed for display) */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-hidden">
         {asks.length > 0 ? (
-          [...asks].reverse().map((order, idx) => (
-            <OrderRow key={idx} order={order} type="ask" onPriceClick={onPriceClick} />
-          ))
+          <List
+            height={listHeight}
+            itemCount={asks.length}
+            itemSize={rowHeight}
+            width="100%"
+            itemData={{ orders: [...asks].reverse(), type: 'ask' as const, onPriceClick }}
+          >
+            {OrderRow}
+          </List>
         ) : (
           <div className="h-20 flex items-center justify-center text-muted-foreground">
             No asks
@@ -259,11 +273,17 @@ export const VirtualizedOrderBook = memo(({ token, onPriceClick }: VirtualizedOr
       </div>
       
       {/* Bids */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-hidden">
         {bids.length > 0 ? (
-          bids.map((order, idx) => (
-            <OrderRow key={idx} order={order} type="bid" onPriceClick={onPriceClick} />
-          ))
+          <List
+            height={listHeight}
+            itemCount={bids.length}
+            itemSize={rowHeight}
+            width="100%"
+            itemData={{ orders: bids, type: 'bid' as const, onPriceClick }}
+          >
+            {OrderRow}
+          </List>
         ) : (
           <div className="h-20 flex items-center justify-center text-muted-foreground">
             No bids
