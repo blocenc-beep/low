@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef, memo } from "react";
+import { useEffect, useState, useMemo, useRef, memo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowUp, ArrowDown } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
@@ -17,13 +17,12 @@ interface OrderBookProps {
   userId: string;
 }
 
+const THROTTLE_MS = 500; // Throttle UI updates to 500ms
+
 const OrderBookComponent = ({
   token,
   userId
-}: {
-  token: any;
-  userId: string;
-}) => {
+}: OrderBookProps) => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [lastPrice, setLastPrice] = useState<number>(0);
   const [priceChange, setPriceChange] = useState<"up" | "down" | null>(null);
@@ -31,116 +30,144 @@ const OrderBookComponent = ({
   const [isLoading, setIsLoading] = useState(true);
   const lastPriceRef = useRef<number>(0);
   const priceGlowRef = useRef<HTMLDivElement>(null);
+  const lastUpdateRef = useRef<number>(0);
+  const pendingUpdateRef = useRef<boolean>(false);
+  const isPausedRef = useRef<boolean>(false);
 
-  // Real-time price subscription
-  useEffect(() => {
-    if (!token?.id) return;
-    
-    loadOrders();
-    loadLastPrice();
-
-    // Refresh every 1000ms (optimized from 500ms)
-    const interval = setInterval(() => {
-      loadOrders();
-      loadLastPrice();
-    }, 5000);
-
-    const ordersChannel = supabase.channel(`orders-${token.id}`).on("postgres_changes", {
-      event: "*",
-      schema: "public",
-      table: "orders",
-      filter: `token_id=eq.${token.id}`
-    }, loadOrders).subscribe();
-
-    const tradesChannel = supabase.channel(`trades-live-${token.id}`).on("postgres_changes", {
-      event: "INSERT",
-      schema: "public",
-      table: "trades",
-      filter: `token_id=eq.${token.id}`
-    }, payload => {
-      const newPrice = parseFloat(String(payload.new.price));
-      updatePriceWithAnimation(newPrice);
-      loadOrders();
-    }).subscribe();
-
-    // Token price changes
-    const tokenChannel = supabase.channel(`token-price-${token.id}`).on("postgres_changes", {
-      event: "UPDATE",
-      schema: "public",
-      table: "tokens",
-      filter: `id=eq.${token.id}`
-    }, payload => {
-      const newPrice = parseFloat(String(payload.new.current_price || payload.new.market_price || 0));
-      if (newPrice > 0) {
-        updatePriceWithAnimation(newPrice);
-      }
-    }).subscribe();
-
-    return () => {
-      clearInterval(interval);
-      supabase.removeChannel(ordersChannel);
-      supabase.removeChannel(tradesChannel);
-      supabase.removeChannel(tokenChannel);
-    };
-  }, [token?.id]);
-
-  const updatePriceWithAnimation = (newPrice: number) => {
+  const updatePriceWithAnimation = useCallback((newPrice: number) => {
+    if (newPrice <= 0) return;
     if (lastPriceRef.current > 0 && newPrice !== lastPriceRef.current) {
       setPriceChange(newPrice > lastPriceRef.current ? "up" : "down");
-      setTimeout(() => setPriceChange(null), 1500);
+      setTimeout(() => setPriceChange(null), 1000);
     }
     setLastPrice(newPrice);
     lastPriceRef.current = newPrice;
-  };
+  }, []);
 
-  const loadLastPrice = async () => {
+  const loadOrders = useCallback(async () => {
+    if (!token?.id || isPausedRef.current) return;
+
+    // Throttle updates
+    const now = Date.now();
+    if (now - lastUpdateRef.current < THROTTLE_MS) {
+      if (!pendingUpdateRef.current) {
+        pendingUpdateRef.current = true;
+        setTimeout(() => {
+          pendingUpdateRef.current = false;
+          loadOrders();
+        }, THROTTLE_MS);
+      }
+      return;
+    }
+    lastUpdateRef.current = now;
+
+    try {
+      const { data } = await supabase
+        .from("orders")
+        .select("id, price, amount, filled_amount, side, user_id, is_bot")
+        .eq("token_id", token.id)
+        .in("status", ["open", "partial"])
+        .order("price", { ascending: false })
+        .limit(100);
+
+      if (data) {
+        const mappedOrders = data.map(o => ({
+          id: o.id,
+          price: parseFloat(String(o.price || "0")),
+          amount: parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || "0")),
+          side: o.side as "buy" | "sell",
+          user_id: o.user_id || "",
+          is_bot: o.is_bot || false,
+        })).filter(o => o.amount > 0.00000001);
+
+        setOrders(mappedOrders);
+        setIsLoading(false);
+        
+        const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
+        setUserOrders(userOrderIds);
+      }
+    } catch (error) {
+      console.error("OrderBook load error:", error);
+    }
+  }, [token?.id, userId]);
+
+  // Visibility-based pause
+  useEffect(() => {
+    const handlePause = () => { isPausedRef.current = true; };
+    const handleResume = () => { 
+      isPausedRef.current = false; 
+      loadOrders();
+    };
+    
+    window.addEventListener('pause-subscriptions', handlePause);
+    window.addEventListener('resume-subscriptions', handleResume);
+    
+    return () => {
+      window.removeEventListener('pause-subscriptions', handlePause);
+      window.removeEventListener('resume-subscriptions', handleResume);
+    };
+  }, [loadOrders]);
+
+  // Main subscription effect
+  useEffect(() => {
     if (!token?.id) return;
     
-    // Get latest trade price
-    const { data: latestTrade } = await supabase
-      .from("trades")
-      .select("price")
-      .eq("token_id", token.id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .single();
-
-    if (latestTrade) {
-      const tradePrice = parseFloat(String(latestTrade.price));
-      if (tradePrice > 0 && tradePrice !== lastPriceRef.current) {
-        updatePriceWithAnimation(tradePrice);
+    // Reset state when token changes
+    setOrders([]);
+    setIsLoading(true);
+    lastUpdateRef.current = 0;
+    
+    // Initial load
+    loadOrders();
+    
+    // Fetch initial price from token
+    const fetchPrice = async () => {
+      const { data } = await supabase
+        .from("tokens")
+        .select("current_price")
+        .eq("id", token.id)
+        .single();
+      if (data?.current_price) {
+        updatePriceWithAnimation(parseFloat(String(data.current_price)));
       }
-    }
-  };
+    };
+    fetchPrice();
 
-  const loadOrders = async () => {
-    if (!token?.id) return;
+    // Single realtime channel for all updates
+    const channel = supabase
+      .channel(`orderbook:${token.id}`)
+      // Listen to token price changes (SINGLE SOURCE OF TRUTH)
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "tokens",
+        filter: `id=eq.${token.id}`
+      }, (payload) => {
+        const newPrice = parseFloat(String(payload.new.current_price || 0));
+        if (newPrice > 0) {
+          updatePriceWithAnimation(newPrice);
+        }
+      })
+      // Listen to order changes (INSERT, UPDATE, DELETE)
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "orders",
+        filter: `token_id=eq.${token.id}`
+      }, () => {
+        // Throttled refresh on any order change
+        loadOrders();
+      })
+      .subscribe();
 
-    const { data } = await supabase
-      .from("orders")
-      .select("*")
-      .eq("token_id", token.id)
-      .eq("status", "open")
-      .order("price", { ascending: false })
-      .limit(200);
+    // Fallback polling every 10s (reduced from 5s for cost optimization)
+    const interval = setInterval(loadOrders, 10000);
 
-    if (data) {
-      const mappedOrders = data.map(o => ({
-        id: o.id,
-        price: parseFloat(String(o.price || "0")),
-        amount: parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || "0")),
-        side: o.side as "buy" | "sell",
-        user_id: o.user_id || "",
-        is_bot: o.is_bot || false,
-      })).filter(o => o.amount > 0);
-
-      setOrders(mappedOrders);
-      setIsLoading(false);
-      
-      const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
-      setUserOrders(userOrderIds);
-    }
-  };
+    return () => {
+      clearInterval(interval);
+      supabase.removeChannel(channel);
+    };
+  }, [token?.id, loadOrders, updatePriceWithAnimation]);
 
   // Group orders by price level - limit to 10 rows each side
   const groupedOrders = useMemo(() => {
