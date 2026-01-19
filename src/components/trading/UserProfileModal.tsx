@@ -19,12 +19,12 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
   const [orders, setOrders] = useState<any[]>([]);
   const [stats, setStats] = useState({ totalTrades: 0, winRate: 0, totalPnL: 0 });
   const [activeTab, setActiveTab] = useState<'overview' | 'holdings' | 'orders' | 'history' | 'pnl'>('overview');
-  const [cancelling, setCancelling] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<number | null>(null);
   
   // Cooldown tracker to prevent double refunds
-  const cancelCooldowns = useRef<Record<string, number>>({});
+  const cancelCooldowns = useRef<Record<number, number>>({});
   // Track orders being processed
-  const processingOrders = useRef<Set<string>>(new Set());
+  const processingOrders = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     if (open && userId) {
@@ -86,7 +86,7 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
     }
   };
 
-  const cancelOrder = async (orderId: string) => {
+  const cancelOrder = async (orderId: number) => {
     // Prevent if already processing
     if (processingOrders.current.has(orderId)) {
       toast.warning("Order is being cancelled...");

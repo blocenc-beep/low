@@ -4,7 +4,7 @@ import { ArrowUp, ArrowDown } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 
 interface Order {
-  id: string;
+  id: number;
   price: number;
   amount: number;
   side: "buy" | "sell";
@@ -27,7 +27,7 @@ const OrderBookComponent = ({
   const [orders, setOrders] = useState<Order[]>([]);
   const [lastPrice, setLastPrice] = useState<number>(0);
   const [priceChange, setPriceChange] = useState<"up" | "down" | null>(null);
-  const [userOrders, setUserOrders] = useState<Set<string>>(new Set());
+  const [userOrders, setUserOrders] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const lastPriceRef = useRef<number>(0);
   const priceGlowRef = useRef<HTMLDivElement>(null);

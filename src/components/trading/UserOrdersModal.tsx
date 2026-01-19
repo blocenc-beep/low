@@ -11,7 +11,7 @@ import { X, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 interface UserOrder {
-  id: string;
+  id: number;
   token_id: string;
   side: string;
   order_type: string;
@@ -39,8 +39,8 @@ export const UserOrdersModal = ({
 }) => {
   const [orders, setOrders] = useState<UserOrder[]>([]);
   const [loading, setLoading] = useState(false);
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
-  const cancelCooldowns = useRef<Record<string, number>>({});
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
+  const cancelCooldowns = useRef<Record<number, number>>({});
 
   useEffect(() => {
     if (open && userId) {
@@ -64,7 +64,7 @@ export const UserOrdersModal = ({
     }
   };
 
-  const handleCancelOrder = async (orderId: string) => {
+  const handleCancelOrder = async (orderId: number) => {
     // Prevent double-click - 3 second cooldown per order
     const now = Date.now();
     if (cancelCooldowns.current[orderId] && now - cancelCooldowns.current[orderId] < 3000) {
