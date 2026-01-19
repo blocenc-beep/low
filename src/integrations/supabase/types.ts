@@ -312,7 +312,7 @@ export type Database = {
           amount: number
           created_at: string | null
           filled_amount: number | null
-          id: string
+          id: number
           is_bot: boolean | null
           order_type: string
           price: number | null
@@ -325,7 +325,7 @@ export type Database = {
           amount: number
           created_at?: string | null
           filled_amount?: number | null
-          id?: string
+          id?: never
           is_bot?: boolean | null
           order_type: string
           price?: number | null
@@ -338,7 +338,7 @@ export type Database = {
           amount?: number
           created_at?: string | null
           filled_amount?: number | null
-          id?: string
+          id?: never
           is_bot?: boolean | null
           order_type?: string
           price?: number | null
@@ -537,7 +537,7 @@ export type Database = {
           amount: number
           buyer_id: string | null
           created_at: string | null
-          id: string
+          id: number
           price: number
           seller_id: string | null
           token_id: string | null
@@ -547,7 +547,7 @@ export type Database = {
           amount: number
           buyer_id?: string | null
           created_at?: string | null
-          id?: string
+          id?: never
           price: number
           seller_id?: string | null
           token_id?: string | null
@@ -557,7 +557,7 @@ export type Database = {
           amount?: number
           buyer_id?: string | null
           created_at?: string | null
-          id?: string
+          id?: never
           price?: number
           seller_id?: string | null
           token_id?: string | null
@@ -629,18 +629,30 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      atomic_match_order: {
-        Args: {
-          p_amount: number
-          p_order_id: string
-          p_order_type: string
-          p_price: number
-          p_side: string
-          p_token_id: string
-          p_user_id: string
-        }
-        Returns: Json
-      }
+      atomic_match_order:
+        | {
+            Args: {
+              p_amount: number
+              p_order_id: string
+              p_order_type: string
+              p_price: number
+              p_side: string
+              p_token_id: string
+              p_user_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_amount: number
+              p_order_type: string
+              p_price: number
+              p_side: string
+              p_token_id: string
+              p_user_id: string
+            }
+            Returns: Json
+          }
       initialize_market_makers: {
         Args: {
           p_initial_price: number
