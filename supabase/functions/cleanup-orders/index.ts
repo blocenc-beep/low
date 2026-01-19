@@ -6,139 +6,109 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-/**
- * CLEANUP ORDERS
- * 
- * Auto-cleanup function to delete:
- * 1. All filled/cancelled orders (immediately)
- * 2. Old bot orders (keep only recent ones)
- * 3. Old trades (keep only last 300 per token)
- * 4. Old candles (keep only last 500 per timeframe)
- * 
- * Run via pg_cron every hour to keep database size minimal.
- */
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
-  const supabase = createClient(
+  const supabaseClient = createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
   );
 
   try {
     console.log('[Cleanup] Starting aggressive cleanup...');
-    
-    let deletedOrdersCount = 0;
-    let deletedTradesCount = 0;
-    let deletedCandlesCount = 0;
 
-    // 1. Delete ALL filled/cancelled orders immediately
-    const { data: deletedOrders, error: deleteError } = await supabase
+    // 1. Delete ALL filled/cancelled orders immediately (no time limit)
+    const { data: deletedOrders, error: deleteError } = await supabaseClient
       .from('orders')
       .delete()
       .in('status', ['filled', 'cancelled'])
       .select('id');
 
-    if (!deleteError && deletedOrders) {
-      deletedOrdersCount += deletedOrders.length;
-      console.log(`[Cleanup] Deleted ${deletedOrders.length} filled/cancelled orders`);
+    if (deleteError) {
+      console.error('Error deleting completed orders:', deleteError);
+    } else {
+      console.log(`[Cleanup] Deleted ${deletedOrders?.length || 0} completed orders`);
     }
 
-    // 2. Delete old bot orders (older than 10 minutes)
-    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-    const { data: oldBotOrders } = await supabase
-      .from('orders')
-      .delete()
-      .eq('is_bot', true)
-      .lt('created_at', tenMinutesAgo)
-      .select('id');
-    
-    if (oldBotOrders) {
-      deletedOrdersCount += oldBotOrders.length;
-      console.log(`[Cleanup] Deleted ${oldBotOrders.length} old bot orders`);
-    }
-
-    // 3. For each token, keep only last 100 open orders per side
-    const { data: tokens } = await supabase.from('tokens').select('id');
+    // 2. For each token, keep only last 150 open orders per side
+    const { data: tokens } = await supabaseClient.from('tokens').select('id');
     
     if (tokens) {
       for (const token of tokens) {
         // Cleanup excess buy orders
-        const { data: buyOrders } = await supabase
+        const { data: buyOrders } = await supabaseClient
           .from('orders')
           .select('id')
           .eq('token_id', token.id)
           .eq('side', 'buy')
-          .in('status', ['open', 'partial'])
+          .eq('status', 'open')
           .order('created_at', { ascending: false });
 
-        if (buyOrders && buyOrders.length > 100) {
-          const idsToDelete = buyOrders.slice(100).map(o => o.id);
-          await supabase.from('orders').delete().in('id', idsToDelete);
-          deletedOrdersCount += idsToDelete.length;
+        if (buyOrders && buyOrders.length > 150) {
+          const idsToDelete = buyOrders.slice(150).map(o => o.id);
+          await supabaseClient.from('orders').delete().in('id', idsToDelete);
+          console.log(`[Cleanup] Deleted ${idsToDelete.length} excess buy orders for token ${token.id}`);
         }
 
         // Cleanup excess sell orders
-        const { data: sellOrders } = await supabase
+        const { data: sellOrders } = await supabaseClient
           .from('orders')
           .select('id')
           .eq('token_id', token.id)
           .eq('side', 'sell')
-          .in('status', ['open', 'partial'])
+          .eq('status', 'open')
           .order('created_at', { ascending: false });
 
-        if (sellOrders && sellOrders.length > 100) {
-          const idsToDelete = sellOrders.slice(100).map(o => o.id);
-          await supabase.from('orders').delete().in('id', idsToDelete);
-          deletedOrdersCount += idsToDelete.length;
+        if (sellOrders && sellOrders.length > 150) {
+          const idsToDelete = sellOrders.slice(150).map(o => o.id);
+          await supabaseClient.from('orders').delete().in('id', idsToDelete);
+          console.log(`[Cleanup] Deleted ${idsToDelete.length} excess sell orders for token ${token.id}`);
         }
 
-        // 4. Cleanup old trades - keep only last 300 per token
-        const { data: trades } = await supabase
+        // 3. Cleanup old trades - keep only last 300 per token
+        const { data: trades } = await supabaseClient
           .from('trades')
           .select('id')
           .eq('token_id', token.id)
-          .order('id', { ascending: false });
+          .order('created_at', { ascending: false });
 
         if (trades && trades.length > 300) {
           const tradeIdsToDelete = trades.slice(300).map(t => t.id);
-          await supabase.from('trades').delete().in('id', tradeIdsToDelete);
-          deletedTradesCount += tradeIdsToDelete.length;
+          await supabaseClient.from('trades').delete().in('id', tradeIdsToDelete);
+          console.log(`[Cleanup] Deleted ${tradeIdsToDelete.length} old trades for token ${token.id}`);
         }
+      }
+    }
 
-        // 5. Cleanup old candles (keep last 500 per token per timeframe)
-        const timeframes = ['1m', '5m', '15m', '1h', '4h', '1D'];
+    // 4. Cleanup old candles (keep last 2000 per token per timeframe)
+    const timeframes = ['1m', '5m', '15m', '1h', '4h', '1D'];
+    if (tokens) {
+      for (const token of tokens) {
         for (const tf of timeframes) {
-          const { data: candles } = await supabase
+          const { data: candles } = await supabaseClient
             .from('candles')
             .select('id')
             .eq('token_id', token.id)
             .eq('timeframe', tf)
             .order('timestamp', { ascending: false });
 
-          if (candles && candles.length > 500) {
-            const idsToDelete = candles.slice(500).map(c => c.id);
-            await supabase.from('candles').delete().in('id', idsToDelete);
-            deletedCandlesCount += idsToDelete.length;
+          if (candles && candles.length > 2000) {
+            const idsToDelete = candles.slice(2000).map(c => c.id);
+            await supabaseClient.from('candles').delete().in('id', idsToDelete);
           }
         }
       }
     }
 
-    console.log(`[Cleanup] Complete - Orders: ${deletedOrdersCount}, Trades: ${deletedTradesCount}, Candles: ${deletedCandlesCount}`);
+    console.log('[Cleanup] Completed successfully');
 
-    return new Response(JSON.stringify({ 
-      success: true,
-      deleted_orders: deletedOrdersCount,
-      deleted_trades: deletedTradesCount,
-      deleted_candles: deletedCandlesCount,
-    }), {
+    return new Response(JSON.stringify({ success: true }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (error) {
-    console.error('[Cleanup] Error:', error);
+    console.error('Error cleaning orders:', error);
     return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500,

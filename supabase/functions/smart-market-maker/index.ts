@@ -18,17 +18,6 @@ interface MarketMakerBot {
   defensive_mode: boolean;
 }
 
-/**
- * SMART MARKET MAKER
- * 
- * This bot ONLY places orders into the orders table with is_bot: true.
- * It does NOT execute trades directly - trades happen via the trading-engine.
- * 
- * Flow:
- * 1. Bot places buy/sell orders → orders table
- * 2. trading-engine function matches orders → creates trades
- * 3. Trades update token price → candle-generator creates candles
- */
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -40,8 +29,6 @@ serve(async (req) => {
   );
 
   try {
-    console.log('[Smart MM] Starting market maker cycle...');
-    
     // Get all active tokens
     const { data: tokens } = await supabase.from('tokens').select('*').eq('status', 'listed');
     
@@ -52,7 +39,7 @@ serve(async (req) => {
     }
 
     let totalOrdersPlaced = 0;
-    let matchingTriggered = 0;
+    let washTradesExecuted = 0;
 
     for (const token of tokens) {
       // Get market maker bots for this token
@@ -67,41 +54,52 @@ serve(async (req) => {
       const currentPrice = parseFloat(String(token.current_price || 0.01));
       const midPrice = currentPrice;
 
-      // Clear old bot orders first (only stale ones)
-      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+      // Check last trade time for wash trading
+      const { data: lastTrade } = await supabase
+        .from('trades')
+        .select('created_at')
+        .eq('token_id', token.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .single();
+
+      const lastTradeTime = lastTrade ? new Date(lastTrade.created_at).getTime() : 0;
+      const timeSinceLastTrade = Date.now() - lastTradeTime;
+      const needsWashTrade = timeSinceLastTrade > 30000; // 30 seconds
+
+      // Clear old bot orders first
       await supabase
         .from('orders')
         .delete()
         .eq('token_id', token.id)
         .eq('is_bot', true)
-        .in('status', ['open', 'partial'])
-        .lt('created_at', fiveMinutesAgo);
+        .in('status', ['open', 'partial']);
 
       // PYRAMID STRATEGY: Place orders at different levels
       for (const bot of bots as MarketMakerBot[]) {
         const tokenBalance = parseFloat(String(bot.token_balance));
         const usdtBalance = parseFloat(String(bot.usdt_balance));
         
-        // Minimum $100 per order for clean orderbook
-        if (usdtBalance < 100 && tokenBalance * midPrice < 100) continue;
+        if (tokenBalance < 0.01 && usdtBalance < 1) continue;
 
         // Calculate inventory ratio
         const tokenValue = tokenBalance * midPrice;
         const totalValue = tokenValue + usdtBalance;
         const inventoryRatio = totalValue > 0 ? tokenValue / totalValue : 0.5;
 
-        // Determine spread based on defensive mode
+        // Check for defensive mode (lost >30% in 1 minute)
         const isDefensive = bot.defensive_mode;
-        
-        // PYRAMID ORDER LEVELS - Only place a few orders to reduce orderbook clutter
-        const orderLevels = isDefensive ? [
-          { spread: 0.02, sizePercent: 0.3, label: 'mid' },
-          { spread: 0.05, sizePercent: 0.7, label: 'wall' },
-        ] : [
-          { spread: 0.003, sizePercent: 0.1, label: 'tight' },
-          { spread: 0.008, sizePercent: 0.2, label: 'near' },
-          { spread: 0.02, sizePercent: 0.3, label: 'mid' },
-          { spread: 0.05, sizePercent: 0.4, label: 'wall' },
+
+        // Determine spread based on mode
+        const baseSpread = isDefensive ? 0.03 : 0.005; // 3% defensive, 0.5% normal
+
+        // PYRAMID ORDER LEVELS
+        const orderLevels = [
+          { spread: 0.002, sizePercent: 0.05, label: 'tight' },     // 0.2% spread, 5% size
+          { spread: 0.005, sizePercent: 0.10, label: 'near' },      // 0.5% spread, 10% size
+          { spread: 0.01, sizePercent: 0.15, label: 'mid' },        // 1% spread, 15% size
+          { spread: 0.02, sizePercent: 0.25, label: 'far' },        // 2% spread, 25% size
+          { spread: 0.05, sizePercent: 0.45, label: 'wall' },       // 5% spread, 45% size (WALL)
         ];
 
         for (const level of orderLevels) {
@@ -111,78 +109,112 @@ serve(async (req) => {
           
           if (inventoryRatio > 0.6) {
             // Too many tokens, lower sell price to offload
-            sellPriceAdjust = -0.003 * (inventoryRatio - 0.5);
+            sellPriceAdjust = -0.002 * (inventoryRatio - 0.5);
           } else if (inventoryRatio < 0.4) {
             // Too much USDT, raise buy price to acquire tokens
-            buyPriceAdjust = 0.003 * (0.5 - inventoryRatio);
+            buyPriceAdjust = 0.002 * (0.5 - inventoryRatio);
           }
 
-          const actualSpread = level.spread;
-          const actualSize = level.sizePercent;
+          const actualSpread = isDefensive ? level.spread * 2 : level.spread;
+          const actualSize = isDefensive ? level.sizePercent * 0.5 : level.sizePercent;
 
           // BUY ORDER (BID)
           const buyPrice = midPrice * (1 - actualSpread + buyPriceAdjust);
           const buyAmount = (usdtBalance * actualSize) / buyPrice;
-          const buyTotal = buyAmount * buyPrice;
           
-          // Minimum $100 per order
-          if (buyTotal >= 100 && usdtBalance >= buyTotal) {
-            const { error } = await supabase.from('orders').insert({
+          if (buyAmount >= 0.01 && usdtBalance >= buyAmount * buyPrice) {
+            await supabase.from('orders').insert({
               user_id: bot.id,
               token_id: token.id,
               side: 'buy',
               order_type: 'limit',
               price: buyPrice,
               amount: buyAmount,
-              filled_amount: 0,
               is_bot: true,
               status: 'open',
             });
-            if (!error) totalOrdersPlaced++;
+            totalOrdersPlaced++;
           }
 
           // SELL ORDER (ASK)
           const sellPrice = midPrice * (1 + actualSpread + sellPriceAdjust);
           const sellAmount = tokenBalance * actualSize;
-          const sellTotal = sellAmount * sellPrice;
           
-          // Minimum $100 per order
-          if (sellTotal >= 100 && tokenBalance >= sellAmount) {
-            const { error } = await supabase.from('orders').insert({
+          if (sellAmount >= 0.01 && tokenBalance >= sellAmount) {
+            await supabase.from('orders').insert({
               user_id: bot.id,
               token_id: token.id,
               side: 'sell',
               order_type: 'limit',
               price: sellPrice,
               amount: sellAmount,
-              filled_amount: 0,
               is_bot: true,
               status: 'open',
             });
-            if (!error) totalOrdersPlaced++;
+            totalOrdersPlaced++;
           }
         }
 
         // Update inventory ratio in DB
         await supabase
           .from('market_maker_bots')
-          .update({ inventory_ratio: inventoryRatio, last_trade_at: new Date().toISOString() })
+          .update({ inventory_ratio: inventoryRatio })
           .eq('id', bot.id);
       }
 
-      // TRIGGER ORDER MATCHING via trading-engine
-      // This ensures bot orders get matched with each other or with user orders
-      try {
-        const { data: matchResult, error: matchError } = await supabase.functions.invoke('trading-engine', {
-          body: { token_id: token.id }
-        });
+      // CONTROLLED WASH TRADING (if no real trades for 30s)
+      if (needsWashTrade && bots.length >= 2) {
+        const bot1 = bots[0] as MarketMakerBot;
+        const bot2 = bots[1] as MarketMakerBot;
         
-        if (!matchError && matchResult) {
-          matchingTriggered++;
-          console.log(`[Smart MM] Trading engine triggered for ${token.symbol}`);
+        // Small wash trade amount (0.1-1% of average balance)
+        const washAmount = Math.min(
+          parseFloat(String(bot1.token_balance)) * 0.005,
+          parseFloat(String(bot2.usdt_balance)) / midPrice * 0.005
+        );
+        
+        if (washAmount >= 0.01) {
+          // Slight random price variation to create natural movement
+          const washPrice = midPrice * (1 + (Math.random() - 0.5) * 0.002);
+          
+          // Insert wash trade
+          await supabase.from('trades').insert({
+            token_id: token.id,
+            buyer_id: bot1.id,
+            seller_id: bot2.id,
+            price: washPrice,
+            amount: washAmount,
+            total: washAmount * washPrice,
+          });
+
+          // Update token price
+          await supabase
+            .from('tokens')
+            .update({ 
+              current_price: washPrice,
+              volume_24h: parseFloat(String(token.volume_24h || 0)) + washAmount * washPrice,
+            })
+            .eq('id', token.id);
+
+          // Transfer between bots
+          await supabase
+            .from('market_maker_bots')
+            .update({ 
+              token_balance: parseFloat(String(bot1.token_balance)) + washAmount,
+              usdt_balance: parseFloat(String(bot1.usdt_balance)) - washAmount * washPrice,
+            })
+            .eq('id', bot1.id);
+
+          await supabase
+            .from('market_maker_bots')
+            .update({ 
+              token_balance: parseFloat(String(bot2.token_balance)) - washAmount,
+              usdt_balance: parseFloat(String(bot2.usdt_balance)) + washAmount * washPrice,
+            })
+            .eq('id', bot2.id);
+
+          washTradesExecuted++;
         }
-      } catch (e) {
-        console.log(`[Smart MM] Could not trigger trading-engine: ${e}`);
       }
 
       // ANTI-DRAIN: Check for rapid losses
@@ -202,20 +234,28 @@ serve(async (req) => {
           const lossPercent = tokenBalance > 0 ? totalSold / (tokenBalance + totalSold) : 0;
           
           if (lossPercent > 0.3) {
-            await supabase.from('market_maker_bots').update({ defensive_mode: true }).eq('id', bot.id);
+            // Switch to defensive mode
+            await supabase
+              .from('market_maker_bots')
+              .update({ defensive_mode: true })
+              .eq('id', bot.id);
           } else if (bot.defensive_mode && lossPercent < 0.1) {
-            await supabase.from('market_maker_bots').update({ defensive_mode: false }).eq('id', bot.id);
+            // Exit defensive mode
+            await supabase
+              .from('market_maker_bots')
+              .update({ defensive_mode: false })
+              .eq('id', bot.id);
           }
         }
       }
     }
 
-    console.log(`[Smart MM] Placed ${totalOrdersPlaced} orders, triggered ${matchingTriggered} matching cycles`);
+    console.log(`[Smart MM] Placed ${totalOrdersPlaced} orders, ${washTradesExecuted} wash trades`);
 
     return new Response(JSON.stringify({ 
       success: true, 
       orders_placed: totalOrdersPlaced,
-      matching_triggered: matchingTriggered,
+      wash_trades: washTradesExecuted,
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });

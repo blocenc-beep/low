@@ -133,10 +133,10 @@ const OrderBookComponent = ({
     };
     fetchPrice();
 
-    // SINGLE COMBINED CHANNEL for all realtime updates
+    // Single realtime channel for all updates
     const channel = supabase
       .channel(`orderbook:${token.id}`)
-      // Token price changes (SINGLE SOURCE OF TRUTH)
+      // Listen to token price changes (SINGLE SOURCE OF TRUTH)
       .on("postgres_changes", {
         event: "UPDATE",
         schema: "public",
@@ -148,21 +148,7 @@ const OrderBookComponent = ({
           updatePriceWithAnimation(newPrice);
         }
       })
-      // ALSO listen to trades for instant price updates
-      .on("postgres_changes", {
-        event: "INSERT",
-        schema: "public",
-        table: "trades",
-        filter: `token_id=eq.${token.id}`
-      }, (payload) => {
-        const tradePrice = parseFloat(String(payload.new.price || 0));
-        if (tradePrice > 0) {
-          updatePriceWithAnimation(tradePrice);
-        }
-        // Also refresh orders after a trade
-        loadOrders();
-      })
-      // Order changes (INSERT, UPDATE, DELETE)
+      // Listen to order changes (INSERT, UPDATE, DELETE)
       .on("postgres_changes", {
         event: "*",
         schema: "public",
