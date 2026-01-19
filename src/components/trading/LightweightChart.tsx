@@ -234,13 +234,13 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     };
   }, [loadCandles]);
 
-  // Initial load and realtime subscription to tokens table (SINGLE SOURCE)
+  // Initial load and realtime subscriptions
   useEffect(() => {
     if (!token?.id) return;
 
     loadCandles(false);
 
-    // Initial price fetch
+    // Initial price fetch from token
     const fetchPrice = async () => {
       const { data } = await supabase
         .from('tokens')
@@ -253,9 +253,10 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     };
     fetchPrice();
 
-    // Subscribe to token price changes - SINGLE SOURCE OF TRUTH
-    const tokenChannel = supabase
-      .channel(`token-price:${token.id}`)
+    // SINGLE COMBINED CHANNEL for all realtime updates
+    const channel = supabase
+      .channel(`chart:${token.id}:${timeframe}`)
+      // Token price changes - SINGLE SOURCE OF TRUTH
       .on('postgres_changes', {
         event: 'UPDATE',
         schema: 'public',
@@ -267,13 +268,21 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
           updateCurrentCandle(newPrice);
         }
       })
-      .subscribe();
-
-    // Candle refresh on new candles only
-    const candleChannel = supabase
-      .channel(`candles:${token.id}:${timeframe}`)
+      // ALSO listen to trades for instant price updates
       .on('postgres_changes', {
         event: 'INSERT',
+        schema: 'public',
+        table: 'trades',
+        filter: `token_id=eq.${token.id}`,
+      }, (payload) => {
+        const tradePrice = parseFloat(String(payload.new.price));
+        if (tradePrice > 0) {
+          updateCurrentCandle(tradePrice);
+        }
+      })
+      // Candle refresh on new candles
+      .on('postgres_changes', {
+        event: '*',
         schema: 'public',
         table: 'candles',
         filter: `token_id=eq.${token.id}`,
@@ -285,8 +294,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
 
     return () => {
       clearInterval(interval);
-      supabase.removeChannel(tokenChannel);
-      supabase.removeChannel(candleChannel);
+      supabase.removeChannel(channel);
     };
   }, [token?.id, timeframe, loadCandles, updateCurrentCandle]);
 
