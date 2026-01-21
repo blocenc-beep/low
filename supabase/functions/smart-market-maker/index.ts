@@ -54,7 +54,19 @@ serve(async (req) => {
       const currentPrice = parseFloat(String(token.current_price || 0.01));
       const midPrice = currentPrice;
 
+      // GET TOKEN-SPECIFIC ALGORITHM CONFIG
+      const algoConfig = (token.algorithm_config as any) || {};
+      const spreadMultiplier = algoConfig.spread_multiplier || 1.0;
+      const volatilityFactor = algoConfig.volatility_factor || 1.0;
+      const botAggression = algoConfig.bot_aggression || 1.0;
+      const liquidityDepth = algoConfig.liquidity_depth || 1.0;
+      const trendBias = algoConfig.trend_bias || 0;
+      
+      // Use token-specific order levels or defaults
+      const customLevels = algoConfig.order_levels || null;
+
       // Check last trade time for wash trading
+      const washInterval = (algoConfig.wash_trade_interval || 30) * 1000;
       const { data: lastTrade } = await supabase
         .from('trades')
         .select('created_at')
@@ -65,7 +77,7 @@ serve(async (req) => {
 
       const lastTradeTime = lastTrade ? new Date(lastTrade.created_at).getTime() : 0;
       const timeSinceLastTrade = Date.now() - lastTradeTime;
-      const needsWashTrade = timeSinceLastTrade > 30000; // 30 seconds
+      const needsWashTrade = timeSinceLastTrade > washInterval;
 
       // Clear old bot orders first
       await supabase
@@ -75,7 +87,17 @@ serve(async (req) => {
         .eq('is_bot', true)
         .in('status', ['open', 'partial']);
 
-      // PYRAMID STRATEGY: Place orders at different levels
+      // PYRAMID STRATEGY with TOKEN-SPECIFIC LEVELS
+      const defaultLevels = [
+        { spread: 0.002, sizePercent: 0.05, label: 'tight' },
+        { spread: 0.005, sizePercent: 0.10, label: 'near' },
+        { spread: 0.01, sizePercent: 0.15, label: 'mid' },
+        { spread: 0.02, sizePercent: 0.25, label: 'far' },
+        { spread: 0.05, sizePercent: 0.45, label: 'wall' },
+      ];
+      
+      const orderLevels = customLevels || defaultLevels;
+
       for (const bot of bots as MarketMakerBot[]) {
         const tokenBalance = parseFloat(String(bot.token_balance));
         const usdtBalance = parseFloat(String(bot.usdt_balance));
@@ -90,33 +112,24 @@ serve(async (req) => {
         // Check for defensive mode (lost >30% in 1 minute)
         const isDefensive = bot.defensive_mode;
 
-        // Determine spread based on mode
-        const baseSpread = isDefensive ? 0.03 : 0.005; // 3% defensive, 0.5% normal
-
-        // PYRAMID ORDER LEVELS
-        const orderLevels = [
-          { spread: 0.002, sizePercent: 0.05, label: 'tight' },     // 0.2% spread, 5% size
-          { spread: 0.005, sizePercent: 0.10, label: 'near' },      // 0.5% spread, 10% size
-          { spread: 0.01, sizePercent: 0.15, label: 'mid' },        // 1% spread, 15% size
-          { spread: 0.02, sizePercent: 0.25, label: 'far' },        // 2% spread, 25% size
-          { spread: 0.05, sizePercent: 0.45, label: 'wall' },       // 5% spread, 45% size (WALL)
-        ];
+        // Determine spread based on mode AND token-specific config
+        const baseSpread = isDefensive ? 0.03 : 0.005;
+        const tokenSpread = baseSpread * spreadMultiplier;
 
         for (const level of orderLevels) {
-          // INVENTORY BALANCING
-          let buyPriceAdjust = 0;
-          let sellPriceAdjust = 0;
+          // INVENTORY BALANCING with trend bias
+          let buyPriceAdjust = trendBias * 0.002;
+          let sellPriceAdjust = -trendBias * 0.002;
           
           if (inventoryRatio > 0.6) {
-            // Too many tokens, lower sell price to offload
-            sellPriceAdjust = -0.002 * (inventoryRatio - 0.5);
+            sellPriceAdjust -= 0.002 * (inventoryRatio - 0.5);
           } else if (inventoryRatio < 0.4) {
-            // Too much USDT, raise buy price to acquire tokens
-            buyPriceAdjust = 0.002 * (0.5 - inventoryRatio);
+            buyPriceAdjust += 0.002 * (0.5 - inventoryRatio);
           }
 
-          const actualSpread = isDefensive ? level.spread * 2 : level.spread;
-          const actualSize = isDefensive ? level.sizePercent * 0.5 : level.sizePercent;
+          // Apply token-specific multipliers
+          const actualSpread = (isDefensive ? level.spread * 2 : level.spread) * spreadMultiplier;
+          const actualSize = (isDefensive ? level.sizePercent * 0.5 : level.sizePercent) * liquidityDepth * botAggression;
 
           // BUY ORDER (BID)
           const buyPrice = midPrice * (1 - actualSpread + buyPriceAdjust);

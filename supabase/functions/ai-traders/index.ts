@@ -198,26 +198,58 @@ serve(async (req) => {
 
     console.log(`[AI Traders] ${botUsers.length} bots active (max 100)`);
 
-    // Process each token
     for (const token of tokens) {
       const currentPrice = parseFloat(String(token.current_price || token.market_price || 0.01));
       const marketCap = parseFloat(String(token.market_cap || 0));
       const circulatingSupply = parseFloat(String(token.circulating_supply || 0));
       
-      console.log(`[AI Traders] Processing ${token.symbol}, price: ${currentPrice.toFixed(8)}`);
+      // GET TOKEN-SPECIFIC ALGORITHM CONFIG
+      const algoConfig = (token.algorithm_config as any) || {};
+      const spreadMultiplier = algoConfig.spread_multiplier || 1.0;
+      const volatilityFactor = algoConfig.volatility_factor || 1.0;
+      const botAggression = algoConfig.bot_aggression || 1.0;
+      const tradeFrequency = algoConfig.trade_frequency || 1.0;
+      const tierDistribution = algoConfig.tier_distribution || null;
+      const orderSizeMultipliers = algoConfig.order_size_multipliers || null;
+      
+      console.log(`[AI Traders] Processing ${token.symbol}, price: ${currentPrice.toFixed(8)}, algo: ${algoConfig.algorithm_version || 'default'}`);
+
+      // Create token-specific bot config if available
+      const tokenBotConfig: BotConfig = {
+        ...botConfig,
+        whale_percent: tierDistribution?.whale_percent ?? botConfig.whale_percent,
+        big_trader_percent: tierDistribution?.big_percent ?? botConfig.big_trader_percent,
+        mid_trader_percent: tierDistribution?.mid_percent ?? botConfig.mid_trader_percent,
+        small_trader_percent: tierDistribution?.small_percent ?? botConfig.small_trader_percent,
+      };
+
+      // Token-specific tier getter
+      const getTokenTraderTier = () => {
+        const roll = Math.random() * 100;
+        const baseTier = getTraderTier(tokenBotConfig);
+        
+        // Apply order size multipliers
+        if (orderSizeMultipliers) {
+          const multiplier = orderSizeMultipliers[baseTier.tier as keyof typeof orderSizeMultipliers] || 1.0;
+          return {
+            ...baseTier,
+            minUsd: baseTier.minUsd * multiplier,
+            maxUsd: baseTier.maxUsd * multiplier,
+          };
+        }
+        return baseTier;
+      };
 
       // VIRTUAL holdings system - no database rows
-      // Randomly assign virtual holdings to bots for this token
       for (const bot of botUsers) {
         const vBalance = getVirtualBalance(bot.id);
         if (!vBalance.tokens.has(token.id) && Math.random() > 0.5) {
-          // Randomly give bots some tokens to trade with
           const amount = (circulatingSupply * 0.001 * Math.random());
           vBalance.tokens.set(token.id, { amount, buyPrice: currentPrice });
         }
       }
 
-      // Get existing open orders (limit to reduce DB load)
+      // Get existing open orders
       const { data: existingOrders } = await supabaseClient
         .from('orders')
         .select('id, user_id, price, amount, side, is_bot, filled_amount')
@@ -230,9 +262,10 @@ serve(async (req) => {
       const buyOrders = botOrders.filter(o => o.side === 'buy');
       const sellOrders = botOrders.filter(o => o.side === 'sell');
 
-      // Create FEWER orders with TIGHT spreads - COST OPTIMIZED
-      const targetBuyOrders = 20 + Math.floor(Math.random() * 20);  // Reduced from 60-100
-      const targetSellOrders = 20 + Math.floor(Math.random() * 20);
+      // Adjust target orders based on liquidity depth
+      const liquidityDepth = algoConfig.liquidity_depth || 1.0;
+      const targetBuyOrders = Math.floor((20 + Math.floor(Math.random() * 20)) * liquidityDepth);
+      const targetSellOrders = Math.floor((20 + Math.floor(Math.random() * 20)) * liquidityDepth);
       
       const neededBuys = Math.max(0, targetBuyOrders - buyOrders.length);
       const neededSells = Math.max(0, targetSellOrders - sellOrders.length);
@@ -240,12 +273,14 @@ serve(async (req) => {
       if (neededBuys > 0 || neededSells > 0) {
         const ordersToCreate = [];
         
-        // Create buy orders with tight spread
-        for (let i = 0; i < Math.min(neededBuys, 10); i++) {  // Max 10 per cycle
+        // Create buy orders with TOKEN-SPECIFIC spread
+        for (let i = 0; i < Math.min(neededBuys, 10); i++) {
           const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
-          const tier = getTraderTier(botConfig);
+          const tier = getTokenTraderTier();
           
-          const spread = 0.001 + (Math.random() * 0.01);  // 0.1% - 1% spread
+          // Apply spread multiplier from algorithm config
+          const baseSpread = 0.001 + (Math.random() * 0.01);
+          const spread = baseSpread * spreadMultiplier;
           const orderPrice = currentPrice * (1 - spread);
           
           const usdValue = tier.minUsd + Math.random() * (tier.maxUsd - tier.minUsd);
@@ -263,17 +298,18 @@ serve(async (req) => {
           });
         }
         
-        // Create sell orders
-        for (let i = 0; i < Math.min(neededSells, 10); i++) {  // Max 10 per cycle
+        // Create sell orders with TOKEN-SPECIFIC spread
+        for (let i = 0; i < Math.min(neededSells, 10); i++) {
           const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
           const vBalance = getVirtualBalance(bot.id);
           const holding = vBalance.tokens.get(token.id);
           
           if (!holding || holding.amount <= 0) continue;
           
-          const tier = getTraderTier(botConfig);
+          const tier = getTokenTraderTier();
           
-          const spread = 0.001 + (Math.random() * 0.01);
+          const baseSpread = 0.001 + (Math.random() * 0.01);
+          const spread = baseSpread * spreadMultiplier;
           const orderPrice = currentPrice * (1 + spread);
           
           const usdValue = tier.minUsd + Math.random() * (tier.maxUsd - tier.minUsd);
@@ -298,11 +334,12 @@ serve(async (req) => {
         }
       }
 
-      // Update a FEW existing bot orders with new prices
-      const ordersToUpdate = botOrders.slice(0, 10);  // Reduced from 50
+      // Update existing bot orders with TOKEN-SPECIFIC spread
+      const ordersToUpdate = botOrders.slice(0, 10);
       for (const order of ordersToUpdate) {
         const isAsk = order.side === 'sell';
-        const spread = 0.0005 + (Math.random() * 0.005);
+        const baseSpread = 0.0005 + (Math.random() * 0.005);
+        const spread = baseSpread * spreadMultiplier;
         const newPrice = isAsk 
           ? currentPrice * (1 + spread)
           : currentPrice * (1 - spread);
@@ -310,12 +347,14 @@ serve(async (req) => {
         await supabaseClient.from('orders').update({ price: newPrice }).eq('id', order.id);
       }
 
-      // Execute FEWER trades between bots - COST OPTIMIZED
-      const numTrades = botConfig.trades_per_cycle_min + Math.floor(Math.random() * (botConfig.trades_per_cycle_max - botConfig.trades_per_cycle_min + 1));
+      // Execute trades with TOKEN-SPECIFIC volatility and trend bias
+      const trendBias = algoConfig.trend_bias || 0;
+      const adjustedTradesPerCycle = Math.floor(tokenBotConfig.trades_per_cycle_max * tradeFrequency);
+      const numTrades = tokenBotConfig.trades_per_cycle_min + Math.floor(Math.random() * (adjustedTradesPerCycle - tokenBotConfig.trades_per_cycle_min + 1));
       const tradesCreated: any[] = [];
       let lastTradePrice = currentPrice;
       
-      for (let t = 0; t < Math.min(numTrades, 10); t++) {  // Max 10 trades per cycle
+      for (let t = 0; t < Math.min(numTrades, 10); t++) {
         const buyerBot = botUsers[Math.floor(Math.random() * botUsers.length)];
         const sellerBot = botUsers[Math.floor(Math.random() * botUsers.length)];
         
@@ -330,12 +369,13 @@ serve(async (req) => {
         
         if (!canBuy || !canSell) continue;
         
-        // Small price movement
-        const direction = Math.random() > 0.5 ? 1 : -1;
-        const priceChange = (Math.random() * 0.002 + 0.0001) * direction;
+        // TOKEN-SPECIFIC price movement with volatility factor and trend bias
+        const baseDirection = Math.random() > (0.5 - trendBias) ? 1 : -1;
+        const basePriceChange = (Math.random() * 0.002 + 0.0001);
+        const priceChange = basePriceChange * volatilityFactor * baseDirection;
         const tradePrice = lastTradePrice * (1 + priceChange);
         
-        const tier = getTraderTier(botConfig);
+        const tier = getTokenTraderTier();
         const targetUsd = tier.minUsd + Math.random() * (tier.maxUsd - tier.minUsd);
         const targetAmount = targetUsd / tradePrice;
         
@@ -362,7 +402,7 @@ serve(async (req) => {
           total,
         });
 
-        // Update virtual balances (no DB writes for bot holdings)
+        // Update virtual balances
         buyerVBalance.usd -= total;
         const buyerHolding = buyerVBalance.tokens.get(token.id) || { amount: 0, buyPrice: tradePrice };
         buyerHolding.amount += amount;

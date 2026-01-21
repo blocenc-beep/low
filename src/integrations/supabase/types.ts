@@ -474,6 +474,7 @@ export type Database = {
       }
       tokens: {
         Row: {
+          algorithm_config: Json | null
           bot_initial_liquidity_usdt: number | null
           bot_token_allocation_percent: number | null
           circulating_supply: number
@@ -493,6 +494,7 @@ export type Database = {
           volume_24h: number | null
         }
         Insert: {
+          algorithm_config?: Json | null
           bot_initial_liquidity_usdt?: number | null
           bot_token_allocation_percent?: number | null
           circulating_supply: number
@@ -512,6 +514,7 @@ export type Database = {
           volume_24h?: number | null
         }
         Update: {
+          algorithm_config?: Json | null
           bot_initial_liquidity_usdt?: number | null
           bot_token_allocation_percent?: number | null
           circulating_supply?: number

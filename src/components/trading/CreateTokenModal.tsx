@@ -6,6 +6,83 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
 
+// Generate unique algorithm config for each token
+const generateUniqueAlgorithm = () => {
+  // Random seed based on timestamp + random for uniqueness
+  const seed = Date.now() + Math.random() * 1000000;
+  
+  // Use seed to generate consistent but unique values
+  const seededRandom = (min: number, max: number, offset: number = 0) => {
+    const x = Math.sin(seed + offset) * 10000;
+    const rand = x - Math.floor(x);
+    return min + rand * (max - min);
+  };
+
+  // Generate unique pyramid levels (different from default)
+  const baseLevels = [
+    { spread: 0.002, sizePercent: 0.05 },  // Default tight
+    { spread: 0.005, sizePercent: 0.10 },  // Default near
+    { spread: 0.01, sizePercent: 0.15 },   // Default mid
+    { spread: 0.02, sizePercent: 0.25 },   // Default far
+    { spread: 0.05, sizePercent: 0.45 },   // Default wall
+  ];
+
+  // Randomize each level
+  const customLevels = baseLevels.map((level, i) => ({
+    spread: level.spread * seededRandom(0.5, 2.0, i * 100),
+    sizePercent: level.sizePercent * seededRandom(0.6, 1.4, i * 200),
+    label: ['tight', 'near', 'mid', 'far', 'wall'][i]
+  }));
+
+  // Randomize tier distribution (must sum to ~100%)
+  const whalePercent = seededRandom(2, 8, 1000);
+  const bigPercent = seededRandom(10, 20, 2000);
+  const midPercent = seededRandom(25, 40, 3000);
+  const smallPercent = 100 - whalePercent - bigPercent - midPercent;
+
+  return {
+    // Spread & Volatility
+    spread_multiplier: seededRandom(0.6, 1.8, 100),
+    volatility_factor: seededRandom(0.5, 2.0, 200),
+    
+    // Bot Behavior
+    whale_activity: seededRandom(0.4, 1.6, 300),
+    bot_aggression: seededRandom(0.5, 1.5, 400),
+    
+    // Timing
+    wash_trade_interval: Math.floor(seededRandom(15, 60, 500)),
+    trade_frequency: seededRandom(0.7, 1.5, 600),
+    
+    // Trend
+    trend_bias: seededRandom(-0.3, 0.3, 700),
+    momentum_factor: seededRandom(0.5, 1.5, 800),
+    
+    // Orderbook
+    liquidity_depth: seededRandom(0.6, 1.8, 900),
+    order_levels: customLevels,
+    
+    // Tier Distribution (unique per token)
+    tier_distribution: {
+      whale_percent: Number(whalePercent.toFixed(1)),
+      big_percent: Number(bigPercent.toFixed(1)),
+      mid_percent: Number(midPercent.toFixed(1)),
+      small_percent: Number(smallPercent.toFixed(1)),
+    },
+    
+    // Order Size Multipliers
+    order_size_multipliers: {
+      whale: seededRandom(0.7, 1.5, 1100),
+      big: seededRandom(0.7, 1.4, 1200),
+      mid: seededRandom(0.8, 1.3, 1300),
+      small: seededRandom(0.8, 1.2, 1400),
+    },
+    
+    // Unique identifier
+    algorithm_version: 'v2-unique',
+    generated_at: new Date().toISOString(),
+  };
+};
+
 export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; open: boolean; setOpen: (open: boolean) => void }) => {
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
@@ -18,11 +95,16 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
   const [botLiquidityUsdt, setBotLiquidityUsdt] = useState(""); // USDT for bot liquidity
   const [loading, setLoading] = useState(false);
   const [userBalance, setUserBalance] = useState(0);
+  
+  // Preview of generated algorithm
+  const [algorithmPreview, setAlgorithmPreview] = useState<any>(null);
 
   // Load user balance
   useEffect(() => {
     if (open && userId) {
       loadBalance();
+      // Generate preview of unique algorithm
+      setAlgorithmPreview(generateUniqueAlgorithm());
     }
   }, [open, userId]);
 
@@ -63,6 +145,12 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
     calculateMarketPrice(value, supply);
   };
 
+  // Regenerate algorithm preview
+  const regenerateAlgorithm = () => {
+    setAlgorithmPreview(generateUniqueAlgorithm());
+    toast.success("New unique algorithm generated!");
+  };
+
   const handleCreate = async () => {
     if (!name || !symbol || !supply || !marketCap) {
       toast.error("Please fill all required fields");
@@ -89,6 +177,9 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
     const reserve = (totalSupply * reservePercent) / 100;
     const circulatingSupply = totalSupply - reserve;
 
+    // Generate unique algorithm for this token
+    const uniqueAlgorithm = algorithmPreview || generateUniqueAlgorithm();
+
     setLoading(true);
 
     try {
@@ -106,6 +197,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           owner_reserve: reserve,
           creator_id: userId,
           status: 'listed',
+          algorithm_config: uniqueAlgorithm,
         })
         .select()
         .single();
@@ -130,7 +222,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           });
       }
 
-      toast.success(`Token ${symbol.toUpperCase()} created successfully!`);
+      toast.success(`Token ${symbol.toUpperCase()} created with unique algorithm!`);
       setOpen(false);
       setName("");
       setSymbol("");
@@ -140,6 +232,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
       setOwnerReservePercent("");
       setBotTokenPercent("10");
       setBotLiquidityUsdt("");
+      setAlgorithmPreview(null);
     } catch (error: any) {
       toast.error(error.message);
     } finally {
@@ -242,8 +335,62 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
             </p>
           </div>
 
+          {/* Unique Algorithm Preview */}
+          {algorithmPreview && (
+            <div className="border border-border rounded-lg p-3 bg-muted/30">
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-sm font-medium">🧬 Unique Algorithm</label>
+                <Button 
+                  type="button" 
+                  variant="ghost" 
+                  size="sm" 
+                  onClick={regenerateAlgorithm}
+                  className="h-6 text-xs"
+                >
+                  🔄 Regenerate
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Spread:</span>
+                  <span className={algorithmPreview.spread_multiplier > 1 ? "text-orange-400" : "text-green-400"}>
+                    {(algorithmPreview.spread_multiplier * 100).toFixed(0)}%
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Volatility:</span>
+                  <span className={algorithmPreview.volatility_factor > 1.2 ? "text-red-400" : "text-blue-400"}>
+                    {(algorithmPreview.volatility_factor * 100).toFixed(0)}%
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Whale:</span>
+                  <span>{algorithmPreview.tier_distribution?.whale_percent?.toFixed(1)}%</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Trend:</span>
+                  <span className={algorithmPreview.trend_bias > 0 ? "text-green-400" : algorithmPreview.trend_bias < 0 ? "text-red-400" : ""}>
+                    {algorithmPreview.trend_bias > 0 ? "📈" : algorithmPreview.trend_bias < 0 ? "📉" : "➡️"} 
+                    {(algorithmPreview.trend_bias * 100).toFixed(0)}%
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Bot Aggression:</span>
+                  <span>{(algorithmPreview.bot_aggression * 100).toFixed(0)}%</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Liquidity:</span>
+                  <span>{(algorithmPreview.liquidity_depth * 100).toFixed(0)}%</span>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground mt-2 italic">
+                এই token এর জন্য unique algorithm - অন্য token থেকে আলাদা behavior হবে
+              </p>
+            </div>
+          )}
+
           <Button onClick={handleCreate} disabled={loading} className="w-full">
-            {loading ? "Creating..." : "Create Token"}
+            {loading ? "Creating..." : "Create Token with Unique Algorithm"}
           </Button>
         </div>
       </DialogContent>
