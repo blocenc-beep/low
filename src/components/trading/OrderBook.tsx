@@ -190,12 +190,12 @@ const OrderBookComponent = ({
     const sellArray = Array.from(sellGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => a.price - b.price)
-      .slice(0, 10);
+      .slice(0, 8); // 8 sell rows
 
     const buyArray = Array.from(buyGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => b.price - a.price)
-      .slice(0, 10);
+      .slice(0, 8); // 8 buy rows
 
     return { sellOrders: sellArray, buyOrders: buyArray };
   }, [orders]);
