@@ -90,21 +90,15 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
   const [marketCap, setMarketCap] = useState("");
   const [marketPrice, setMarketPrice] = useState("");
   const [ownerReservePercent, setOwnerReservePercent] = useState("");
-  // NEW: Bot allocation fields
-  const [botTokenPercent, setBotTokenPercent] = useState("10"); // 10% of supply for bots
-  const [botLiquidityUsdt, setBotLiquidityUsdt] = useState(""); // USDT for bot liquidity
+  // Single Bot % field - controls both token and USDT allocation
+  const [botPercent, setBotPercent] = useState("");
   const [loading, setLoading] = useState(false);
   const [userBalance, setUserBalance] = useState(0);
-  
-  // Preview of generated algorithm
-  const [algorithmPreview, setAlgorithmPreview] = useState<any>(null);
 
   // Load user balance
   useEffect(() => {
     if (open && userId) {
       loadBalance();
-      // Generate preview of unique algorithm
-      setAlgorithmPreview(generateUniqueAlgorithm());
     }
   }, [open, userId]);
 
@@ -145,12 +139,6 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
     calculateMarketPrice(value, supply);
   };
 
-  // Regenerate algorithm preview
-  const regenerateAlgorithm = () => {
-    setAlgorithmPreview(generateUniqueAlgorithm());
-    toast.success("New unique algorithm generated!");
-  };
-
   const handleCreate = async () => {
     if (!name || !symbol || !supply || !marketCap) {
       toast.error("Please fill all required fields");
@@ -161,11 +149,15 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
     const marketCapValue = parseFloat(marketCap);
     const initialPrice = marketCapValue / totalSupply;
     const reservePercent = ownerReservePercent ? parseFloat(ownerReservePercent) : 0;
-    const botTokenPercentValue = botTokenPercent ? parseFloat(botTokenPercent) : 10;
-    const botLiquidityValue = botLiquidityUsdt ? parseFloat(botLiquidityUsdt) : 0;
+    const botPercentValue = botPercent ? parseFloat(botPercent) : 0;
 
     if (totalSupply <= 0 || marketCapValue <= 0 || reservePercent < 0 || reservePercent > 100) {
       toast.error("Invalid values (reserve must be 0-100%)");
+      return;
+    }
+
+    if (botPercentValue < 0 || botPercentValue > 50) {
+      toast.error("Bot % must be 0-50%");
       return;
     }
 
@@ -177,8 +169,12 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
     const reserve = (totalSupply * reservePercent) / 100;
     const circulatingSupply = totalSupply - reserve;
 
-    // Generate unique algorithm for this token
-    const uniqueAlgorithm = algorithmPreview || generateUniqueAlgorithm();
+    // Bot allocation: same % from tokens (for seller bots) and market cap (for buyer bots)
+    const botTokenAllocation = (totalSupply * botPercentValue) / 100;
+    const botUsdtAllocation = (marketCapValue * botPercentValue) / 100;
+
+    // Generate unique algorithm automatically
+    const uniqueAlgorithm = generateUniqueAlgorithm();
 
     setLoading(true);
 
@@ -198,6 +194,8 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           creator_id: userId,
           status: 'listed',
           algorithm_config: uniqueAlgorithm,
+          bot_token_allocation_percent: botPercentValue,
+          bot_initial_liquidity_usdt: botUsdtAllocation,
         })
         .select()
         .single();
@@ -222,7 +220,19 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           });
       }
 
-      toast.success(`Token ${symbol.toUpperCase()} created with unique algorithm!`);
+      // Initialize market maker bots if bot % is set
+      if (botPercentValue > 0) {
+        await supabase.functions.invoke('init-trading', {
+          body: {
+            tokenId: token.id,
+            tokenAllocation: botTokenAllocation,
+            usdtAllocation: botUsdtAllocation,
+            initialPrice: initialPrice,
+          }
+        });
+      }
+
+      toast.success(`Token ${symbol.toUpperCase()} created successfully!`);
       setOpen(false);
       setName("");
       setSymbol("");
@@ -230,9 +240,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
       setMarketCap("");
       setMarketPrice("");
       setOwnerReservePercent("");
-      setBotTokenPercent("10");
-      setBotLiquidityUsdt("");
-      setAlgorithmPreview(null);
+      setBotPercent("");
     } catch (error: any) {
       toast.error(error.message);
     } finally {
@@ -311,86 +319,27 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
             </p>
           </div>
           <div>
-            <label className="text-sm font-medium mb-2 block">Bot Token Allocation %</label>
+            <label className="text-sm font-medium mb-2 block">
+              Bot % (0-50%)
+              <span className="text-muted-foreground ml-2 text-xs">
+                Optional - বট Trading এর জন্য
+              </span>
+            </label>
             <Input
               type="number"
-              placeholder="10"
-              value={botTokenPercent}
-              onChange={(e) => setBotTokenPercent(e.target.value)}
+              placeholder="0"
+              value={botPercent}
+              min="0"
+              max="50"
+              onChange={(e) => setBotPercent(e.target.value)}
             />
             <p className="text-xs text-muted-foreground mt-1">
-              Percentage of supply allocated to market maker bots
+              এই % টোকেন → Seller বট, এই % মার্কেট ক্যাপ → Buyer বট
             </p>
           </div>
-          <div>
-            <label className="text-sm font-medium mb-2 block">Bot Initial Liquidity (USDT)</label>
-            <Input
-              type="number"
-              placeholder="1000"
-              value={botLiquidityUsdt}
-              onChange={(e) => setBotLiquidityUsdt(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground mt-1">
-              USDT allocated for bot trading liquidity
-            </p>
-          </div>
-
-          {/* Unique Algorithm Preview */}
-          {algorithmPreview && (
-            <div className="border border-border rounded-lg p-3 bg-muted/30">
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-sm font-medium">🧬 Unique Algorithm</label>
-                <Button 
-                  type="button" 
-                  variant="ghost" 
-                  size="sm" 
-                  onClick={regenerateAlgorithm}
-                  className="h-6 text-xs"
-                >
-                  🔄 Regenerate
-                </Button>
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Spread:</span>
-                  <span className={algorithmPreview.spread_multiplier > 1 ? "text-orange-400" : "text-green-400"}>
-                    {(algorithmPreview.spread_multiplier * 100).toFixed(0)}%
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Volatility:</span>
-                  <span className={algorithmPreview.volatility_factor > 1.2 ? "text-red-400" : "text-blue-400"}>
-                    {(algorithmPreview.volatility_factor * 100).toFixed(0)}%
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Whale:</span>
-                  <span>{algorithmPreview.tier_distribution?.whale_percent?.toFixed(1)}%</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Trend:</span>
-                  <span className={algorithmPreview.trend_bias > 0 ? "text-green-400" : algorithmPreview.trend_bias < 0 ? "text-red-400" : ""}>
-                    {algorithmPreview.trend_bias > 0 ? "📈" : algorithmPreview.trend_bias < 0 ? "📉" : "➡️"} 
-                    {(algorithmPreview.trend_bias * 100).toFixed(0)}%
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Bot Aggression:</span>
-                  <span>{(algorithmPreview.bot_aggression * 100).toFixed(0)}%</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Liquidity:</span>
-                  <span>{(algorithmPreview.liquidity_depth * 100).toFixed(0)}%</span>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground mt-2 italic">
-                এই token এর জন্য unique algorithm - অন্য token থেকে আলাদা behavior হবে
-              </p>
-            </div>
-          )}
 
           <Button onClick={handleCreate} disabled={loading} className="w-full">
-            {loading ? "Creating..." : "Create Token with Unique Algorithm"}
+            {loading ? "Creating..." : "Create Token"}
           </Button>
         </div>
       </DialogContent>
