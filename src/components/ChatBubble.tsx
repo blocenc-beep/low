@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, memo } from "react";
-import { MessageCircle, X, Send, Gift, Maximize2, Minimize2, Move } from "lucide-react";
+import { MessageCircle, X, Send, Gift, Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Slider } from "@/components/ui/slider";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
@@ -15,6 +16,9 @@ interface ChatMessage {
   gift_recipient_id: string | null;
   created_at: string;
 }
+
+// Theme types: 'default' | 'milky' | 'black' | 'transparent'
+type ChatTheme = 'default' | 'milky' | 'black' | 'transparent';
 
 export const ChatBubble = memo(() => {
   const [isOpen, setIsOpen] = useState(false);
@@ -33,6 +37,15 @@ export const ChatBubble = memo(() => {
   const [position, setPosition] = useState({ left: 16, bottom: 80 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef<{ mouseX: number; mouseY: number; left: number; bottom: number } | null>(null);
+  
+  // Theme state: default → milky → black → transparent (with slider)
+  const [chatTheme, setChatTheme] = useState<ChatTheme>(() => {
+    return (localStorage.getItem('chat-theme') as ChatTheme) || 'default';
+  });
+  const [transparency, setTransparency] = useState<number>(() => {
+    return parseInt(localStorage.getItem('chat-transparency') || '50');
+  });
+  const [showTransparencySlider, setShowTransparencySlider] = useState(false);
   
   // Chat enabled state from localStorage
   const [chatEnabled, setChatEnabled] = useState(() => {
@@ -218,6 +231,74 @@ export const ChatBubble = memo(() => {
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
+  // Theme toggle handler: default → milky → black → transparent
+  const handleThemeClick = () => {
+    if (showTransparencySlider) {
+      // If slider is showing, hide it and save
+      setShowTransparencySlider(false);
+      return;
+    }
+    
+    let nextTheme: ChatTheme;
+    switch (chatTheme) {
+      case 'default':
+        nextTheme = 'milky';
+        break;
+      case 'milky':
+        nextTheme = 'black';
+        break;
+      case 'black':
+        nextTheme = 'transparent';
+        setShowTransparencySlider(true);
+        break;
+      case 'transparent':
+        nextTheme = 'default';
+        break;
+      default:
+        nextTheme = 'default';
+    }
+    setChatTheme(nextTheme);
+    localStorage.setItem('chat-theme', nextTheme);
+  };
+
+  const handleTransparencyChange = (value: number[]) => {
+    setTransparency(value[0]);
+    localStorage.setItem('chat-transparency', String(value[0]));
+  };
+
+  // Get theme classes
+  const getThemeStyles = () => {
+    switch (chatTheme) {
+      case 'milky':
+        return {
+          bg: 'bg-white/90 dark:bg-gray-100/90',
+          text: 'text-gray-900',
+          border: 'border-gray-200'
+        };
+      case 'black':
+        return {
+          bg: 'bg-black/95',
+          text: 'text-white',
+          border: 'border-gray-800'
+        };
+      case 'transparent':
+        return {
+          bg: '',
+          text: 'text-foreground',
+          border: 'border-border/50',
+          customBg: `rgba(0, 0, 0, ${transparency / 100})`
+        };
+      default:
+        return {
+          bg: 'bg-card/95 backdrop-blur-md',
+          text: 'text-foreground',
+          border: 'border-border/50'
+        };
+    }
+  };
+
+  const themeStyles = getThemeStyles();
+
   // Drag handlers - FIXED: correct direction, no animation, stays in bounds
   const handleMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -327,12 +408,24 @@ export const ChatBubble = memo(() => {
   }
 
   const chatContent = (
-    <div className={`flex flex-col bg-card/95 backdrop-blur-md ${isFullscreen ? 'h-full' : 'h-[400px]'}`}>
+    <div 
+      className={`flex flex-col ${themeStyles.bg} ${themeStyles.text} ${isFullscreen ? 'h-full' : 'h-[400px]'}`}
+      style={chatTheme === 'transparent' ? { backgroundColor: themeStyles.customBg } : undefined}
+    >
       {/* Header */}
-      <div className="flex items-center justify-between p-3 border-b border-border/50">
+      <div className={`flex items-center justify-between p-3 border-b ${themeStyles.border}`}>
         <div className="flex items-center gap-2">
           <MessageCircle className="w-4 h-4 text-primary" />
-          <span className="font-medium text-sm">Chat</span>
+          <button 
+            onClick={handleThemeClick}
+            className="font-medium text-sm hover:text-primary cursor-pointer"
+            title="Click to change theme: Default → Milky → Black → Transparent"
+          >
+            Chat
+            <span className="ml-1 text-[8px] opacity-50">
+              {chatTheme === 'default' ? '' : chatTheme === 'milky' ? '☁️' : chatTheme === 'black' ? '🌑' : `${transparency}%`}
+            </span>
+          </button>
           <span className="text-[10px] text-muted-foreground">($1/msg)</span>
         </div>
         <div className="flex items-center gap-1">
@@ -345,6 +438,24 @@ export const ChatBubble = memo(() => {
           </button>
         </div>
       </div>
+
+      {/* Transparency Slider */}
+      {showTransparencySlider && chatTheme === 'transparent' && (
+        <div className="px-3 py-2 border-b border-border/30 bg-black/20">
+          <div className="flex items-center gap-2">
+            <span className="text-[10px]">Opacity:</span>
+            <Slider
+              value={[transparency]}
+              onValueChange={handleTransparencyChange}
+              min={10}
+              max={95}
+              step={5}
+              className="flex-1"
+            />
+            <span className="text-[10px] w-8">{transparency}%</span>
+          </div>
+        </div>
+      )}
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
@@ -444,10 +555,21 @@ export const ChatBubble = memo(() => {
     );
   }
 
+  // Calculate safe position for chat window (288px width, 400px height)
+  const CHAT_WIDTH = 288;
+  const CHAT_HEIGHT = 400;
+  const MARGIN = 8;
+  
+  const safeLeft = Math.min(position.left, window.innerWidth - CHAT_WIDTH - MARGIN);
+  const safeBottom = Math.min(position.bottom, window.innerHeight - CHAT_HEIGHT - MARGIN);
+
   return (
     <div 
-      style={{ left: `${position.left}px`, bottom: `${position.bottom}px` }}
-      className="fixed z-50 w-72 rounded-xl overflow-hidden shadow-2xl border border-border/50"
+      style={{ 
+        left: `${Math.max(MARGIN, safeLeft)}px`, 
+        bottom: `${Math.max(MARGIN, safeBottom)}px` 
+      }}
+      className={`fixed z-50 w-72 rounded-xl overflow-hidden shadow-2xl border ${themeStyles.border}`}
     >
       {chatContent}
     </div>
