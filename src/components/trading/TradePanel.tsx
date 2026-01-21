@@ -389,7 +389,9 @@ export const TradePanel = ({
             await supabase.from("holdings").update({ amount: newHoldingAmount })
               .eq("user_id", userId).eq("token_id", token.id);
           } else {
-            await supabase.from("holdings").delete()
+            // IMPORTANT: holdings table has no DELETE policy for users.
+            // So when selling 100%, we set amount=0 instead of deleting the row.
+            await supabase.from("holdings").update({ amount: 0 })
               .eq("user_id", userId).eq("token_id", token.id);
           }
 
@@ -467,7 +469,9 @@ export const TradePanel = ({
             await supabase.from("holdings").update({ amount: newAmount })
               .eq("user_id", userId).eq("token_id", token.id);
           } else {
-            await supabase.from("holdings").delete()
+            // IMPORTANT: holdings table has no DELETE policy for users.
+            // So when selling 100%, we set amount=0 instead of deleting the row.
+            await supabase.from("holdings").update({ amount: 0 })
               .eq("user_id", userId).eq("token_id", token.id);
           }
         }
