@@ -37,8 +37,8 @@ export const TradePanel = ({
     return () => window.removeEventListener("orderbook-price-click", handlePriceClick);
   }, [orderType]);
 
-  // FIXED: Use full percentage without reducing by fee
-  const handlePercentage = (percent: number) => {
+  // FIXED: Use fresh holding from database for percentage calculation
+  const handlePercentage = async (percent: number) => {
     if (side === "buy") {
       // Use FULL balance percentage - no fee reduction here
       const availableUsd = balance * (percent / 100);
@@ -54,17 +54,39 @@ export const TradePanel = ({
         }
       }
     } else {
-      // SELL - use FULL token amount
-      const availableTokens = holding ? parseFloat(String(holding.amount)) : 0;
-      const tokenAmount = availableTokens * (percent / 100);
-      
-      if (inputMode === "token") {
-        setAmount(tokenAmount.toFixed(8));
+      // SELL - get FRESH holding from database to prevent stale data
+      if (token?.id && userId) {
+        const { data: freshHolding } = await supabase
+          .from("holdings")
+          .select("amount")
+          .eq("user_id", userId)
+          .eq("token_id", token.id)
+          .single();
+        
+        const availableTokens = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
+        const tokenAmount = availableTokens * (percent / 100);
+        
+        if (inputMode === "token") {
+          setAmount(tokenAmount.toFixed(8));
+        } else {
+          const tokenPrice = orderType === "market" 
+            ? parseFloat(token?.current_price || "0") 
+            : parseFloat(price || "0");
+          setAmount((tokenAmount * tokenPrice).toFixed(2));
+        }
       } else {
-        const tokenPrice = orderType === "market" 
-          ? parseFloat(token?.current_price || "0") 
-          : parseFloat(price || "0");
-        setAmount((tokenAmount * tokenPrice).toFixed(2));
+        // Fallback to prop if no token/userId
+        const availableTokens = holding ? parseFloat(String(holding.amount)) : 0;
+        const tokenAmount = availableTokens * (percent / 100);
+        
+        if (inputMode === "token") {
+          setAmount(tokenAmount.toFixed(8));
+        } else {
+          const tokenPrice = orderType === "market" 
+            ? parseFloat(token?.current_price || "0") 
+            : parseFloat(price || "0");
+          setAmount((tokenAmount * tokenPrice).toFixed(2));
+        }
       }
     }
   };
