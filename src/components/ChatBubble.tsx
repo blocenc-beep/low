@@ -29,10 +29,10 @@ export const ChatBubble = memo(() => {
   const [userBalance, setUserBalance] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   
-  // Draggable state
-  const [position, setPosition] = useState({ x: 16, y: 80 });
+  // Draggable state - use left/bottom for proper positioning
+  const [position, setPosition] = useState({ left: 16, bottom: 80 });
   const [isDragging, setIsDragging] = useState(false);
-  const dragRef = useRef<{ startX: number; startY: number; initialX: number; initialY: number } | null>(null);
+  const dragStartRef = useRef<{ mouseX: number; mouseY: number; left: number; bottom: number } | null>(null);
   
   // Chat enabled state from localStorage
   const [chatEnabled, setChatEnabled] = useState(() => {
@@ -218,62 +218,78 @@ export const ChatBubble = memo(() => {
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
-  // Drag handlers
+  // Drag handlers - FIXED: correct direction, no animation, stays in bounds
   const handleMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     setIsDragging(true);
-    dragRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      initialX: position.x,
-      initialY: position.y
+    dragStartRef.current = {
+      mouseX: e.clientX,
+      mouseY: e.clientY,
+      left: position.left,
+      bottom: position.bottom
     };
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
     const touch = e.touches[0];
     setIsDragging(true);
-    dragRef.current = {
-      startX: touch.clientX,
-      startY: touch.clientY,
-      initialX: position.x,
-      initialY: position.y
+    dragStartRef.current = {
+      mouseX: touch.clientX,
+      mouseY: touch.clientY,
+      left: position.left,
+      bottom: position.bottom
     };
   };
 
   useEffect(() => {
+    if (!isDragging) return;
+
+    const BUBBLE_SIZE = 48;
+    const MARGIN = 8;
+
+    const updatePosition = (clientX: number, clientY: number) => {
+      if (!dragStartRef.current) return;
+      
+      // Calculate delta (how much mouse moved)
+      const deltaX = clientX - dragStartRef.current.mouseX;
+      const deltaY = clientY - dragStartRef.current.mouseY;
+      
+      // New position: left increases when moving right, bottom decreases when moving down
+      let newLeft = dragStartRef.current.left + deltaX;
+      let newBottom = dragStartRef.current.bottom - deltaY;
+      
+      // Clamp to screen bounds
+      const maxLeft = window.innerWidth - BUBBLE_SIZE - MARGIN;
+      const maxBottom = window.innerHeight - BUBBLE_SIZE - MARGIN;
+      
+      newLeft = Math.max(MARGIN, Math.min(maxLeft, newLeft));
+      newBottom = Math.max(MARGIN, Math.min(maxBottom, newBottom));
+      
+      setPosition({ left: newLeft, bottom: newBottom });
+    };
+
     const handleMouseMove = (e: MouseEvent) => {
-      if (!isDragging || !dragRef.current) return;
-      const deltaX = e.clientX - dragRef.current.startX;
-      const deltaY = e.clientY - dragRef.current.startY;
-      setPosition({
-        x: Math.max(0, Math.min(window.innerWidth - 48, dragRef.current.initialX + deltaX)),
-        y: Math.max(0, Math.min(window.innerHeight - 48, dragRef.current.initialY + deltaY))
-      });
+      e.preventDefault();
+      updatePosition(e.clientX, e.clientY);
     };
 
     const handleTouchMove = (e: TouchEvent) => {
-      if (!isDragging || !dragRef.current) return;
+      e.preventDefault();
       const touch = e.touches[0];
-      const deltaX = touch.clientX - dragRef.current.startX;
-      const deltaY = touch.clientY - dragRef.current.startY;
-      setPosition({
-        x: Math.max(0, Math.min(window.innerWidth - 48, dragRef.current.initialX + deltaX)),
-        y: Math.max(0, Math.min(window.innerHeight - 48, dragRef.current.initialY + deltaY))
-      });
+      updatePosition(touch.clientX, touch.clientY);
     };
 
     const handleEnd = () => {
       setIsDragging(false);
-      dragRef.current = null;
+      dragStartRef.current = null;
     };
 
-    if (isDragging) {
-      window.addEventListener('mousemove', handleMouseMove);
-      window.addEventListener('mouseup', handleEnd);
-      window.addEventListener('touchmove', handleTouchMove);
-      window.addEventListener('touchend', handleEnd);
-    }
+    // Add listeners with passive: false for touch to prevent scroll
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleEnd);
+    window.addEventListener('touchmove', handleTouchMove, { passive: false });
+    window.addEventListener('touchend', handleEnd);
 
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
@@ -294,11 +310,11 @@ export const ChatBubble = memo(() => {
         onTouchStart={handleTouchStart}
         aria-label="Open chat"
         style={{ 
-          right: `${position.x}px`, 
-          bottom: `${position.y}px`,
+          left: `${position.left}px`, 
+          bottom: `${position.bottom}px`,
           cursor: isDragging ? 'grabbing' : 'grab'
         }}
-        className="fixed z-50 w-10 h-10 bg-primary/80 backdrop-blur-sm rounded-full flex items-center justify-center shadow-lg hover:bg-primary/90 transition-all hover:scale-105 touch-none"
+        className="fixed z-50 w-10 h-10 bg-primary/80 backdrop-blur-sm rounded-full flex items-center justify-center shadow-lg hover:bg-primary/90 touch-none select-none"
       >
         <MessageCircle className="w-5 h-5 text-primary-foreground" />
         {messages.length > 0 && (
@@ -430,8 +446,8 @@ export const ChatBubble = memo(() => {
 
   return (
     <div 
-      style={{ right: `${position.x}px`, bottom: `${position.y}px` }}
-      className="fixed z-50 w-72 rounded-xl overflow-hidden shadow-2xl border border-border/50 md:bottom-6"
+      style={{ left: `${position.left}px`, bottom: `${position.bottom}px` }}
+      className="fixed z-50 w-72 rounded-xl overflow-hidden shadow-2xl border border-border/50"
     >
       {chatContent}
     </div>
