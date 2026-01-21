@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { X, Loader2, Plus, Minus, Info } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 import { Slider } from "@/components/ui/slider";
+
 interface MobileTradePanelProps {
   token: any;
   userId: string;
@@ -47,19 +48,33 @@ export const MobileTradePanel = ({
     return () => window.removeEventListener("orderbook-price-click", handlePriceClick);
   }, [orderType]);
 
-  // Calculate amount from slider
-  const handleSliderChange = (value: number[]) => {
+  // Calculate amount from slider - use fresh holding for sell
+  const handleSliderChange = async (value: number[]) => {
     setSliderValue(value);
     const percent = value[0] / 100;
+    
     if (side === "buy") {
       const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
       if (tokenPrice > 0 && balance > 0) {
-        const availableUsd = balance * percent; // No fee
+        const availableUsd = balance * percent;
         setAmount((availableUsd / tokenPrice).toFixed(8));
       }
     } else {
-      const availableTokens = holding?.amount || 0;
-      setAmount((availableTokens * percent).toFixed(8));
+      // SELL: Get fresh holding from database for accurate calculation
+      if (token?.id && userId) {
+        const { data: freshHolding } = await supabase
+          .from("holdings")
+          .select("amount")
+          .eq("user_id", userId)
+          .eq("token_id", token.id)
+          .single();
+        
+        const availableTokens = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
+        setAmount((availableTokens * percent).toFixed(8));
+      } else {
+        const availableTokens = holding?.amount || 0;
+        setAmount((availableTokens * percent).toFixed(8));
+      }
     }
   };
 
