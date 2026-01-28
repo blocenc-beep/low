@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, memo, useRef } from "react";
 import { Ticket, Gift, Clock, Play, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, TrendingUp, TrendingDown, Users, Check, Coins, Twitter, Send, AlertCircle, Loader2, DollarSign } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
@@ -66,7 +66,7 @@ interface CoinFlipGame {
   loser_ids: string[];
 }
 
-// Game Phase Timer Component - Fixed to prevent unnecessary expire calls
+// Game Phase Timer Component
 const GamePhaseTimer = memo(({
   deadline,
   isGamePhase,
@@ -78,48 +78,42 @@ const GamePhaseTimer = memo(({
 }) => {
   const [timeLeft, setTimeLeft] = useState(0);
   const expiredRef = useRef(false);
-  const lastDeadlineRef = useRef<string | null>(null);
   
   useEffect(() => {
-    // If no deadline, just show 00:00 but don't trigger expire
-    // Expire should only trigger when deadline passes, not when there's no deadline
+    // If no deadline, show 00:00 and trigger expire
     if (!deadline) {
       setTimeLeft(0);
-      expiredRef.current = false;
-      lastDeadlineRef.current = null;
+      if (!expiredRef.current) {
+        expiredRef.current = true;
+        // Delay expire callback slightly to allow state sync
+        setTimeout(() => onExpire?.(), 100);
+      }
       return;
     }
     
-    // Reset expired flag when deadline changes
-    if (lastDeadlineRef.current !== deadline) {
-      expiredRef.current = false;
-      lastDeadlineRef.current = deadline;
-    }
+    expiredRef.current = false;
     
     const updateTimer = () => {
-      const now = Date.now();
+      const now = new Date().getTime();
       const end = new Date(deadline).getTime();
       const diff = Math.max(0, Math.floor((end - now) / 1000));
       setTimeLeft(diff);
-      
-      // Only trigger expire once when timer reaches 0
       if (diff === 0 && !expiredRef.current) {
         expiredRef.current = true;
-        // Small delay to prevent race conditions
-        setTimeout(() => onExpire?.(), 500);
+        onExpire?.();
       }
     };
     
     updateTimer();
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
-  }, [deadline, onExpire]);
+  }, [deadline, isGamePhase, onExpire]);
   
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
   
   return (
-    <div className={`text-lg font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : timeLeft === 0 ? 'text-muted-foreground' : 'text-[#c084fc]'}`}>
+    <div className={`text-xl font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : timeLeft === 0 ? 'text-muted-foreground' : 'text-amber-500'}`}>
       {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
     </div>
   );
@@ -557,16 +551,8 @@ const EarnPageComponent = () => {
     }
   }, [userId]);
 
-  // Click guard ref to prevent double clicks
-  const joinClickGuardRef = useRef(false);
-
-  // Join Coin Flip Game - with click guard to prevent double clicks
+  // Join Coin Flip Game
   const handleJoinCoinFlip = async () => {
-    // Prevent double clicks
-    if (joinClickGuardRef.current) {
-      return;
-    }
-    
     if (!userId) {
       toast.error("Please login to play");
       return;
@@ -575,33 +561,28 @@ const EarnPageComponent = () => {
       toast.error("Please choose HEADS or TAILS");
       return;
     }
-    if (!hasEnoughBalance) {
-      toast.error(`Insufficient balance. Need $${ENTRY_FEE}`);
-      return;
-    }
-    
-    // Set guard immediately
-    joinClickGuardRef.current = true;
     setCoinFlipJoining(true);
     cancelledShownRef.current = false; // Reset for new game
-    
     try {
-      const { data, error } = await supabase.functions.invoke('coin-flip-game', {
+      const {
+        data,
+        error
+      } = await supabase.functions.invoke('coin-flip-game', {
         body: {
           action: 'join',
           side: coinFlipSide
         }
       });
-      
       if (error) {
         toast.error(error.message || 'Failed to join game');
+        setCoinFlipJoining(false);
         return;
       }
       if (data?.error) {
         toast.error(data.error);
+        setCoinFlipJoining(false);
         return;
       }
-      
       toast.success(`Joined game! Waiting for ${3 - (data.playerCount || 1)} more player(s)...`);
       setCoinFlipJoined(true);
       setCoinFlipPlayerCount(data.playerCount || 1);
@@ -609,13 +590,8 @@ const EarnPageComponent = () => {
       await loadCoinFlipStatus();
     } catch (err: any) {
       toast.error(err.message || 'Failed to join game');
-    } finally {
-      setCoinFlipJoining(false);
-      // Release guard after a short delay to prevent accidental double clicks
-      setTimeout(() => {
-        joinClickGuardRef.current = false;
-      }, 1000);
     }
+    setCoinFlipJoining(false);
   };
 
   // Leave Coin Flip Queue
@@ -971,8 +947,7 @@ const EarnPageComponent = () => {
   return <div className="h-full flex flex-col bg-background p-4 pb-20 overflow-y-auto">
       {/* Winner Congratulations Popup */}
       <Dialog open={showWinPopup} onOpenChange={setShowWinPopup}>
-        <DialogContent className="bg-gradient-to-b from-amber-900/90 to-background border-amber-500/50 max-w-sm text-center" aria-describedby={undefined}>
-          <DialogTitle className="sr-only">Congratulations - You Won!</DialogTitle>
+        <DialogContent className="bg-gradient-to-b from-amber-900/90 to-background border-amber-500/50 max-w-sm text-center">
           <div className="py-6">
             <div className="flex justify-center mb-4">
               <div className="relative">
@@ -995,8 +970,7 @@ const EarnPageComponent = () => {
 
       {/* CAPTCHA Dialog for Reward Hub */}
       <Dialog open={showCaptcha} onOpenChange={setShowCaptcha}>
-        <DialogContent className="max-w-sm text-center" aria-describedby={undefined}>
-          <DialogTitle className="sr-only">Verify You're Human</DialogTitle>
+        <DialogContent className="max-w-sm text-center">
           <div className="py-4">
             <div className="flex justify-center mb-4">
               <ShieldCheck className="w-12 h-12 text-primary" />
@@ -1170,61 +1144,65 @@ const EarnPageComponent = () => {
           </div>
         </div>}
 
-      {/* Coin Flip Game - Multiplayer - Compact */}
-      <div className="bg-card rounded-xl p-3 border border-border mb-4">
+      {/* Coin Flip Game - Multiplayer */}
+      <div className="bg-card rounded-xl p-4 border border-border mb-4">
         {/* Header */}
-        <div className="flex items-center justify-between mb-2">
-          <div className="text-xs uppercase tracking-wider font-semibold text-[#ecb009]">
-            {coinFlipGame?.status === 'playing' ? '🎮 GAME ACTIVE' : 'Coin Flip'}
+        <div className="flex items-center justify-between mb-4">
+          <div className="text-sm uppercase tracking-widest font-semibold text-[#ecb009] bg-secondary">
+            {coinFlipGame?.status === 'playing' ? '🎮 GAME IN PROGRESS' : 'Coin Flip Battle'}
           </div>
-          <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/40">
-            <span className="text-sm font-bold text-amber-400">∞</span>
-            <span className="text-[10px] text-amber-400">Prize</span>
+          <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40">
+            <span className="text-base font-bold text-amber-400">∞</span>
+            <span className="text-xs font-semibold text-amber-400">Prize</span>
           </div>
         </div>
 
-        {/* Side Selection - Compact */}
-        <div className="grid grid-cols-2 gap-2 mb-3">
+        {/* Side Selection - Can change during playing phase too */}
+        <div className="grid grid-cols-2 gap-3 mb-5">
           {/* BTC - HEADS */}
           <button 
             onClick={() => handleSideChange("heads")} 
-            className={`p-3 rounded-lg border-2 transition-all flex items-center gap-2 ${
+            className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${
               coinFlipSide === "heads" 
                 ? "border-orange-500 bg-orange-500/20" 
                 : "border-border bg-card hover:border-orange-500/50"
             }`}
           >
+            {/* BTC Logo */}
             <div 
-              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+              className="w-12 h-12 rounded-full flex items-center justify-center relative"
               style={{
                 background: "linear-gradient(135deg, #f7931a 0%, #ffb347 100%)",
-                boxShadow: coinFlipSide === "heads" ? "0 0 12px rgba(247,147,26,0.5)" : "none",
+                boxShadow: coinFlipSide === "heads" ? "0 0 20px rgba(247,147,26,0.5)" : "none",
               }}
             >
-              <svg width="18" height="18" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <svg width="28" height="28" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <path d="M23.638 14.904c.32-2.13-1.303-3.277-3.522-4.04l.72-2.886-1.757-.438-.7 2.811c-.462-.115-.937-.224-1.408-.332l.706-2.832-1.756-.438-.72 2.885c-.382-.087-.757-.173-1.12-.264l.002-.009-2.424-.604-.467 1.877s1.303.299 1.276.317c.712.178.84.649.819 1.023l-.82 3.29c.049.012.112.03.182.057l-.185-.046-1.149 4.607c-.087.216-.308.54-.805.417.017.025-1.276-.318-1.276-.318l-.872 2.014 2.288.57c.426.106.843.218 1.255.323l-.727 2.92 1.754.437.72-2.888c.479.13.943.25 1.398.363l-.718 2.876 1.756.438.727-2.914c2.995.567 5.248.338 6.197-2.37.764-2.182-.038-3.44-1.614-4.26 1.148-.265 2.012-1.02 2.244-2.58zm-4.017 5.634c-.543 2.182-4.217.999-5.41.705l.966-3.87c1.193.298 5.01.887 4.444 3.165zm.543-5.667c-.495 1.988-3.555.978-4.546.73l.875-3.512c.991.248 4.185.709 3.67 2.782z" fill="white"/>
               </svg>
             </div>
-            <span className="font-bold text-sm" style={{ color: coinFlipSide === "heads" ? "#f7931a" : undefined }}>BTC</span>
+            <div className="font-bold text-base" style={{ color: coinFlipSide === "heads" ? "#f7931a" : undefined }}>
+              BTC
+            </div>
           </button>
 
           {/* ETH - TAILS */}
           <button 
             onClick={() => handleSideChange("tails")} 
-            className={`p-3 rounded-lg border-2 transition-all flex items-center gap-2 ${
+            className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${
               coinFlipSide === "tails" 
                 ? "border-indigo-500 bg-indigo-500/20" 
                 : "border-border bg-card hover:border-indigo-500/50"
             }`}
           >
+            {/* ETH Logo */}
             <div 
-              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+              className="w-12 h-12 rounded-full flex items-center justify-center relative"
               style={{
                 background: "linear-gradient(135deg, #627eea 0%, #8c9eff 100%)",
-                boxShadow: coinFlipSide === "tails" ? "0 0 12px rgba(98,126,234,0.5)" : "none",
+                boxShadow: coinFlipSide === "tails" ? "0 0 20px rgba(98,126,234,0.5)" : "none",
               }}
             >
-              <svg width="14" height="22" viewBox="0 0 256 417" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <svg width="20" height="32" viewBox="0 0 256 417" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <path d="M127.961 0l-2.795 9.5v275.668l2.795 2.79 127.962-75.638L127.961 0z" fill="rgba(255,255,255,0.6)"/>
                 <path d="M127.962 0L0 212.32l127.962 75.639V154.158V0z" fill="white"/>
                 <path d="M127.961 312.187l-1.575 1.92v98.199l1.575 4.601 128.038-180.32-127.038 75.6z" fill="rgba(255,255,255,0.6)"/>
@@ -1233,45 +1211,62 @@ const EarnPageComponent = () => {
                 <path d="M0 212.32l127.96 75.638V154.158L0 212.32z" fill="rgba(255,255,255,0.6)"/>
               </svg>
             </div>
-            <span className="font-bold text-sm" style={{ color: coinFlipSide === "tails" ? "#627eea" : undefined }}>ETH</span>
+            <div className="font-bold text-base" style={{ color: coinFlipSide === "tails" ? "#627eea" : undefined }}>
+              ETH
+            </div>
           </button>
         </div>
 
-        {/* Game Stats - Compact Row */}
-        <div className="flex items-center gap-2 mb-2">
+        {/* Game Stats - Compact */}
+        <div className="grid grid-cols-2 gap-2 mb-3">
           {/* Players */}
-          <div className={`flex-1 border rounded-lg p-1.5 ${coinFlipGame?.status === 'playing' ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-border'}`}>
+          <div className={`border rounded-lg p-2 ${coinFlipGame?.status === 'playing' ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-border'}`}>
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1">
-                <Users className="w-3 h-3 text-primary" />
-                <span className="text-[9px] text-muted-foreground">Players</span>
+              <div className="flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-primary" />
+                <span className="text-[10px] text-muted-foreground">Players</span>
               </div>
-              <div className="text-base font-bold text-foreground">{coinFlipPlayerCount}/3</div>
+              <div className={`w-1.5 h-1.5 rounded-full ${coinFlipPlayerCount > 0 ? 'bg-green-500 animate-pulse' : 'bg-muted'}`} />
             </div>
+            <div className="text-xl font-bold text-foreground mt-0.5">{coinFlipPlayerCount}/3</div>
           </div>
 
           {/* Timer */}
-          <div className={`flex-1 border rounded-lg p-1.5 ${coinFlipGame?.status === 'playing' ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-border'}`}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1">
-                <Timer className={`w-3 h-3 ${coinFlipGame?.status === 'playing' ? 'text-red-500' : 'text-amber-500'}`} />
-                <span className="text-[9px] text-muted-foreground">{coinFlipGame?.status === 'playing' ? 'Flip' : 'Timer'}</span>
-              </div>
-              <GamePhaseTimer deadline={coinFlipGame?.status === 'playing' ? coinFlipGame.game_deadline : coinFlipGame?.matching_deadline || null} isGamePhase={coinFlipGame?.status === 'playing'} onExpire={handleTimerExpire} />
+          <div className={`border rounded-lg p-2 ${coinFlipGame?.status === 'playing' ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-border'}`}>
+            <div className="flex items-center gap-1.5">
+              <Timer className={`w-3.5 h-3.5 ${coinFlipGame?.status === 'playing' ? 'text-red-500' : 'text-amber-500'}`} />
+              <span className="text-[10px] text-muted-foreground">
+                {coinFlipGame?.status === 'playing' ? 'FLIP IN' : 'Timer'}
+              </span>
             </div>
+            <GamePhaseTimer deadline={coinFlipGame?.status === 'playing' ? coinFlipGame.game_deadline : coinFlipGame?.matching_deadline || null} isGamePhase={coinFlipGame?.status === 'playing'} onExpire={handleTimerExpire} />
           </div>
         </div>
 
-        {/* User's Personal Stats - Single Row */}
-        <div className="flex items-center justify-between text-[10px] mb-2 px-1">
-          <span className="text-muted-foreground">Your Stats</span>
-          <div className="flex items-center gap-3">
-            <span className="text-muted-foreground">{userCoinFlipStats.gamesPlayed} games</span>
-            <span className="text-muted-foreground">Paid<span className="font-semibold text-foreground ml-1">${formatNumber(userCoinFlipStats.totalPaid, 0)}</span></span>
-            <span className="text-muted-foreground">Won<span className="font-semibold text-green-400 ml-1">${formatNumber(userCoinFlipStats.totalWon, 0)}</span></span>
-            <span className={`font-semibold ${userCoinFlipStats.profit >= 0 ? 'text-amber-400' : 'text-red-400'}`}>
-              Profit{userCoinFlipStats.profit >= 0 ? '+' : ''}${formatNumber(userCoinFlipStats.profit, 0)}
-            </span>
+        {/* User's Personal Stats - Paid / Won / Profit */}
+        <div className="border border-border rounded-lg p-2 mb-3 bg-secondary/20 py-0 px-0">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[9px] uppercase tracking-wider text-muted-foreground">Your Stats</span>
+            <span className="text-[9px] text-muted-foreground">{userCoinFlipStats.gamesPlayed} games</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 text-center">
+            {/* PAID */}
+            <div className="bg-background/50 rounded-md py-1.5 px-1">
+              <div className="text-[9px] uppercase text-muted-foreground">Paid</div>
+              <div className="text-sm font-bold text-destructive-foreground">${formatNumber(userCoinFlipStats.totalPaid, 0)}</div>
+            </div>
+            {/* WON */}
+            <div className="bg-background/50 rounded-md py-1.5 px-1">
+              <div className="text-[9px] uppercase text-muted-foreground">Won</div>
+              <div className="text-sm font-bold text-green-400">${formatNumber(userCoinFlipStats.totalWon, 0)}</div>
+            </div>
+            {/* PROFIT */}
+            <div className="bg-background/50 rounded-md py-1.5 px-1">
+              <div className="text-[9px] uppercase text-muted-foreground">Profit</div>
+              <div className={`text-sm font-bold ${userCoinFlipStats.profit >= 0 ? 'text-amber-400' : 'text-red-400'}`}>
+                {userCoinFlipStats.profit >= 0 ? '+' : ''}${formatNumber(userCoinFlipStats.profit, 0)}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1326,8 +1321,7 @@ const EarnPageComponent = () => {
 
       {/* Coin Flip Result Dialog */}
       <Dialog open={showCoinFlipResult} onOpenChange={setShowCoinFlipResult}>
-        <DialogContent className={`max-w-sm text-center ${coinFlipWon ? 'border-green-500/50' : 'border-red-500/50'}`} aria-describedby={undefined}>
-          <DialogTitle className="sr-only">{coinFlipWon ? 'You Won!' : 'You Lost'}</DialogTitle>
+        <DialogContent className={`max-w-sm text-center ${coinFlipWon ? 'border-green-500/50' : 'border-red-500/50'}`}>
           <div className="py-6">
             <div className="flex justify-center mb-4">
               {coinFlipWon ? <div className="w-24 h-24 rounded-full bg-green-500/20 flex items-center justify-center">
@@ -1368,8 +1362,7 @@ const EarnPageComponent = () => {
 
       {/* Time's Up - Choose Next or Refund */}
       <Dialog open={showCoinFlipCancelled} onOpenChange={setShowCoinFlipCancelled}>
-        <DialogContent className="max-w-sm text-center border-amber-500/50" aria-describedby={undefined}>
-          <DialogTitle className="sr-only">Time's Up</DialogTitle>
+        <DialogContent className="max-w-sm text-center border-amber-500/50">
           <div className="py-6">
             <div className="flex justify-center mb-4">
               <div className="w-20 h-20 rounded-full bg-amber-500/20 flex items-center justify-center">
@@ -1415,8 +1408,7 @@ const EarnPageComponent = () => {
 
       {/* Your Tickets Modal */}
       <Dialog open={showTicketsModal} onOpenChange={setShowTicketsModal}>
-        <DialogContent className="max-w-sm border-purple-500/50 bg-gradient-to-b from-purple-900/90 to-background p-0 overflow-hidden" aria-describedby={undefined}>
-          <DialogTitle className="sr-only">Your Tickets</DialogTitle>
+        <DialogContent className="max-w-sm border-purple-500/50 bg-gradient-to-b from-purple-900/90 to-background p-0 overflow-hidden">
           <div className="relative">
             {/* Header with glow effect */}
             <div className="relative p-6 pb-4 text-center">
