@@ -1001,54 +1001,50 @@ const EarnPageComponent = () => {
         </div>
 
         {/* Quick Buy Buttons - Premium Tiers */}
-        <div className="grid grid-cols-4 gap-2 mb-4">
+        <div className="grid grid-cols-4 gap-1.5 mb-3">
           <button
             onClick={() => setTicketAmount(5)}
-            className={`p-3 rounded-lg border-2 transition-all text-center ${
+            className={`p-2 rounded-lg border transition-all text-center ${
               ticketAmount === 5 
                 ? 'border-blue-400 bg-blue-500/30' 
                 : 'border-blue-400/30 bg-blue-500/10 hover:bg-blue-500/20'
             }`}
           >
-            <div className="text-lg font-bold text-blue-400">5</div>
-            <div className="text-[10px] text-blue-300/70">Basic</div>
+            <div className="text-sm font-bold text-blue-400">5</div>
+            <div className="text-[8px] text-blue-300/70">Basic</div>
           </button>
           <button
             onClick={() => setTicketAmount(10)}
-            className={`p-3 rounded-lg border-2 transition-all text-center ${
+            className={`p-2 rounded-lg border transition-all text-center ${
               ticketAmount === 10 
                 ? 'border-green-400 bg-green-500/30' 
                 : 'border-green-400/30 bg-green-500/10 hover:bg-green-500/20'
             }`}
           >
-            <div className="text-lg font-bold text-green-400">10</div>
-            <div className="text-[10px] text-green-300/70">Standard</div>
+            <div className="text-sm font-bold text-green-400">10</div>
+            <div className="text-[8px] text-green-300/70">Standard</div>
           </button>
           <button
             onClick={() => setTicketAmount(50)}
-            className={`p-3 rounded-lg border-2 transition-all text-center relative overflow-hidden ${
+            className={`p-2 rounded-lg border transition-all text-center relative overflow-hidden ${
               ticketAmount === 50 
                 ? 'border-amber-400 bg-gradient-to-br from-amber-500/40 to-orange-500/40' 
                 : 'border-amber-400/30 bg-gradient-to-br from-amber-500/10 to-orange-500/10 hover:from-amber-500/20 hover:to-orange-500/20'
             }`}
           >
-            <div className="text-lg font-bold text-amber-400">50</div>
-            <div className="text-[10px] text-amber-300/70 font-medium">Premium</div>
-            <div className="absolute top-0 right-0 w-2 h-2 bg-amber-400 rounded-bl-md"></div>
+            <div className="text-sm font-bold text-amber-400">50</div>
+            <div className="text-[8px] text-amber-300/70 font-medium">Premium</div>
           </button>
           <button
             onClick={() => setTicketAmount(100)}
-            className={`p-3 rounded-lg border-2 transition-all text-center relative overflow-hidden ${
+            className={`p-2 rounded-lg border transition-all text-center relative overflow-hidden ${
               ticketAmount === 100 
-                ? 'border-purple-400 bg-gradient-to-br from-purple-500/40 via-pink-500/40 to-rose-500/40 shadow-lg shadow-purple-500/30' 
+                ? 'border-purple-400 bg-gradient-to-br from-purple-500/40 via-pink-500/40 to-rose-500/40 shadow-md shadow-purple-500/30' 
                 : 'border-purple-400/30 bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-rose-500/10 hover:from-purple-500/20 hover:via-pink-500/20 hover:to-rose-500/20'
             }`}
           >
-            <div className="text-lg font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-rose-400 bg-clip-text text-transparent">100</div>
-            <div className="text-[10px] text-purple-300/80 font-semibold uppercase tracking-wide">VIP</div>
-            <div className="absolute top-0 right-0">
-              <Crown className="w-3 h-3 text-purple-400" />
-            </div>
+            <div className="text-sm font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-rose-400 bg-clip-text text-transparent">100</div>
+            <div className="text-[8px] text-purple-300/80 font-semibold uppercase">VIP</div>
           </button>
         </div>
 
