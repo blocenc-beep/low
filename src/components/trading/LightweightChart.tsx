@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback, memo } from "react";
 import { createChart, IChartApi, ISeriesApi, CandlestickData, Time, CandlestickSeries } from 'lightweight-charts';
 import { supabase } from "@/integrations/supabase/client";
-import { cacheCandles, getCachedCandles, getLatestCachedCandleTimestamp } from "@/lib/indexedDB";
+import { cacheCandles, getCachedCandles } from "@/lib/indexedDB";
 
 interface LightweightChartProps {
   token: any;
@@ -9,16 +9,35 @@ interface LightweightChartProps {
 
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1D'];
 
+// Get seconds per timeframe
+const getTimeframeSeconds = (tf: string): number => {
+  switch (tf) {
+    case '1m': return 60;
+    case '5m': return 300;
+    case '15m': return 900;
+    case '1h': return 3600;
+    case '4h': return 14400;
+    case '1D': return 86400;
+    default: return 60;
+  }
+};
+
+// Round timestamp to timeframe boundary
+const getRoundedTimestamp = (tf: string, now: Date): number => {
+  const tfMs = getTimeframeSeconds(tf) * 1000;
+  return Math.floor(now.getTime() / tfMs) * tfMs;
+};
+
 export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const [timeframe, setTimeframe] = useState('1m');
   const [isLoading, setIsLoading] = useState(true);
-  const [countdown, setCountdown] = useState('');
+  const [countdown, setCountdown] = useState(0);
   const [currentPrice, setCurrentPrice] = useState(0);
   const isPausedRef = useRef(false);
-  const lastDataRef = useRef<CandlestickData[]>([]);
+  const candlesRef = useRef<CandlestickData[]>([]);
   const currentTimeframeRef = useRef(timeframe);
 
   // Keep ref in sync
@@ -26,39 +45,32 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     currentTimeframeRef.current = timeframe;
   }, [timeframe]);
 
-  // Countdown timer
+  // Countdown timer - calculates time until next candle
   useEffect(() => {
-    const updateCountdown = () => {
-      const now = new Date();
-      let secondsRemaining = 0;
-      switch (timeframe) {
-        case "1m":
-          secondsRemaining = 60 - now.getSeconds();
-          break;
-        case "5m":
-          secondsRemaining = (5 - now.getMinutes() % 5) * 60 - now.getSeconds();
-          break;
-        case "15m":
-          secondsRemaining = (15 - now.getMinutes() % 15) * 60 - now.getSeconds();
-          break;
-        case "1h":
-          secondsRemaining = (60 - now.getMinutes()) * 60 - now.getSeconds();
-          break;
-        case "4h":
-          secondsRemaining = ((4 - now.getHours() % 4) * 60 - now.getMinutes()) * 60 - now.getSeconds();
-          break;
-        case "1D":
-          secondsRemaining = ((24 - now.getHours()) * 60 - now.getMinutes()) * 60 - now.getSeconds();
-          break;
-      }
-      const mins = Math.floor(secondsRemaining / 60);
-      const secs = secondsRemaining % 60;
-      setCountdown(`${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
-    };
-    updateCountdown();
-    const interval = setInterval(updateCountdown, 1000);
+    const interval = setInterval(() => {
+      const now = Date.now();
+      const tfSeconds = getTimeframeSeconds(timeframe);
+      const tfMs = tfSeconds * 1000;
+      const nextCandleTime = Math.ceil(now / tfMs) * tfMs;
+      const remaining = Math.floor((nextCandleTime - now) / 1000);
+      setCountdown(remaining);
+    }, 1000);
+    
     return () => clearInterval(interval);
   }, [timeframe]);
+
+  // Format countdown display
+  const formatCountdown = (seconds: number): string => {
+    if (seconds >= 3600) {
+      const hrs = Math.floor(seconds / 3600);
+      const mins = Math.floor((seconds % 3600) / 60);
+      const secs = seconds % 60;
+      return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
 
   // Initialize chart
   useEffect(() => {
@@ -90,12 +102,12 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     });
 
     const series = chart.addSeries(CandlestickSeries, {
-      upColor: 'hsl(142, 76%, 36%)',
-      downColor: 'hsl(0, 84%, 60%)',
-      borderUpColor: 'hsl(142, 76%, 36%)',
-      borderDownColor: 'hsl(0, 84%, 60%)',
-      wickUpColor: 'hsl(142, 76%, 36%)',
-      wickDownColor: 'hsl(0, 84%, 60%)',
+      upColor: '#00C853',
+      downColor: '#FF1744',
+      borderUpColor: '#00C853',
+      borderDownColor: '#FF1744',
+      wickUpColor: '#00C853',
+      wickDownColor: '#FF1744',
     });
 
     chartRef.current = chart;
@@ -122,7 +134,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     };
   }, []);
 
-  // Load candles - full refresh
+  // Load candles from database
   const loadCandles = useCallback(async () => {
     if (!token?.id || !seriesRef.current || isPausedRef.current) return;
 
@@ -148,7 +160,12 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
         }));
         
         seriesRef.current?.setData(chartData);
-        lastDataRef.current = chartData;
+        candlesRef.current = chartData;
+
+        // Set current price from latest candle
+        if (chartData.length > 0) {
+          setCurrentPrice(chartData[chartData.length - 1].close);
+        }
 
         // Cache for offline
         const cacheData = data.map(c => ({
@@ -169,7 +186,80 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     }
   }, [token?.id]);
 
-  // Update or add candle from realtime
+  // Update live candle with new price (OHLC update logic)
+  const updateLiveCandle = useCallback((newPrice: number) => {
+    if (!seriesRef.current || candlesRef.current.length === 0 || newPrice <= 0) return;
+
+    setCurrentPrice(newPrice);
+
+    // Get the current candle's expected timestamp
+    const now = new Date();
+    const currentCandleTime = getRoundedTimestamp(currentTimeframeRef.current, now) / 1000;
+    
+    const lastCandle = candlesRef.current[candlesRef.current.length - 1];
+    
+    // If we're still in the same candle period, update it
+    if (lastCandle.time === currentCandleTime) {
+      const updatedCandle: CandlestickData = {
+        time: lastCandle.time,
+        open: lastCandle.open,
+        high: Math.max(lastCandle.high, newPrice),
+        low: Math.min(lastCandle.low, newPrice),
+        close: newPrice,
+      };
+      
+      candlesRef.current[candlesRef.current.length - 1] = updatedCandle;
+      seriesRef.current.update(updatedCandle);
+    } else if (currentCandleTime > (lastCandle.time as number)) {
+      // New candle period started - create new candle with previous close as open
+      const newCandle: CandlestickData = {
+        time: currentCandleTime as Time,
+        open: lastCandle.close, // Continuity: previous close = new open
+        high: Math.max(lastCandle.close, newPrice),
+        low: Math.min(lastCandle.close, newPrice),
+        close: newPrice,
+      };
+      
+      candlesRef.current.push(newCandle);
+      seriesRef.current.update(newCandle);
+    }
+  }, []);
+
+  // Handle new candle from realtime (INSERT event)
+  const handleNewCandle = useCallback((payload: any) => {
+    if (!seriesRef.current) return;
+    
+    const candle = payload.new;
+    
+    // Only process if matches current timeframe
+    if (candle.timeframe !== currentTimeframeRef.current) return;
+    
+    const candleData: CandlestickData = {
+      time: (new Date(candle.timestamp).getTime() / 1000) as Time,
+      open: parseFloat(String(candle.open_price)),
+      high: parseFloat(String(candle.high_price)),
+      low: parseFloat(String(candle.low_price)),
+      close: parseFloat(String(candle.close_price)),
+    };
+    
+    // Check if this candle already exists
+    const existingIndex = candlesRef.current.findIndex(c => c.time === candleData.time);
+    
+    if (existingIndex >= 0) {
+      // Update existing
+      candlesRef.current[existingIndex] = candleData;
+    } else {
+      // Add new candle
+      candlesRef.current.push(candleData);
+      // Sort by time
+      candlesRef.current.sort((a, b) => (a.time as number) - (b.time as number));
+    }
+    
+    seriesRef.current.update(candleData);
+    setCurrentPrice(candleData.close);
+  }, []);
+
+  // Handle candle update from realtime (UPDATE event)
   const handleCandleUpdate = useCallback((payload: any) => {
     if (!seriesRef.current) return;
     
@@ -186,33 +276,14 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       close: parseFloat(String(candle.close_price)),
     };
     
-    // Update the series (handles both new and existing candles)
-    seriesRef.current.update(candleData);
-    
-    // Update current price
-    setCurrentPrice(candleData.close);
-    
-    // Update lastDataRef
-    const existingIndex = lastDataRef.current.findIndex(c => c.time === candleData.time);
+    // Update in local array
+    const existingIndex = candlesRef.current.findIndex(c => c.time === candleData.time);
     if (existingIndex >= 0) {
-      lastDataRef.current[existingIndex] = candleData;
-    } else {
-      lastDataRef.current.push(candleData);
+      candlesRef.current[existingIndex] = candleData;
     }
-  }, []);
-
-  // Update current candle with token's current_price
-  const updateCurrentCandle = useCallback((newPrice: number) => {
-    if (!seriesRef.current || lastDataRef.current.length === 0 || newPrice <= 0) return;
-
-    setCurrentPrice(newPrice);
     
-    const lastCandle = { ...lastDataRef.current[lastDataRef.current.length - 1] };
-    lastCandle.close = newPrice;
-    lastCandle.high = Math.max(lastCandle.high, newPrice);
-    lastCandle.low = Math.min(lastCandle.low, newPrice);
-    
-    seriesRef.current.update(lastCandle);
+    seriesRef.current.update(candleData);
+    setCurrentPrice(candleData.close);
   }, []);
 
   // Visibility pause
@@ -235,6 +306,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   // Reload on timeframe change
   useEffect(() => {
     if (token?.id) {
+      candlesRef.current = []; // Clear current candles
       loadCandles();
     }
   }, [timeframe, loadCandles, token?.id]);
@@ -245,8 +317,8 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
 
     loadCandles();
 
-    // Subscribe to token price changes
-    const tokenChannel = supabase
+    // Subscribe to token price updates (for live candle update)
+    const priceChannel = supabase
       .channel(`token-price:${token.id}`)
       .on('postgres_changes', {
         event: 'UPDATE',
@@ -256,20 +328,25 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       }, (payload) => {
         const newPrice = parseFloat(String(payload.new.current_price));
         if (newPrice > 0) {
-          updateCurrentCandle(newPrice);
+          updateLiveCandle(newPrice);
         }
       })
       .subscribe();
 
-    // Subscribe to ALL candle changes for this token (INSERT and UPDATE)
-    const candleChannel = supabase
-      .channel(`candles-realtime:${token.id}`)
+    // Subscribe to candle inserts (new candles)
+    const candleInsertChannel = supabase
+      .channel(`candles-insert:${token.id}`)
       .on('postgres_changes', {
         event: 'INSERT',
         schema: 'public',
         table: 'candles',
         filter: `token_id=eq.${token.id}`,
-      }, handleCandleUpdate)
+      }, handleNewCandle)
+      .subscribe();
+
+    // Subscribe to candle updates
+    const candleUpdateChannel = supabase
+      .channel(`candles-update:${token.id}`)
       .on('postgres_changes', {
         event: 'UPDATE',
         schema: 'public',
@@ -278,19 +355,20 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       }, handleCandleUpdate)
       .subscribe();
 
-    // Fallback polling every 15 seconds
+    // Fallback polling every 10 seconds
     const interval = setInterval(() => {
       if (!isPausedRef.current) {
         loadCandles();
       }
-    }, 15000);
+    }, 10000);
 
     return () => {
       clearInterval(interval);
-      supabase.removeChannel(tokenChannel);
-      supabase.removeChannel(candleChannel);
+      supabase.removeChannel(priceChannel);
+      supabase.removeChannel(candleInsertChannel);
+      supabase.removeChannel(candleUpdateChannel);
     };
-  }, [token?.id, loadCandles, updateCurrentCandle, handleCandleUpdate]);
+  }, [token?.id, loadCandles, updateLiveCandle, handleNewCandle, handleCandleUpdate]);
 
   return (
     <div className="h-full flex flex-col">
@@ -315,8 +393,8 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
               ${currentPrice.toFixed(8)}
             </span>
           )}
-          <span className="text-[10px] text-muted-foreground">
-            {countdown}
+          <span className="text-[10px] text-muted-foreground font-mono">
+            ⏱ {formatCountdown(countdown)}
           </span>
         </div>
         {isLoading && (
