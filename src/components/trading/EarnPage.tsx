@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, memo, useRef } from "react";
-import { Ticket, Gift, Clock, Play, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, TrendingUp, TrendingDown, Users, Check, Coins, Twitter, Send, AlertCircle, Loader2 } from "lucide-react";
+import { Ticket, Gift, Clock, Play, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, TrendingUp, TrendingDown, Users, Check, Coins, Twitter, Send, AlertCircle, Loader2, DollarSign } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -1158,26 +1158,117 @@ const EarnPageComponent = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Watch & Earn Card */}
-      <div className="bg-card rounded-xl p-4 border border-border mb-4">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <div className="p-3 rounded-lg bg-green-500/20">
-              <Play className="w-6 h-6 text-green-400" />
+      {/* $RAIN Card */}
+      <div className="relative overflow-hidden rounded-xl p-4 border border-emerald-500/30 mb-4" style={{
+        background: "linear-gradient(135deg, #064e3b 0%, #022c22 50%, #0f172a 100%)"
+      }}>
+        {/* Dollar Rain Animation */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          {[...Array(12)].map((_, i) => (
+            <div
+              key={i}
+              className="absolute text-emerald-400/40 font-bold animate-bounce"
+              style={{
+                left: `${(i * 8) + Math.random() * 5}%`,
+                top: `${-20 + (i % 3) * 10}%`,
+                fontSize: `${12 + Math.random() * 8}px`,
+                animationDelay: `${i * 0.2}s`,
+                animationDuration: `${2 + Math.random()}s`,
+                transform: `rotate(${-15 + Math.random() * 30}deg)`,
+              }}
+            >
+              $
             </div>
-            <div>
-              <h3 className="font-semibold text-lg">Watch & Earn</h3>
-              <p className="text-xs text-muted-foreground">Watch ads to earn USDT</p>
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-xs text-muted-foreground">Reward</div>
-            <div className="text-2xl font-bold text-green-400">$10</div>
-          </div>
+          ))}
         </div>
-        <Button onClick={handleWatchAd} disabled={watchingAd || adCooldown} className="w-full bg-green-500 hover:bg-green-600 text-white font-semibold h-12" aria-label="Watch ad to earn">
-          {watchingAd ? "Watching..." : adCooldown ? "Please Wait (30s)" : <><Play className="w-5 h-5 mr-2" />Watch Ad</>}
-        </Button>
+        
+        {/* Glow Effect */}
+        <div 
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 rounded-full opacity-30"
+          style={{
+            background: "radial-gradient(circle, rgba(16,185,129,0.6) 0%, transparent 70%)",
+            filter: "blur(30px)",
+          }}
+        />
+        
+        <div className="relative z-10">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <div 
+                className="p-3 rounded-xl relative"
+                style={{
+                  background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+                  boxShadow: "0 0 20px rgba(16,185,129,0.5)",
+                }}
+              >
+                <DollarSign className="w-6 h-6 text-white" />
+                {/* Sparkle */}
+                <div className="absolute -top-1 -right-1 w-2 h-2 bg-yellow-400 rounded-full animate-ping" />
+              </div>
+              <div>
+                <h3 className="font-bold text-xl text-white flex items-center gap-2">
+                  $RAIN
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-300 font-normal">
+                    FREE
+                  </span>
+                </h3>
+                <p className="text-sm text-emerald-300/80">Watch ads, collect the rain 💸</p>
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-xs text-emerald-400/70 uppercase tracking-wider">Reward</div>
+              <div 
+                className="text-3xl font-black text-transparent bg-clip-text"
+                style={{
+                  backgroundImage: "linear-gradient(135deg, #10b981 0%, #34d399 50%, #6ee7b7 100%)",
+                }}
+              >
+                $10
+              </div>
+            </div>
+          </div>
+          
+          <Button 
+            onClick={handleWatchAd} 
+            disabled={watchingAd || adCooldown} 
+            className="w-full font-bold h-14 text-base relative overflow-hidden group"
+            style={{
+              background: watchingAd || adCooldown 
+                ? "rgba(16,185,129,0.3)" 
+                : "linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)",
+              boxShadow: watchingAd || adCooldown ? "none" : "0 4px 20px rgba(16,185,129,0.4)",
+            }}
+            aria-label="Watch ad to earn"
+          >
+            {/* Button Shine Effect */}
+            {!watchingAd && !adCooldown && (
+              <div 
+                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                style={{
+                  background: "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.2) 50%, transparent 100%)",
+                }}
+              />
+            )}
+            <span className="relative z-10 flex items-center justify-center gap-2">
+              {watchingAd ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  Collecting Rain...
+                </>
+              ) : adCooldown ? (
+                <>
+                  <Clock className="w-5 h-5" />
+                  Please Wait (30s)
+                </>
+              ) : (
+                <>
+                  <Play className="w-5 h-5" />
+                  COLLECT $RAIN
+                </>
+              )}
+            </span>
+          </Button>
+        </div>
       </div>
 
       {/* Coming Soon Section */}
