@@ -276,94 +276,135 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePag
           })}
         </div>
 
-        {/* Coins Section - TON Style */}
+        {/* Markets Section */}
         <div className="mt-6 px-4">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-bold text-foreground">Coins</h3>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-base font-bold text-foreground">Markets</h3>
             <button 
               onClick={() => onTabChange("exchange")}
-              className="text-xs text-primary font-medium"
+              className="text-xs text-primary"
             >
-              All →
+              See all &gt;
             </button>
           </div>
 
-          {/* Coin List - TON Style */}
-          <div className="space-y-2">
+          {/* Filter Tabs */}
+          <div className="flex gap-2 mb-4">
+            {[
+              { id: "hot", label: "Hot", icon: Flame },
+              { id: "gainers", label: "Gainers", icon: TrendingUp },
+              { id: "new", label: "New", icon: Sparkles },
+            ].map((filter) => {
+              const Icon = filter.icon;
+              return (
+                <button
+                  key={filter.id}
+                  onClick={() => setActiveFilter(filter.id)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                    activeFilter === filter.id
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-card border border-border text-muted-foreground"
+                  }`}
+                >
+                  <Icon className="w-3 h-3" />
+                  {filter.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Horizontal Token Cards */}
+          <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-3">
             {isLoading ? (
-              [1, 2, 3, 4, 5].map(i => (
-                <div key={i} className="flex items-center gap-3 p-3 bg-card rounded-2xl animate-pulse border border-border">
-                  <div className="w-11 h-11 rounded-full bg-muted" />
-                  <div className="flex-1">
-                    <div className="h-4 bg-muted rounded w-16 mb-1.5" />
-                    <div className="h-3 bg-muted rounded w-24" />
-                  </div>
-                  <div className="text-right">
-                    <div className="h-4 bg-muted rounded w-14 mb-1.5" />
-                    <div className="h-3 bg-muted rounded w-10 ml-auto" />
-                  </div>
+              [1, 2, 3].map(i => (
+                <div key={i} className="min-w-[130px] bg-card rounded-xl p-3 animate-pulse border border-border">
+                  <div className="h-4 bg-muted rounded w-12 mb-2" />
+                  <div className="h-5 bg-muted rounded w-16 mb-1" />
+                  <div className="h-3 bg-muted rounded w-10" />
                 </div>
               ))
             ) : (
-              filteredTokens.map((token, index) => {
+              filteredTokens.slice(0, 4).map((token) => {
                 const price = parseFloat(token.current_price || token.market_price || 0);
                 const change = parseFloat(token.price_change_24h || 0);
-                const volume = parseFloat(token.volume_24h || 0);
                 const isPositive = change >= 0;
 
-                // Generate coin colors based on symbol
-                const colors = [
-                  { bg: "bg-blue-500", text: "text-white" },
-                  { bg: "bg-amber-500", text: "text-white" },
-                  { bg: "bg-emerald-500", text: "text-white" },
-                  { bg: "bg-purple-500", text: "text-white" },
-                  { bg: "bg-rose-500", text: "text-white" },
-                  { bg: "bg-cyan-500", text: "text-white" },
-                  { bg: "bg-orange-500", text: "text-white" },
-                  { bg: "bg-indigo-500", text: "text-white" },
-                ];
-                const colorIndex = token.symbol.charCodeAt(0) % colors.length;
-                const coinColor = colors[colorIndex];
-
                 return (
-                  <button
+                  <button 
                     key={token.id}
                     onClick={() => handleTradeClick(token)}
-                    className="w-full flex items-center gap-3 p-3 bg-card rounded-2xl border border-border hover:border-primary/40 transition-all active:scale-[0.98]"
+                    className="min-w-[130px] bg-card rounded-xl p-3 border border-border hover:border-primary/50 transition-all"
                   >
-                    {/* Coin Icon */}
-                    <div className={`w-11 h-11 rounded-full ${coinColor.bg} flex items-center justify-center shadow-lg`}>
-                      <span className={`text-sm font-bold ${coinColor.text}`}>
+                    <div className="flex items-center gap-2 mb-2">
+                      <div className={`w-7 h-7 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-xs font-bold ${isPositive ? 'text-success' : 'text-danger'}`}>
                         {token.symbol.slice(0, 2)}
-                      </span>
+                      </div>
+                      <span className="text-sm font-semibold text-foreground">{token.symbol}</span>
                     </div>
-
-                    {/* Token Info */}
-                    <div className="flex-1 text-left">
-                      <div className="flex items-center gap-2">
-                        <span className="text-base font-semibold text-foreground">{token.symbol}</span>
-                        {index < 3 && (
-                          <span className="text-[9px] bg-primary/20 text-primary px-1.5 py-0.5 rounded-full font-medium">
-                            HOT
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-xs text-muted-foreground">{token.name}</span>
+                    <div className="text-base font-bold text-foreground">
+                      ${formatPrice(price)}
                     </div>
-
-                    {/* Price & Change */}
-                    <div className="text-right">
-                      <div className="text-base font-semibold text-foreground">
-                        ${formatPrice(price)}
-                      </div>
-                      <div className={`text-xs font-medium ${isPositive ? "text-success" : "text-danger"}`}>
-                        {isPositive ? "+" : ""}{change.toFixed(2)}%
-                      </div>
+                    <div className={`text-xs flex items-center gap-0.5 ${isPositive ? "text-success" : "text-danger"}`}>
+                      {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                      {isPositive ? "+" : ""}{change.toFixed(2)}%
                     </div>
                   </button>
                 );
               })
             )}
+          </div>
+
+          {/* Token List */}
+          <div className="mt-4">
+            {/* Header */}
+            <div className="flex items-center justify-between px-2 py-2 text-[10px] text-muted-foreground uppercase tracking-wider">
+              <span className="flex-1">Pair</span>
+              <span className="w-20 text-right">Price</span>
+              <span className="w-16 text-right">24H</span>
+            </div>
+
+            {/* List */}
+            <div className="space-y-1">
+              {filteredTokens.map((token) => {
+                const price = parseFloat(token.current_price || token.market_price || 0);
+                const change = parseFloat(token.price_change_24h || 0);
+                const volume = parseFloat(token.volume_24h || 0);
+                const isPositive = change >= 0;
+
+                return (
+                  <button
+                    key={token.id}
+                    onClick={() => handleTradeClick(token)}
+                    className="w-full flex items-center justify-between py-3 px-2 rounded-xl hover:bg-secondary/30 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 flex-1">
+                      <div className={`w-8 h-8 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-xs font-bold ${isPositive ? 'text-success' : 'text-danger'}`}>
+                        {token.symbol.slice(0, 2)}
+                      </div>
+                      <div className="text-left">
+                        <div className="flex items-center gap-1">
+                          <span className="text-sm font-semibold text-foreground">{token.symbol}</span>
+                          <span className="text-[10px] text-muted-foreground">/USDT</span>
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">${formatNumber(volume)} vol</div>
+                      </div>
+                    </div>
+                    <div className="w-20 text-right">
+                      <span className="text-sm font-semibold text-foreground">${formatPrice(price)}</span>
+                    </div>
+                    <div className="w-16 text-right">
+                      <span className={`text-xs px-2 py-1 rounded ${
+                        isPositive 
+                          ? "bg-success/20 text-success" 
+                          : "bg-danger/20 text-danger"
+                      }`}>
+                        {isPositive ? "+" : ""}{change.toFixed(2)}%
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
