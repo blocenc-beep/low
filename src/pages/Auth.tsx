@@ -1,49 +1,38 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
-import { Lock, ArrowRight, Sparkles } from "lucide-react";
-import { AnimatedRobot } from "@/components/AnimatedRobot";
+import { Lock, ArrowRight } from "lucide-react";
+import cuteRobotYellow from "@/assets/yellow-robot.png";
 
-// Generate stars once outside component to prevent re-renders
+// Generate stars for deep space
 const generateStars = (count: number) => {
   return [...Array(count)].map((_, i) => ({
     id: i,
-    width: Math.random() * 3 + 0.5,
+    size: Math.random() * 2 + 0.5,
     left: Math.random() * 100,
     top: Math.random() * 100,
-    delay: Math.random() * 5,
-    duration: Math.random() * 3 + 2,
-    opacity: Math.random() * 0.8 + 0.2,
+    delay: Math.random() * 4,
+    duration: Math.random() * 2 + 1.5,
+    brightness: Math.random(),
   }));
 };
 
-const generateShootingStars = () => {
-  return [...Array(5)].map((_, i) => ({
-    id: i,
-    startX: Math.random() * 60 + 5,
-    startY: Math.random() * 40,
-    delay: i * 3 + Math.random() * 2,
-  }));
-};
-
-const stars = generateStars(150);
-const shootingStars = generateShootingStars();
+const stars = generateStars(200);
+const bigStars = generateStars(30).map(s => ({ ...s, size: s.size * 2 + 1 }));
 
 const Auth = () => {
   const [emailPrefix, setEmailPrefix] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [inputFocused, setInputFocused] = useState(false);
+  const [emailFocused, setEmailFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
-  // Full email with @gmail.com suffix
   const email = emailPrefix ? `${emailPrefix}@gmail.com` : "";
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    // Remove any @ or domain the user might type
     const value = e.target.value.replace(/@.*$/, "").replace(/\s/g, "");
     setEmailPrefix(value);
   };
@@ -93,183 +82,185 @@ const Auth = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#050510] flex flex-col items-center justify-center p-4 relative overflow-hidden">
-      {/* Enhanced Galaxy Background */}
-      <div className="absolute inset-0 overflow-hidden">
-        {/* Deep space gradient with purple/blue hues */}
-        <div className="absolute inset-0 bg-gradient-to-b from-purple-950/60 via-indigo-950/40 via-50% to-[#050510]" />
+    <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 relative overflow-hidden">
+      {/* True Black Galaxy Background */}
+      <div className="absolute inset-0">
+        {/* Base black */}
+        <div className="absolute inset-0 bg-black" />
         
-        {/* Milky way band - diagonal glow */}
+        {/* Subtle deep space gradients */}
         <div 
-          className="absolute inset-0 opacity-30"
+          className="absolute inset-0 opacity-40"
           style={{
-            background: "linear-gradient(135deg, transparent 20%, rgba(139, 92, 246, 0.15) 35%, rgba(99, 102, 241, 0.2) 50%, rgba(139, 92, 246, 0.15) 65%, transparent 80%)",
+            background: "radial-gradient(ellipse 80% 50% at 50% 20%, rgba(20, 20, 40, 0.8) 0%, transparent 50%)",
           }}
         />
         
-        {/* Central galaxy glow */}
+        {/* Distant galaxy glow - very subtle */}
         <div 
-          className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[600px] h-[400px] opacity-40"
+          className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-1/2 opacity-20"
           style={{
-            background: "radial-gradient(ellipse, rgba(139, 92, 246, 0.3) 0%, rgba(99, 102, 241, 0.15) 40%, transparent 70%)",
-            filter: "blur(40px)",
+            background: "radial-gradient(ellipse 100% 80% at 50% 0%, rgba(60, 40, 80, 0.5) 0%, transparent 60%)",
           }}
         />
-        
-        {/* Static Stars */}
+
+        {/* Small twinkling stars */}
         {stars.map((star) => (
           <div
-            key={star.id}
-            className="absolute rounded-full"
+            key={`star-${star.id}`}
+            className="absolute rounded-full bg-white"
             style={{
-              width: star.width + "px",
-              height: star.width + "px",
+              width: star.size + "px",
+              height: star.size + "px",
               left: star.left + "%",
               top: star.top + "%",
-              opacity: star.opacity,
-              background: star.width > 2 
-                ? "radial-gradient(circle, white 0%, rgba(200, 200, 255, 0.8) 50%, transparent 100%)"
-                : "white",
-              boxShadow: star.width > 2 ? "0 0 6px 2px rgba(255, 255, 255, 0.3)" : "none",
-              animation: `twinkle ${star.duration}s ease-in-out ${star.delay}s infinite`,
+              opacity: star.brightness * 0.7 + 0.1,
+              animation: `starTwinkle ${star.duration}s ease-in-out ${star.delay}s infinite`,
             }}
           />
         ))}
 
-        {/* Shooting Stars */}
-        {shootingStars.map((star) => (
+        {/* Bigger brighter stars with glow */}
+        {bigStars.map((star) => (
           <div
-            key={star.id}
-            className="absolute w-1 h-1 bg-white rounded-full"
+            key={`big-${star.id}`}
+            className="absolute rounded-full"
             style={{
-              left: star.startX + "%",
-              top: star.startY + "%",
-              boxShadow: "0 0 8px 3px rgba(255,255,255,0.7), -20px 0 20px rgba(139, 92, 246, 0.5)",
-              animation: `shootingStar 4s linear ${star.delay}s infinite`,
+              width: star.size + "px",
+              height: star.size + "px",
+              left: star.left + "%",
+              top: star.top + "%",
+              background: "radial-gradient(circle, white 0%, rgba(180, 180, 255, 0.6) 40%, transparent 70%)",
+              boxShadow: `0 0 ${star.size * 2}px ${star.size / 2}px rgba(200, 200, 255, 0.3)`,
+              animation: `starGlow ${star.duration + 1}s ease-in-out ${star.delay}s infinite`,
             }}
           />
         ))}
-        
-        {/* Nebula clouds - Purple/Blue themed */}
-        <div className="absolute -top-40 -left-40 w-[600px] h-[600px] bg-purple-600/20 rounded-full blur-[150px] animate-pulse" style={{ animationDuration: "8s" }} />
-        <div className="absolute top-1/3 -right-40 w-[500px] h-[500px] bg-indigo-500/15 rounded-full blur-[120px] animate-pulse" style={{ animationDuration: "10s" }} />
-        <div className="absolute -bottom-40 left-1/4 w-[550px] h-[550px] bg-violet-500/15 rounded-full blur-[130px] animate-pulse" style={{ animationDuration: "12s" }} />
-        <div className="absolute bottom-1/4 right-1/3 w-[350px] h-[350px] bg-fuchsia-500/10 rounded-full blur-[100px] animate-pulse" style={{ animationDuration: "9s" }} />
-        <div className="absolute top-1/2 left-1/3 w-[300px] h-[300px] bg-cyan-500/10 rounded-full blur-[80px] animate-pulse" style={{ animationDuration: "11s" }} />
-        
-        {/* Star clusters */}
-        <div className="absolute top-16 right-16 w-40 h-40">
-          {[...Array(12)].map((_, i) => (
-            <div
-              key={i}
-              className="absolute w-1 h-1 bg-white rounded-full"
-              style={{
-                left: 50 + Math.cos(i * 0.5) * (20 + i * 2) + "%",
-                top: 50 + Math.sin(i * 0.5) * (20 + i * 2) + "%",
-                opacity: 0.9 - i * 0.05,
-                animation: `twinkle ${1 + i * 0.15}s ease-in-out infinite`,
-              }}
-            />
-          ))}
-        </div>
-        
-        <div className="absolute bottom-24 left-12 w-32 h-32">
-          {[...Array(8)].map((_, i) => (
-            <div
-              key={i}
-              className="absolute w-0.5 h-0.5 bg-purple-200 rounded-full"
-              style={{
-                left: 40 + Math.cos(i * 0.8) * 25 + "%",
-                top: 40 + Math.sin(i * 0.8) * 25 + "%",
-                opacity: 0.8,
-                animation: `twinkle ${1.5 + i * 0.2}s ease-in-out ${i * 0.1}s infinite`,
-              }}
-            />
-          ))}
-        </div>
+
+        {/* Shooting stars */}
+        {[0, 1, 2].map((i) => (
+          <div
+            key={`shoot-${i}`}
+            className="absolute w-0.5 h-0.5 bg-white rounded-full"
+            style={{
+              left: `${15 + i * 25}%`,
+              top: `${5 + i * 10}%`,
+              boxShadow: "0 0 4px 2px rgba(255,255,255,0.8), -30px 0 15px rgba(255,255,255,0.4)",
+              animation: `shootingStarFast 5s linear ${i * 4 + 2}s infinite`,
+            }}
+          />
+        ))}
+
+        {/* Very subtle nebula hints */}
+        <div 
+          className="absolute top-1/4 -left-20 w-80 h-80 rounded-full opacity-10"
+          style={{
+            background: "radial-gradient(circle, rgba(80, 40, 120, 0.4) 0%, transparent 70%)",
+            filter: "blur(60px)",
+          }}
+        />
+        <div 
+          className="absolute bottom-1/4 -right-20 w-96 h-96 rounded-full opacity-10"
+          style={{
+            background: "radial-gradient(circle, rgba(40, 60, 100, 0.4) 0%, transparent 70%)",
+            filter: "blur(80px)",
+          }}
+        />
       </div>
 
-      {/* CSS Keyframes */}
+      {/* Keyframes */}
       <style>{`
-        @keyframes twinkle {
-          0%, 100% { opacity: 0.3; transform: scale(1); }
-          50% { opacity: 1; transform: scale(1.3); }
+        @keyframes starTwinkle {
+          0%, 100% { opacity: 0.2; }
+          50% { opacity: 0.9; }
         }
-        @keyframes shootingStar {
-          0% { transform: translate(0, 0) rotate(45deg); opacity: 1; }
-          70% { opacity: 1; }
-          100% { transform: translate(350px, 350px) rotate(45deg); opacity: 0; }
+        @keyframes starGlow {
+          0%, 100% { opacity: 0.4; transform: scale(1); }
+          50% { opacity: 1; transform: scale(1.2); }
         }
-        @keyframes float {
-          0%, 100% { transform: translateY(0px) rotate(-2deg); }
-          50% { transform: translateY(-12px) rotate(2deg); }
+        @keyframes shootingStarFast {
+          0% { transform: translate(0, 0) rotate(45deg); opacity: 0; }
+          5% { opacity: 1; }
+          30% { opacity: 1; }
+          50% { transform: translate(250px, 250px) rotate(45deg); opacity: 0; }
+          100% { transform: translate(250px, 250px) rotate(45deg); opacity: 0; }
         }
-        @keyframes glow {
-          0%, 100% { filter: drop-shadow(0 0 20px rgba(251, 191, 36, 0.4)); }
-          50% { filter: drop-shadow(0 0 35px rgba(251, 191, 36, 0.7)); }
+        @keyframes robotFloat {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-8px); }
         }
-        @keyframes pulse-ring {
-          0% { transform: scale(0.8); opacity: 0.8; }
-          50% { transform: scale(1.1); opacity: 0.4; }
-          100% { transform: scale(0.8); opacity: 0.8; }
+        @keyframes robotGlow {
+          0%, 100% { filter: drop-shadow(0 0 15px rgba(251, 191, 36, 0.4)); }
+          50% { filter: drop-shadow(0 0 30px rgba(251, 191, 36, 0.7)); }
         }
       `}</style>
 
       {/* Content */}
       <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
-        {/* Animated Robot with enhanced glow */}
+        {/* Cute Yellow Robot */}
         <div 
-          className="mb-6 relative"
-          style={{ animation: "float 4s ease-in-out infinite, glow 3s ease-in-out infinite" }}
+          className="mb-5 relative"
+          style={{ 
+            animation: "robotFloat 3s ease-in-out infinite, robotGlow 2.5s ease-in-out infinite",
+          }}
         >
-          {/* Multiple glow rings */}
-          <div className="absolute inset-0 bg-amber-400/30 rounded-full blur-3xl scale-150" style={{ animation: "pulse-ring 4s ease-in-out infinite" }} />
-          <div className="absolute inset-0 bg-yellow-300/20 rounded-full blur-2xl scale-125" style={{ animation: "pulse-ring 3s ease-in-out 0.5s infinite" }} />
-          <AnimatedRobot size={130} />
+          {/* Glow effect behind robot */}
+          <div 
+            className="absolute inset-0 rounded-full blur-2xl opacity-50"
+            style={{
+              background: "radial-gradient(circle, rgba(251, 191, 36, 0.5) 0%, transparent 70%)",
+              transform: "scale(1.5)",
+            }}
+          />
+          <img 
+            src={cuteRobotYellow} 
+            alt="Cute Robot" 
+            className="w-28 h-28 object-contain relative z-10"
+          />
         </div>
 
         {/* Header */}
-        <div className="text-center mb-6 animate-fade-in">
-          <div className="flex items-center justify-center gap-2 mb-2">
-            <Sparkles className="w-5 h-5 text-amber-400" />
-            <h1 className="text-2xl font-bold text-white tracking-tight">
-              Nexus Trade
-            </h1>
-            <Sparkles className="w-5 h-5 text-amber-400" />
-          </div>
-          <p className="text-sm text-white/50">
+        <div className="text-center mb-5">
+          <h1 className="text-2xl font-bold text-white tracking-tight mb-1">
+            Nexus Trade
+          </h1>
+          <p className="text-xs text-white/40">
             Your gateway to smart trading
           </p>
         </div>
 
-        {/* Login Card - Enhanced Glassmorphism */}
-        <div className="w-full bg-white/[0.04] backdrop-blur-2xl border border-white/10 rounded-2xl p-6 shadow-2xl animate-scale-in">
-          <form onSubmit={handleLogin} className="space-y-5">
-            {/* Email Input with real-time @gmail.com */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-medium text-white/50 uppercase tracking-widest">
-                Email Address
+        {/* Login Card */}
+        <div className="w-full bg-white/[0.03] backdrop-blur-xl border border-white/[0.06] rounded-2xl p-5 shadow-2xl">
+          <form onSubmit={handleLogin} className="space-y-4">
+            {/* Email Input - Clean real-time suffix */}
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-medium text-white/40 uppercase tracking-widest">
+                Email
               </label>
               <div 
-                className={`relative bg-white/[0.04] border rounded-xl transition-all duration-300 ${
-                  inputFocused ? "border-amber-500/50 ring-2 ring-amber-500/20" : "border-white/10"
+                className={`relative bg-white/[0.03] border rounded-xl overflow-hidden transition-all duration-200 ${
+                  emailFocused ? "border-amber-500/40 ring-1 ring-amber-500/20" : "border-white/[0.08]"
                 }`}
+                onClick={() => inputRef.current?.focus()}
               >
-                <div className="flex items-center h-14 px-4">
-                  <span className="text-lg text-white font-medium">
-                    {emailPrefix || <span className="text-white/25">username</span>}
+                <div className="flex items-center h-12 px-4 cursor-text">
+                  {/* User's input - visible */}
+                  <span className={`text-base font-medium transition-colors ${emailPrefix ? "text-white" : "text-white/20"}`}>
+                    {emailPrefix || "username"}
                   </span>
-                  <span className={`text-lg font-medium transition-colors ${emailPrefix ? "text-amber-400" : "text-white/30"}`}>
+                  {/* Gmail suffix - subtle and always visible */}
+                  <span className="text-base font-medium text-white/20">
                     @gmail.com
                   </span>
                 </div>
+                {/* Hidden input for actual typing */}
                 <input
                   ref={inputRef}
                   type="text"
                   value={emailPrefix}
                   onChange={handleEmailChange}
-                  onFocus={() => setInputFocused(true)}
-                  onBlur={() => setInputFocused(false)}
+                  onFocus={() => setEmailFocused(true)}
+                  onBlur={() => setEmailFocused(false)}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-text"
                   required
                   autoComplete="username"
@@ -278,64 +269,64 @@ const Auth = () => {
             </div>
 
             {/* Password Input */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-medium text-white/50 uppercase tracking-widest">
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-medium text-white/40 uppercase tracking-widest">
                 Password
               </label>
               <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/30" />
+                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/25" />
                 <input
                   type="password"
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-12 pr-4 h-14 bg-white/[0.04] border border-white/10 rounded-xl text-white text-lg placeholder:text-white/25 focus:border-amber-500/50 focus:ring-2 focus:ring-amber-500/20 transition-all outline-none"
+                  className="w-full pl-11 pr-4 h-12 bg-white/[0.03] border border-white/[0.08] rounded-xl text-white text-base placeholder:text-white/20 focus:border-amber-500/40 focus:ring-1 focus:ring-amber-500/20 transition-all outline-none"
                   required
                   minLength={6}
                 />
               </div>
             </div>
 
-            {/* Submit Button - Amber/Gold gradient */}
+            {/* Submit Button */}
             <Button 
               type="submit" 
-              className="w-full h-14 bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-500 hover:from-amber-400 hover:via-yellow-400 hover:to-amber-400 text-black font-bold rounded-xl mt-3 shadow-lg shadow-amber-500/30 transition-all duration-300 text-base"
+              className="w-full h-12 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-bold rounded-xl shadow-lg shadow-amber-500/20 transition-all duration-200 text-sm"
               disabled={loading}
             >
               {loading ? (
                 <div className="flex items-center gap-2">
-                  <div className="w-5 h-5 border-2 border-black/30 border-t-black rounded-full animate-spin" />
+                  <div className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
                   Signing in...
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
                   Continue
-                  <ArrowRight className="w-5 h-5" />
+                  <ArrowRight className="w-4 h-4" />
                 </div>
               )}
             </Button>
           </form>
 
           {/* Divider */}
-          <div className="flex items-center gap-4 my-5">
-            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
-            <span className="text-[10px] text-white/30 uppercase tracking-wider">or</span>
-            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+          <div className="flex items-center gap-3 my-4">
+            <div className="flex-1 h-px bg-white/[0.06]" />
+            <span className="text-[9px] text-white/25 uppercase tracking-wider">or</span>
+            <div className="flex-1 h-px bg-white/[0.06]" />
           </div>
 
           {/* Info */}
-          <p className="text-xs text-white/40 text-center">
+          <p className="text-[11px] text-white/30 text-center">
             New users will be automatically registered
           </p>
         </div>
 
         {/* Footer */}
-        <div className="mt-6 text-center">
-          <p className="text-[10px] text-white/25">
+        <div className="mt-5 text-center">
+          <p className="text-[9px] text-white/20">
             By continuing, you agree to our{" "}
-            <span className="text-amber-400/60 cursor-pointer hover:text-amber-400 transition-colors">Terms of Service</span>
-            {" "}and{" "}
-            <span className="text-amber-400/60 cursor-pointer hover:text-amber-400 transition-colors">Privacy Policy</span>
+            <span className="text-white/30 cursor-pointer hover:text-white/50 transition-colors">Terms</span>
+            {" "}&{" "}
+            <span className="text-white/30 cursor-pointer hover:text-white/50 transition-colors">Privacy</span>
           </p>
         </div>
       </div>
