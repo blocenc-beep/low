@@ -20,6 +20,12 @@ const VIRTUAL_BOT_IDS = new Set([
   '00000000-0001-0000-0000-000000000010',
 ]);
 
+// ============== FLASH CRASH PREVENTION CONSTANTS ==============
+const PRICE_SAFETY = {
+  MAX_PRICE_DEVIATION: 0.10, // 10% max deviation from market
+  MAX_SLIPPAGE: 0.05, // 5% max slippage per order
+};
+
 // ============== MARKET ORDER SIMULATION ==============
 // Simulates aggressive orders eating into the book
 
@@ -92,8 +98,14 @@ serve(async (req) => {
       // Track fill states
       const fillState = new Map<number, number>();
       const matches: MatchResult[] = [];
+      
+      // Get current market price for flash crash prevention
+      const currentMarketPrice = parseFloat(String(token.current_price || 0));
+      const maxAllowedDeviation = currentMarketPrice * PRICE_SAFETY.MAX_PRICE_DEVIATION;
+      const minAllowedPrice = currentMarketPrice * (1 - PRICE_SAFETY.MAX_SLIPPAGE);
+      const maxAllowedPrice = currentMarketPrice * (1 + PRICE_SAFETY.MAX_SLIPPAGE);
 
-      // === PRICE-TIME PRIORITY MATCHING ===
+      // === PRICE-TIME PRIORITY MATCHING WITH FLASH CRASH PREVENTION ===
       for (const buyOrder of buyOrders) {
         const buyPrice = parseFloat(String(buyOrder.price));
         const buyFilled = parseFloat(String(buyOrder.filled_amount || 0));
@@ -102,10 +114,28 @@ serve(async (req) => {
         
         if (buyRemaining < 0.00000001) continue;
 
+        // === FLASH CRASH PREVENTION: Skip orders too far from market ===
+        if (currentMarketPrice > 0) {
+          const buyDeviation = Math.abs(buyPrice - currentMarketPrice) / currentMarketPrice;
+          if (buyDeviation > PRICE_SAFETY.MAX_PRICE_DEVIATION) {
+            console.log(`[Trade Engine] Skipping buy order - ${(buyDeviation * 100).toFixed(1)}% from market`);
+            continue;
+          }
+        }
+
         for (const sellOrder of sellOrders) {
           if (buyRemaining < 0.00000001) break;
           
           const sellPrice = parseFloat(String(sellOrder.price));
+          
+          // === FLASH CRASH PREVENTION: Skip sell orders too far from market ===
+          if (currentMarketPrice > 0) {
+            const sellDeviation = Math.abs(sellPrice - currentMarketPrice) / currentMarketPrice;
+            if (sellDeviation > PRICE_SAFETY.MAX_PRICE_DEVIATION) {
+              console.log(`[Trade Engine] Skipping sell order - ${(sellDeviation * 100).toFixed(1)}% from market`);
+              continue;
+            }
+          }
           
           // Only match if buyer's limit >= seller's limit
           if (buyPrice < sellPrice) continue;
@@ -120,8 +150,21 @@ serve(async (req) => {
           
           if (sellRemaining < 0.00000001) continue;
 
-          // Match at seller's price (price improvement for buyer)
+          // === BEST EXECUTION RULE ===
+          // Execute at the BEST available price for the taker
+          // For a buy order matching a sell: use the LOWER price (seller's ask)
+          // This gives price improvement to the buyer
           const matchPrice = sellPrice;
+          
+          // === SLIPPAGE CHECK: Don't let single match move price >5% ===
+          if (currentMarketPrice > 0) {
+            const priceImpact = Math.abs(matchPrice - currentMarketPrice) / currentMarketPrice;
+            if (priceImpact > PRICE_SAFETY.MAX_SLIPPAGE) {
+              console.log(`[Trade Engine] Stopping - would cause ${(priceImpact * 100).toFixed(1)}% price impact`);
+              break; // Stop matching this order
+            }
+          }
+          
           const matchAmount = Math.min(buyRemaining, sellRemaining);
 
           if (matchAmount < 0.00000001) continue;
