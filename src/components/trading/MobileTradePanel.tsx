@@ -462,12 +462,32 @@ export const MobileTradePanel = ({
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {/* Order Type Selector */}
-        <div className="flex items-center gap-2 bg-secondary/50 rounded-lg p-1 px-0 py-[4px]">
-          <Info className="w-4 h-4 text-muted-foreground ml-2" />
-          <select value={orderType} onChange={e => setOrderType(e.target.value as "market" | "limit")} className="flex-1 bg-transparent text-foreground text-sm outline-none py-0">
-            <option value="limit">Limit</option>
-            <option value="market">Market</option>
-          </select>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setOrderType("limit")}
+            className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${
+              orderType === "limit"
+                ? "bg-primary text-primary-foreground"
+                : "bg-secondary/50 text-muted-foreground hover:bg-secondary"
+            }`}
+          >
+            Limit
+          </button>
+          <button
+            onClick={() => setOrderType("market")}
+            className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${
+              orderType === "market"
+                ? "bg-primary text-primary-foreground"
+                : "bg-secondary/50 text-muted-foreground hover:bg-secondary"
+            }`}
+          >
+            Market
+          </button>
+          <button
+            className="flex-1 py-1.5 px-3 text-xs font-medium rounded-md bg-secondary/50 text-muted-foreground hover:bg-secondary transition-colors"
+          >
+            TP/SL
+          </button>
         </div>
 
         {/* Price Input (Limit only) */}
