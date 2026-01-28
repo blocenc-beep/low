@@ -1148,13 +1148,8 @@ const EarnPageComponent = () => {
                 <path d="M23.638 14.904c.32-2.13-1.303-3.277-3.522-4.04l.72-2.886-1.757-.438-.7 2.811c-.462-.115-.937-.224-1.408-.332l.706-2.832-1.756-.438-.72 2.885c-.382-.087-.757-.173-1.12-.264l.002-.009-2.424-.604-.467 1.877s1.303.299 1.276.317c.712.178.84.649.819 1.023l-.82 3.29c.049.012.112.03.182.057l-.185-.046-1.149 4.607c-.087.216-.308.54-.805.417.017.025-1.276-.318-1.276-.318l-.872 2.014 2.288.57c.426.106.843.218 1.255.323l-.727 2.92 1.754.437.72-2.888c.479.13.943.25 1.398.363l-.718 2.876 1.756.438.727-2.914c2.995.567 5.248.338 6.197-2.37.764-2.182-.038-3.44-1.614-4.26 1.148-.265 2.012-1.02 2.244-2.58zm-4.017 5.634c-.543 2.182-4.217.999-5.41.705l.966-3.87c1.193.298 5.01.887 4.444 3.165zm.543-5.667c-.495 1.988-3.555.978-4.546.73l.875-3.512c.991.248 4.185.709 3.67 2.782z" fill="white"/>
               </svg>
             </div>
-            <div className="text-center">
-              <div className="font-bold text-base" style={{ color: coinFlipSide === "heads" ? "#f7931a" : undefined }}>
-                BTC
-              </div>
-              <div className="text-xs text-orange-400/80 font-medium">
-                {coinFlipGame ? `${coinFlipGame.heads_players?.length || 0} player(s)` : ''}
-              </div>
+            <div className="font-bold text-base" style={{ color: coinFlipSide === "heads" ? "#f7931a" : undefined }}>
+              BTC
             </div>
           </button>
 
@@ -1184,13 +1179,8 @@ const EarnPageComponent = () => {
                 <path d="M0 212.32l127.96 75.638V154.158L0 212.32z" fill="rgba(255,255,255,0.6)"/>
               </svg>
             </div>
-            <div className="text-center">
-              <div className="font-bold text-base" style={{ color: coinFlipSide === "tails" ? "#627eea" : undefined }}>
-                ETH
-              </div>
-              <div className="text-xs text-indigo-400/80 font-medium">
-                {coinFlipGame ? `${coinFlipGame.tails_players?.length || 0} player(s)` : ''}
-              </div>
+            <div className="font-bold text-base" style={{ color: coinFlipSide === "tails" ? "#627eea" : undefined }}>
+              ETH
             </div>
           </button>
         </div>
