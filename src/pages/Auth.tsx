@@ -236,9 +236,6 @@ const Auth = () => {
           <RobotFace 
             size={120} 
             onClick={handleRobotClick}
-            typingText={typingText}
-            isTyping={isTyping}
-            mood={robotMood}
           />
           
           {/* Floating icons around robot */}
