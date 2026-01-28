@@ -620,15 +620,15 @@ const EarnPageComponent = () => {
   };
 
   const handleTimerExpire = useCallback(() => {
-    // Prevent showing cancelled dialog multiple times
+    // Prevent showing dialog multiple times
     if (cancelledShownRef.current) return;
     
     if (coinFlipGame?.status === 'waiting' && coinFlipJoined) {
       cancelledShownRef.current = true;
+      // Show refund option dialog instead of auto-cancelling
       setShowCoinFlipCancelled(true);
-      loadCoinFlipStatus();
     }
-  }, [coinFlipGame, coinFlipJoined, loadCoinFlipStatus]);
+  }, [coinFlipGame, coinFlipJoined]);
 
   // Subscribe to coin flip realtime updates
   useEffect(() => {
@@ -1328,7 +1328,7 @@ const EarnPageComponent = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Game Cancelled Dialog */}
+      {/* Time's Up - Choose Next or Refund */}
       <Dialog open={showCoinFlipCancelled} onOpenChange={setShowCoinFlipCancelled}>
         <DialogContent className="max-w-sm text-center border-amber-500/50">
           <div className="py-6">
@@ -1338,21 +1338,38 @@ const EarnPageComponent = () => {
               </div>
             </div>
             <h2 className="text-2xl font-bold mb-2 text-amber-400">
-              Game Cancelled
+              Time's Up!
             </h2>
             <p className="text-muted-foreground mb-4">
-              Not enough players joined in time. Your ${ENTRY_FEE} will be refunded shortly.
+              No match found. Would you like to keep searching or get a refund?
             </p>
-            <Button onClick={async () => {
-              cancelledShownRef.current = false;
-              setShowCoinFlipCancelled(false);
-              setCoinFlipSide(null);
-              setCoinFlipJoined(false);
-              // Trigger backend cleanup/refund by calling get_status
-              await loadCoinFlipStatus();
-            }} className="w-full">
-              OK
-            </Button>
+            <div className="flex gap-3">
+              <Button 
+                onClick={async () => {
+                  cancelledShownRef.current = false;
+                  setShowCoinFlipCancelled(false);
+                  // Stay in queue - trigger new game search
+                  await loadCoinFlipStatus();
+                }} 
+                className="flex-1 bg-gradient-to-r from-amber-500 to-orange-500 text-black font-semibold hover:brightness-110"
+              >
+                Keep Searching
+              </Button>
+              <Button 
+                onClick={async () => {
+                  cancelledShownRef.current = false;
+                  setShowCoinFlipCancelled(false);
+                  setCoinFlipSide(null);
+                  setCoinFlipJoined(false);
+                  // Trigger backend cleanup/refund
+                  await loadCoinFlipStatus();
+                }} 
+                variant="outline"
+                className="flex-1 border-muted-foreground/30"
+              >
+                Refund ${ENTRY_FEE}
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
