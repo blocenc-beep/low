@@ -153,7 +153,9 @@ const EarnPageComponent = () => {
     profit: 0,
     gamesPlayed: 0
   });
+  const [userBalance, setUserBalance] = useState(0);
   const ENTRY_FEE = 5;
+  const hasEnoughBalance = userBalance >= ENTRY_FEE;
 
   // Load lottery data
   const loadLotteryData = useCallback(async () => {
@@ -234,6 +236,18 @@ const EarnPageComponent = () => {
       }
     }
   }, [userId]);
+  // Load user balance
+  const loadUserBalance = useCallback(async (uid: string) => {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('balance')
+      .eq('id', uid)
+      .single();
+    if (profile) {
+      setUserBalance(parseFloat(String(profile.balance || 0)));
+    }
+  }, []);
+
   useEffect(() => {
     loadLotteryData();
     loadPredictionData();
@@ -246,6 +260,7 @@ const EarnPageComponent = () => {
       if (session?.user?.id) {
         checkUnclaimedPrize(session.user.id);
         loadUnclaimedRewards(session.user.id);
+        loadUserBalance(session.user.id);
       }
     });
     const roundsChannel = supabase.channel('lottery-rounds').on('postgres_changes', {
@@ -273,13 +288,27 @@ const EarnPageComponent = () => {
       schema: 'public',
       table: 'prediction_rounds'
     }, loadPredictionData).subscribe();
+    // Real-time balance updates
+    let profilesChannel: any = null;
+    if (userId) {
+      profilesChannel = supabase.channel('earn-profiles').on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'profiles',
+        filter: `id=eq.${userId}`
+      }, () => {
+        loadUserBalance(userId);
+      }).subscribe();
+    }
+
     return () => {
       supabase.removeChannel(roundsChannel);
       supabase.removeChannel(ticketsChannel);
       supabase.removeChannel(rewardsChannel);
       supabase.removeChannel(predictionChannel);
+      if (profilesChannel) supabase.removeChannel(profilesChannel);
     };
-  }, [userId, loadLotteryData, loadPredictionData]);
+  }, [userId, loadLotteryData, loadPredictionData, loadUserBalance]);
 
   // Load unclaimed rewards
   const loadUnclaimedRewards = async (uid: string) => {
@@ -1041,14 +1070,31 @@ const EarnPageComponent = () => {
             <div className="text-center text-sm text-muted-foreground">
               {coinFlipGame?.status === 'playing' ? '🎲 Flipping coin...' : `✅ You're in! Waiting for ${3 - coinFlipPlayerCount} more player(s)...`}
             </div>
-          </div> : <Button onClick={handleJoinCoinFlip} disabled={coinFlipJoining || !coinFlipSide} className="w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-bold h-14 text-base">
-            {coinFlipJoining ? <div className="flex items-center gap-2">
+          </div> : <Button 
+            onClick={handleJoinCoinFlip} 
+            disabled={coinFlipJoining || !coinFlipSide || !hasEnoughBalance} 
+            className={`w-full font-bold h-14 text-base transition-all ${
+              hasEnoughBalance 
+                ? "bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black animate-pulse hover:animate-none shadow-lg shadow-amber-500/30" 
+                : "bg-yellow-600/50 text-yellow-200/70 cursor-not-allowed"
+            }`}
+          >
+            {coinFlipJoining ? (
+              <div className="flex items-center gap-2">
                 <Loader2 className="w-5 h-5 animate-spin" />
                 Joining...
-              </div> : <>
+              </div>
+            ) : !hasEnoughBalance ? (
+              <>
+                <Coins className="w-5 h-5 mr-2" />
+                INSUFFICIENT BALANCE (Need ${ENTRY_FEE})
+              </>
+            ) : (
+              <>
                 <Coins className="w-5 h-5 mr-2" />
                 JOIN GAME (${ENTRY_FEE})
-              </>}
+              </>
+            )}
           </Button>}
       </div>
 
