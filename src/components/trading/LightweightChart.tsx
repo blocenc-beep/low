@@ -19,6 +19,12 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const [currentPrice, setCurrentPrice] = useState(0);
   const isPausedRef = useRef(false);
   const lastDataRef = useRef<CandlestickData[]>([]);
+  const currentTimeframeRef = useRef(timeframe);
+
+  // Keep ref in sync
+  useEffect(() => {
+    currentTimeframeRef.current = timeframe;
+  }, [timeframe]);
 
   // Countdown timer
   useEffect(() => {
@@ -116,48 +122,36 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     };
   }, []);
 
-  // Load candles
-  const loadCandles = useCallback(async (useDelta = false) => {
+  // Load candles - full refresh
+  const loadCandles = useCallback(async () => {
     if (!token?.id || !seriesRef.current || isPausedRef.current) return;
 
     try {
       setIsLoading(true);
 
-      // Try cache first for instant display
-      const cachedCandles = await getCachedCandles(token.id, timeframe, 500);
-      
-      if (cachedCandles.length > 0 && !useDelta) {
-        const chartData: CandlestickData[] = cachedCandles.map(c => ({
-          time: (new Date(c.timestamp).getTime() / 1000) as Time,
-          open: c.open_price,
-          high: c.high_price,
-          low: c.low_price,
-          close: c.close_price,
-        }));
-        seriesRef.current.setData(chartData);
-        lastDataRef.current = chartData;
-        setIsLoading(false);
-      }
-
-      // Fetch from server (delta if we have cache)
-      const latestCached = await getLatestCachedCandleTimestamp(token.id, timeframe);
-      
-      let query = supabase
+      // Fetch from server
+      const { data } = await supabase
         .from('candles')
         .select('*')
         .eq('token_id', token.id)
-        .eq('timeframe', timeframe)
+        .eq('timeframe', currentTimeframeRef.current)
         .order('timestamp', { ascending: true })
         .limit(500);
 
-      if (useDelta && latestCached) {
-        query = query.gt('timestamp', latestCached);
-      }
-
-      const { data } = await query;
-
       if (data && data.length > 0) {
-        const newCandles = data.map(c => ({
+        const chartData: CandlestickData[] = data.map(c => ({
+          time: (new Date(c.timestamp).getTime() / 1000) as Time,
+          open: parseFloat(String(c.open_price)),
+          high: parseFloat(String(c.high_price)),
+          low: parseFloat(String(c.low_price)),
+          close: parseFloat(String(c.close_price)),
+        }));
+        
+        seriesRef.current?.setData(chartData);
+        lastDataRef.current = chartData;
+
+        // Cache for offline
+        const cacheData = data.map(c => ({
           timestamp: c.timestamp,
           open_price: parseFloat(String(c.open_price)),
           high_price: parseFloat(String(c.high_price)),
@@ -165,35 +159,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
           close_price: parseFloat(String(c.close_price)),
           volume: parseFloat(String(c.volume)),
         }));
-
-        // Cache new candles
-        await cacheCandles(token.id, timeframe, newCandles);
-
-        // Update chart
-        if (useDelta && lastDataRef.current.length > 0) {
-          // Append new candles
-          newCandles.forEach(c => {
-            const candleData: CandlestickData = {
-              time: (new Date(c.timestamp).getTime() / 1000) as Time,
-              open: c.open_price,
-              high: c.high_price,
-              low: c.low_price,
-              close: c.close_price,
-            };
-            seriesRef.current?.update(candleData);
-          });
-        } else {
-          // Full refresh
-          const chartData: CandlestickData[] = newCandles.map(c => ({
-            time: (new Date(c.timestamp).getTime() / 1000) as Time,
-            open: c.open_price,
-            high: c.high_price,
-            low: c.low_price,
-            close: c.close_price,
-          }));
-          seriesRef.current?.setData(chartData);
-          lastDataRef.current = chartData;
-        }
+        await cacheCandles(token.id, currentTimeframeRef.current, cacheData);
       }
 
       setIsLoading(false);
@@ -201,9 +167,41 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       console.error('Chart load error:', error);
       setIsLoading(false);
     }
-  }, [token?.id, timeframe]);
+  }, [token?.id]);
 
-  // Update current candle with token's current_price (SINGLE SOURCE OF TRUTH)
+  // Update or add candle from realtime
+  const handleCandleUpdate = useCallback((payload: any) => {
+    if (!seriesRef.current) return;
+    
+    const candle = payload.new;
+    
+    // Only process if matches current timeframe
+    if (candle.timeframe !== currentTimeframeRef.current) return;
+    
+    const candleData: CandlestickData = {
+      time: (new Date(candle.timestamp).getTime() / 1000) as Time,
+      open: parseFloat(String(candle.open_price)),
+      high: parseFloat(String(candle.high_price)),
+      low: parseFloat(String(candle.low_price)),
+      close: parseFloat(String(candle.close_price)),
+    };
+    
+    // Update the series (handles both new and existing candles)
+    seriesRef.current.update(candleData);
+    
+    // Update current price
+    setCurrentPrice(candleData.close);
+    
+    // Update lastDataRef
+    const existingIndex = lastDataRef.current.findIndex(c => c.time === candleData.time);
+    if (existingIndex >= 0) {
+      lastDataRef.current[existingIndex] = candleData;
+    } else {
+      lastDataRef.current.push(candleData);
+    }
+  }, []);
+
+  // Update current candle with token's current_price
   const updateCurrentCandle = useCallback((newPrice: number) => {
     if (!seriesRef.current || lastDataRef.current.length === 0 || newPrice <= 0) return;
 
@@ -222,7 +220,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     const handlePause = () => { isPausedRef.current = true; };
     const handleResume = () => { 
       isPausedRef.current = false; 
-      loadCandles(true);
+      loadCandles();
     };
     
     window.addEventListener('pause-subscriptions', handlePause);
@@ -234,26 +232,20 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     };
   }, [loadCandles]);
 
-  // Initial load and realtime subscription to tokens table (SINGLE SOURCE)
+  // Reload on timeframe change
+  useEffect(() => {
+    if (token?.id) {
+      loadCandles();
+    }
+  }, [timeframe, loadCandles, token?.id]);
+
+  // Initial load and realtime subscriptions
   useEffect(() => {
     if (!token?.id) return;
 
-    loadCandles(false);
+    loadCandles();
 
-    // Initial price fetch
-    const fetchPrice = async () => {
-      const { data } = await supabase
-        .from('tokens')
-        .select('current_price')
-        .eq('id', token.id)
-        .single();
-      if (data) {
-        updateCurrentCandle(parseFloat(String(data.current_price)));
-      }
-    };
-    fetchPrice();
-
-    // Subscribe to token price changes - SINGLE SOURCE OF TRUTH
+    // Subscribe to token price changes
     const tokenChannel = supabase
       .channel(`token-price:${token.id}`)
       .on('postgres_changes', {
@@ -269,26 +261,36 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       })
       .subscribe();
 
-    // Candle refresh on new candles only
+    // Subscribe to ALL candle changes for this token (INSERT and UPDATE)
     const candleChannel = supabase
-      .channel(`candles:${token.id}:${timeframe}`)
+      .channel(`candles-realtime:${token.id}`)
       .on('postgres_changes', {
         event: 'INSERT',
         schema: 'public',
         table: 'candles',
         filter: `token_id=eq.${token.id}`,
-      }, () => loadCandles(true))
+      }, handleCandleUpdate)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'candles',
+        filter: `token_id=eq.${token.id}`,
+      }, handleCandleUpdate)
       .subscribe();
 
-    // Fallback polling every 30 seconds for candle refresh
-    const interval = setInterval(() => loadCandles(true), 30000);
+    // Fallback polling every 15 seconds
+    const interval = setInterval(() => {
+      if (!isPausedRef.current) {
+        loadCandles();
+      }
+    }, 15000);
 
     return () => {
       clearInterval(interval);
       supabase.removeChannel(tokenChannel);
       supabase.removeChannel(candleChannel);
     };
-  }, [token?.id, timeframe, loadCandles, updateCurrentCandle]);
+  }, [token?.id, loadCandles, updateCurrentCandle, handleCandleUpdate]);
 
   return (
     <div className="h-full flex flex-col">
