@@ -6,7 +6,6 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
-
 interface LotteryRound {
   id: string;
   round_number: number;
@@ -63,51 +62,44 @@ interface CoinFlipGame {
 }
 
 // Game Phase Timer Component
-const GamePhaseTimer = memo(({ deadline, isGamePhase, onExpire }: { 
-  deadline: string | null; 
+const GamePhaseTimer = memo(({
+  deadline,
+  isGamePhase,
+  onExpire
+}: {
+  deadline: string | null;
   isGamePhase: boolean;
   onExpire?: () => void;
 }) => {
   const [timeLeft, setTimeLeft] = useState(0);
   const expiredRef = useRef(false);
-  
   useEffect(() => {
     if (!deadline) {
       setTimeLeft(isGamePhase ? 30 : 60);
       return;
     }
-
     expiredRef.current = false;
-
     const updateTimer = () => {
       const now = new Date().getTime();
       const end = new Date(deadline).getTime();
       const diff = Math.max(0, Math.floor((end - now) / 1000));
       setTimeLeft(diff);
-
       if (diff === 0 && !expiredRef.current) {
         expiredRef.current = true;
         onExpire?.();
       }
     };
-
     updateTimer();
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
   }, [deadline, isGamePhase, onExpire]);
-
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
-
-  return (
-    <div className={`text-xl font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : 'text-amber-500'}`}>
+  return <div className={`text-xl font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : 'text-amber-500'}`}>
       {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
-    </div>
-  );
+    </div>;
 });
-
 GamePhaseTimer.displayName = 'GamePhaseTimer';
-
 const EarnPageComponent = () => {
   const [watchingAd, setWatchingAd] = useState(false);
   const [adCooldown, setAdCooldown] = useState(false);
@@ -153,7 +145,7 @@ const EarnPageComponent = () => {
   const [showCoinFlipResult, setShowCoinFlipResult] = useState(false);
   const [coinFlipWon, setCoinFlipWon] = useState(false);
   const [coinFlipWinAmount, setCoinFlipWinAmount] = useState(0);
-  
+
   // User's personal coin flip stats
   const [userCoinFlipStats, setUserCoinFlipStats] = useState({
     totalPaid: 0,
@@ -161,7 +153,6 @@ const EarnPageComponent = () => {
     profit: 0,
     gamesPlayed: 0
   });
-
   const ENTRY_FEE = 5;
 
   // Load lottery data
@@ -428,17 +419,19 @@ const EarnPageComponent = () => {
   // Load Coin Flip Game Status
   const loadCoinFlipStatus = useCallback(async () => {
     if (!userId) return;
-
     try {
-      const { data, error } = await supabase.functions.invoke('coin-flip-game', {
-        body: { action: 'get_status' }
+      const {
+        data,
+        error
+      } = await supabase.functions.invoke('coin-flip-game', {
+        body: {
+          action: 'get_status'
+        }
       });
-
       if (error) {
         console.error('Coin flip status error:', error);
         return;
       }
-
       if (data?.game) {
         setCoinFlipGame(data.game);
         setCoinFlipPlayerCount(data.playerCount || 0);
@@ -477,26 +470,27 @@ const EarnPageComponent = () => {
       toast.error("Please choose HEADS or TAILS");
       return;
     }
-
     setCoinFlipJoining(true);
-
     try {
-      const { data, error } = await supabase.functions.invoke('coin-flip-game', {
-        body: { action: 'join', side: coinFlipSide }
+      const {
+        data,
+        error
+      } = await supabase.functions.invoke('coin-flip-game', {
+        body: {
+          action: 'join',
+          side: coinFlipSide
+        }
       });
-
       if (error) {
         toast.error(error.message || 'Failed to join game');
         setCoinFlipJoining(false);
         return;
       }
-
       if (data?.error) {
         toast.error(data.error);
         setCoinFlipJoining(false);
         return;
       }
-
       toast.success(`Joined game! Waiting for ${3 - (data.playerCount || 1)} more player(s)...`);
       setCoinFlipJoined(true);
       setCoinFlipPlayerCount(data.playerCount || 1);
@@ -504,24 +498,25 @@ const EarnPageComponent = () => {
     } catch (err: any) {
       toast.error(err.message || 'Failed to join game');
     }
-
     setCoinFlipJoining(false);
   };
 
   // Leave Coin Flip Queue
   const handleLeaveCoinFlip = async () => {
     if (!userId) return;
-
     try {
-      const { data, error } = await supabase.functions.invoke('coin-flip-game', {
-        body: { action: 'leave' }
+      const {
+        data,
+        error
+      } = await supabase.functions.invoke('coin-flip-game', {
+        body: {
+          action: 'leave'
+        }
       });
-
       if (error) {
         toast.error(error.message || 'Failed to leave game');
         return;
       }
-
       toast.success('Left game, balance refunded!');
       setCoinFlipJoined(false);
       setCoinFlipSide(null);
@@ -542,31 +537,21 @@ const EarnPageComponent = () => {
   // Subscribe to coin flip realtime updates
   useEffect(() => {
     if (!userId) return;
-
     loadCoinFlipStatus();
-
-    const gamesChannel = supabase
-      .channel('coin-flip-games')
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'coin_flip_games'
-      }, () => {
-        loadCoinFlipStatus();
-      })
-      .subscribe();
-
-    const entriesChannel = supabase
-      .channel('coin-flip-entries')
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'coin_flip_entries'
-      }, () => {
-        loadCoinFlipStatus();
-      })
-      .subscribe();
-
+    const gamesChannel = supabase.channel('coin-flip-games').on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'coin_flip_games'
+    }, () => {
+      loadCoinFlipStatus();
+    }).subscribe();
+    const entriesChannel = supabase.channel('coin-flip-entries').on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'coin_flip_entries'
+    }, () => {
+      loadCoinFlipStatus();
+    }).subscribe();
     return () => {
       supabase.removeChannel(gamesChannel);
       supabase.removeChannel(entriesChannel);
@@ -576,14 +561,10 @@ const EarnPageComponent = () => {
   // Load user's coin flip history stats
   const loadUserCoinFlipStats = useCallback(async () => {
     if (!userId) return;
-    
     try {
-      const { data: entries } = await supabase
-        .from('coin_flip_entries')
-        .select('entry_fee, payout, status')
-        .eq('user_id', userId)
-        .in('status', ['won', 'lost']);
-      
+      const {
+        data: entries
+      } = await supabase.from('coin_flip_entries').select('entry_fee, payout, status').eq('user_id', userId).in('status', ['won', 'lost']);
       if (entries && entries.length > 0) {
         const totalPaid = entries.reduce((sum, e) => sum + (e.entry_fee || 0), 0);
         const totalWon = entries.reduce((sum, e) => sum + (e.payout || 0), 0);
@@ -598,7 +579,6 @@ const EarnPageComponent = () => {
       console.error('Load user coin flip stats error:', err);
     }
   }, [userId]);
-
   useEffect(() => {
     if (userId) {
       loadUserCoinFlipStats();
@@ -963,7 +943,7 @@ const EarnPageComponent = () => {
       <div className="bg-card rounded-xl p-4 border border-border mb-4">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
-          <div className="text-sm text-muted-foreground uppercase tracking-widest font-semibold">
+          <div className="text-sm uppercase tracking-widest font-semibold text-[#ecb009] bg-secondary">
             {coinFlipGame?.status === 'playing' ? '🎮 GAME IN PROGRESS' : 'Coin Flip Battle'}
           </div>
           <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 text-amber-400 text-xs font-bold">
@@ -974,15 +954,7 @@ const EarnPageComponent = () => {
 
         {/* Side Selection - Disabled if already joined */}
         <div className="grid grid-cols-2 gap-3 mb-5">
-          <button
-            onClick={() => !coinFlipJoined && setCoinFlipSide("heads")}
-            disabled={coinFlipJoined}
-            className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${
-              coinFlipSide === "heads" 
-                ? "border-foreground bg-foreground/10" 
-                : "border-border bg-card hover:border-foreground/50"
-            } ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}
-          >
+          <button onClick={() => !coinFlipJoined && setCoinFlipSide("heads")} disabled={coinFlipJoined} className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${coinFlipSide === "heads" ? "border-foreground bg-foreground/10" : "border-border bg-card hover:border-foreground/50"} ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}>
             <Twitter className="w-10 h-10 text-foreground" />
             <div className="text-center">
               <div className="font-bold text-base">HEADS</div>
@@ -991,15 +963,7 @@ const EarnPageComponent = () => {
               </div>
             </div>
           </button>
-          <button
-            onClick={() => !coinFlipJoined && setCoinFlipSide("tails")}
-            disabled={coinFlipJoined}
-            className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${
-              coinFlipSide === "tails" 
-                ? "border-cyan-500 bg-cyan-500/20" 
-                : "border-border bg-card hover:border-cyan-500/50"
-            } ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}
-          >
+          <button onClick={() => !coinFlipJoined && setCoinFlipSide("tails")} disabled={coinFlipJoined} className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${coinFlipSide === "tails" ? "border-cyan-500 bg-cyan-500/20" : "border-border bg-card hover:border-cyan-500/50"} ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}>
             <div className="w-10 h-10 rounded-full bg-cyan-500 flex items-center justify-center">
               <Send className="w-6 h-6 text-white" />
             </div>
@@ -1034,18 +998,12 @@ const EarnPageComponent = () => {
                 {coinFlipGame?.status === 'playing' ? 'FLIP IN' : 'Timer'}
               </span>
             </div>
-            <GamePhaseTimer 
-              deadline={coinFlipGame?.status === 'playing' 
-                ? coinFlipGame.game_deadline 
-                : coinFlipGame?.matching_deadline || null}
-              isGamePhase={coinFlipGame?.status === 'playing'}
-              onExpire={handleTimerExpire}
-            />
+            <GamePhaseTimer deadline={coinFlipGame?.status === 'playing' ? coinFlipGame.game_deadline : coinFlipGame?.matching_deadline || null} isGamePhase={coinFlipGame?.status === 'playing'} onExpire={handleTimerExpire} />
           </div>
         </div>
 
         {/* User's Personal Stats - Paid / Won / Profit */}
-        <div className="border border-border rounded-lg p-2 mb-3 bg-secondary/20">
+        <div className="border border-border rounded-lg p-2 mb-3 bg-secondary/20 py-0 px-0">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-[9px] uppercase tracking-wider text-muted-foreground">Your Stats</span>
             <span className="text-[9px] text-muted-foreground">{userCoinFlipStats.gamesPlayed} games</span>
@@ -1054,7 +1012,7 @@ const EarnPageComponent = () => {
             {/* PAID */}
             <div className="bg-background/50 rounded-md py-1.5 px-1">
               <div className="text-[9px] uppercase text-muted-foreground">Paid</div>
-              <div className="text-sm font-bold text-red-400">${formatNumber(userCoinFlipStats.totalPaid, 0)}</div>
+              <div className="text-sm font-bold text-destructive-foreground">${formatNumber(userCoinFlipStats.totalPaid, 0)}</div>
             </div>
             {/* WON */}
             <div className="bg-background/50 rounded-md py-1.5 px-1">
@@ -1072,50 +1030,26 @@ const EarnPageComponent = () => {
         </div>
 
         {/* Current Game Info - Small */}
-        <div className="flex justify-between items-center px-2 py-1.5 mb-3 bg-background/30 rounded-lg text-[10px] text-muted-foreground">
-          <span>Entry: <span className="text-foreground font-medium">${ENTRY_FEE}</span></span>
-          <span>Pot: <span className="text-amber-400 font-medium">${coinFlipGame?.total_pot || 0}</span></span>
-          <span>Fee: <span className="text-muted-foreground">$1</span></span>
-        </div>
+        
 
         {/* Action Button */}
-        {coinFlipJoined ? (
-          <div className="space-y-3">
-            {coinFlipGame?.status !== 'playing' && (
-              <Button 
-                onClick={handleLeaveCoinFlip}
-                variant="outline"
-                className="w-full h-12 border-red-500/50 text-red-400 hover:bg-red-500/10"
-              >
+        {coinFlipJoined ? <div className="space-y-3">
+            {coinFlipGame?.status !== 'playing' && <Button onClick={handleLeaveCoinFlip} variant="outline" className="w-full h-12 border-red-500/50 text-red-400 hover:bg-red-500/10">
                 <AlertCircle className="w-4 h-4 mr-2" />
                 Leave Queue (Refund ${ENTRY_FEE})
-              </Button>
-            )}
+              </Button>}
             <div className="text-center text-sm text-muted-foreground">
-              {coinFlipGame?.status === 'playing' 
-                ? '🎲 Flipping coin...' 
-                : `✅ You're in! Waiting for ${3 - coinFlipPlayerCount} more player(s)...`}
+              {coinFlipGame?.status === 'playing' ? '🎲 Flipping coin...' : `✅ You're in! Waiting for ${3 - coinFlipPlayerCount} more player(s)...`}
             </div>
-          </div>
-        ) : (
-          <Button 
-            onClick={handleJoinCoinFlip} 
-            disabled={coinFlipJoining || !coinFlipSide}
-            className="w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-bold h-14 text-base"
-          >
-            {coinFlipJoining ? (
-              <div className="flex items-center gap-2">
+          </div> : <Button onClick={handleJoinCoinFlip} disabled={coinFlipJoining || !coinFlipSide} className="w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-bold h-14 text-base">
+            {coinFlipJoining ? <div className="flex items-center gap-2">
                 <Loader2 className="w-5 h-5 animate-spin" />
                 Joining...
-              </div>
-            ) : (
-              <>
+              </div> : <>
                 <Coins className="w-5 h-5 mr-2" />
                 JOIN GAME (${ENTRY_FEE})
-              </>
-            )}
-          </Button>
-        )}
+              </>}
+          </Button>}
       </div>
 
       {/* Coin Flip Result Dialog */}
@@ -1123,15 +1057,11 @@ const EarnPageComponent = () => {
         <DialogContent className={`max-w-sm text-center ${coinFlipWon ? 'border-green-500/50' : 'border-red-500/50'}`}>
           <div className="py-6">
             <div className="flex justify-center mb-4">
-              {coinFlipWon ? (
-                <div className="w-24 h-24 rounded-full bg-green-500/20 flex items-center justify-center">
+              {coinFlipWon ? <div className="w-24 h-24 rounded-full bg-green-500/20 flex items-center justify-center">
                   <PartyPopper className="w-12 h-12 text-green-400" />
-                </div>
-              ) : (
-                <div className="w-24 h-24 rounded-full bg-red-500/20 flex items-center justify-center">
+                </div> : <div className="w-24 h-24 rounded-full bg-red-500/20 flex items-center justify-center">
                   <AlertCircle className="w-12 h-12 text-red-400" />
-                </div>
-              )}
+                </div>}
             </div>
             <h2 className={`text-2xl font-bold mb-2 ${coinFlipWon ? 'text-green-400' : 'text-red-400'}`}>
               {coinFlipWon ? '🎉 You Won!' : '❌ You Lost'}
@@ -1139,31 +1069,24 @@ const EarnPageComponent = () => {
             <p className="text-muted-foreground mb-4">
               The winning side was <span className="font-bold text-foreground uppercase">{coinFlipGame?.winner_side}</span>
             </p>
-            {coinFlipWon && (
-              <div className="bg-green-500/20 rounded-xl p-4 mb-4">
+            {coinFlipWon && <div className="bg-green-500/20 rounded-xl p-4 mb-4">
                 <div className="text-sm text-muted-foreground mb-1">Your Winnings</div>
                 <div className="text-3xl font-bold text-green-400">
                   +${coinFlipWinAmount.toFixed(2)}
                 </div>
-              </div>
-            )}
-            {!coinFlipWon && (
-              <div className="bg-red-500/20 rounded-xl p-4 mb-4">
+              </div>}
+            {!coinFlipWon && <div className="bg-red-500/20 rounded-xl p-4 mb-4">
                 <div className="text-sm text-muted-foreground mb-1">You Lost</div>
                 <div className="text-3xl font-bold text-red-400">
                   -${ENTRY_FEE}
                 </div>
-              </div>
-            )}
-            <Button 
-              onClick={() => {
-                setShowCoinFlipResult(false);
-                setCoinFlipSide(null);
-                setCoinFlipJoined(false);
-                loadCoinFlipStatus();
-              }} 
-              className="w-full"
-            >
+              </div>}
+            <Button onClick={() => {
+            setShowCoinFlipResult(false);
+            setCoinFlipSide(null);
+            setCoinFlipJoined(false);
+            loadCoinFlipStatus();
+          }} className="w-full">
               Play Again
             </Button>
           </div>
@@ -1185,14 +1108,11 @@ const EarnPageComponent = () => {
             <p className="text-muted-foreground mb-4">
               Not enough players joined in time. Your ${ENTRY_FEE} will be refunded shortly.
             </p>
-            <Button 
-              onClick={() => {
-                setShowCoinFlipCancelled(false);
-                setCoinFlipSide(null);
-                setCoinFlipJoined(false);
-              }} 
-              className="w-full"
-            >
+            <Button onClick={() => {
+            setShowCoinFlipCancelled(false);
+            setCoinFlipSide(null);
+            setCoinFlipJoined(false);
+          }} className="w-full">
               OK
             </Button>
           </div>
