@@ -158,44 +158,44 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
     <ScrollArea className="h-full bg-background">
       <div className="pb-24 px-4">
         {/* Header */}
-        <div className="pt-4 pb-2">
-          <h1 className="text-xl font-semibold text-primary">My Assets</h1>
+        <div className="pt-5 pb-3">
+          <h1 className="text-xl font-semibold text-foreground">My Assets</h1>
         </div>
 
         {/* Total Assets Card */}
-        <div className="bg-card rounded-xl p-4 border border-border mt-3">
-          <div className="flex items-center gap-2 mb-3">
-            <span className="text-xs text-muted-foreground">Total Assets</span>
+        <div className="bg-card rounded-2xl p-5 border border-border">
+          <div className="flex items-center gap-2 mb-4">
+            <span className="text-sm text-muted-foreground">Total Assets</span>
             <button onClick={() => setShowBalance(!showBalance)}>
               {showBalance ? (
-                <Eye className="w-3.5 h-3.5 text-muted-foreground" />
+                <Eye className="w-4 h-4 text-muted-foreground" />
               ) : (
-                <EyeOff className="w-3.5 h-3.5 text-muted-foreground" />
+                <EyeOff className="w-4 h-4 text-muted-foreground" />
               )}
             </button>
           </div>
           
-          <div className="flex items-baseline gap-2 mb-1">
-            <span className="text-3xl font-bold text-foreground">
-              {showBalance ? formatNumber(totalAssetsUSD, 0) : "****"}
+          <div className="flex items-baseline gap-3 mb-2">
+            <span className="text-4xl font-bold text-foreground">
+              {showBalance ? formatNumber(totalAssetsUSD, 2) : "****"}
             </span>
-            <button className="flex items-center gap-1 text-sm text-muted-foreground">
+            <button className="flex items-center gap-1 text-base text-muted-foreground">
               <span>USD</span>
-              <ChevronDown className="w-3.5 h-3.5" />
+              <ChevronDown className="w-4 h-4" />
             </button>
           </div>
           
-          <div className="text-xs text-muted-foreground">
+          <div className="text-sm text-muted-foreground">
             ≈ {showBalance ? btcEquivalent.toFixed(8) : "********"} BTC
           </div>
         </div>
 
         {/* Cash Balance & Unrealized P/L Cards */}
-        <div className="grid grid-cols-2 gap-3 mt-3">
+        <div className="grid grid-cols-2 gap-3 mt-4">
           <div className="bg-card rounded-xl p-4 border border-border">
             <div className="text-xs text-muted-foreground mb-2">Cash Balance</div>
-            <div className="text-lg font-semibold text-primary">
-              {showBalance ? `$${formatNumber(balance, 0)}` : "****"}
+            <div className="text-xl font-bold text-primary">
+              {showBalance ? `$${formatNumber(balance, 2)}` : "****"}
             </div>
           </div>
           <div className="bg-card rounded-xl p-4 border border-border">
@@ -203,9 +203,9 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
               <RefreshCw className="w-3 h-3" />
               <span>Unrealized P/L</span>
             </div>
-            <div className={`text-lg font-semibold ${totalUnrealizedPnL >= 0 ? "text-primary" : "text-destructive"}`}>
+            <div className={`text-xl font-bold ${totalUnrealizedPnL >= 0 ? "text-primary" : "text-destructive"}`}>
               {showBalance 
-                ? `${totalUnrealizedPnL >= 0 ? "+" : ""}$${formatNumber(Math.abs(totalUnrealizedPnL), 0)}`
+                ? `${totalUnrealizedPnL >= 0 ? "+" : ""}$${formatNumber(Math.abs(totalUnrealizedPnL), 2)}`
                 : "****"
               }
             </div>
@@ -213,19 +213,19 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
         </div>
 
         {/* Action Buttons */}
-        <div className="grid grid-cols-4 gap-3 mt-4">
+        <div className="grid grid-cols-4 gap-4 mt-5">
           {actionButtons.map((action) => {
             const Icon = action.icon;
             return (
               <button
                 key={action.id}
                 onClick={() => toast.info(`${action.label} coming soon`)}
-                className="flex flex-col items-center gap-2 py-3"
+                className="flex flex-col items-center gap-2.5 py-3"
               >
-                <div className="w-12 h-12 rounded-xl bg-card border border-border flex items-center justify-center">
-                  <Icon className="w-5 h-5 text-foreground" />
+                <div className="w-14 h-14 rounded-xl bg-card border border-border flex items-center justify-center">
+                  <Icon className="w-6 h-6 text-foreground" />
                 </div>
-                <span className="text-xs text-muted-foreground">{action.label}</span>
+                <span className="text-xs text-muted-foreground font-medium">{action.label}</span>
               </button>
             );
           })}
