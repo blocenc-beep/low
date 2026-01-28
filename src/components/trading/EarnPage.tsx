@@ -1012,25 +1012,74 @@ const EarnPageComponent = () => {
           </div>
         </div>
 
-        {/* Entry Info */}
-        <div className="border border-border rounded-xl p-4 mb-4 bg-secondary/20">
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div>
-              <div className="text-xs text-muted-foreground mb-1">Entry Fee</div>
-              <div className="text-lg font-bold text-foreground">${ENTRY_FEE}</div>
+        {/* Pay / Win / Profit - Real-time Calculation */}
+        <div className="border border-border rounded-xl p-3 mb-4 bg-secondary/20">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {/* PAY */}
+            <div className="bg-background/50 rounded-lg p-3">
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Pay</div>
+              <div className="text-xl font-bold text-foreground">${ENTRY_FEE}</div>
             </div>
-            <div>
-              <div className="text-xs text-muted-foreground mb-1">Total Pot</div>
-              <div className="text-lg font-bold text-amber-400">${coinFlipGame?.total_pot || 0}</div>
+            
+            {/* WIN - Dynamic based on player distribution */}
+            <div className="bg-background/50 rounded-lg p-3">
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Win</div>
+              <div className="text-xl font-bold text-green-400">
+                ${(() => {
+                  const pot = coinFlipGame?.total_pot || 0;
+                  const platformFee = 1;
+                  const remaining = Math.max(0, pot - platformFee);
+                  
+                  // Calculate based on current side distribution
+                  const headsCount = coinFlipGame?.heads_players?.length || 0;
+                  const tailsCount = coinFlipGame?.tails_players?.length || 0;
+                  
+                  if (coinFlipPlayerCount < 3) {
+                    // Default: assume 2 winners (most common)
+                    return remaining > 0 ? (remaining / 2).toFixed(0) : '7';
+                  }
+                  
+                  // Calculate potential win based on user's side
+                  const userSideCount = coinFlipSide === 'heads' ? headsCount : tailsCount;
+                  if (userSideCount > 0) {
+                    return (remaining / userSideCount).toFixed(0);
+                  }
+                  return (remaining / 2).toFixed(0);
+                })()}
+              </div>
             </div>
-            <div>
-              <div className="text-xs text-muted-foreground mb-1">Platform Fee</div>
-              <div className="text-lg font-bold text-muted-foreground">$1</div>
+            
+            {/* PROFIT - Win minus Pay */}
+            <div className="bg-background/50 rounded-lg p-3">
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Profit</div>
+              <div className="text-xl font-bold text-amber-400">
+                +${(() => {
+                  const pot = coinFlipGame?.total_pot || 0;
+                  const platformFee = 1;
+                  const remaining = Math.max(0, pot - platformFee);
+                  
+                  const headsCount = coinFlipGame?.heads_players?.length || 0;
+                  const tailsCount = coinFlipGame?.tails_players?.length || 0;
+                  
+                  if (coinFlipPlayerCount < 3) {
+                    return remaining > 0 ? ((remaining / 2) - ENTRY_FEE).toFixed(0) : '2';
+                  }
+                  
+                  const userSideCount = coinFlipSide === 'heads' ? headsCount : tailsCount;
+                  if (userSideCount > 0) {
+                    const win = remaining / userSideCount;
+                    return (win - ENTRY_FEE).toFixed(0);
+                  }
+                  return ((remaining / 2) - ENTRY_FEE).toFixed(0);
+                })()}
+              </div>
             </div>
           </div>
-          <div className="text-center mt-3 pt-3 border-t border-border">
-            <div className="text-xs text-muted-foreground mb-1">Win Payout (2 winners)</div>
-            <div className="text-2xl font-bold text-green-400">$7 each</div>
+          
+          {/* Pot Info - Smaller */}
+          <div className="flex justify-between items-center mt-2 pt-2 border-t border-border/50 text-xs text-muted-foreground">
+            <span>Total Pot: <span className="text-amber-400 font-medium">${coinFlipGame?.total_pot || 0}</span></span>
+            <span>Fee: <span className="text-muted-foreground">$1</span></span>
           </div>
         </div>
 
