@@ -18,7 +18,7 @@ export const MobileBottomNav = ({
   
   const handleHomeClick = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    onTabChange("exchange");
+    onTabChange("home");
   };
 
   const tabs = [
@@ -34,9 +34,7 @@ export const MobileBottomNav = ({
       <div className="flex items-center justify-around py-1.5">
         {tabs.map((tab) => {
           const Icon = tab.icon;
-          const isActive = tab.id === "home" 
-            ? activeTab === "exchange" || activeTab === "home"
-            : activeTab === tab.id;
+          const isActive = activeTab === tab.id;
           
           return (
             <button

@@ -13,6 +13,7 @@ import { MobileBottomNav } from "@/components/trading/MobileBottomNav";
 import { MobileTradePanel } from "@/components/trading/MobileTradePanel";
 import { MobileMenu } from "@/components/trading/MobileMenu";
 import { EarnPage } from "@/components/trading/EarnPage";
+import { HomePage } from "@/components/trading/HomePage";
 import { OnboardingTutorial } from "@/components/OnboardingTutorial";
 import { useTrading } from "@/hooks/useTrading";
 import { useNavigate } from "react-router-dom";
@@ -257,6 +258,14 @@ const Trade = () => {
 
       {/* Mobile Layout - Tab Caching */}
       <div className="lg:hidden flex-1 overflow-hidden pb-14">
+        {/* Home Tab */}
+        <div className={`h-full ${mobileTab === "home" ? "block" : "hidden"}`}>
+          <HomePage 
+            onSelectToken={handleSelectToken} 
+            onTabChange={setMobileTab}
+            onDepositClick={() => setProfileOpen(true)}
+          />
+        </div>
         {/* Exchange Tab */}
         <div className={`h-full flex flex-col ${mobileTab === "exchange" ? "block" : "hidden"}`}>
           <div className="h-[200px] border-b border-border trading-chart">
