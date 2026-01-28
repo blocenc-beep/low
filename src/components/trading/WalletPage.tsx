@@ -68,8 +68,8 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
         </div>
 
         {/* Total Assets Card */}
-        <div className="bg-card rounded-xl p-4 border border-border mt-2">
-          <div className="flex items-center gap-2 mb-2">
+        <div className="bg-card rounded-xl p-5 border border-border mt-3">
+          <div className="flex items-center gap-2 mb-3">
             <span className="text-sm text-muted-foreground">Total Assets</span>
             <button onClick={() => setShowBalance(!showBalance)}>
               {showBalance ? (
@@ -80,14 +80,14 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
             </button>
           </div>
           
-          <div className="flex items-baseline gap-2 mb-1">
-            <span className="text-3xl font-bold text-foreground">
+          <div className="flex items-baseline gap-2 mb-2">
+            <span className="text-4xl font-bold text-foreground">
               {showBalance ? formatNumber(totalAssetsUSD, 2) : "****"}
             </span>
-            <span className="text-sm text-muted-foreground">USD ▼</span>
+            <span className="text-base text-muted-foreground">USD ▼</span>
           </div>
           
-          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <div className="flex items-center gap-1 text-sm text-muted-foreground">
             <span>≈ {showBalance ? btcEquivalent.toFixed(8) : "********"} BTC</span>
             <span className="text-primary">ⓘ</span>
           </div>
