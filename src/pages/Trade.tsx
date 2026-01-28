@@ -14,6 +14,7 @@ import { MobileTradePanel } from "@/components/trading/MobileTradePanel";
 import { MobileMenu } from "@/components/trading/MobileMenu";
 import { EarnPage } from "@/components/trading/EarnPage";
 import { HomePage } from "@/components/trading/HomePage";
+import { RewardsPage } from "@/components/trading/RewardsPage";
 import { OnboardingTutorial } from "@/components/OnboardingTutorial";
 import { WalletPage } from "@/components/trading/WalletPage";
 import { useTrading } from "@/hooks/useTrading";
@@ -34,6 +35,7 @@ const Trade = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   // walletOpen removed - wallet is now a tab
   const [mobileTab, setMobileTab] = useState("home");
+  const [showRewards, setShowRewards] = useState(false);
   const [stats24h, setStats24h] = useState({
     change: 0,
     high: 0,
@@ -281,12 +283,19 @@ const Trade = () => {
 
       {/* Mobile Layout - Tab Caching */}
       <div className="lg:hidden flex-1 overflow-hidden pb-14">
+        {/* Rewards Page Overlay */}
+        {showRewards && (
+          <div className="absolute inset-0 z-50 bg-background">
+            <RewardsPage onBack={() => setShowRewards(false)} />
+          </div>
+        )}
         {/* Home Tab */}
         <div className={`h-full ${mobileTab === "home" ? "block" : "hidden"}`}>
           <HomePage 
             onSelectToken={handleSelectToken} 
             onTabChange={setMobileTab}
             onDepositClick={() => setProfileOpen(true)}
+            onRewardsClick={() => setShowRewards(true)}
           />
         </div>
         {/* Exchange Tab */}

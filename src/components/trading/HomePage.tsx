@@ -12,9 +12,10 @@ interface HomePageProps {
   onSelectToken: (token: any) => void;
   onTabChange: (tab: string) => void;
   onDepositClick: () => void;
+  onRewardsClick?: () => void;
 }
 
-export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePageProps) => {
+export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick }: HomePageProps) => {
   const [tokens, setTokens] = useState<any[]>([]);
   const [priceChanges, setPriceChanges] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -301,6 +302,13 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePag
             return (
               <button
                 key={feature.id}
+                onClick={() => {
+                  if (feature.id === "rewards" && onRewardsClick) {
+                    onRewardsClick();
+                  } else if (feature.id === "lottery") {
+                    onTabChange("earn");
+                  }
+                }}
                 className="flex flex-col items-center gap-1.5 py-2 relative"
               >
                 <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center`}>
