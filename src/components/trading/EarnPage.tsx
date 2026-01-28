@@ -151,6 +151,7 @@ const EarnPageComponent = () => {
   const [coinFlipJoined, setCoinFlipJoined] = useState(false);
   const [coinFlipJoining, setCoinFlipJoining] = useState(false);
   const [showCoinFlipCancelled, setShowCoinFlipCancelled] = useState(false);
+  const cancelledShownRef = useRef(false);
   const [showCoinFlipResult, setShowCoinFlipResult] = useState(false);
   const [coinFlipWon, setCoinFlipWon] = useState(false);
   const [coinFlipWinAmount, setCoinFlipWinAmount] = useState(0);
@@ -619,7 +620,11 @@ const EarnPageComponent = () => {
   };
 
   const handleTimerExpire = useCallback(() => {
+    // Prevent showing cancelled dialog multiple times
+    if (cancelledShownRef.current) return;
+    
     if (coinFlipGame?.status === 'waiting' && coinFlipJoined) {
+      cancelledShownRef.current = true;
       setShowCoinFlipCancelled(true);
       loadCoinFlipStatus();
     }
@@ -1349,10 +1354,11 @@ const EarnPageComponent = () => {
               Not enough players joined in time. Your ${ENTRY_FEE} will be refunded shortly.
             </p>
             <Button onClick={() => {
-            setShowCoinFlipCancelled(false);
-            setCoinFlipSide(null);
-            setCoinFlipJoined(false);
-          }} className="w-full">
+              cancelledShownRef.current = false;
+              setShowCoinFlipCancelled(false);
+              setCoinFlipSide(null);
+              setCoinFlipJoined(false);
+            }} className="w-full">
               OK
             </Button>
           </div>
