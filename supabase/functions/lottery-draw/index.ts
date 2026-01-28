@@ -6,6 +6,195 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+// ============= TIERED PAYOUT STRUCTURE =============
+// Small Group (5-10 users): 1 winner
+// - 10 users: Winner 70%, App Fee 10%, Admin Profit 20%
+// - 5 users: Winner 80%, Admin Profit + Fee 20%
+//
+// Large Group (100+ users): 20 winners (20% of participants)
+// - 1st Prize (1 person): 30%
+// - 2nd Prize (2 people): 15% (7.5% each)
+// - 3rd Prize (5 people): 10% (2% each)
+// - Consolation (12 people): 15% (1.25% each)
+// - App Maintenance: 10%
+// - Admin Profit: 20%
+
+interface Winner {
+  userId: string;
+  prize: number;
+  rank: string;
+  ticketCount: number;
+}
+
+function calculatePayouts(potAmount: number, uniqueUsers: number, userTicketCounts: Record<string, { count: number; tickets: string[] }>): { winners: Winner[], adminProfit: number, appFee: number } {
+  const winners: Winner[] = [];
+  let adminProfit = 0;
+  let appFee = 0;
+
+  // Get sorted list of users by ticket count (more tickets = higher chance)
+  const sortedUsers = Object.entries(userTicketCounts)
+    .sort((a, b) => b[1].count - a[1].count);
+
+  const totalTickets = sortedUsers.reduce((sum, [_, data]) => sum + data.count, 0);
+
+  // Weighted random selection function
+  const selectRandomWinner = (excludeIds: string[] = []): { userId: string; ticketCount: number } | null => {
+    const eligibleUsers = sortedUsers.filter(([id]) => !excludeIds.includes(id));
+    if (eligibleUsers.length === 0) return null;
+
+    const eligibleTickets = eligibleUsers.reduce((sum, [_, data]) => sum + data.count, 0);
+    const randomIndex = Math.floor(Math.random() * eligibleTickets);
+    
+    let currentIndex = 0;
+    for (const [userId, data] of eligibleUsers) {
+      if (randomIndex < currentIndex + data.count) {
+        return { userId, ticketCount: data.count };
+      }
+      currentIndex += data.count;
+    }
+    return eligibleUsers.length > 0 
+      ? { userId: eligibleUsers[0][0], ticketCount: eligibleUsers[0][1].count } 
+      : null;
+  };
+
+  console.log(`[Lottery] Calculating payouts: ${uniqueUsers} unique users, pot: $${potAmount}`);
+
+  if (uniqueUsers >= 100) {
+    // ============= LARGE GROUP (100+ users) =============
+    // 20 winners total (20% of participants)
+    console.log('[Lottery] Large group payout (100+ users)');
+
+    adminProfit = potAmount * 0.20; // 20% admin profit
+    appFee = potAmount * 0.10;      // 10% app maintenance
+    const prizePool = potAmount * 0.70; // 70% to winners
+
+    const selectedWinners: string[] = [];
+
+    // 1st Prize (1 person) - 30% of prize pool
+    const first = selectRandomWinner(selectedWinners);
+    if (first) {
+      selectedWinners.push(first.userId);
+      winners.push({
+        userId: first.userId,
+        prize: prizePool * 0.30,
+        rank: '1st',
+        ticketCount: first.ticketCount
+      });
+    }
+
+    // 2nd Prize (2 people) - 15% of prize pool (7.5% each)
+    for (let i = 0; i < 2; i++) {
+      const second = selectRandomWinner(selectedWinners);
+      if (second) {
+        selectedWinners.push(second.userId);
+        winners.push({
+          userId: second.userId,
+          prize: prizePool * 0.075,
+          rank: '2nd',
+          ticketCount: second.ticketCount
+        });
+      }
+    }
+
+    // 3rd Prize (5 people) - 10% of prize pool (2% each)
+    for (let i = 0; i < 5; i++) {
+      const third = selectRandomWinner(selectedWinners);
+      if (third) {
+        selectedWinners.push(third.userId);
+        winners.push({
+          userId: third.userId,
+          prize: prizePool * 0.02,
+          rank: '3rd',
+          ticketCount: third.ticketCount
+        });
+      }
+    }
+
+    // Consolation Prize (12 people) - 15% of prize pool (1.25% each)
+    for (let i = 0; i < 12; i++) {
+      const consolation = selectRandomWinner(selectedWinners);
+      if (consolation) {
+        selectedWinners.push(consolation.userId);
+        winners.push({
+          userId: consolation.userId,
+          prize: prizePool * 0.0125,
+          rank: 'Consolation',
+          ticketCount: consolation.ticketCount
+        });
+      }
+    }
+
+  } else if (uniqueUsers >= 10) {
+    // ============= MEDIUM GROUP (10-99 users) =============
+    // Winner gets 70%, App Fee 10%, Admin Profit 20%
+    console.log('[Lottery] Medium group payout (10-99 users)');
+
+    adminProfit = potAmount * 0.20;
+    appFee = potAmount * 0.10;
+
+    const winner = selectRandomWinner();
+    if (winner) {
+      winners.push({
+        userId: winner.userId,
+        prize: potAmount * 0.70,
+        rank: '1st',
+        ticketCount: winner.ticketCount
+      });
+    }
+
+  } else if (uniqueUsers >= 5) {
+    // ============= SMALL GROUP (5-9 users) =============
+    // Winner gets 80%, Admin Profit + Fee 20%
+    console.log('[Lottery] Small group payout (5-9 users)');
+
+    adminProfit = potAmount * 0.20; // Combined admin + fee
+
+    const winner = selectRandomWinner();
+    if (winner) {
+      winners.push({
+        userId: winner.userId,
+        prize: potAmount * 0.80,
+        rank: '1st',
+        ticketCount: winner.ticketCount
+      });
+    }
+
+  } else if (uniqueUsers >= 2) {
+    // ============= MICRO GROUP (2-4 users) =============
+    // Winner gets 85%, Admin 15%
+    console.log('[Lottery] Micro group payout (2-4 users)');
+
+    adminProfit = potAmount * 0.15;
+
+    const winner = selectRandomWinner();
+    if (winner) {
+      winners.push({
+        userId: winner.userId,
+        prize: potAmount * 0.85,
+        rank: '1st',
+        ticketCount: winner.ticketCount
+      });
+    }
+
+  } else if (uniqueUsers === 1) {
+    // ============= SINGLE USER =============
+    // Refund 90%, Admin keeps 10%
+    console.log('[Lottery] Single user - refund mode');
+
+    adminProfit = potAmount * 0.10;
+    const userId = sortedUsers[0][0];
+    winners.push({
+      userId,
+      prize: potAmount * 0.90,
+      rank: 'Refund',
+      ticketCount: sortedUsers[0][1].count
+    });
+  }
+
+  console.log(`[Lottery] Winners: ${winners.length}, Admin: $${adminProfit.toFixed(2)}, AppFee: $${appFee.toFixed(2)}`);
+  return { winners, adminProfit, appFee };
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -28,7 +217,6 @@ serve(async (req) => {
 
     if (staleRounds && staleRounds.length > 1) {
       console.log(`Found ${staleRounds.length} stale rounds, keeping newest only`);
-      // Keep the newest, finish the rest without processing
       const sortedStale = staleRounds.sort((a, b) => b.round_number - a.round_number);
       for (let i = 1; i < sortedStale.length; i++) {
         await supabaseClient
@@ -47,7 +235,6 @@ serve(async (req) => {
 
     if (allActiveRounds && allActiveRounds.length > 1) {
       console.log(`Multiple active rounds detected (${allActiveRounds.length}), fixing...`);
-      // Keep only the newest active round
       for (let i = 1; i < allActiveRounds.length; i++) {
         await supabaseClient
           .from('lottery_rounds')
@@ -151,7 +338,6 @@ serve(async (req) => {
       // No tickets sold - carry over pot to next round
       console.log('No tickets sold, carrying over pot...');
       
-      // Mark current round as finished (no winner)
       await supabaseClient
         .from('lottery_rounds')
         .update({ 
@@ -177,7 +363,7 @@ serve(async (req) => {
       result.newRound = activeRound.round_number + 1;
       result.carryOverPot = potAmount;
     } else {
-      // Select Winner using Weighted Random Algorithm
+      // Build user ticket counts
       const userTicketCounts: Record<string, { count: number; tickets: string[] }> = {};
       
       tickets.forEach(ticket => {
@@ -188,41 +374,46 @@ serve(async (req) => {
         userTicketCounts[ticket.user_id].tickets.push(ticket.id);
       });
 
-      console.log('User ticket distribution:', Object.entries(userTicketCounts).map(([id, data]) => ({ user: id.slice(0, 8), tickets: data.count })));
-
-      // Weighted random selection
+      const uniqueUsers = Object.keys(userTicketCounts).length;
       const totalTicketCount = tickets.length;
-      const randomTicketIndex = Math.floor(Math.random() * totalTicketCount);
-      
-      let currentIndex = 0;
-      let winnerId = '';
-      let winnerTicketCount = 0;
-      
-      for (const [userId, data] of Object.entries(userTicketCounts)) {
-        if (randomTicketIndex < currentIndex + data.count) {
-          winnerId = userId;
-          winnerTicketCount = data.count;
-          break;
-        }
-        currentIndex += data.count;
+
+      console.log(`[Lottery] Round ${activeRound.round_number}: ${uniqueUsers} users, ${totalTicketCount} tickets, pot: $${potAmount}`);
+
+      // Calculate tiered payouts
+      const { winners, adminProfit, appFee } = calculatePayouts(potAmount, uniqueUsers, userTicketCounts);
+
+      // Award prizes to all winners
+      for (const winner of winners) {
+        console.log(`[Lottery] Awarding ${winner.rank} prize: $${winner.prize.toFixed(2)} to ${winner.userId.slice(0, 8)}...`);
+        
+        // Create reward entry for winner to claim
+        await supabaseClient
+          .from('user_rewards')
+          .insert({
+            user_id: winner.userId,
+            amount: winner.prize,
+            reward_type: `lottery_${winner.rank.toLowerCase().replace(' ', '_')}`,
+            claimed: false,
+            expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() // 7 days to claim
+          });
       }
 
-      // Winner gets 90% of pot - user must claim manually
-      const winnerPrize = potAmount * 0.9;
-      const winnerChance = ((winnerTicketCount / totalTicketCount) * 100).toFixed(1);
-      
-      console.log(`Winner: ${winnerId.slice(0, 8)}... tickets: ${winnerTicketCount}, prize: $${winnerPrize}`);
+      // Main winner for display purposes
+      const mainWinner = winners.find(w => w.rank === '1st') || winners[0];
+      const winnerChance = mainWinner 
+        ? ((mainWinner.ticketCount / totalTicketCount) * 100).toFixed(1)
+        : '0';
 
       // Finalize Round
       await supabaseClient
         .from('lottery_rounds')
         .update({ 
           status: 'finished',
-          winner_id: winnerId,
-          winner_ticket_number: winnerTicketCount,
+          winner_id: mainWinner?.userId || null,
+          winner_ticket_number: mainWinner?.ticketCount || 0,
           total_tickets: totalTicketCount,
-          prize_amount: winnerPrize,
-          prize_claimed: false
+          prize_amount: mainWinner?.prize || 0,
+          prize_claimed: true // Prizes are now in user_rewards, so mark as "distributed"
         })
         .eq('id', activeRound.id);
 
@@ -232,7 +423,7 @@ serve(async (req) => {
         .delete()
         .eq('round_id', activeRound.id);
 
-      console.log(`Cleaned up ${totalTicketCount} tickets`);
+      console.log(`[Lottery] Cleaned up ${totalTicketCount} tickets`);
 
       // Start New Round
       await supabaseClient
@@ -247,12 +438,21 @@ serve(async (req) => {
           prize_amount: 0,
         });
 
-      result.message = 'Winner selected!';
-      result.winnerId = winnerId;
-      result.winnerTickets = winnerTicketCount;
+      result.message = winners.length > 1 ? `${winners.length} winners selected!` : 'Winner selected!';
+      result.winnerId = mainWinner?.userId;
+      result.winnerTickets = mainWinner?.ticketCount;
       result.winnerChance = winnerChance + '%';
-      result.winnerPrize = winnerPrize;
+      result.winnerPrize = mainWinner?.prize;
+      result.totalWinners = winners.length;
+      result.winners = winners.map(w => ({
+        rank: w.rank,
+        prize: w.prize,
+        userId: w.userId.slice(0, 8) + '...'
+      }));
+      result.adminProfit = adminProfit;
+      result.appFee = appFee;
       result.newRound = activeRound.round_number + 1;
+      result.payoutTier = uniqueUsers >= 100 ? 'large' : uniqueUsers >= 10 ? 'medium' : uniqueUsers >= 5 ? 'small' : uniqueUsers >= 2 ? 'micro' : 'single';
     }
 
     console.log('Lottery draw completed:', result);
