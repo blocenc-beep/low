@@ -191,12 +191,12 @@ const OrderBookComponent = ({
     const sellArray = Array.from(sellGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => a.price - b.price)
-      .slice(0, 8); // 8 sell rows
+      .slice(0, 5); // Only 5 sell rows for better visibility
 
     const buyArray = Array.from(buyGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => b.price - a.price)
-      .slice(0, 8); // 8 buy rows
+      .slice(0, 5); // Only 5 buy rows for better visibility
 
     return { sellOrders: sellArray, buyOrders: buyArray };
   }, [orders]);
@@ -290,7 +290,7 @@ const OrderBookComponent = ({
             return (
               <div 
                 key={`sell-${order.price}-${idx}`} 
-                className="grid grid-cols-2 px-3 py-0.5 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
+                className="grid grid-cols-2 px-3 py-2 text-sm hover:bg-secondary/50 cursor-pointer transition-colors relative active:bg-secondary/70"
                 onClick={() => handlePriceClick(order.price)}
               >
                 <div 
@@ -299,10 +299,10 @@ const OrderBookComponent = ({
                 />
                 
                 {hasUserOrder && (
-                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />
+                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />
                 )}
-                <span className="text-danger font-mono relative z-10">{formatPrice(order.price)}</span>
-                <span className="font-mono text-right relative z-10">
+                <span className="text-danger font-mono relative z-10 font-medium">{formatPrice(order.price)}</span>
+                <span className="font-mono text-right relative z-10 font-medium">
                   {showTotal ? `$${formatNumber(order.total, 2)}` : formatNumber(order.amount, 2)}
                 </span>
               </div>
@@ -344,7 +344,7 @@ const OrderBookComponent = ({
             return (
               <div 
                 key={`buy-${order.price}-${idx}`} 
-                className="grid grid-cols-2 px-3 py-0.5 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
+                className="grid grid-cols-2 px-3 py-2 text-sm hover:bg-secondary/50 cursor-pointer transition-colors relative active:bg-secondary/70"
                 onClick={() => handlePriceClick(order.price)}
               >
                 <div 
@@ -353,10 +353,10 @@ const OrderBookComponent = ({
                 />
                 
                 {hasUserOrder && (
-                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />
+                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />
                 )}
-                <span className="text-success font-mono relative z-10">{formatPrice(order.price)}</span>
-                <span className="font-mono text-right relative z-10">
+                <span className="text-success font-mono relative z-10 font-medium">{formatPrice(order.price)}</span>
+                <span className="font-mono text-right relative z-10 font-medium">
                   {showTotal ? `$${formatNumber(order.total, 2)}` : formatNumber(order.amount, 2)}
                 </span>
               </div>
