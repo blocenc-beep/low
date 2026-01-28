@@ -92,12 +92,14 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
   const botTokens = (totalSupply * botPercentValue) / 100;
   const botUsdt = (marketCapValue * botPercentValue) / 100;
   
-  // Owner reserve tokens
+  // Owner reserve tokens and their dollar value
   const ownerTokens = (totalSupply * ownerPercent) / 100;
+  const ownerTokensCost = ownerTokens * marketPrice; // User pays for these tokens
   
-  // Total cost = Market Cap (user pays market cap)
-  const totalCost = marketCapValue;
-  
+  // Total cost = Market Cap + Bot USDT (extra liquidity) + Owner Tokens Cost
+  // User pays: base market cap + extra USDT for bots + cost of reserved tokens
+  const totalCost = marketCapValue + botUsdt + ownerTokensCost;
+
   // Check if has enough balance
   const hasEnoughBalance = userBalance >= totalCost;
   const neededMore = totalCost - userBalance;
@@ -353,7 +355,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
             {ownerPercent > 0 && (
               <div className="flex justify-between text-sm">
                 <span className="text-gray-400">Owner Reserve</span>
-                <span className="text-blue-400">{formatNumber(ownerTokens)} tokens ({ownerPercent}%)</span>
+                <span className="text-blue-400">{formatNumber(ownerTokens)} tokens (${formatNumber(ownerTokensCost)})</span>
               </div>
             )}
             {botPercentValue > 0 && (
