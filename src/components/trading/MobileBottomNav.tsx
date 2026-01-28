@@ -17,7 +17,6 @@ export const MobileBottomNav = ({
 }: MobileBottomNavProps) => {
   
   const handleHomeClick = () => {
-    // Scroll to top and switch to exchange tab (main trading view)
     window.scrollTo({ top: 0, behavior: 'smooth' });
     onTabChange("exchange");
   };
@@ -31,11 +30,10 @@ export const MobileBottomNav = ({
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-[hsl(0,0%,6%)] border-t border-border/50 z-50 lg:hidden">
-      <div className="flex items-center justify-around py-2.5 px-1">
+    <nav className="fixed bottom-0 left-0 right-0 bg-background border-t border-border z-50 lg:hidden">
+      <div className="flex items-center justify-around py-1.5">
         {tabs.map((tab) => {
           const Icon = tab.icon;
-          // Home is active when on exchange tab (main view)
           const isActive = tab.id === "home" 
             ? activeTab === "exchange" || activeTab === "home"
             : activeTab === tab.id;
@@ -44,30 +42,25 @@ export const MobileBottomNav = ({
             <button
               key={tab.id}
               onClick={tab.onClick}
-              className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-lg transition-all min-w-[55px] ${
+              className={`flex flex-col items-center gap-0.5 py-1 transition-colors ${
                 isActive 
                   ? "text-primary" 
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
               <div className="relative">
-                <div className={`p-1.5 rounded-lg ${isActive ? "bg-primary/20" : ""}`}>
-                  <Icon className="w-5 h-5" strokeWidth={isActive ? 2.5 : 2} />
-                </div>
+                <Icon className="w-5 h-5" strokeWidth={isActive ? 2.5 : 1.5} />
                 {tab.id === "earn" && (
-                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-[hsl(142,76%,36%)] rounded-full animate-pulse" />
+                  <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-primary rounded-full" />
                 )}
               </div>
-              <span className={`text-[10px] font-medium ${isActive ? "text-primary" : "text-muted-foreground"}`}>
+              <span className="text-[10px] font-medium">
                 {tab.label}
               </span>
             </button>
           );
         })}
       </div>
-      
-      {/* Safe area padding for iOS */}
-      <div className="h-[env(safe-area-inset-bottom)] bg-[hsl(0,0%,6%)]" />
     </nav>
   );
 };
