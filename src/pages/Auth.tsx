@@ -3,8 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
-import { Lock, ArrowRight } from "lucide-react";
-import { RobotHead } from "@/components/RobotHead";
+import { Lock, ArrowRight, Sparkles } from "lucide-react";
+import { RobotFace } from "@/components/RobotFace";
 
 const Auth = () => {
   const [emailPrefix, setEmailPrefix] = useState("");
@@ -17,11 +17,9 @@ const Auth = () => {
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let value = e.target.value;
-    // Handle paste - if user pastes full email with @gmail.com, extract prefix
     if (value.includes("@gmail.com")) {
       value = value.replace("@gmail.com", "");
     }
-    // Remove any @ and everything after (for other domains)
     value = value.replace(/@.*$/, "").replace(/\s/g, "");
     setEmailPrefix(value);
   };
@@ -29,11 +27,11 @@ const Auth = () => {
   const handleRobotClick = () => {
     setRobotClicks(prev => prev + 1);
     const messages = [
-      "Hey! I'm your trading buddy! 🤖",
-      "Ready to make some profits? 💰",
-      "Let's go to the moon! 🚀",
-      "Beep boop! Trade smart! 🎯",
-      "You're gonna be rich! 💎",
+      "Welcome to the galaxy! 🌌",
+      "Ready for liftoff? 🚀",
+      "To infinity and beyond! ✨",
+      "Trading across the cosmos! 💫",
+      "Stellar profits await! 🌟",
     ];
     toast.success(messages[robotClicks % messages.length]);
   };
@@ -83,54 +81,91 @@ const Auth = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-900 via-black to-gray-900 flex flex-col items-center justify-center p-4 relative overflow-hidden">
-      {/* Background effects */}
+    <div className="min-h-screen flex flex-col items-center justify-center p-4 relative overflow-hidden bg-[#0a0a12]">
+      {/* Galaxy Background */}
       <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-yellow-500/10 rounded-full blur-3xl" />
-      </div>
+        {/* Deep space gradient */}
+        <div 
+          className="absolute inset-0"
+          style={{
+            background: "radial-gradient(ellipse at 50% 0%, #1a1a3e 0%, #0a0a12 50%, #050508 100%)",
+          }}
+        />
+        
+        {/* Nebula clouds */}
+        <div 
+          className="absolute top-0 left-1/4 w-[600px] h-[600px] rounded-full opacity-30"
+          style={{
+            background: "radial-gradient(circle, rgba(139,92,246,0.3) 0%, transparent 70%)",
+            filter: "blur(60px)",
+          }}
+        />
+        <div 
+          className="absolute bottom-0 right-1/4 w-[500px] h-[500px] rounded-full opacity-20"
+          style={{
+            background: "radial-gradient(circle, rgba(59,130,246,0.4) 0%, transparent 70%)",
+            filter: "blur(80px)",
+          }}
+        />
+        <div 
+          className="absolute top-1/2 left-0 w-[400px] h-[400px] rounded-full opacity-15"
+          style={{
+            background: "radial-gradient(circle, rgba(236,72,153,0.3) 0%, transparent 70%)",
+            filter: "blur(50px)",
+          }}
+        />
 
-      {/* Keyframes */}
-      <style>{`
-        @keyframes robotFloat {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-10px); }
-        }
-        @keyframes glow {
-          0%, 100% { box-shadow: 0 0 20px rgba(251, 191, 36, 0.3); }
-          50% { box-shadow: 0 0 40px rgba(251, 191, 36, 0.5); }
-        }
-      `}</style>
+        {/* Stars */}
+        {[...Array(50)].map((_, i) => (
+          <div
+            key={i}
+            className="absolute rounded-full bg-white"
+            style={{
+              width: Math.random() * 2 + 1,
+              height: Math.random() * 2 + 1,
+              left: `${Math.random() * 100}%`,
+              top: `${Math.random() * 100}%`,
+              opacity: Math.random() * 0.7 + 0.3,
+            }}
+          />
+        ))}
+      </div>
 
       {/* Content */}
       <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
-        {/* Robot Head - Clickable */}
-        <div 
-          className="mb-6"
-          style={{ animation: "robotFloat 3s ease-in-out infinite" }}
-        >
-          <RobotHead size={100} onClick={handleRobotClick} />
+        {/* Robot Face */}
+        <div className="mb-8">
+          <RobotFace size={110} onClick={handleRobotClick} />
         </div>
 
         {/* Header */}
-        <div className="text-center mb-6">
-          <h1 className="text-3xl font-bold text-white tracking-tight mb-1">
-            Nexus Trade
-          </h1>
-          <p className="text-sm text-white/50">
-            Your gateway to smart trading
+        <div className="text-center mb-8">
+          <div className="flex items-center justify-center gap-2 mb-2">
+            <Sparkles className="w-5 h-5 text-violet-400" />
+            <h1 className="text-3xl font-bold bg-gradient-to-r from-violet-300 via-blue-300 to-purple-300 bg-clip-text text-transparent">
+              Nexus Trade
+            </h1>
+            <Sparkles className="w-5 h-5 text-blue-400" />
+          </div>
+          <p className="text-sm text-slate-400">
+            Trade across the galaxy
           </p>
         </div>
 
         {/* Login Card */}
         <div 
-          className="w-full bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-6"
-          style={{ animation: "glow 3s ease-in-out infinite" }}
+          className="w-full rounded-2xl p-6"
+          style={{
+            background: "linear-gradient(145deg, rgba(30,30,50,0.8) 0%, rgba(15,15,25,0.9) 100%)",
+            border: "1px solid rgba(139,92,246,0.2)",
+            boxShadow: "0 8px 32px rgba(0,0,0,0.4), 0 0 60px rgba(139,92,246,0.1)",
+            backdropFilter: "blur(20px)",
+          }}
         >
           <form onSubmit={handleLogin} className="space-y-5">
             {/* Email Input */}
             <div className="space-y-2">
-              <label className="text-xs font-medium text-white/60 uppercase tracking-wider">
+              <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                 Email
               </label>
               <div className="relative">
@@ -139,13 +174,24 @@ const Auth = () => {
                   value={emailPrefix}
                   onChange={handleEmailChange}
                   placeholder="username"
-                  className="w-full h-12 pl-4 pr-28 bg-white/5 border border-white/10 rounded-xl text-white text-base placeholder:text-white/30 focus:border-amber-500/50 focus:ring-2 focus:ring-amber-500/20 transition-all outline-none"
+                  className="w-full h-12 pl-4 pr-28 rounded-xl text-white text-base placeholder:text-slate-500 outline-none transition-all"
+                  style={{
+                    background: "rgba(15,15,30,0.8)",
+                    border: "1px solid rgba(139,92,246,0.2)",
+                  }}
+                  onFocus={(e) => {
+                    e.target.style.borderColor = "rgba(139,92,246,0.5)";
+                    e.target.style.boxShadow = "0 0 20px rgba(139,92,246,0.15)";
+                  }}
+                  onBlur={(e) => {
+                    e.target.style.borderColor = "rgba(139,92,246,0.2)";
+                    e.target.style.boxShadow = "none";
+                  }}
                   required
                   autoComplete="username"
                   spellCheck={false}
                 />
-                {/* Gmail suffix - positioned absolutely on the right */}
-                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-base text-white/40 select-none pointer-events-none">
+                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-slate-500 select-none pointer-events-none">
                   @gmail.com
                 </span>
               </div>
@@ -153,17 +199,29 @@ const Auth = () => {
 
             {/* Password Input */}
             <div className="space-y-2">
-              <label className="text-xs font-medium text-white/60 uppercase tracking-wider">
+              <label className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                 Password
               </label>
               <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
+                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                 <input
                   type="password"
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-11 pr-4 h-12 bg-white/5 border border-white/10 rounded-xl text-white text-base placeholder:text-white/30 focus:border-amber-500/50 focus:ring-2 focus:ring-amber-500/20 transition-all outline-none"
+                  className="w-full pl-11 pr-4 h-12 rounded-xl text-white text-base placeholder:text-slate-500 outline-none transition-all"
+                  style={{
+                    background: "rgba(15,15,30,0.8)",
+                    border: "1px solid rgba(139,92,246,0.2)",
+                  }}
+                  onFocus={(e) => {
+                    e.target.style.borderColor = "rgba(139,92,246,0.5)";
+                    e.target.style.boxShadow = "0 0 20px rgba(139,92,246,0.15)";
+                  }}
+                  onBlur={(e) => {
+                    e.target.style.borderColor = "rgba(139,92,246,0.2)";
+                    e.target.style.boxShadow = "none";
+                  }}
                   required
                   minLength={6}
                 />
@@ -173,17 +231,21 @@ const Auth = () => {
             {/* Submit Button */}
             <Button 
               type="submit" 
-              className="w-full h-12 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-bold rounded-xl shadow-lg shadow-amber-500/25 hover:shadow-amber-500/40 transition-all duration-300 text-base"
+              className="w-full h-12 rounded-xl font-semibold text-base transition-all duration-300"
+              style={{
+                background: "linear-gradient(135deg, #7c3aed 0%, #3b82f6 50%, #8b5cf6 100%)",
+                boxShadow: "0 4px 20px rgba(124,58,237,0.4)",
+              }}
               disabled={loading}
             >
               {loading ? (
                 <div className="flex items-center gap-2">
-                  <div className="w-5 h-5 border-2 border-black/30 border-t-black rounded-full animate-spin" />
-                  Signing in...
+                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Launching...
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  Continue
+                  Enter the Galaxy
                   <ArrowRight className="w-5 h-5" />
                 </div>
               )}
@@ -192,24 +254,24 @@ const Auth = () => {
 
           {/* Divider */}
           <div className="flex items-center gap-3 my-5">
-            <div className="flex-1 h-px bg-white/10" />
-            <span className="text-xs text-white/40 uppercase tracking-wider">or</span>
-            <div className="flex-1 h-px bg-white/10" />
+            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
+            <span className="text-xs text-slate-500">or</span>
+            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
           </div>
 
           {/* Info */}
-          <p className="text-xs text-white/40 text-center">
-            New users will be automatically registered
+          <p className="text-xs text-slate-500 text-center">
+            New travelers will be automatically registered
           </p>
         </div>
 
         {/* Footer */}
         <div className="mt-6 text-center">
-          <p className="text-xs text-white/30">
+          <p className="text-xs text-slate-600">
             By continuing, you agree to our{" "}
-            <span className="text-amber-500/70 cursor-pointer hover:text-amber-500 transition-colors">Terms</span>
+            <span className="text-violet-400/70 cursor-pointer hover:text-violet-400 transition-colors">Terms</span>
             {" "}&{" "}
-            <span className="text-amber-500/70 cursor-pointer hover:text-amber-500 transition-colors">Privacy</span>
+            <span className="text-violet-400/70 cursor-pointer hover:text-violet-400 transition-colors">Privacy</span>
           </p>
         </div>
       </div>
