@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { Lock, ArrowRight } from "lucide-react";
+import yellowRobot from "@/assets/yellow-robot.png";
 
 // Reduced stars for better performance
 const generateStars = (count: number) => {
@@ -158,14 +159,14 @@ const Auth = () => {
 
       {/* Content */}
       <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
-        {/* Emoji Robot - Clickable */}
+        {/* Yellow Robot - Clickable */}
         <button 
           onClick={handleRobotClick}
           className="mb-5 relative cursor-pointer focus:outline-none active:scale-90 transition-transform"
           style={{ animation: "robotFloat 3s ease-in-out infinite" }}
           aria-label="Click the robot"
         >
-          <div className="text-7xl select-none">🤖</div>
+          <img src={yellowRobot} alt="Trading Robot" className="w-20 h-20 object-contain select-none" />
         </button>
 
         {/* Header */}
@@ -187,19 +188,19 @@ const Auth = () => {
                 Email
               </label>
               <div className="relative bg-white/[0.03] border border-white/[0.08] rounded-xl overflow-hidden focus-within:border-amber-500/40 focus-within:ring-1 focus-within:ring-amber-500/20 transition-all">
-                <div className="flex items-center h-12">
+                <div className="flex items-center h-12 px-4">
                   {/* Real input - fully functional */}
                   <input
                     type="text"
                     value={emailPrefix}
                     onChange={handleEmailChange}
                     placeholder="username"
-                    className="flex-1 h-full pl-4 pr-0 bg-transparent text-white text-base placeholder:text-white/20 focus:outline-none min-w-0"
+                    className="flex-1 h-full bg-transparent text-white text-base placeholder:text-white/20 focus:outline-none min-w-0"
                     required
                     autoComplete="username"
                   />
-                  {/* Gmail suffix - subtle, non-interactive */}
-                  <span className="pr-4 text-base text-white/20 select-none pointer-events-none shrink-0">
+                  {/* Gmail suffix - always visible */}
+                  <span className="text-base text-white/40 select-none pointer-events-none whitespace-nowrap">
                     @gmail.com
                   </span>
                 </div>
