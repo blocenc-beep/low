@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, memo } from "react";
-import { Ticket, Gift, Clock, Play, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, TrendingUp, TrendingDown, Users, Check } from "lucide-react";
+import { Ticket, Gift, Clock, Play, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, TrendingUp, TrendingDown, Users, Check, Coins, Twitter, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -79,6 +79,14 @@ const EarnPageComponent = () => {
     prediction: string;
     amount: number;
   } | null>(null);
+
+  // Coin Flip state
+  const [coinFlipSide, setCoinFlipSide] = useState<"heads" | "tails" | null>(null);
+  const [coinFlipBet, setCoinFlipBet] = useState("1.00");
+  const [coinFlipPlaying, setCoinFlipPlaying] = useState(false);
+  const [coinFlipResult, setCoinFlipResult] = useState<"heads" | "tails" | null>(null);
+  const [showCoinFlipResult, setShowCoinFlipResult] = useState(false);
+  const [coinFlipWon, setCoinFlipWon] = useState(false);
 
   // Load lottery data
   const loadLotteryData = useCallback(async () => {
@@ -341,6 +349,72 @@ const EarnPageComponent = () => {
     setPlacingPrediction(false);
   };
 
+  // Coin Flip handler
+  const handleCoinFlip = async () => {
+    if (!userId) {
+      toast.error("Please login to play");
+      return;
+    }
+    if (!coinFlipSide) {
+      toast.error("Please choose HEADS or TAILS");
+      return;
+    }
+    const bet = parseFloat(coinFlipBet);
+    if (!bet || bet < 0.1) {
+      toast.error("Minimum bet is $0.1");
+      return;
+    }
+    if (bet > 100) {
+      toast.error("Maximum bet is $100");
+      return;
+    }
+
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('balance')
+      .eq('id', userId)
+      .single();
+
+    if (!profile || parseFloat(String(profile.balance)) < bet) {
+      toast.error("Insufficient balance");
+      return;
+    }
+
+    setCoinFlipPlaying(true);
+    
+    // Simulate coin flip (50/50 chance)
+    const result: "heads" | "tails" = Math.random() < 0.5 ? "heads" : "tails";
+    const won = result === coinFlipSide;
+    
+    // Deduct bet first
+    let newBalance = parseFloat(String(profile.balance)) - bet;
+    
+    // If won, add winnings (1.96x payout - 4% house edge)
+    if (won) {
+      const winnings = bet * 1.96;
+      newBalance += winnings;
+    }
+
+    await supabase
+      .from('profiles')
+      .update({ balance: newBalance })
+      .eq('id', userId);
+
+    // Show result after animation delay
+    setTimeout(() => {
+      setCoinFlipResult(result);
+      setCoinFlipWon(won);
+      setShowCoinFlipResult(true);
+      setCoinFlipPlaying(false);
+      
+      if (won) {
+        toast.success(`🎉 You won $${(bet * 0.96).toFixed(2)}!`);
+      } else {
+        toast.error(`❌ You lost $${bet.toFixed(2)}`);
+      }
+    }, 1500);
+  };
+
   // Update countdown timers
   useEffect(() => {
     if (!currentRound?.end_time) return;
@@ -591,6 +665,180 @@ const EarnPageComponent = () => {
 
       {/* Price Prediction Arena - NEW UNIQUE GAME */}
       
+
+      {/* Coin Flip Game */}
+      <div className="bg-gradient-to-r from-amber-900/30 to-yellow-900/20 rounded-xl p-4 border border-amber-700/30 mb-4">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-lg bg-amber-500/20">
+              <Coins className="w-6 h-6 text-amber-400" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-lg">Coin Flip</h3>
+              <p className="text-xs text-muted-foreground">50/50 chance to double</p>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-xs text-muted-foreground">Payout</div>
+            <div className="text-xl font-bold text-amber-400">1.96x</div>
+          </div>
+        </div>
+
+        {/* Choose Side */}
+        <div className="mb-4">
+          <div className="text-xs text-muted-foreground uppercase tracking-wider mb-3 font-semibold">Choose Your Side</div>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              onClick={() => setCoinFlipSide("heads")}
+              className={`p-4 rounded-xl border-2 transition-all flex flex-col items-center gap-2 ${
+                coinFlipSide === "heads" 
+                  ? "border-amber-500 bg-amber-500/20" 
+                  : "border-border bg-card hover:border-amber-500/50"
+              }`}
+            >
+              <Twitter className="w-8 h-8 text-foreground" />
+              <div>
+                <div className="font-bold text-sm">HEADS</div>
+                <div className="text-[10px] text-muted-foreground">X (Twitter)</div>
+              </div>
+            </button>
+            <button
+              onClick={() => setCoinFlipSide("tails")}
+              className={`p-4 rounded-xl border-2 transition-all flex flex-col items-center gap-2 ${
+                coinFlipSide === "tails" 
+                  ? "border-cyan-500 bg-cyan-500/20" 
+                  : "border-border bg-card hover:border-cyan-500/50"
+              }`}
+            >
+              <Send className="w-8 h-8 text-cyan-400" />
+              <div>
+                <div className="font-bold text-sm">TAILS</div>
+                <div className="text-[10px] text-muted-foreground">Telegram</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* Bet Amount */}
+        <div className="mb-4">
+          <div className="text-xs text-muted-foreground mb-2">Bet Amount (USDT)</div>
+          <Input 
+            type="number"
+            value={coinFlipBet}
+            onChange={(e) => setCoinFlipBet(e.target.value)}
+            className="text-lg font-bold bg-black/30 border-border mb-2"
+            step="0.1"
+            min="0.1"
+            max="100"
+          />
+          <div className="flex gap-2 flex-wrap">
+            {["0.1", "0.5", "1", "5", "10"].map((amount) => (
+              <button
+                key={amount}
+                onClick={() => setCoinFlipBet(amount)}
+                className={`px-3 py-1.5 rounded border text-xs font-medium transition-colors ${
+                  coinFlipBet === amount 
+                    ? "bg-amber-500/20 border-amber-500 text-amber-400" 
+                    : "border-border text-muted-foreground hover:border-amber-500/50"
+                }`}
+              >
+                ${amount}
+              </button>
+            ))}
+            <button
+              onClick={async () => {
+                if (!userId) return;
+                const { data: profile } = await supabase
+                  .from('profiles')
+                  .select('balance')
+                  .eq('id', userId)
+                  .single();
+                if (profile) {
+                  const maxBet = Math.min(parseFloat(String(profile.balance)), 100);
+                  setCoinFlipBet(maxBet.toFixed(2));
+                }
+              }}
+              className="px-3 py-1.5 rounded border border-border text-xs font-medium text-muted-foreground hover:border-amber-500/50"
+            >
+              MAX
+            </button>
+          </div>
+        </div>
+
+        {/* Potential Win Display */}
+        <div className="bg-black/30 rounded-lg p-3 mb-4 space-y-2">
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Potential Win:</span>
+            <span className="text-success font-semibold">+${(parseFloat(coinFlipBet || "0") * 0.96).toFixed(2)}</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Total Payout:</span>
+            <span className="text-foreground font-bold">${(parseFloat(coinFlipBet || "0") * 1.96).toFixed(2)}</span>
+          </div>
+        </div>
+
+        {/* Play Button */}
+        <Button 
+          onClick={handleCoinFlip} 
+          disabled={coinFlipPlaying || !coinFlipSide}
+          className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold h-12"
+        >
+          {coinFlipPlaying ? (
+            <div className="flex items-center gap-2">
+              <Coins className="w-5 h-5 animate-spin" />
+              Flipping...
+            </div>
+          ) : (
+            <>
+              <Coins className="w-5 h-5 mr-2" />
+              TRY LUCK
+            </>
+          )}
+        </Button>
+      </div>
+
+      {/* Coin Flip Result Dialog */}
+      <Dialog open={showCoinFlipResult} onOpenChange={setShowCoinFlipResult}>
+        <DialogContent className={`max-w-sm text-center ${coinFlipWon ? 'border-success/50' : 'border-danger/50'}`}>
+          <div className="py-6">
+            <div className="flex justify-center mb-4">
+              {coinFlipResult === "heads" ? (
+                <div className="w-20 h-20 rounded-full bg-foreground/10 flex items-center justify-center">
+                  <Twitter className="w-10 h-10 text-foreground" />
+                </div>
+              ) : (
+                <div className="w-20 h-20 rounded-full bg-cyan-500/20 flex items-center justify-center">
+                  <Send className="w-10 h-10 text-cyan-400" />
+                </div>
+              )}
+            </div>
+            <h2 className={`text-2xl font-bold mb-2 ${coinFlipWon ? 'text-success' : 'text-danger'}`}>
+              {coinFlipWon ? '🎉 You Won!' : '❌ You Lost'}
+            </h2>
+            <p className="text-muted-foreground mb-4">
+              The coin landed on <span className="font-bold text-foreground uppercase">{coinFlipResult}</span>
+            </p>
+            {coinFlipWon && (
+              <div className="bg-success/20 rounded-xl p-4 mb-4">
+                <div className="text-sm text-muted-foreground mb-1">Your Winnings</div>
+                <div className="text-3xl font-bold text-success">
+                  +${(parseFloat(coinFlipBet) * 0.96).toFixed(2)}
+                </div>
+              </div>
+            )}
+            <Button 
+              onClick={() => {
+                setShowCoinFlipResult(false);
+                setCoinFlipSide(null);
+                setCoinFlipResult(null);
+              }} 
+              className="w-full"
+            >
+              Play Again
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Lottery Card */}
       <div className="bg-gradient-to-r from-purple-500/20 to-pink-500/20 rounded-xl p-4 border border-purple-500/30 mb-4">
