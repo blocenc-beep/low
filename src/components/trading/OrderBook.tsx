@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo, useRef, memo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowUp, ArrowDown } from "lucide-react";
+import { ArrowUp, ArrowDown, RefreshCw } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 
 interface Order {
@@ -28,6 +28,7 @@ const OrderBookComponent = ({
   const [priceChange, setPriceChange] = useState<"up" | "down" | null>(null);
   const [userOrders, setUserOrders] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
+  const [showTotal, setShowTotal] = useState(false); // Toggle between Amount/Total
   const lastPriceRef = useRef<number>(0);
   const priceGlowRef = useRef<HTMLDivElement>(null);
   const lastUpdateRef = useRef<number>(0);
@@ -218,6 +219,10 @@ const OrderBookComponent = ({
     }));
   };
 
+  const toggleAmountTotal = () => {
+    setShowTotal(!showTotal);
+  };
+
   if (!token) {
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground p-4">
@@ -259,12 +264,19 @@ const OrderBookComponent = ({
         </div>
       </div>
 
-      {/* Header */}
+      {/* Header with Toggle */}
       <div className="px-3 py-1.5 border-b border-border">
-        <div className="grid grid-cols-3 text-xs text-muted-foreground font-medium">
+        <div className="grid grid-cols-2 text-xs text-muted-foreground font-medium">
           <span>Price</span>
-          <span className="text-right">Amount</span>
-          <span className="text-right">Total</span>
+          <button 
+            onClick={toggleAmountTotal}
+            className="text-right flex items-center justify-end gap-1 hover:text-foreground transition-colors"
+          >
+            <span className={showTotal ? "text-muted-foreground" : "text-primary"}>
+              {showTotal ? "Total" : "Amount"}
+            </span>
+            <RefreshCw className="w-3 h-3" />
+          </button>
         </div>
       </div>
 
@@ -278,7 +290,7 @@ const OrderBookComponent = ({
             return (
               <div 
                 key={`sell-${order.price}-${idx}`} 
-                className="grid grid-cols-3 px-3 py-0.5 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
+                className="grid grid-cols-2 px-3 py-0.5 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
                 onClick={() => handlePriceClick(order.price)}
               >
                 <div 
@@ -290,8 +302,9 @@ const OrderBookComponent = ({
                   <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />
                 )}
                 <span className="text-danger font-mono relative z-10">{formatPrice(order.price)}</span>
-                <span className="font-mono text-right relative z-10">{formatNumber(order.amount, 2)}</span>
-                <span className="font-mono text-right text-muted-foreground relative z-10">${formatNumber(order.total, 2)}</span>
+                <span className="font-mono text-right relative z-10">
+                  {showTotal ? `$${formatNumber(order.total, 2)}` : formatNumber(order.amount, 2)}
+                </span>
               </div>
             );
           })}
@@ -331,7 +344,7 @@ const OrderBookComponent = ({
             return (
               <div 
                 key={`buy-${order.price}-${idx}`} 
-                className="grid grid-cols-3 px-3 py-0.5 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
+                className="grid grid-cols-2 px-3 py-0.5 text-xs hover:bg-secondary/50 cursor-pointer transition-colors relative"
                 onClick={() => handlePriceClick(order.price)}
               >
                 <div 
@@ -343,8 +356,9 @@ const OrderBookComponent = ({
                   <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-yellow-500" />
                 )}
                 <span className="text-success font-mono relative z-10">{formatPrice(order.price)}</span>
-                <span className="font-mono text-right relative z-10">{formatNumber(order.amount, 2)}</span>
-                <span className="font-mono text-right text-muted-foreground relative z-10">${formatNumber(order.total, 2)}</span>
+                <span className="font-mono text-right relative z-10">
+                  {showTotal ? `$${formatNumber(order.total, 2)}` : formatNumber(order.amount, 2)}
+                </span>
               </div>
             );
           })}
