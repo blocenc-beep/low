@@ -1034,10 +1034,10 @@ const EarnPageComponent = () => {
             </div>
             <div className="text-center">
               <div className="font-bold text-base" style={{ color: coinFlipSide === "heads" ? "#f7931a" : undefined }}>
-                HEADS
+                BTC
               </div>
               <div className="text-xs text-orange-400/80 font-medium">
-                {coinFlipGame ? `${coinFlipGame.heads_players?.length || 0} player(s)` : 'Bitcoin'}
+                {coinFlipGame ? `${coinFlipGame.heads_players?.length || 0} player(s)` : ''}
               </div>
             </div>
           </button>
@@ -1071,10 +1071,10 @@ const EarnPageComponent = () => {
             </div>
             <div className="text-center">
               <div className="font-bold text-base" style={{ color: coinFlipSide === "tails" ? "#627eea" : undefined }}>
-                TAILS
+                ETH
               </div>
               <div className="text-xs text-indigo-400/80 font-medium">
-                {coinFlipGame ? `${coinFlipGame.tails_players?.length || 0} player(s)` : 'Ethereum'}
+                {coinFlipGame ? `${coinFlipGame.tails_players?.length || 0} player(s)` : ''}
               </div>
             </div>
           </button>
