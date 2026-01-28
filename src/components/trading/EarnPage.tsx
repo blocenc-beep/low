@@ -119,7 +119,7 @@ const GamePhaseTimer = memo(({
   const seconds = timeLeft % 60;
   
   return (
-    <div className={`text-lg font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : timeLeft === 0 ? 'text-muted-foreground' : 'text-amber-500'}`}>
+    <div className={`text-lg font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : timeLeft === 0 ? 'text-muted-foreground' : 'text-[#c084fc]'}`}>
       {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
     </div>
   );
