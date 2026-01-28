@@ -103,6 +103,8 @@ GamePhaseTimer.displayName = 'GamePhaseTimer';
 const EarnPageComponent = () => {
   const [watchingAd, setWatchingAd] = useState(false);
   const [adCooldown, setAdCooldown] = useState(false);
+  const [adsWatched, setAdsWatched] = useState(0);
+  const [cooldownTime, setCooldownTime] = useState(0);
   const [currentRound, setCurrentRound] = useState<LotteryRound | null>(null);
   const [userTickets, setUserTickets] = useState(0);
   const [totalTickets, setTotalTickets] = useState(0);
@@ -768,26 +770,51 @@ const EarnPageComponent = () => {
       return;
     }
     setWatchingAd(true);
+    
+    // Simulate watching ad (will be replaced with real ad code)
     setTimeout(async () => {
       try {
-        const {
-          data: profile
-        } = await supabase.from("profiles").select("balance").eq("id", session.user.id).single();
-        if (profile) {
-          const newBalance = parseFloat(String(profile.balance || 0)) + 10;
-          await supabase.from("profiles").update({
-            balance: newBalance
-          }).eq("id", session.user.id);
-          toast.success("🎉 You earned $10!");
-          setAdCooldown(true);
-          setTimeout(() => setAdCooldown(false), 30000);
+        const newAdsWatched = adsWatched + 1;
+        setAdsWatched(newAdsWatched);
+        
+        if (newAdsWatched >= 10) {
+          // All 10 ads watched - give $8 reward
+          const {
+            data: profile
+          } = await supabase.from("profiles").select("balance").eq("id", session.user.id).single();
+          if (profile) {
+            const newBalance = parseFloat(String(profile.balance || 0)) + 8;
+            await supabase.from("profiles").update({
+              balance: newBalance
+            }).eq("id", session.user.id);
+            toast.success("🎉 You earned $8! All 10 ads completed!");
+            setAdsWatched(0); // Reset for next cycle
+          }
+        } else {
+          toast.success(`✓ Ad ${newAdsWatched}/10 completed!`);
         }
+        
+        // Cooldown between ads
+        setAdCooldown(true);
+        setCooldownTime(15);
+        
+        const interval = setInterval(() => {
+          setCooldownTime(prev => {
+            if (prev <= 1) {
+              clearInterval(interval);
+              setAdCooldown(false);
+              return 0;
+            }
+            return prev - 1;
+          });
+        }, 1000);
+        
       } catch (error) {
         toast.error("Failed to add reward");
       } finally {
         setWatchingAd(false);
       }
-    }, 3000);
+    }, 2000);
   };
   const winChance = totalTickets > 0 && userTickets > 0 ? (userTickets / totalTickets * 100).toFixed(1) : "0";
   const ticketPrice = currentRound?.ticket_price || 2;
@@ -1158,23 +1185,23 @@ const EarnPageComponent = () => {
         </DialogContent>
       </Dialog>
 
-      {/* $RAIN Card */}
-      <div className="relative overflow-hidden rounded-xl p-4 border border-emerald-500/30 mb-4" style={{
-        background: "linear-gradient(135deg, #064e3b 0%, #022c22 50%, #0f172a 100%)"
+      {/* $RAIN Card - Premium Redesign */}
+      <div className="relative overflow-hidden rounded-2xl p-5 mb-4" style={{
+        background: "linear-gradient(145deg, #064e3b 0%, #022c22 40%, #0f172a 100%)",
+        border: "1px solid rgba(16,185,129,0.3)",
+        boxShadow: "0 10px 40px rgba(0,0,0,0.3), 0 0 60px rgba(16,185,129,0.1)",
       }}>
-        {/* Dollar Rain Animation */}
+        {/* Smooth Falling Dollar Rain */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          {[...Array(12)].map((_, i) => (
+          {[...Array(15)].map((_, i) => (
             <div
               key={i}
-              className="absolute text-emerald-400/40 font-bold animate-bounce"
+              className="absolute text-emerald-400/30 font-bold"
               style={{
-                left: `${(i * 8) + Math.random() * 5}%`,
-                top: `${-20 + (i % 3) * 10}%`,
-                fontSize: `${12 + Math.random() * 8}px`,
-                animationDelay: `${i * 0.2}s`,
-                animationDuration: `${2 + Math.random()}s`,
-                transform: `rotate(${-15 + Math.random() * 30}deg)`,
+                left: `${(i * 7)}%`,
+                fontSize: `${14 + (i % 3) * 4}px`,
+                animation: `rain-fall ${3 + (i % 3)}s linear infinite`,
+                animationDelay: `${i * 0.3}s`,
               }}
             >
               $
@@ -1182,93 +1209,239 @@ const EarnPageComponent = () => {
           ))}
         </div>
         
-        {/* Glow Effect */}
+        {/* Ambient Glow */}
         <div 
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 rounded-full opacity-30"
+          className="absolute top-0 right-0 w-40 h-40 rounded-full"
           style={{
-            background: "radial-gradient(circle, rgba(16,185,129,0.6) 0%, transparent 70%)",
+            background: "radial-gradient(circle, rgba(16,185,129,0.25) 0%, transparent 70%)",
+            filter: "blur(40px)",
+          }}
+        />
+        <div 
+          className="absolute bottom-0 left-0 w-32 h-32 rounded-full"
+          style={{
+            background: "radial-gradient(circle, rgba(52,211,153,0.2) 0%, transparent 70%)",
             filter: "blur(30px)",
           }}
         />
         
         <div className="relative z-10">
-          <div className="flex items-center justify-between mb-4">
+          {/* Header */}
+          <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-3">
               <div 
                 className="p-3 rounded-xl relative"
                 style={{
                   background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
-                  boxShadow: "0 0 20px rgba(16,185,129,0.5)",
+                  boxShadow: "0 4px 20px rgba(16,185,129,0.4)",
                 }}
               >
-                <DollarSign className="w-6 h-6 text-white" />
-                {/* Sparkle */}
-                <div className="absolute -top-1 -right-1 w-2 h-2 bg-yellow-400 rounded-full animate-ping" />
+                <DollarSign className="w-7 h-7 text-white" />
+                <div className="absolute -top-1 -right-1 w-3 h-3 bg-yellow-400 rounded-full" 
+                  style={{ animation: "pulse-glow 2s ease-in-out infinite" }} 
+                />
               </div>
               <div>
-                <h3 className="font-bold text-xl text-white flex items-center gap-2">
+                <h3 className="font-bold text-2xl text-white flex items-center gap-2">
                   $RAIN
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-300 font-normal">
-                    FREE
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-300 font-medium uppercase tracking-wider">
+                    Free
                   </span>
                 </h3>
-                <p className="text-sm text-emerald-300/80">Watch ads, collect the rain 💸</p>
+                <p className="text-sm text-emerald-300/70">Watch 10 ads, earn $8 💸</p>
               </div>
             </div>
             <div className="text-right">
-              <div className="text-xs text-emerald-400/70 uppercase tracking-wider">Reward</div>
+              <div className="text-[10px] text-emerald-400/60 uppercase tracking-widest mb-1">Total Reward</div>
               <div 
-                className="text-3xl font-black text-transparent bg-clip-text"
+                className="text-4xl font-black"
                 style={{
-                  backgroundImage: "linear-gradient(135deg, #10b981 0%, #34d399 50%, #6ee7b7 100%)",
+                  background: "linear-gradient(135deg, #10b981 0%, #34d399 50%, #6ee7b7 100%)",
+                  WebkitBackgroundClip: "text",
+                  WebkitTextFillColor: "transparent",
+                  textShadow: "0 0 30px rgba(16,185,129,0.3)",
                 }}
               >
-                $10
+                $8
               </div>
             </div>
           </div>
           
+          {/* Progress Section */}
+          <div className="mb-5">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-sm text-emerald-300/80 font-medium">Progress</span>
+              <span className="text-sm font-bold text-emerald-400">{adsWatched}/10 ads</span>
+            </div>
+            
+            {/* Progress Bar */}
+            <div className="relative h-3 rounded-full overflow-hidden" style={{ background: "rgba(0,0,0,0.4)" }}>
+              <div 
+                className="absolute inset-y-0 left-0 rounded-full transition-all duration-700 ease-out"
+                style={{
+                  width: `${(adsWatched / 10) * 100}%`,
+                  background: "linear-gradient(90deg, #10b981 0%, #34d399 50%, #6ee7b7 100%)",
+                  boxShadow: "0 0 15px rgba(16,185,129,0.5)",
+                }}
+              />
+              {/* Shimmer effect */}
+              <div 
+                className="absolute inset-0"
+                style={{
+                  background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent)",
+                  animation: "shimmer-slide 2s infinite",
+                }}
+              />
+            </div>
+            
+            {/* Progress Dots */}
+            <div className="flex justify-between mt-3 px-1">
+              {[...Array(10)].map((_, i) => (
+                <div 
+                  key={i}
+                  className="relative transition-all duration-300"
+                  style={{
+                    width: 20,
+                    height: 20,
+                  }}
+                >
+                  <div 
+                    className="w-full h-full rounded-full flex items-center justify-center text-[8px] font-bold transition-all duration-500"
+                    style={{
+                      background: i < adsWatched 
+                        ? "linear-gradient(135deg, #10b981, #34d399)" 
+                        : "rgba(0,0,0,0.3)",
+                      border: i < adsWatched 
+                        ? "2px solid rgba(52,211,153,0.5)" 
+                        : "2px solid rgba(16,185,129,0.2)",
+                      color: i < adsWatched ? "#fff" : "rgba(16,185,129,0.4)",
+                      boxShadow: i < adsWatched ? "0 0 10px rgba(16,185,129,0.5)" : "none",
+                      transform: i < adsWatched ? "scale(1.1)" : "scale(1)",
+                    }}
+                  >
+                    {i < adsWatched ? "✓" : i + 1}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Reward Per Ad Info */}
+          <div 
+            className="flex items-center justify-between p-3 rounded-xl mb-4"
+            style={{ background: "rgba(0,0,0,0.3)", border: "1px solid rgba(16,185,129,0.15)" }}
+          >
+            <div className="flex items-center gap-2">
+              <Play className="w-4 h-4 text-emerald-400" />
+              <span className="text-sm text-emerald-300/80">Per ad reward</span>
+            </div>
+            <span className="text-sm font-bold text-emerald-400">$0.80</span>
+          </div>
+          
+          {/* Watch Ad Button */}
           <Button 
             onClick={handleWatchAd} 
             disabled={watchingAd || adCooldown} 
-            className="w-full font-bold h-14 text-base relative overflow-hidden group"
+            className="w-full font-bold h-14 text-base relative overflow-hidden group rounded-xl"
             style={{
               background: watchingAd || adCooldown 
-                ? "rgba(16,185,129,0.3)" 
+                ? "rgba(16,185,129,0.2)" 
                 : "linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)",
-              boxShadow: watchingAd || adCooldown ? "none" : "0 4px 20px rgba(16,185,129,0.4)",
+              boxShadow: watchingAd || adCooldown ? "none" : "0 6px 30px rgba(16,185,129,0.4)",
+              border: "1px solid rgba(16,185,129,0.3)",
             }}
-            aria-label="Watch ad to earn"
           >
             {/* Button Shine Effect */}
             {!watchingAd && !adCooldown && (
               <div 
-                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                className="absolute inset-0"
                 style={{
-                  background: "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.2) 50%, transparent 100%)",
+                  background: "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.15) 50%, transparent 100%)",
+                  animation: "button-shine 3s ease-in-out infinite",
                 }}
               />
             )}
-            <span className="relative z-10 flex items-center justify-center gap-2">
+            <span className="relative z-10 flex items-center justify-center gap-3">
               {watchingAd ? (
                 <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  Collecting Rain...
+                  <div className="relative">
+                    <Loader2 className="w-6 h-6 animate-spin" />
+                  </div>
+                  <span>Watching Ad...</span>
                 </>
               ) : adCooldown ? (
                 <>
-                  <Clock className="w-5 h-5" />
-                  Please Wait (30s)
+                  <div 
+                    className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg"
+                    style={{ background: "rgba(0,0,0,0.3)" }}
+                  >
+                    {cooldownTime}
+                  </div>
+                  <span>Next ad in {cooldownTime}s</span>
                 </>
               ) : (
                 <>
-                  <Play className="w-5 h-5" />
-                  COLLECT $RAIN
+                  <div 
+                    className="w-10 h-10 rounded-full flex items-center justify-center"
+                    style={{ 
+                      background: "rgba(255,255,255,0.15)",
+                      boxShadow: "0 0 15px rgba(255,255,255,0.1)",
+                    }}
+                  >
+                    <Play className="w-5 h-5 ml-0.5" fill="white" />
+                  </div>
+                  <span>WATCH AD ({adsWatched + 1}/10)</span>
                 </>
               )}
             </span>
           </Button>
+          
+          {/* Completion hint */}
+          {adsWatched > 0 && adsWatched < 10 && (
+            <p className="text-center text-xs text-emerald-400/60 mt-3">
+              {10 - adsWatched} more ads to earn ${(8 - adsWatched * 0.8).toFixed(2)}
+            </p>
+          )}
         </div>
+        
+        {/* Custom Animations */}
+        <style>{`
+          @keyframes rain-fall {
+            0% { 
+              transform: translateY(-20px) rotate(0deg); 
+              opacity: 0; 
+            }
+            10% { opacity: 0.4; }
+            90% { opacity: 0.4; }
+            100% { 
+              transform: translateY(300px) rotate(15deg); 
+              opacity: 0; 
+            }
+          }
+          
+          @keyframes pulse-glow {
+            0%, 100% { 
+              opacity: 1; 
+              transform: scale(1);
+              box-shadow: 0 0 5px rgba(250,204,21,0.5);
+            }
+            50% { 
+              opacity: 0.7; 
+              transform: scale(1.2);
+              box-shadow: 0 0 15px rgba(250,204,21,0.8);
+            }
+          }
+          
+          @keyframes shimmer-slide {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+          }
+          
+          @keyframes button-shine {
+            0%, 100% { transform: translateX(-100%); opacity: 0; }
+            50% { transform: translateX(100%); opacity: 1; }
+          }
+        `}</style>
       </div>
 
       {/* Coming Soon Section */}
