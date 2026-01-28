@@ -3,7 +3,6 @@ import { Wallet, BarChart2, Gift, Menu, Home } from "lucide-react";
 interface MobileBottomNavProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
-  onWalletClick: () => void;
   onMenuClick: () => void;
   balance?: number;
 }
@@ -11,7 +10,6 @@ interface MobileBottomNavProps {
 export const MobileBottomNav = ({
   activeTab,
   onTabChange,
-  onWalletClick,
   onMenuClick,
   balance = 0
 }: MobileBottomNavProps) => {
@@ -23,7 +21,7 @@ export const MobileBottomNav = ({
 
   const tabs = [
     { id: "home", label: "Home", icon: Home, onClick: handleHomeClick },
-    { id: "wallet", label: "Wallet", icon: Wallet, onClick: onWalletClick },
+    { id: "wallet", label: "Wallet", icon: Wallet, onClick: () => onTabChange("wallet") },
     { id: "exchange", label: "Exchange", icon: BarChart2, onClick: () => onTabChange("exchange") },
     { id: "earn", label: "Earn", icon: Gift, onClick: () => onTabChange("earn") },
     { id: "menu", label: "Menu", icon: Menu, onClick: onMenuClick },
