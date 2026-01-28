@@ -6,305 +6,438 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// Virtual bot IDs for market making
+// Virtual bot IDs for market making (10 distinct bots)
 const VIRTUAL_BOT_IDS = [
   '00000000-0001-0000-0000-000000000001',
   '00000000-0001-0000-0000-000000000002',
   '00000000-0001-0000-0000-000000000003',
   '00000000-0001-0000-0000-000000000004',
   '00000000-0001-0000-0000-000000000005',
+  '00000000-0001-0000-0000-000000000006',
+  '00000000-0001-0000-0000-000000000007',
+  '00000000-0001-0000-0000-000000000008',
+  '00000000-0001-0000-0000-000000000009',
+  '00000000-0001-0000-0000-000000000010',
 ];
 
-// ============== MARKET STATE TRACKING ==============
+// ============== MATHEMATICAL UTILITIES ==============
+
+// Box-Muller transform for normally distributed random numbers
+function gaussianRandom(mean = 0, stdDev = 1): number {
+  const u1 = Math.random();
+  const u2 = Math.random();
+  const z0 = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+  return z0 * stdDev + mean;
+}
+
+// Poisson distribution for trade arrival times
+function poissonRandom(lambda: number): number {
+  let L = Math.exp(-lambda);
+  let k = 0;
+  let p = 1;
+  do {
+    k++;
+    p *= Math.random();
+  } while (p > L);
+  return k - 1;
+}
+
+// Exponential distribution for time between events
+function exponentialRandom(lambda: number): number {
+  return -Math.log(1 - Math.random()) / lambda;
+}
+
+// Clamp value between min and max
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+// ============== MARKET STATE INTERFACE ==============
 interface MarketState {
-  trend: 'bullish' | 'bearish' | 'sideways';
-  momentum: number; // -1 to 1
-  volatility: number; // 0 to 1
+  // Sentiment: -1 (extreme fear) to 1 (extreme greed)
+  sentiment: number;
+  sentimentMomentum: number;
+  
+  // Volatility regime
+  volatilityRegime: 'low' | 'medium' | 'high' | 'extreme';
+  instantVolatility: number;
+  
+  // Trend state
+  trendDirection: number; // -1 to 1
+  trendStrength: number; // 0 to 1
+  
+  // Price memory (for GBM)
+  lastLogReturn: number;
+  meanReversion: number;
+  
+  // Support/Resistance
   supportLevel: number;
   resistanceLevel: number;
-  lastPatternType: string;
-  patternProgress: number; // 0 to 1
+  
+  // Trade activity
+  lastTradeTimestamp: number;
+  tradeIntensity: number; // trades per minute
 }
 
-// ============== CHART PATTERN GENERATORS ==============
-const CHART_PATTERNS = {
-  // Bullish patterns
-  'double_bottom': { direction: 1, duration: 15, complexity: 'medium' },
-  'ascending_triangle': { direction: 1, duration: 20, complexity: 'high' },
-  'bull_flag': { direction: 1, duration: 10, complexity: 'low' },
-  'cup_and_handle': { direction: 1, duration: 25, complexity: 'high' },
-  'inverse_head_shoulders': { direction: 1, duration: 20, complexity: 'high' },
+// ============== GEOMETRIC BROWNIAN MOTION ENGINE ==============
+class GBMPriceEngine {
+  private mu: number; // drift (expected return)
+  private sigma: number; // volatility
+  private dt: number; // time step
+  private meanReversionSpeed: number;
+  private longTermMean: number;
   
-  // Bearish patterns  
-  'double_top': { direction: -1, duration: 15, complexity: 'medium' },
-  'descending_triangle': { direction: -1, duration: 20, complexity: 'high' },
-  'bear_flag': { direction: -1, duration: 10, complexity: 'low' },
-  'head_and_shoulders': { direction: -1, duration: 20, complexity: 'high' },
+  constructor(initialPrice: number, volatility: number, drift: number = 0) {
+    this.mu = drift;
+    this.sigma = volatility;
+    this.dt = 1 / 1440; // 1 minute in terms of daily time
+    this.meanReversionSpeed = 0.05;
+    this.longTermMean = Math.log(initialPrice);
+  }
   
-  // Neutral/Consolidation
-  'sideways_channel': { direction: 0, duration: 12, complexity: 'low' },
-  'symmetrical_triangle': { direction: 0, duration: 18, complexity: 'medium' },
-};
-
-function getPatternPriceModifier(pattern: string, progress: number, basePrice: number): number {
-  const p = progress; // 0 to 1
+  // Standard GBM step: dS = μSdt + σSdW
+  nextPrice(currentPrice: number, sentiment: number, volatilityMultiplier: number): number {
+    const logPrice = Math.log(currentPrice);
+    
+    // Ornstein-Uhlenbeck mean reversion component
+    const meanReversion = this.meanReversionSpeed * (this.longTermMean - logPrice) * this.dt;
+    
+    // Sentiment-adjusted drift
+    const adjustedMu = this.mu + sentiment * 0.05;
+    const drift = adjustedMu * this.dt;
+    
+    // Stochastic volatility (GARCH-like)
+    const adjustedSigma = this.sigma * volatilityMultiplier;
+    const diffusion = adjustedSigma * Math.sqrt(this.dt) * gaussianRandom();
+    
+    // Combined log return
+    const logReturn = meanReversion + drift + diffusion;
+    
+    // New log price
+    const newLogPrice = logPrice + logReturn;
+    
+    return Math.exp(newLogPrice);
+  }
   
-  switch (pattern) {
-    case 'double_bottom':
-      // First dip, recovery, second dip, breakout
-      if (p < 0.25) return -0.03 * Math.sin(p * 4 * Math.PI);
-      if (p < 0.5) return 0.01 * (p - 0.25) * 4;
-      if (p < 0.75) return -0.025 * Math.sin((p - 0.5) * 4 * Math.PI);
-      return 0.04 * (p - 0.75) * 4;
-      
-    case 'ascending_triangle':
-      // Higher lows, flat resistance
-      const wave = Math.sin(p * 6 * Math.PI) * 0.015;
-      return wave + (p * 0.02); // Upward drift with oscillation
-      
-    case 'bull_flag':
-      // Sharp rise, slight pullback, continuation
-      if (p < 0.3) return 0.05 * (p / 0.3);
-      if (p < 0.7) return 0.05 - 0.015 * ((p - 0.3) / 0.4);
-      return 0.035 + 0.04 * ((p - 0.7) / 0.3);
-      
-    case 'cup_and_handle':
-      // U shape cup, small handle dip, breakout
-      if (p < 0.6) return -0.04 * Math.sin(p * Math.PI / 0.6);
-      if (p < 0.8) return -0.01 * Math.sin((p - 0.6) * Math.PI / 0.2);
-      return 0.03 * ((p - 0.8) / 0.2);
-      
-    case 'double_top':
-      if (p < 0.25) return 0.03 * Math.sin(p * 4 * Math.PI);
-      if (p < 0.5) return -0.01 * (p - 0.25) * 4;
-      if (p < 0.75) return 0.025 * Math.sin((p - 0.5) * 4 * Math.PI);
-      return -0.04 * (p - 0.75) * 4;
-      
-    case 'head_and_shoulders':
-      // Left shoulder, head, right shoulder, breakdown
-      if (p < 0.2) return 0.02 * Math.sin(p * 5 * Math.PI);
-      if (p < 0.5) return 0.04 * Math.sin((p - 0.2) * Math.PI / 0.3);
-      if (p < 0.7) return 0.02 * Math.sin((p - 0.5) * 5 * Math.PI);
-      return -0.05 * ((p - 0.7) / 0.3);
-      
-    case 'sideways_channel':
-      return 0.02 * Math.sin(p * 8 * Math.PI);
-      
-    case 'symmetrical_triangle':
-      const amplitude = 0.03 * (1 - p);
-      return amplitude * Math.sin(p * 10 * Math.PI);
-      
-    default:
-      return (Math.random() - 0.5) * 0.02;
+  // Micro-volatility: tiny fluctuations for scalping realism
+  microFluctuation(price: number): number {
+    const microVol = 0.0001 + Math.random() * 0.0002;
+    return price * (1 + gaussianRandom(0, microVol));
   }
 }
 
-// ============== SUPPORT/RESISTANCE DETECTION ==============
-function calculateSupportResistance(recentPrices: number[]): { support: number; resistance: number } {
-  if (recentPrices.length < 5) {
-    const avgPrice = recentPrices.reduce((a, b) => a + b, 0) / recentPrices.length || 1;
-    return { support: avgPrice * 0.95, resistance: avgPrice * 1.05 };
+// ============== SENTIMENT ENGINE ==============
+class SentimentEngine {
+  // Hidden Markov-like sentiment transitions
+  private static readonly SENTIMENT_STATES = ['extreme_fear', 'fear', 'neutral', 'greed', 'extreme_greed'];
+  
+  static updateSentiment(currentState: MarketState): { sentiment: number; momentum: number } {
+    // Sentiment follows a mean-reverting random walk
+    const reversion = -currentState.sentiment * 0.02; // Pull toward neutral
+    const randomShock = gaussianRandom(0, 0.05);
+    const momentum = currentState.sentimentMomentum * 0.95 + randomShock * 0.3;
+    
+    let newSentiment = currentState.sentiment + reversion + momentum;
+    
+    // Occasional sentiment shocks (news events)
+    if (Math.random() < 0.02) {
+      const shockMagnitude = gaussianRandom(0, 0.2);
+      newSentiment += shockMagnitude;
+    }
+    
+    // Clamp to [-1, 1]
+    newSentiment = clamp(newSentiment, -1, 1);
+    
+    return { sentiment: newSentiment, momentum };
   }
   
-  const sorted = [...recentPrices].sort((a, b) => a - b);
-  const lows = sorted.slice(0, Math.ceil(sorted.length * 0.2));
-  const highs = sorted.slice(-Math.ceil(sorted.length * 0.2));
-  
-  return {
-    support: lows.reduce((a, b) => a + b, 0) / lows.length,
-    resistance: highs.reduce((a, b) => a + b, 0) / highs.length,
-  };
-}
-
-// ============== MOMENTUM CALCULATION ==============
-function calculateMomentum(recentPrices: number[]): number {
-  if (recentPrices.length < 3) return 0;
-  
-  const recent = recentPrices.slice(-5);
-  const older = recentPrices.slice(-10, -5);
-  
-  if (older.length === 0) return 0;
-  
-  const recentAvg = recent.reduce((a, b) => a + b, 0) / recent.length;
-  const olderAvg = older.reduce((a, b) => a + b, 0) / older.length;
-  
-  const momentum = (recentAvg - olderAvg) / olderAvg;
-  return Math.max(-1, Math.min(1, momentum * 20)); // Normalize to -1 to 1
-}
-
-// ============== TREND DETECTION ==============
-function detectTrend(momentum: number, recentPrices: number[]): 'bullish' | 'bearish' | 'sideways' {
-  if (recentPrices.length < 5) return 'sideways';
-  
-  const firstHalf = recentPrices.slice(0, Math.floor(recentPrices.length / 2));
-  const secondHalf = recentPrices.slice(Math.floor(recentPrices.length / 2));
-  
-  const firstAvg = firstHalf.reduce((a, b) => a + b, 0) / firstHalf.length;
-  const secondAvg = secondHalf.reduce((a, b) => a + b, 0) / secondHalf.length;
-  
-  const trendStrength = (secondAvg - firstAvg) / firstAvg;
-  
-  if (trendStrength > 0.01 && momentum > 0.2) return 'bullish';
-  if (trendStrength < -0.01 && momentum < -0.2) return 'bearish';
-  return 'sideways';
-}
-
-// ============== SELECT NEXT PATTERN ==============
-function selectNextPattern(marketState: MarketState): string {
-  const patterns = Object.keys(CHART_PATTERNS);
-  const patternConfig = CHART_PATTERNS as Record<string, { direction: number; duration: number; complexity: string }>;
-  
-  // Weight patterns based on current trend
-  const weightedPatterns: { pattern: string; weight: number }[] = patterns.map(pattern => {
-    const config = patternConfig[pattern];
-    let weight = 1;
-    
-    // Trend alignment bonus
-    if (marketState.trend === 'bullish' && config.direction > 0) weight *= 2;
-    if (marketState.trend === 'bearish' && config.direction < 0) weight *= 2;
-    if (marketState.trend === 'sideways' && config.direction === 0) weight *= 2;
-    
-    // Counter-trend patterns less likely but possible (reversals)
-    if (marketState.momentum > 0.5 && config.direction < 0) weight *= 0.3;
-    if (marketState.momentum < -0.5 && config.direction > 0) weight *= 0.3;
-    
-    return { pattern, weight };
-  });
-  
-  // Weighted random selection
-  const totalWeight = weightedPatterns.reduce((sum, p) => sum + p.weight, 0);
-  let random = Math.random() * totalWeight;
-  
-  for (const { pattern, weight } of weightedPatterns) {
-    random -= weight;
-    if (random <= 0) return pattern;
+  static getSentimentBias(sentiment: number): { buyBias: number; sellBias: number } {
+    // Transform sentiment to buy/sell pressure
+    const bias = Math.exp(sentiment);
+    return {
+      buyBias: bias,
+      sellBias: 1 / bias,
+    };
   }
-  
-  return 'sideways_channel';
 }
 
-// ============== REALISTIC ORDER BOOK BUILDING ==============
-function buildRealisticOrderBook(
-  basePrice: number,
-  marketState: MarketState,
-  spreadMultiplier: number,
-  botAggression: number
-): { buyOrders: any[]; sellOrders: any[] } {
-  const buyOrders: any[] = [];
-  const sellOrders: any[] = [];
-  
-  // Dynamic spread based on volatility
-  const baseSpread = 0.001 + (marketState.volatility * 0.005);
-  
-  // Order depth levels with realistic distribution
-  const levels = [
-    { depth: 0.001, size: 0.3, variance: 0.5 },
-    { depth: 0.002, size: 0.5, variance: 0.4 },
-    { depth: 0.004, size: 0.8, variance: 0.3 },
-    { depth: 0.008, size: 1.2, variance: 0.3 },
-    { depth: 0.015, size: 2.0, variance: 0.2 },
-    { depth: 0.025, size: 3.5, variance: 0.2 },
-    { depth: 0.040, size: 6.0, variance: 0.15 },
-  ];
-  
-  // Asymmetric book based on trend
-  const buyBias = marketState.trend === 'bullish' ? 1.3 : 
-                  marketState.trend === 'bearish' ? 0.7 : 1.0;
-  const sellBias = 2 - buyBias;
-  
-  for (let i = 0; i < levels.length; i++) {
-    const level = levels[i];
-    const spread = (baseSpread + level.depth) * spreadMultiplier;
+// ============== VOLATILITY REGIME ENGINE ==============
+class VolatilityEngine {
+  static updateVolatility(currentState: MarketState, recentPrices: number[]): {
+    regime: 'low' | 'medium' | 'high' | 'extreme';
+    instantVol: number;
+  } {
+    if (recentPrices.length < 5) {
+      return { regime: 'medium', instantVol: 0.02 };
+    }
     
-    // Add variance to make it look natural
-    const buySpread = spread * (1 + (Math.random() - 0.5) * level.variance);
-    const sellSpread = spread * (1 + (Math.random() - 0.5) * level.variance);
+    // Calculate realized volatility
+    const logReturns = [];
+    for (let i = 1; i < recentPrices.length; i++) {
+      logReturns.push(Math.log(recentPrices[i] / recentPrices[i - 1]));
+    }
     
-    // Calculate sizes
-    const baseSize = (100 / basePrice) * level.size * botAggression;
-    const buySize = baseSize * buyBias * (0.6 + Math.random() * 0.8);
-    const sellSize = baseSize * sellBias * (0.6 + Math.random() * 0.8);
+    const mean = logReturns.reduce((a, b) => a + b, 0) / logReturns.length;
+    const variance = logReturns.reduce((a, b) => a + (b - mean) ** 2, 0) / logReturns.length;
+    const realizedVol = Math.sqrt(variance);
     
-    const buyBotId = VIRTUAL_BOT_IDS[i % VIRTUAL_BOT_IDS.length];
-    const sellBotId = VIRTUAL_BOT_IDS[(i + 3) % VIRTUAL_BOT_IDS.length];
+    // GARCH-like volatility clustering
+    const persistentVol = currentState.instantVolatility * 0.7 + realizedVol * 0.3;
     
-    // Buy order
-    buyOrders.push({
-      user_id: buyBotId,
-      side: 'buy',
-      order_type: 'limit',
-      price: basePrice * (1 - buySpread),
-      amount: buySize,
-      filled_amount: 0,
-      is_bot: true,
-      status: 'open',
-    });
+    // Random volatility shocks
+    let instantVol = persistentVol;
+    if (Math.random() < 0.05) {
+      // Volatility spike
+      instantVol *= 1 + Math.abs(gaussianRandom(0, 0.5));
+    }
     
-    // Sell order
-    sellOrders.push({
-      user_id: sellBotId,
-      side: 'sell',
-      order_type: 'limit',
-      price: basePrice * (1 + sellSpread),
-      amount: sellSize,
-      filled_amount: 0,
-      is_bot: true,
-      status: 'open',
-    });
+    instantVol = clamp(instantVol, 0.005, 0.15);
     
-    // Add some "iceberg" orders (multiple orders at similar prices)
-    if (i >= 3 && Math.random() > 0.5) {
-      const icebergCount = Math.floor(Math.random() * 3) + 1;
-      for (let j = 0; j < icebergCount; j++) {
-        const offset = (Math.random() - 0.5) * 0.002;
-        const iceSize = buySize * (0.2 + Math.random() * 0.3);
+    // Determine regime
+    let regime: 'low' | 'medium' | 'high' | 'extreme';
+    if (instantVol < 0.015) regime = 'low';
+    else if (instantVol < 0.035) regime = 'medium';
+    else if (instantVol < 0.07) regime = 'high';
+    else regime = 'extreme';
+    
+    return { regime, instantVol };
+  }
+}
+
+// ============== DENSE ORDER BOOK BUILDER ==============
+class OrderBookBuilder {
+  static buildDenseOrderBook(
+    midPrice: number,
+    marketState: MarketState,
+    tokenConfig: any
+  ): { buyOrders: any[]; sellOrders: any[] } {
+    const buyOrders: any[] = [];
+    const sellOrders: any[] = [];
+    
+    const spreadMultiplier = tokenConfig.spread_multiplier || 1.0;
+    const botAggression = tokenConfig.bot_aggression || 1.0;
+    
+    // Dynamic spread based on volatility regime
+    const baseSpread = this.getBaseSpread(marketState.volatilityRegime);
+    const actualSpread = baseSpread * spreadMultiplier;
+    
+    // Get sentiment-based biases
+    const { buyBias, sellBias } = SentimentEngine.getSentimentBias(marketState.sentiment);
+    
+    // === TIGHT SPREAD ZONE (no gaps!) ===
+    // These create the visible bid-ask spread
+    const tightLevels = 15; // 15 levels on each side, very close together
+    const tightSpacing = actualSpread / tightLevels;
+    
+    for (let i = 0; i < tightLevels; i++) {
+      const depth = (i + 1) * tightSpacing;
+      
+      // Normal distribution for order sizes (most small, few large)
+      const sizeZ = Math.abs(gaussianRandom(0, 1));
+      const baseSize = this.normalDistributedSize(midPrice, sizeZ, botAggression);
+      
+      // Buy order
+      const buyPrice = midPrice * (1 - depth);
+      buyOrders.push(this.createOrder(
+        'buy',
+        buyPrice,
+        baseSize * buyBias * (0.8 + Math.random() * 0.4),
+        VIRTUAL_BOT_IDS[i % VIRTUAL_BOT_IDS.length]
+      ));
+      
+      // Sell order
+      const sellPrice = midPrice * (1 + depth);
+      sellOrders.push(this.createOrder(
+        'sell',
+        sellPrice,
+        baseSize * sellBias * (0.8 + Math.random() * 0.4),
+        VIRTUAL_BOT_IDS[(i + 5) % VIRTUAL_BOT_IDS.length]
+      ));
+    }
+    
+    // === DEPTH ZONE (graduated spacing) ===
+    const depthLevels = [
+      { start: actualSpread, count: 10, spacing: 0.002 },
+      { start: actualSpread + 0.02, count: 8, spacing: 0.004 },
+      { start: actualSpread + 0.05, count: 6, spacing: 0.008 },
+    ];
+    
+    for (const level of depthLevels) {
+      for (let i = 0; i < level.count; i++) {
+        const depth = level.start + i * level.spacing;
         
-        buyOrders.push({
-          user_id: VIRTUAL_BOT_IDS[(i + j) % VIRTUAL_BOT_IDS.length],
-          side: 'buy',
-          order_type: 'limit',
-          price: basePrice * (1 - buySpread + offset),
-          amount: iceSize,
-          filled_amount: 0,
-          is_bot: true,
-          status: 'open',
-        });
+        // Larger orders at deeper levels
+        const sizeMultiplier = 1 + (depth * 10);
+        const sizeZ = Math.abs(gaussianRandom(0, 1.2));
+        const baseSize = this.normalDistributedSize(midPrice, sizeZ, botAggression) * sizeMultiplier;
+        
+        // Random small offset for natural look
+        const offset = (Math.random() - 0.5) * level.spacing * 0.3;
+        
+        buyOrders.push(this.createOrder(
+          'buy',
+          midPrice * (1 - depth + offset),
+          baseSize * buyBias,
+          VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)]
+        ));
+        
+        sellOrders.push(this.createOrder(
+          'sell',
+          midPrice * (1 + depth + offset),
+          baseSize * sellBias,
+          VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)]
+        ));
       }
+    }
+    
+    // === WHALE ORDERS (rare, large orders) ===
+    if (Math.random() < 0.3) {
+      const whaleSide = Math.random() < (0.5 + marketState.sentiment * 0.2) ? 'buy' : 'sell';
+      const whaleDepth = 0.01 + Math.random() * 0.03;
+      const whaleSize = this.normalDistributedSize(midPrice, 3, botAggression) * 5;
+      
+      if (whaleSide === 'buy') {
+        buyOrders.push(this.createOrder(
+          'buy',
+          midPrice * (1 - whaleDepth),
+          whaleSize,
+          VIRTUAL_BOT_IDS[0]
+        ));
+      } else {
+        sellOrders.push(this.createOrder(
+          'sell',
+          midPrice * (1 + whaleDepth),
+          whaleSize,
+          VIRTUAL_BOT_IDS[1]
+        ));
+      }
+    }
+    
+    // === SUPPORT/RESISTANCE WALLS ===
+    const priceRange = (marketState.resistanceLevel - marketState.supportLevel) / midPrice;
+    
+    if (midPrice < marketState.supportLevel * 1.02 && priceRange > 0.01) {
+      // Support wall
+      const wallSize = this.normalDistributedSize(midPrice, 2.5, botAggression) * 10;
+      buyOrders.push(this.createOrder(
+        'buy',
+        marketState.supportLevel * 0.998,
+        wallSize,
+        VIRTUAL_BOT_IDS[0]
+      ));
+    }
+    
+    if (midPrice > marketState.resistanceLevel * 0.98 && priceRange > 0.01) {
+      // Resistance wall
+      const wallSize = this.normalDistributedSize(midPrice, 2.5, botAggression) * 10;
+      sellOrders.push(this.createOrder(
+        'sell',
+        marketState.resistanceLevel * 1.002,
+        wallSize,
+        VIRTUAL_BOT_IDS[1]
+      ));
+    }
+    
+    return { buyOrders, sellOrders };
+  }
+  
+  private static getBaseSpread(regime: string): number {
+    switch (regime) {
+      case 'low': return 0.0008;
+      case 'medium': return 0.0015;
+      case 'high': return 0.003;
+      case 'extreme': return 0.006;
+      default: return 0.0015;
     }
   }
   
-  // Add support/resistance walls
-  if (Math.abs(basePrice - marketState.supportLevel) / basePrice < 0.05) {
-    // Strong buy wall near support
-    buyOrders.push({
-      user_id: VIRTUAL_BOT_IDS[0],
-      side: 'buy',
+  private static normalDistributedSize(price: number, z: number, aggression: number): number {
+    // Bell curve: most orders small, few large
+    // z is standard deviations from mean
+    const baseUsd = 20 * aggression; // Base size in USD
+    const sizeUsd = baseUsd * Math.exp(z * 0.8); // Log-normal distribution
+    return sizeUsd / price;
+  }
+  
+  private static createOrder(side: string, price: number, amount: number, botId: string): any {
+    return {
+      user_id: botId,
+      side,
       order_type: 'limit',
-      price: marketState.supportLevel * 0.998,
-      amount: (500 / basePrice) * botAggression,
+      price,
+      amount,
       filled_amount: 0,
       is_bot: true,
       status: 'open',
-    });
+    };
   }
-  
-  if (Math.abs(basePrice - marketState.resistanceLevel) / basePrice < 0.05) {
-    // Strong sell wall near resistance
-    sellOrders.push({
-      user_id: VIRTUAL_BOT_IDS[1],
-      side: 'sell',
-      order_type: 'limit',
-      price: marketState.resistanceLevel * 1.002,
-      amount: (500 / basePrice) * botAggression,
-      filled_amount: 0,
-      is_bot: true,
-      status: 'open',
-    });
-  }
-  
-  return { buyOrders, sellOrders };
 }
 
+// ============== POISSON TRADE EXECUTOR ==============
+class TradeExecutor {
+  static generateTrades(
+    midPrice: number,
+    marketState: MarketState,
+    tokenConfig: any
+  ): any[] {
+    const trades: any[] = [];
+    
+    // Trade intensity based on volatility and sentiment
+    let baseIntensity = 3; // trades per cycle
+    
+    switch (marketState.volatilityRegime) {
+      case 'low': baseIntensity = 2; break;
+      case 'medium': baseIntensity = 4; break;
+      case 'high': baseIntensity = 6; break;
+      case 'extreme': baseIntensity = 10; break;
+    }
+    
+    // Sentiment affects intensity
+    baseIntensity *= 1 + Math.abs(marketState.sentiment) * 0.5;
+    
+    // Poisson-distributed trade count
+    const tradeCount = poissonRandom(baseIntensity);
+    
+    let lastPrice = midPrice;
+    
+    for (let i = 0; i < tradeCount; i++) {
+      // Micro-movement between trades
+      const microMove = gaussianRandom(0, marketState.instantVolatility * 0.3);
+      const tradePrice = lastPrice * (1 + microMove);
+      
+      // Trade size: log-normal distribution
+      const sizeZ = Math.abs(gaussianRandom(0, 1));
+      const baseUsd = 15 * (tokenConfig.bot_aggression || 1);
+      const tradeUsd = baseUsd * Math.exp(sizeZ * 0.7);
+      const tradeAmount = tradeUsd / tradePrice;
+      
+      // Direction biased by sentiment
+      const buyProb = 0.5 + marketState.sentiment * 0.15;
+      const isBuy = Math.random() < buyProb;
+      
+      const buyerId = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
+      let sellerId = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
+      while (sellerId === buyerId) {
+        sellerId = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
+      }
+      
+      trades.push({
+        price: tradePrice,
+        amount: tradeAmount,
+        total: tradePrice * tradeAmount,
+        buyer_id: isBuy ? buyerId : sellerId,
+        seller_id: isBuy ? sellerId : buyerId,
+      });
+      
+      // Price walks
+      lastPrice = tradePrice;
+    }
+    
+    return trades;
+  }
+}
+
+// ============== MAIN HANDLER ==============
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -316,99 +449,88 @@ serve(async (req) => {
   );
 
   try {
-    // Get all active tokens
     const { data: tokens } = await supabase.from('tokens').select('*').eq('status', 'listed');
     
     if (!tokens || tokens.length === 0) {
-      console.log('[Smart MM] No active tokens found');
-      return new Response(JSON.stringify({ message: 'No active tokens' }), {
+      console.log('[Market Maker v2] No active tokens');
+      return new Response(JSON.stringify({ message: 'No tokens' }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    let totalOrdersPlaced = 0;
-    let tradesExecuted = 0;
+    let totalOrders = 0;
+    let totalTrades = 0;
 
     for (const token of tokens) {
       const currentPrice = parseFloat(String(token.current_price || 0.0001));
-      console.log(`[Smart MM] Processing token ${token.symbol} @ $${currentPrice}`);
-
-      // GET TOKEN-SPECIFIC ALGORITHM CONFIG
-      const algoConfig = (token.algorithm_config as any) || {};
-      const spreadMultiplier = algoConfig.spread_multiplier || 1.0;
-      const volatilityFactor = algoConfig.volatility_factor || 0.02;
-      const botAggression = algoConfig.bot_aggression || 1.0;
+      const tokenConfig = (token.algorithm_config as any) || {};
       
+      console.log(`[MM v2] ${token.symbol} @ $${currentPrice.toFixed(8)}`);
+
+      // === GET MARKET STATE ===
+      let marketState: MarketState = tokenConfig.market_state || {
+        sentiment: 0,
+        sentimentMomentum: 0,
+        volatilityRegime: 'medium',
+        instantVolatility: 0.02,
+        trendDirection: 0,
+        trendStrength: 0,
+        lastLogReturn: 0,
+        meanReversion: 0,
+        supportLevel: currentPrice * 0.9,
+        resistanceLevel: currentPrice * 1.1,
+        lastTradeTimestamp: Date.now(),
+        tradeIntensity: 3,
+      };
+
       // Get recent trades for analysis
       const { data: recentTrades } = await supabase
         .from('trades')
         .select('price, created_at')
         .eq('token_id', token.id)
         .order('created_at', { ascending: false })
-        .limit(50);
+        .limit(100);
       
       const recentPrices = recentTrades?.map(t => parseFloat(String(t.price))) || [currentPrice];
-      
-      // Calculate market state
-      const momentum = calculateMomentum(recentPrices);
-      const trend = detectTrend(momentum, recentPrices);
-      const { support, resistance } = calculateSupportResistance(recentPrices);
-      
-      // Get or initialize pattern state
-      let patternState = algoConfig.pattern_state || {
-        currentPattern: 'sideways_channel',
-        patternProgress: 0,
-        patternStartPrice: currentPrice,
-      };
-      
-      // Update pattern progress
-      patternState.patternProgress += 0.05 + Math.random() * 0.05;
-      
-      // Check if pattern completed, select new one
-      if (patternState.patternProgress >= 1) {
-        const marketState: MarketState = {
-          trend,
-          momentum,
-          volatility: volatilityFactor,
-          supportLevel: support,
-          resistanceLevel: resistance,
-          lastPatternType: patternState.currentPattern,
-          patternProgress: 0,
-        };
-        
-        patternState.currentPattern = selectNextPattern(marketState);
-        patternState.patternProgress = 0;
-        patternState.patternStartPrice = currentPrice;
-        console.log(`[Smart MM] New pattern: ${patternState.currentPattern}`);
+
+      // === UPDATE SENTIMENT ===
+      const { sentiment, momentum } = SentimentEngine.updateSentiment(marketState);
+      marketState.sentiment = sentiment;
+      marketState.sentimentMomentum = momentum;
+
+      // === UPDATE VOLATILITY ===
+      const { regime, instantVol } = VolatilityEngine.updateVolatility(marketState, recentPrices);
+      marketState.volatilityRegime = regime;
+      marketState.instantVolatility = instantVol;
+
+      // === UPDATE SUPPORT/RESISTANCE ===
+      if (recentPrices.length >= 10) {
+        const sorted = [...recentPrices].sort((a, b) => a - b);
+        marketState.supportLevel = sorted[Math.floor(sorted.length * 0.1)];
+        marketState.resistanceLevel = sorted[Math.floor(sorted.length * 0.9)];
       }
-      
-      // Calculate new price based on pattern
-      const patternModifier = getPatternPriceModifier(
-        patternState.currentPattern,
-        patternState.patternProgress,
-        patternState.patternStartPrice
+
+      // === GBM PRICE UPDATE ===
+      const gbm = new GBMPriceEngine(
+        currentPrice,
+        tokenConfig.volatility_factor || 0.02,
+        tokenConfig.trend_bias || 0
       );
       
-      // Add some noise for natural appearance
-      const noise = (Math.random() - 0.5) * 0.003 * volatilityFactor;
-      const newPrice = currentPrice * (1 + patternModifier + noise);
+      let newPrice = gbm.nextPrice(
+        currentPrice,
+        marketState.sentiment,
+        1 + (marketState.instantVolatility / 0.02 - 1) * 0.5
+      );
       
-      // Ensure price stays reasonable
-      const clampedPrice = Math.max(newPrice, currentPrice * 0.9);
-      const finalPrice = Math.min(clampedPrice, currentPrice * 1.1);
+      // Apply micro-volatility
+      newPrice = gbm.microFluctuation(newPrice);
       
-      // Save pattern state
-      await supabase
-        .from('tokens')
-        .update({
-          algorithm_config: {
-            ...algoConfig,
-            pattern_state: patternState,
-          }
-        })
-        .eq('id', token.id);
+      // Soft clamp to prevent extreme moves
+      const maxMove = 0.05 * (marketState.volatilityRegime === 'extreme' ? 2 : 1);
+      newPrice = clamp(newPrice, currentPrice * (1 - maxMove), currentPrice * (1 + maxMove));
 
-      // Clear old bot orders
+      // === CLEAR OLD BOT ORDERS ===
       await supabase
         .from('orders')
         .delete()
@@ -416,22 +538,11 @@ serve(async (req) => {
         .eq('is_bot', true)
         .in('status', ['open', 'partial']);
 
-      // Build realistic order book
-      const marketState: MarketState = {
-        trend,
-        momentum,
-        volatility: volatilityFactor,
-        supportLevel: support,
-        resistanceLevel: resistance,
-        lastPatternType: patternState.currentPattern,
-        patternProgress: patternState.patternProgress,
-      };
-      
-      const { buyOrders, sellOrders } = buildRealisticOrderBook(
-        finalPrice,
+      // === BUILD DENSE ORDER BOOK ===
+      const { buyOrders, sellOrders } = OrderBookBuilder.buildDenseOrderBook(
+        newPrice,
         marketState,
-        spreadMultiplier,
-        botAggression
+        tokenConfig
       );
       
       const allOrders = [...buyOrders, ...sellOrders].map(o => ({
@@ -439,72 +550,66 @@ serve(async (req) => {
         token_id: token.id,
       }));
 
-      // Insert all orders at once
       if (allOrders.length > 0) {
-        const { error: insertError } = await supabase.from('orders').insert(allOrders);
-        if (insertError) {
-          console.error('[Smart MM] Order insert error:', insertError);
+        const { error } = await supabase.from('orders').insert(allOrders);
+        if (!error) {
+          totalOrders += allOrders.length;
         } else {
-          totalOrdersPlaced += allOrders.length;
-          console.log(`[Smart MM] Placed ${allOrders.length} orders for ${token.symbol}`);
+          console.error('[MM v2] Order insert error:', error);
         }
       }
 
-      // Execute pattern-driven trades
-      const tradeCount = 2 + Math.floor(Math.random() * 4);
-      let lastTradePrice = finalPrice;
+      // === EXECUTE TRADES (POISSON) ===
+      const trades = TradeExecutor.generateTrades(newPrice, marketState, tokenConfig);
       
-      for (let i = 0; i < tradeCount; i++) {
-        const microNoise = (Math.random() - 0.5) * 0.002;
-        const tradePrice = lastTradePrice * (1 + microNoise);
-        
-        // Volume varies with trend strength
-        const volumeMultiplier = 0.5 + Math.abs(momentum) * 1.5;
-        const baseAmount = (30 / tradePrice) * volumeMultiplier * (0.5 + Math.random());
-        
-        const buyerBot = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
-        const sellerBot = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
-        
-        const { error: tradeError } = await supabase.from('trades').insert({
+      let finalPrice = newPrice;
+      for (const trade of trades) {
+        const { error } = await supabase.from('trades').insert({
           token_id: token.id,
-          buyer_id: buyerBot,
-          seller_id: sellerBot,
-          price: tradePrice,
-          amount: baseAmount,
-          total: baseAmount * tradePrice,
+          buyer_id: trade.buyer_id,
+          seller_id: trade.seller_id,
+          price: trade.price,
+          amount: trade.amount,
+          total: trade.total,
         });
-
-        if (!tradeError) {
-          tradesExecuted++;
-          lastTradePrice = tradePrice;
+        
+        if (!error) {
+          totalTrades++;
+          finalPrice = trade.price;
         }
       }
+
+      // === UPDATE TOKEN ===
+      const newVolume = parseFloat(String(token.volume_24h || 0)) + 
+        trades.reduce((sum, t) => sum + t.total, 0);
       
-      // Update token price
       await supabase
         .from('tokens')
-        .update({ 
-          current_price: lastTradePrice,
-          market_price: lastTradePrice,
-          volume_24h: parseFloat(String(token.volume_24h || 0)) + (tradesExecuted * 30),
+        .update({
+          current_price: finalPrice,
+          market_price: finalPrice,
+          volume_24h: newVolume,
+          algorithm_config: {
+            ...tokenConfig,
+            market_state: marketState,
+          },
         })
         .eq('id', token.id);
-        
-      console.log(`[Smart MM] ${token.symbol}: Pattern=${patternState.currentPattern}, Progress=${(patternState.patternProgress * 100).toFixed(0)}%, Trend=${trend}`);
-    }
 
-    console.log(`[Smart MM] Complete: ${totalOrdersPlaced} orders, ${tradesExecuted} trades`);
+      console.log(`[MM v2] ${token.symbol}: Sent=${marketState.sentiment.toFixed(2)}, Vol=${marketState.volatilityRegime}, Orders=${allOrders.length}, Trades=${trades.length}`);
+    }
 
     return new Response(JSON.stringify({ 
       success: true, 
-      orders_placed: totalOrdersPlaced,
-      trades_executed: tradesExecuted,
+      orders: totalOrders, 
+      trades: totalTrades 
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
+    
   } catch (error) {
-    console.error('[Smart MM] Error:', error);
-    return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }), {
+    console.error('[MM v2] Error:', error);
+    return new Response(JSON.stringify({ error: String(error) }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500,
     });
