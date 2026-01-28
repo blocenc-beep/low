@@ -1275,45 +1275,69 @@ const EarnPageComponent = () => {
         </DialogContent>
       </Dialog>
 
-      {/* $RAIN Card - Premium Redesign */}
+      {/* $RAIN Card - Premium Redesign with Fill Effect */}
       <div className="relative overflow-hidden rounded-2xl p-5 mb-4" style={{
-        background: "linear-gradient(145deg, #064e3b 0%, #022c22 40%, #0f172a 100%)",
+        background: "linear-gradient(180deg, #0f172a 0%, #1e293b 100%)",
         border: "1px solid rgba(16,185,129,0.3)",
         boxShadow: "0 10px 40px rgba(0,0,0,0.3), 0 0 60px rgba(16,185,129,0.1)",
       }}>
-        {/* Smooth Falling Dollar Rain */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          {[...Array(15)].map((_, i) => (
-            <div
-              key={i}
-              className="absolute text-emerald-400/30 font-bold"
+        {/* Liquid Fill Background - Rises as ads are watched */}
+        <div 
+          className="absolute inset-x-0 bottom-0 pointer-events-none"
+          style={{
+            height: `${(adsWatched / 10) * 100}%`,
+            background: "linear-gradient(180deg, rgba(16,185,129,0.3) 0%, rgba(5,150,105,0.5) 50%, rgba(4,120,87,0.7) 100%)",
+            transition: "height 0.8s cubic-bezier(0.4, 0, 0.2, 1)",
+            borderTop: adsWatched > 0 ? "2px solid rgba(52,211,153,0.6)" : "none",
+          }}
+        >
+          {/* Wave Effect on top of fill */}
+          {adsWatched > 0 && (
+            <div 
+              className="absolute inset-x-0 -top-3 h-6 pointer-events-none opacity-60"
               style={{
-                left: `${(i * 7)}%`,
-                fontSize: `${14 + (i % 3) * 4}px`,
-                animation: `rain-fall ${3 + (i % 3)}s linear infinite`,
-                animationDelay: `${i * 0.3}s`,
+                background: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 120'%3E%3Cpath d='M0,60 C200,100 400,20 600,60 C800,100 1000,20 1200,60' stroke='rgba(52,211,153,0.8)' stroke-width='3' fill='none'/%3E%3C/svg%3E\")",
+                backgroundSize: "300px 100%",
+                animation: "wave-flow 2s linear infinite",
               }}
-            >
-              $
-            </div>
-          ))}
+            />
+          )}
         </div>
         
-        {/* Ambient Glow */}
-        <div 
-          className="absolute top-0 right-0 w-40 h-40 rounded-full"
-          style={{
-            background: "radial-gradient(circle, rgba(16,185,129,0.25) 0%, transparent 70%)",
-            filter: "blur(40px)",
-          }}
-        />
-        <div 
-          className="absolute bottom-0 left-0 w-32 h-32 rounded-full"
-          style={{
-            background: "radial-gradient(circle, rgba(52,211,153,0.2) 0%, transparent 70%)",
-            filter: "blur(30px)",
-          }}
-        />
+        {/* Accumulated Dollar Display */}
+        {adsWatched > 0 && (
+          <div 
+            className="absolute bottom-4 right-4 px-3 py-2 rounded-xl pointer-events-none z-20"
+            style={{
+              background: "rgba(0,0,0,0.6)",
+              backdropFilter: "blur(8px)",
+              border: "1px solid rgba(16,185,129,0.4)",
+            }}
+          >
+            <div className="text-[10px] text-emerald-400/70 uppercase tracking-wider mb-0.5">Earned</div>
+            <span className="text-xl font-black text-emerald-400">+${(adsWatched * 0.8).toFixed(2)}</span>
+          </div>
+        )}
+        
+        {/* Floating dollars */}
+        {adsWatched > 0 && (
+          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+            {[...Array(Math.min(adsWatched, 4))].map((_, i) => (
+              <div
+                key={i}
+                className="absolute text-emerald-300/30 font-bold text-lg"
+                style={{
+                  left: `${20 + i * 20}%`,
+                  bottom: `${5 + Math.min((adsWatched / 10) * 50, 40)}%`,
+                  animation: "float-gentle 3s ease-in-out infinite",
+                  animationDelay: `${i * 0.7}s`,
+                }}
+              >
+                $
+              </div>
+            ))}
+          </div>
+        )}
         
         <div className="relative z-10">
           {/* Header */}
@@ -1496,16 +1520,17 @@ const EarnPageComponent = () => {
         
         {/* Custom Animations */}
         <style>{`
-          @keyframes rain-fall {
-            0% { 
-              transform: translateY(-20px) rotate(0deg); 
-              opacity: 0; 
+          @keyframes wave-flow {
+            0% { background-position-x: 0; }
+            100% { background-position-x: 300px; }
+          }
+          
+          @keyframes float-gentle {
+            0%, 100% { 
+              transform: translateY(0) rotate(0deg); 
             }
-            10% { opacity: 0.4; }
-            90% { opacity: 0.4; }
-            100% { 
-              transform: translateY(300px) rotate(15deg); 
-              opacity: 0; 
+            50% { 
+              transform: translateY(-8px) rotate(5deg); 
             }
           }
           
