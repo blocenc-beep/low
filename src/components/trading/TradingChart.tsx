@@ -3,6 +3,48 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/formatNumber";
 import { Maximize2 } from "lucide-react";
 
+// Memoized Timeframe Selector to prevent blinking on chart updates
+const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1D"] as const;
+
+const TimeframeSelector = memo(({ 
+  timeframe, 
+  isLoading, 
+  onTimeframeChange,
+  onResetZoom 
+}: { 
+  timeframe: string; 
+  isLoading: boolean;
+  onTimeframeChange: (tf: string) => void;
+  onResetZoom: () => void;
+}) => {
+  return (
+    <div className="flex items-center gap-0.5 px-1 py-0.5 border-b border-border bg-background shrink-0">
+      {TIMEFRAMES.map(tf => (
+        <button
+          key={tf}
+          onClick={() => onTimeframeChange(tf)}
+          disabled={isLoading}
+          className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors ${
+            timeframe === tf
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+          } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+        >
+          {tf}
+        </button>
+      ))}
+      <button
+        onClick={onResetZoom}
+        className="ml-auto px-1.5 py-0.5 text-[10px] rounded text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+        title="Reset zoom"
+      >
+        <Maximize2 className="w-3 h-3" />
+      </button>
+    </div>
+  );
+});
+TimeframeSelector.displayName = 'TimeframeSelector';
+
 interface Candle {
   timestamp: string;
   open_price: number;
@@ -478,30 +520,13 @@ export const TradingChart = memo(({
   
   return (
     <div className="h-full flex flex-col min-h-0 overflow-hidden" ref={containerRef}>
-      {/* Compact Timeframe Selector - smaller buttons, no flicker */}
-      <div className="flex items-center gap-0.5 px-1 py-0.5 border-b border-border bg-background shrink-0">
-        {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => (
-          <button
-            key={tf}
-            onClick={() => handleTimeframeChange(tf)}
-            disabled={isLoading}
-            className={`px-2 py-0.5 text-[10px] rounded font-medium ${
-              timeframe === tf
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-            } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
-          >
-            {tf}
-          </button>
-        ))}
-        <button
-          onClick={resetZoom}
-          className="ml-auto px-1.5 py-0.5 text-[10px] rounded text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-          title="Reset zoom"
-        >
-          <Maximize2 className="w-3 h-3" />
-        </button>
-      </div>
+      {/* Compact Timeframe Selector - memoized to prevent re-renders */}
+      <TimeframeSelector 
+        timeframe={timeframe} 
+        isLoading={isLoading} 
+        onTimeframeChange={handleTimeframeChange}
+        onResetZoom={resetZoom}
+      />
 
       {/* Chart - with proper flex sizing */}
       <div className="flex-1 min-h-0 relative">
