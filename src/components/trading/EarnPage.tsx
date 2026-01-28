@@ -1071,12 +1071,10 @@ const EarnPageComponent = () => {
               {coinFlipGame?.status === 'playing' ? '🎲 Flipping coin...' : `✅ You're in! Waiting for ${3 - coinFlipPlayerCount} more player(s)...`}
             </div>
           </div> : <Button 
-            onClick={handleJoinCoinFlip} 
-            disabled={coinFlipJoining || !coinFlipSide || !hasEnoughBalance} 
-            className={`w-full font-bold h-14 text-base transition-all ${
-              hasEnoughBalance 
-                ? "bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black animate-pulse hover:animate-none shadow-lg shadow-amber-500/30" 
-                : "bg-yellow-600/50 text-yellow-200/70 cursor-not-allowed"
+            onClick={hasEnoughBalance ? handleJoinCoinFlip : undefined} 
+            disabled={coinFlipJoining || !coinFlipSide} 
+            className={`w-full font-bold h-14 text-base bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black ${
+              hasEnoughBalance ? "animate-pulse hover:animate-none shadow-lg shadow-amber-500/30" : ""
             }`}
           >
             {coinFlipJoining ? (
@@ -1084,11 +1082,6 @@ const EarnPageComponent = () => {
                 <Loader2 className="w-5 h-5 animate-spin" />
                 Joining...
               </div>
-            ) : !hasEnoughBalance ? (
-              <>
-                <Coins className="w-5 h-5 mr-2" />
-                INSUFFICIENT BALANCE (Need ${ENTRY_FEE})
-              </>
             ) : (
               <>
                 <Coins className="w-5 h-5 mr-2" />
