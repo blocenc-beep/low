@@ -91,6 +91,12 @@ export const TradingChart = memo(({
   const loadingRef = useRef(false);
   const timeframeRef = useRef(timeframe);
   const timeframeChangeTimeout = useRef<NodeJS.Timeout | null>(null);
+  const tokenIdRef = useRef<string | null>(null);
+
+  // Keep tokenId ref updated
+  useEffect(() => {
+    tokenIdRef.current = token?.id || null;
+  }, [token?.id]);
 
   // Detect mobile
   useEffect(() => {
@@ -183,15 +189,25 @@ export const TradingChart = memo(({
     setPatterns(detected);
   }, []);
 
-  // Load candles with pagination
+  // Load candles with pagination - use ref for stable function
   const loadCandles = useCallback(async (offset = 0, append = false) => {
-    if (!token?.id || loadingRef.current) return;
+    const currentTokenId = tokenIdRef.current;
+    if (!currentTokenId || loadingRef.current) return;
+    
     loadingRef.current = true;
     setIsLoading(true);
     const currentTimeframe = timeframeRef.current;
-    const { data } = await supabase.from("candles").select("*").eq("token_id", token.id).eq("timeframe", currentTimeframe).order("timestamp", { ascending: false }).range(offset, offset + CANDLES_PER_LOAD - 1);
+    
+    const { data } = await supabase
+      .from("candles")
+      .select("*")
+      .eq("token_id", currentTokenId)
+      .eq("timeframe", currentTimeframe)
+      .order("timestamp", { ascending: false })
+      .range(offset, offset + CANDLES_PER_LOAD - 1);
 
-    if (timeframeRef.current === currentTimeframe && data) {
+    // Only update if still same token and timeframe
+    if (timeframeRef.current === currentTimeframe && tokenIdRef.current === currentTokenId && data) {
       const mappedCandles = data.map(c => ({
         timestamp: c.timestamp,
         open_price: parseFloat(String(c.open_price)),
@@ -213,7 +229,7 @@ export const TradingChart = memo(({
     }
     loadingRef.current = false;
     setIsLoading(false);
-  }, [token?.id, detectPatterns]);
+  }, [detectPatterns]); // Remove token?.id dependency
 
   // Handle timeframe change with debounce to prevent flicker
   const handleTimeframeChange = useCallback((newTimeframe: string) => {
@@ -282,15 +298,15 @@ export const TradingChart = memo(({
         clearTimeout(timeframeChangeTimeout.current);
       }
     };
-  }, [token?.id, timeframe, loadCandles]);
+  }, [token?.id, timeframe]); // Remove loadCandles from deps - it's stable now
 
   // Load more candles when scrolling left
   const loadMoreCandles = useCallback(() => {
-    if (isLoading || !token?.id) return;
+    if (isLoading || !tokenIdRef.current) return;
     const newOffset = candleOffset + CANDLES_PER_LOAD;
     setCandleOffset(newOffset);
     loadCandles(newOffset, true);
-  }, [candleOffset, isLoading, token?.id, loadCandles]);
+  }, [candleOffset, isLoading, loadCandles]);
 
   // Draw chart
   useEffect(() => {
