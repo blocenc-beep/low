@@ -24,12 +24,31 @@ export const formatNumber = (num: number, decimals: number = 2): string => {
 // Format price with appropriate decimals
 export const formatPrice = (price: number): string => {
   if (price === 0) return "0.00";
-  if (price < 0.00000001) return price.toExponential(2);
-  if (price < 0.0001) return price.toFixed(8);
-  if (price < 0.01) return price.toFixed(6);
-  if (price < 1) return price.toFixed(4);
-  if (price < 100) return price.toFixed(2);
-  return formatNumber(price, 2);
+  
+  const absPrice = Math.abs(price);
+  
+  // Price > $1,000: 2 decimal places (e.g., BTC $95,450.50)
+  if (absPrice > 1000) {
+    return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  
+  // Price $1 - $1,000: 4 decimal places (e.g., ETH $2,500.1234)
+  if (absPrice >= 1) {
+    return price.toFixed(4);
+  }
+  
+  // Price $0.1 - $1: 6 decimal places (e.g., ADA $0.456789)
+  if (absPrice >= 0.1) {
+    return price.toFixed(6);
+  }
+  
+  // Price < $0.1 (Meme Coins): 8-10 decimal places
+  if (absPrice >= 0.00000001) {
+    return price.toFixed(10);
+  }
+  
+  // Very small prices: exponential notation
+  return price.toExponential(2);
 };
 
 // Format supply/amount with K/M/B/T
