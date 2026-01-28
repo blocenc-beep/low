@@ -6,7 +6,7 @@ const corsHeaders = {
 };
 
 interface GameRequest {
-  action: 'join' | 'leave' | 'get_status';
+  action: 'join' | 'leave' | 'get_status' | 'change_side';
   side?: 'heads' | 'tails';
   game_id?: string;
 }
@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
     console.log(`[CoinFlip] Action: ${action}, User: ${user.id}, Side: ${side}`);
 
     if (action === 'get_status') {
-      // Get current active game
+      // Get current active game - include 'playing' status
       const { data: activeGame } = await supabase
         .from('coin_flip_games')
         .select('*')
@@ -64,6 +64,7 @@ Deno.serve(async (req) => {
           .select('*')
           .eq('game_id', activeGame.id)
           .eq('user_id', user.id)
+          .eq('status', 'pending')
           .single();
         userEntry = entry;
       }
@@ -74,8 +75,60 @@ Deno.serve(async (req) => {
         const { count } = await supabase
           .from('coin_flip_entries')
           .select('*', { count: 'exact', head: true })
-          .eq('game_id', activeGame.id);
+          .eq('game_id', activeGame.id)
+          .eq('status', 'pending');
         playerCount = count || 0;
+      }
+
+      // Handle expired matching deadline - refund all players
+      if (activeGame && activeGame.status === 'waiting' && activeGame.matching_deadline) {
+        const deadline = new Date(activeGame.matching_deadline).getTime();
+        const now = Date.now();
+        if (now > deadline && playerCount < 3) {
+          console.log(`[CoinFlip] Game ${activeGame.id} expired, refunding players`);
+          
+          // Refund all players
+          const { data: entries } = await supabase
+            .from('coin_flip_entries')
+            .select('*')
+            .eq('game_id', activeGame.id)
+            .eq('status', 'pending');
+          
+          for (const entry of entries || []) {
+            const { data: profile } = await supabase
+              .from('profiles')
+              .select('balance')
+              .eq('id', entry.user_id)
+              .single();
+            
+            await supabase
+              .from('profiles')
+              .update({ balance: (profile?.balance || 0) + entry.entry_fee })
+              .eq('id', entry.user_id);
+            
+            await supabase
+              .from('coin_flip_entries')
+              .update({ status: 'cancelled' })
+              .eq('id', entry.id);
+          }
+          
+          // Mark game as cancelled
+          await supabase
+            .from('coin_flip_games')
+            .update({ status: 'cancelled' })
+            .eq('id', activeGame.id);
+          
+          return new Response(JSON.stringify({
+            success: true,
+            game: null,
+            userEntry: null,
+            playerCount: 0,
+            cancelled: true,
+            message: 'Game cancelled - not enough players. Refund issued.',
+          }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
       }
 
       return new Response(JSON.stringify({
@@ -83,6 +136,82 @@ Deno.serve(async (req) => {
         game: activeGame,
         userEntry,
         playerCount,
+      }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (action === 'change_side') {
+      if (!side) {
+        return new Response(JSON.stringify({ error: 'Side is required' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      // Find user's active entry
+      const { data: entry } = await supabase
+        .from('coin_flip_entries')
+        .select('*, coin_flip_games(*)')
+        .eq('user_id', user.id)
+        .eq('status', 'pending')
+        .single();
+
+      if (!entry || !entry.coin_flip_games) {
+        return new Response(JSON.stringify({ error: 'No active game found' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const game = entry.coin_flip_games;
+      const oldSide = entry.side;
+
+      // Can change side during both waiting AND playing phase
+      if (game.status !== 'waiting' && game.status !== 'playing') {
+        return new Response(JSON.stringify({ error: 'Cannot change side now' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      // Update entry side
+      await supabase
+        .from('coin_flip_entries')
+        .update({ side })
+        .eq('id', entry.id);
+
+      // Update game arrays
+      let headsPlayers = [...(game.heads_players || [])];
+      let tailsPlayers = [...(game.tails_players || [])];
+
+      // Remove from old side
+      if (oldSide === 'heads') {
+        headsPlayers = headsPlayers.filter((id: string) => id !== user.id);
+      } else {
+        tailsPlayers = tailsPlayers.filter((id: string) => id !== user.id);
+      }
+
+      // Add to new side
+      if (side === 'heads') {
+        headsPlayers.push(user.id);
+      } else {
+        tailsPlayers.push(user.id);
+      }
+
+      await supabase
+        .from('coin_flip_games')
+        .update({
+          heads_players: headsPlayers,
+          tails_players: tailsPlayers,
+        })
+        .eq('id', game.id);
+
+      console.log(`[CoinFlip] Player ${user.id} changed side from ${oldSide} to ${side}`);
+
+      return new Response(JSON.stringify({
+        success: true,
+        message: `Changed to ${side}`,
       }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -112,7 +241,22 @@ Deno.serve(async (req) => {
         });
       }
 
-      // Find or create active game
+      // Check if user already in another pending game
+      const { data: existingEntry } = await supabase
+        .from('coin_flip_entries')
+        .select('*')
+        .eq('user_id', user.id)
+        .eq('status', 'pending')
+        .single();
+
+      if (existingEntry) {
+        return new Response(JSON.stringify({ error: 'Already in a game' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      // Find active waiting game
       let { data: activeGame } = await supabase
         .from('coin_flip_games')
         .select('*')
@@ -120,6 +264,14 @@ Deno.serve(async (req) => {
         .order('created_at', { ascending: false })
         .limit(1)
         .single();
+
+      // Check if game deadline passed
+      if (activeGame && activeGame.matching_deadline) {
+        const deadline = new Date(activeGame.matching_deadline).getTime();
+        if (Date.now() > deadline) {
+          activeGame = null; // Create new game
+        }
+      }
 
       if (!activeGame) {
         // Create new game with 60 second matching deadline
@@ -131,6 +283,8 @@ Deno.serve(async (req) => {
             entry_fee: ENTRY_FEE,
             total_pot: 0,
             matching_deadline: matchingDeadline,
+            heads_players: [],
+            tails_players: [],
           })
           .select()
           .single();
@@ -143,21 +297,6 @@ Deno.serve(async (req) => {
           });
         }
         activeGame = newGame;
-      }
-
-      // Check if user already joined
-      const { data: existingEntry } = await supabase
-        .from('coin_flip_entries')
-        .select('*')
-        .eq('game_id', activeGame.id)
-        .eq('user_id', user.id)
-        .single();
-
-      if (existingEntry) {
-        return new Response(JSON.stringify({ error: 'Already joined this game' }), {
-          status: 400,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
       }
 
       // Deduct entry fee from user
@@ -182,6 +321,7 @@ Deno.serve(async (req) => {
           user_id: user.id,
           side,
           entry_fee: ENTRY_FEE,
+          status: 'pending',
         });
 
       if (entryError) {
@@ -218,13 +358,14 @@ Deno.serve(async (req) => {
       const { count: playerCount } = await supabase
         .from('coin_flip_entries')
         .select('*', { count: 'exact', head: true })
-        .eq('game_id', activeGame.id);
+        .eq('game_id', activeGame.id)
+        .eq('status', 'pending');
 
       console.log(`[CoinFlip] Player ${user.id} joined on ${side}. Total players: ${playerCount}`);
 
       // Check if we have 3 players - start the game!
       if (playerCount === 3) {
-      console.log('[CoinFlip] 3 players joined! Starting game...');
+        console.log('[CoinFlip] 3 players joined! Starting 30s selection phase...');
         
         // Update game to playing status with 30 second deadline
         const gameDeadline = new Date(Date.now() + 30 * 1000).toISOString();
@@ -236,17 +377,21 @@ Deno.serve(async (req) => {
           })
           .eq('id', activeGame.id);
 
-        // Trigger result calculation after delay (use background task)
+        // Trigger result calculation after delay
         // @ts-ignore - EdgeRuntime is available in Supabase Edge Functions
-        (globalThis as any).EdgeRuntime?.waitUntil?.(calculateResult(supabase, activeGame.id)) 
-          || calculateResult(supabase, activeGame.id);
+        const runtime = (globalThis as any).EdgeRuntime;
+        if (runtime?.waitUntil) {
+          runtime.waitUntil(calculateResult(supabase, activeGame.id));
+        } else {
+          calculateResult(supabase, activeGame.id);
+        }
       }
 
       return new Response(JSON.stringify({
         success: true,
         game_id: activeGame.id,
         playerCount,
-        message: playerCount === 3 ? 'Game starting!' : 'Waiting for players...',
+        message: playerCount === 3 ? 'Game starting! 30 seconds to confirm your side!' : 'Waiting for players...',
       }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -270,7 +415,7 @@ Deno.serve(async (req) => {
 
       const game = entry.coin_flip_games;
 
-      // Can only leave if game is still waiting
+      // Can only leave if game is still waiting (not playing)
       if (game.status !== 'waiting') {
         return new Response(JSON.stringify({ error: 'Cannot leave game in progress' }), {
           status: 400,
@@ -290,10 +435,10 @@ Deno.serve(async (req) => {
         .update({ balance: (profile?.balance || 0) + entry.entry_fee })
         .eq('id', user.id);
 
-      // Remove entry
+      // Update entry status to cancelled (don't delete)
       await supabase
         .from('coin_flip_entries')
-        .delete()
+        .update({ status: 'cancelled' })
         .eq('id', entry.id);
 
       // Update game
@@ -333,9 +478,9 @@ Deno.serve(async (req) => {
   }
 });
 
-// Background task to calculate result
+// Background task to calculate result after 30 seconds
 async function calculateResult(supabase: any, gameId: string) {
-  // Wait 30 seconds for the game countdown
+  // Wait 30 seconds for selection phase
   await new Promise(resolve => setTimeout(resolve, 30000));
 
   console.log(`[CoinFlip] Calculating result for game ${gameId}`);
@@ -354,8 +499,67 @@ async function calculateResult(supabase: any, gameId: string) {
 
   const headsPlayers = game.heads_players || [];
   const tailsPlayers = game.tails_players || [];
+  const totalPlayers = headsPlayers.length + tailsPlayers.length;
 
-  // Determine winner (coin flip!)
+  // Check if all 3 players have valid selections
+  const { data: entries } = await supabase
+    .from('coin_flip_entries')
+    .select('*')
+    .eq('game_id', gameId)
+    .eq('status', 'pending');
+
+  const playerSides = new Map<string, string>();
+  for (const entry of entries || []) {
+    playerSides.set(entry.user_id, entry.side);
+  }
+
+  // If anyone has no side selected (shouldn't happen but safety check), auto-assign random
+  for (const entry of entries || []) {
+    if (!entry.side) {
+      const randomSide = Math.random() < 0.5 ? 'heads' : 'tails';
+      await supabase
+        .from('coin_flip_entries')
+        .update({ side: randomSide })
+        .eq('id', entry.id);
+      
+      // Update game arrays
+      if (randomSide === 'heads') {
+        headsPlayers.push(entry.user_id);
+      } else {
+        tailsPlayers.push(entry.user_id);
+      }
+    }
+  }
+
+  console.log(`[CoinFlip] Heads: ${headsPlayers.length}, Tails: ${tailsPlayers.length}`);
+
+  // Special case: If ALL players on same side (3-0 split)
+  if (headsPlayers.length === 3 || tailsPlayers.length === 3) {
+    console.log('[CoinFlip] All players on same side! Exchange keeps the pot.');
+    
+    // All lose - exchange keeps pot
+    for (const entry of entries || []) {
+      await supabase
+        .from('coin_flip_entries')
+        .update({ status: 'lost', payout: 0 })
+        .eq('id', entry.id);
+    }
+
+    await supabase
+      .from('coin_flip_games')
+      .update({
+        status: 'completed',
+        winner_side: 'exchange',
+        winner_ids: [],
+        loser_ids: [...headsPlayers, ...tailsPlayers],
+        completed_at: new Date().toISOString(),
+      })
+      .eq('id', gameId);
+
+    return;
+  }
+
+  // Normal case: 2-1 split - flip the coin!
   const winnerSide = Math.random() < 0.5 ? 'heads' : 'tails';
   
   let winnerIds: string[] = [];
@@ -374,24 +578,19 @@ async function calculateResult(supabase: any, gameId: string) {
   // Calculate payouts
   // Total pot is $15 (3 players x $5)
   // Exchange fee is $1
-  // Remaining $14 split based on sides
+  // Remaining $14 split based on winners
   const EXCHANGE_FEE = 1;
   const remainingPot = game.total_pot - EXCHANGE_FEE;
-  
-  // If 2 winners vs 1 loser: each winner gets $7 ($2 profit each)
-  // If 1 winner vs 2 losers: winner gets $14 ($9 profit)
   const payoutPerWinner = winnerIds.length > 0 ? remainingPot / winnerIds.length : 0;
 
   // Update winner entries and balances
   for (const winnerId of winnerIds) {
-    // Update entry status
     await supabase
       .from('coin_flip_entries')
       .update({ status: 'won', payout: payoutPerWinner })
       .eq('game_id', gameId)
       .eq('user_id', winnerId);
 
-    // Add payout to balance
     const { data: profile } = await supabase
       .from('profiles')
       .select('balance')
