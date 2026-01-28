@@ -1353,11 +1353,13 @@ const EarnPageComponent = () => {
             <p className="text-muted-foreground mb-4">
               Not enough players joined in time. Your ${ENTRY_FEE} will be refunded shortly.
             </p>
-            <Button onClick={() => {
+            <Button onClick={async () => {
               cancelledShownRef.current = false;
               setShowCoinFlipCancelled(false);
               setCoinFlipSide(null);
               setCoinFlipJoined(false);
+              // Trigger backend cleanup/refund by calling get_status
+              await loadCoinFlipStatus();
             }} className="w-full">
               OK
             </Button>
