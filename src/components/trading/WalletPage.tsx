@@ -50,62 +50,110 @@ export const WalletPage = ({
     }
   };
   const cancelOrder = async (orderId: number) => {
+    // Find the order we're cancelling to calculate refund
+    const orderToCancel = orders.find(o => o.id === orderId);
+    if (!orderToCancel) {
+      toast.error("Order not found");
+      return;
+    }
+
+    // INSTANT UI UPDATE: Remove order from list immediately
+    setOrders(prev => prev.filter(o => o.id !== orderId));
     setCancelling(orderId);
+
     try {
       const {
         data: freshOrder,
         error: fetchError
-      } = await supabase.from('orders').select('*').eq('id', orderId).single();
+      } = await supabase.from('orders').select('*').eq('id', orderId).maybeSingle();
+      
       if (fetchError || !freshOrder) {
-        toast.error("Order not found");
+        toast.error("Order not found in database");
+        // Restore order if DB fetch failed
+        setOrders(prev => [...prev, orderToCancel].sort((a, b) => 
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        ));
         setCancelling(null);
         return;
       }
+
       if (freshOrder.status === 'cancelled' || freshOrder.status === 'filled') {
         toast.info("Order already processed");
-        loadData();
         setCancelling(null);
         return;
       }
+
       const price = parseFloat(String(freshOrder.price || 0));
       const amount = parseFloat(String(freshOrder.amount || 0));
       const filledAmount = parseFloat(String(freshOrder.filled_amount || 0));
       const remainingAmount = amount - filledAmount;
-      const {
-        error: updateError
-      } = await supabase.from('orders').update({
-        status: 'cancelled'
-      }).eq('id', orderId).eq('status', freshOrder.status);
+
+      const { error: updateError } = await supabase
+        .from('orders')
+        .update({ status: 'cancelled' })
+        .eq('id', orderId)
+        .eq('status', freshOrder.status);
+
       if (updateError) {
         toast.error("Failed to cancel order");
+        // Restore order on failure
+        setOrders(prev => [...prev, orderToCancel].sort((a, b) => 
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        ));
         setCancelling(null);
         return;
       }
+
+      // Handle refund based on order side
       if (freshOrder.side === 'buy') {
         const refundAmount = price * remainingAmount;
-        const {
-          data: profile
-        } = await supabase.from('profiles').select('balance').eq('id', userId).single();
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('balance')
+          .eq('id', userId)
+          .maybeSingle();
+          
         if (profile) {
-          await supabase.from('profiles').update({
-            balance: parseFloat(String(profile.balance)) + refundAmount
-          }).eq('id', userId);
+          await supabase
+            .from('profiles')
+            .update({ balance: parseFloat(String(profile.balance)) + refundAmount })
+            .eq('id', userId);
         }
-        toast.success(`$${refundAmount.toFixed(2)} refunded`);
+        toast.success(`$${refundAmount.toFixed(2)} refunded to balance`);
       } else {
-        const {
-          data: holding
-        } = await supabase.from('holdings').select('*').eq('user_id', userId).eq('token_id', freshOrder.token_id).maybeSingle();
+        // Sell order - return tokens
+        const { data: holding } = await supabase
+          .from('holdings')
+          .select('*')
+          .eq('user_id', userId)
+          .eq('token_id', freshOrder.token_id)
+          .maybeSingle();
+          
         if (holding) {
-          await supabase.from('holdings').update({
-            amount: parseFloat(String(holding.amount)) + remainingAmount
-          }).eq('id', holding.id);
+          await supabase
+            .from('holdings')
+            .update({ amount: parseFloat(String(holding.amount)) + remainingAmount })
+            .eq('id', holding.id);
         }
-        toast.success(`${remainingAmount.toFixed(4)} tokens refunded`);
+        toast.success(`${remainingAmount.toFixed(4)} tokens returned`);
       }
-      loadData();
+
+      // Reload holdings data (balance updates via realtime subscription from parent)
+      const { data: holdingsData } = await supabase
+        .from("holdings")
+        .select("*, tokens(*)")
+        .eq("user_id", userId)
+        .gt("amount", 0);
+      if (holdingsData) {
+        setHoldings(holdingsData);
+      }
+      
     } catch (error) {
       toast.error('Failed to cancel order');
+      // Restore order on error
+      setOrders(prev => [...prev, orderToCancel].sort((a, b) => 
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      ));
     }
     setCancelling(null);
   };
