@@ -572,6 +572,7 @@ export type Database = {
           current_price: number | null
           id: string
           liquidity: number | null
+          logo_url: string | null
           market_cap: number | null
           market_price: number | null
           name: string
@@ -592,6 +593,7 @@ export type Database = {
           current_price?: number | null
           id?: string
           liquidity?: number | null
+          logo_url?: string | null
           market_cap?: number | null
           market_price?: number | null
           name: string
@@ -612,6 +614,7 @@ export type Database = {
           current_price?: number | null
           id?: string
           liquidity?: number | null
+          logo_url?: string | null
           market_cap?: number | null
           market_price?: number | null
           name?: string
