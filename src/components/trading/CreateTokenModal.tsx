@@ -70,7 +70,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
   const [symbol, setSymbol] = useState("");
   const [description, setDescription] = useState("");
   const [supply, setSupply] = useState("1000000");
-  const [initialPrice, setInitialPrice] = useState("0.001");
+  const [marketCap, setMarketCap] = useState("1000");
   const [ownerReservePercent, setOwnerReservePercent] = useState("0");
   const [botPercent, setBotPercent] = useState("0");
   const [loading, setLoading] = useState(false);
@@ -78,22 +78,25 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
 
   // Calculated values
   const totalSupply = parseFloat(supply) || 0;
-  const price = parseFloat(initialPrice) || 0;
+  const marketCapValue = parseFloat(marketCap) || 0;
   const ownerPercent = parseFloat(ownerReservePercent) || 0;
   const botPercentValue = parseFloat(botPercent) || 0;
 
-  // Listing fee = Total Supply × Initial Price (Market Cap)
-  const listingFee = totalSupply * price;
+  // Market Price = Market Cap / Total Supply
+  const marketPrice = totalSupply > 0 ? marketCapValue / totalSupply : 0;
+  
+  // Listing fee = Market Cap
+  const listingFee = marketCapValue;
   
   // Bot allocation: same % from tokens AND market cap
   const botTokens = (totalSupply * botPercentValue) / 100;
-  const botUsdt = (listingFee * botPercentValue) / 100;
+  const botUsdt = (marketCapValue * botPercentValue) / 100;
   
   // Owner reserve tokens
   const ownerTokens = (totalSupply * ownerPercent) / 100;
   
-  // Total cost = Listing Fee (user pays market cap)
-  const totalCost = listingFee;
+  // Total cost = Market Cap (user pays market cap)
+  const totalCost = marketCapValue;
   
   // Check if has enough balance
   const hasEnoughBalance = userBalance >= totalCost;
@@ -118,13 +121,13 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
   };
 
   const handleCreate = async () => {
-    if (!name || !symbol || !supply || !initialPrice) {
+    if (!name || !symbol || !supply || !marketCap) {
       toast.error("Please fill all required fields");
       return;
     }
 
-    if (totalSupply <= 0 || price <= 0) {
-      toast.error("Invalid supply or price");
+    if (totalSupply <= 0 || marketCapValue <= 0) {
+      toast.error("Invalid supply or market cap");
       return;
     }
 
@@ -158,8 +161,8 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           circulating_supply: circulatingSupply,
           liquidity: 0,
           market_cap: listingFee,
-          current_price: price,
-          market_price: price,
+          current_price: marketPrice,
+          market_price: marketPrice,
           owner_reserve: ownerTokens,
           creator_id: userId,
           status: 'listed',
@@ -186,7 +189,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
             user_id: userId,
             token_id: token.id,
             amount: ownerTokens,
-            buy_price: price,
+            buy_price: marketPrice,
           });
       }
 
@@ -197,7 +200,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
             tokenId: token.id,
             tokenAllocation: botTokens,
             usdtAllocation: botUsdt,
-            initialPrice: price,
+            initialPrice: marketPrice,
           }
         });
       }
@@ -209,7 +212,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
       setSymbol("");
       setDescription("");
       setSupply("1000000");
-      setInitialPrice("0.001");
+      setMarketCap("1000");
       setOwnerReservePercent("0");
       setBotPercent("0");
     } catch (error: any) {
@@ -280,16 +283,27 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
               />
             </div>
             <div>
-              <label className="text-xs text-gray-400 mb-1.5 block">Initial Price ($)</label>
+              <label className="text-xs text-gray-400 mb-1.5 block">Market Cap ($)</label>
               <Input
                 type="number"
-                placeholder="0.001"
-                value={initialPrice}
-                onChange={(e) => setInitialPrice(e.target.value)}
-                step="0.000001"
+                placeholder="1000"
+                value={marketCap}
+                onChange={(e) => setMarketCap(e.target.value)}
+                step="1"
                 className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-10"
               />
             </div>
+          </div>
+
+          {/* Calculated Market Price Display */}
+          <div className="bg-[#0d0d0d] rounded-lg p-3 border border-emerald-500/30">
+            <div className="flex justify-between items-center">
+              <span className="text-xs text-gray-400">Market Price (auto-calculated)</span>
+              <span className="text-emerald-400 font-bold text-lg">
+                ${marketPrice > 0 ? (marketPrice < 0.000001 ? marketPrice.toExponential(4) : formatNumber(marketPrice, 6)) : '0'}
+              </span>
+            </div>
+            <p className="text-[10px] text-gray-500 mt-1">= Market Cap ÷ Total Supply</p>
           </div>
 
           {/* Owner Reserve & Bot % - Two Column */}
@@ -327,12 +341,14 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           {/* Summary Section */}
           <div className="bg-[#0d0d0d] rounded-lg p-3 space-y-2 border border-[#2a2a2a]">
             <div className="flex justify-between text-sm">
-              <span className="text-gray-400">Listing Fee</span>
-              <span className="text-white font-medium">${formatNumber(listingFee)}</span>
+              <span className="text-gray-400">Market Cap</span>
+              <span className="text-white font-medium">${formatNumber(marketCapValue)}</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span className="text-gray-400">Market Cap</span>
-              <span className="text-white">${formatNumber(listingFee)}</span>
+              <span className="text-gray-400">Market Price</span>
+              <span className="text-emerald-400 font-medium">
+                ${marketPrice > 0 ? (marketPrice < 0.000001 ? marketPrice.toExponential(4) : formatNumber(marketPrice, 6)) : '0'}
+              </span>
             </div>
             {ownerPercent > 0 && (
               <div className="flex justify-between text-sm">
