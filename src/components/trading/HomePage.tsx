@@ -16,6 +16,7 @@ interface HomePageProps {
 
 export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePageProps) => {
   const [tokens, setTokens] = useState<any[]>([]);
+  const [priceChanges, setPriceChanges] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState("hot");
   const [userBalance, setUserBalance] = useState(0);
@@ -40,6 +41,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePag
         setTokens(prev => prev.map(t => 
           t.id === payload.new.id ? { ...t, ...payload.new } : t
         ));
+        // Recalculate price change for this token
+        load24hPriceChange(payload.new.id, parseFloat(payload.new.current_price || 0));
       })
       .on("postgres_changes", {
         event: "INSERT",
@@ -48,6 +51,18 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePag
       }, (payload) => {
         // Add new token to the list
         setTokens(prev => [payload.new, ...prev].slice(0, 10));
+      })
+      // Listen for new trades to update price changes
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "trades",
+      }, (payload: any) => {
+        const tokenId = payload.new?.token_id;
+        const tradePrice = parseFloat(payload.new?.price || 0);
+        if (tokenId && tradePrice > 0) {
+          load24hPriceChange(tokenId, tradePrice);
+        }
       })
       .subscribe();
 
@@ -90,6 +105,26 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePag
     }
   };
 
+  // Load 24h price change from trades
+  const load24hPriceChange = async (tokenId: string, currentPrice: number) => {
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data: trades } = await supabase
+      .from('trades')
+      .select('price')
+      .eq('token_id', tokenId)
+      .gte('created_at', twentyFourHoursAgo)
+      .order('created_at', { ascending: true })
+      .limit(1);
+
+    if (trades && trades.length > 0) {
+      const oldestPrice = parseFloat(String(trades[0].price));
+      const change = oldestPrice > 0 ? ((currentPrice - oldestPrice) / oldestPrice) * 100 : 0;
+      setPriceChanges(prev => ({ ...prev, [tokenId]: change }));
+    } else {
+      setPriceChanges(prev => ({ ...prev, [tokenId]: 0 }));
+    }
+  };
+
   const loadTokens = async () => {
     const { data } = await supabase
       .from("tokens")
@@ -99,6 +134,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePag
 
     if (data) {
       setTokens(data);
+      // Load 24h price changes for all tokens
+      data.forEach(token => {
+        load24hPriceChange(token.id, parseFloat(String(token.current_price || 0)));
+      });
     }
     setIsLoading(false);
   };
@@ -110,9 +149,11 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePag
 
   const getFilteredTokens = () => {
     if (activeFilter === "gainers") {
-      return [...tokens].sort((a, b) => 
-        parseFloat(b.price_change_24h || 0) - parseFloat(a.price_change_24h || 0)
-      );
+      return [...tokens].sort((a, b) => {
+        const changeA = priceChanges[a.id] ?? parseFloat(a.price_change_24h || 0);
+        const changeB = priceChanges[b.id] ?? parseFloat(b.price_change_24h || 0);
+        return changeB - changeA;
+      });
     }
     if (activeFilter === "new") {
       return [...tokens].sort((a, b) => 
@@ -326,7 +367,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePag
             ) : (
               filteredTokens.slice(0, 4).map((token) => {
                 const price = parseFloat(token.current_price || token.market_price || 0);
-                const change = parseFloat(token.price_change_24h || 0);
+                const change = priceChanges[token.id] ?? parseFloat(token.price_change_24h || 0);
                 const isPositive = change >= 0;
 
                 return (
@@ -367,7 +408,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePag
             <div className="space-y-1">
               {filteredTokens.map((token) => {
                 const price = parseFloat(token.current_price || token.market_price || 0);
-                const change = parseFloat(token.price_change_24h || 0);
+                const change = priceChanges[token.id] ?? parseFloat(token.price_change_24h || 0);
                 const volume = parseFloat(token.volume_24h || 0);
                 const isPositive = change >= 0;
 
