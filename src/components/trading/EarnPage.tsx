@@ -1100,21 +1100,63 @@ const EarnPageComponent = () => {
           </div> : <Button 
             onClick={hasEnoughBalance ? handleJoinCoinFlip : undefined} 
             disabled={coinFlipJoining || !coinFlipSide} 
-            className={`w-full font-bold h-14 text-base bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black ${
-              hasEnoughBalance ? "animate-pulse hover:animate-none shadow-lg shadow-amber-500/30" : ""
-            }`}
+            className="w-full font-bold h-14 text-base relative overflow-hidden group rounded-xl border-0"
+            style={{
+              background: "linear-gradient(135deg, #f59e0b 0%, #eab308 50%, #fbbf24 100%)",
+              boxShadow: hasEnoughBalance ? "0 6px 30px rgba(245,158,11,0.5), 0 0 40px rgba(234,179,8,0.3)" : "none",
+              color: "#1c1917",
+            }}
           >
-            {coinFlipJoining ? (
-              <div className="flex items-center gap-2">
-                <Loader2 className="w-5 h-5 animate-spin" />
-                Joining...
-              </div>
-            ) : (
-              <>
-                <Coins className="w-5 h-5 mr-2" />
-                JOIN GAME (${ENTRY_FEE})
-              </>
+            {/* Golden Shimmer Effect */}
+            {hasEnoughBalance && !coinFlipJoining && (
+              <div 
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  background: "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.4) 50%, transparent 100%)",
+                  animation: "golden-shimmer 2s ease-in-out infinite",
+                }}
+              />
             )}
+            {/* Pulse Glow Ring */}
+            {hasEnoughBalance && !coinFlipJoining && (
+              <div 
+                className="absolute inset-0 rounded-xl pointer-events-none"
+                style={{
+                  border: "2px solid rgba(251,191,36,0.6)",
+                  animation: "pulse-ring 2s ease-in-out infinite",
+                }}
+              />
+            )}
+            <span className="relative z-10 flex items-center justify-center gap-2 font-black text-stone-900">
+              {coinFlipJoining ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin text-stone-900" />
+                  <span>Joining...</span>
+                </>
+              ) : (
+                <>
+                  <Coins className="w-5 h-5" />
+                  <span>JOIN GAME (${ENTRY_FEE})</span>
+                </>
+              )}
+            </span>
+            <style>{`
+              @keyframes golden-shimmer {
+                0% { transform: translateX(-100%); }
+                100% { transform: translateX(100%); }
+              }
+              @keyframes pulse-ring {
+                0%, 100% { 
+                  opacity: 0.6; 
+                  transform: scale(1);
+                }
+                50% { 
+                  opacity: 1; 
+                  transform: scale(1.02);
+                  box-shadow: 0 0 20px rgba(251,191,36,0.5);
+                }
+              }
+            `}</style>
           </Button>}
       </div>
 
