@@ -39,14 +39,31 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
   useEffect(() => {
     loadTokens();
 
+    // Real-time instant updates
     const channel = supabase
-      .channel("tokens-list")
+      .channel("tokens-list-realtime")
       .on("postgres_changes", {
-        event: "*",
+        event: "UPDATE",
         schema: "public",
         table: "tokens",
-      }, () => {
-        loadTokens();
+      }, (payload) => {
+        setTokens(prev => prev.map(t => 
+          t.id === payload.new.id ? { ...t, ...payload.new } : t
+        ));
+      })
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "tokens",
+      }, (payload) => {
+        setTokens(prev => [...prev, payload.new]);
+      })
+      .on("postgres_changes", {
+        event: "DELETE",
+        schema: "public",
+        table: "tokens",
+      }, (payload) => {
+        setTokens(prev => prev.filter(t => t.id !== payload.old.id));
       })
       .subscribe();
 

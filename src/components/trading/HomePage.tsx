@@ -28,14 +28,26 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick }: HomePag
     loadTokens();
     loadUserStats();
 
+    // Real-time token updates - directly update state for instant UI refresh
     const channel = supabase
-      .channel("home-tokens")
+      .channel("home-tokens-realtime")
       .on("postgres_changes", {
-        event: "*",
+        event: "UPDATE",
         schema: "public",
         table: "tokens",
-      }, () => {
-        loadTokens();
+      }, (payload) => {
+        // Instantly update the specific token in state
+        setTokens(prev => prev.map(t => 
+          t.id === payload.new.id ? { ...t, ...payload.new } : t
+        ));
+      })
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "tokens",
+      }, (payload) => {
+        // Add new token to the list
+        setTokens(prev => [payload.new, ...prev].slice(0, 10));
       })
       .subscribe();
 
