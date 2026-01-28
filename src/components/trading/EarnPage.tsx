@@ -1263,10 +1263,13 @@ const EarnPageComponent = () => {
           </div> : <Button 
             onClick={hasEnoughBalance ? handleJoinCoinFlip : undefined} 
             disabled={coinFlipJoining || !coinFlipSide} 
-            className="w-full font-semibold h-12 text-base rounded-lg transition-all duration-200 hover:brightness-110 disabled:opacity-50"
+            className={`w-full font-semibold h-12 text-base rounded-lg transition-all duration-200 hover:brightness-110 disabled:opacity-50 ${
+              !coinFlipSide ? 'animate-pulse' : ''
+            }`}
             style={{
-              background: hasEnoughBalance && coinFlipSide ? "#f59e0b" : "#71717a",
+              background: hasEnoughBalance ? "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)" : "#71717a",
               color: "#18181b",
+              boxShadow: hasEnoughBalance ? "0 0 20px rgba(245,158,11,0.4)" : "none",
             }}
           >
             <span className="flex items-center justify-center gap-2">
@@ -1278,7 +1281,7 @@ const EarnPageComponent = () => {
               ) : (
                 <>
                   <Coins className="w-4 h-4" />
-                  <span>JOIN GAME (${ENTRY_FEE})</span>
+                  <span>{coinFlipSide ? `JOIN GAME ($${ENTRY_FEE})` : `SELECT A SIDE ($${ENTRY_FEE})`}</span>
                 </>
               )}
             </span>
