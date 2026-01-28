@@ -984,7 +984,7 @@ const EarnPageComponent = () => {
               <Timer className="w-4 h-4 text-muted-foreground" />
               <span className="text-sm text-muted-foreground">Next Draw</span>
             </div>
-            <div className="text-xl font-mono font-bold text-white">{countdown || "--:--:--"}</div>
+            <div className="text-xl font-mono font-bold" style={{ color: '#9333ea' }}>{countdown || "--:--:--"}</div>
           </div>
         </div>
 
