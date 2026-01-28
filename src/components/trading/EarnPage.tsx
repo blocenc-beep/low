@@ -1114,12 +1114,9 @@ const EarnPageComponent = () => {
           <div className="text-sm uppercase tracking-widest font-semibold text-[#ecb009] bg-secondary">
             {coinFlipGame?.status === 'playing' ? '🎮 GAME IN PROGRESS' : 'Coin Flip Battle'}
           </div>
-          <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/50">
-            <span className="text-2xl font-black bg-gradient-to-r from-amber-400 to-orange-500 bg-clip-text text-transparent">∞</span>
-            <div className="flex flex-col">
-              <span className="text-sm font-bold text-amber-400">Prize</span>
-              <span className="text-[10px] text-amber-300/70">Winner takes all</span>
-            </div>
+          <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40">
+            <span className="text-base font-bold text-amber-400">∞</span>
+            <span className="text-xs font-semibold text-amber-400">Prize</span>
           </div>
         </div>
 
