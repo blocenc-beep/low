@@ -6,28 +6,26 @@ import { useNavigate } from "react-router-dom";
 import { Lock, ArrowRight } from "lucide-react";
 import cuteRobotYellow from "@/assets/yellow-robot.png";
 
-// Generate stars for deep space
+// Reduced stars for better performance
 const generateStars = (count: number) => {
   return [...Array(count)].map((_, i) => ({
     id: i,
     size: Math.random() * 2 + 0.5,
     left: Math.random() * 100,
     top: Math.random() * 100,
-    delay: Math.random() * 4,
-    duration: Math.random() * 2 + 1.5,
     brightness: Math.random(),
   }));
 };
 
-const stars = generateStars(200);
-const bigStars = generateStars(30).map(s => ({ ...s, size: s.size * 2 + 1 }));
+// Static stars - no animation for performance
+const stars = generateStars(80);
+const bigStars = generateStars(15).map(s => ({ ...s, size: s.size * 2 + 1 }));
 
 const Auth = () => {
   const [emailPrefix, setEmailPrefix] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [emailFocused, setEmailFocused] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [robotClicks, setRobotClicks] = useState(0);
   const navigate = useNavigate();
 
   const email = emailPrefix ? `${emailPrefix}@gmail.com` : "";
@@ -35,6 +33,18 @@ const Auth = () => {
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value.replace(/@.*$/, "").replace(/\s/g, "");
     setEmailPrefix(value);
+  };
+
+  const handleRobotClick = () => {
+    setRobotClicks(prev => prev + 1);
+    const messages = [
+      "Hey! I'm your trading buddy! 🤖",
+      "Ready to make some profits? 💰",
+      "Let's go to the moon! 🚀",
+      "Beep boop! Trade smart! 🎯",
+      "You're gonna be rich! 💎",
+    ];
+    toast.success(messages[robotClicks % messages.length]);
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -83,28 +93,19 @@ const Auth = () => {
 
   return (
     <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 relative overflow-hidden">
-      {/* True Black Galaxy Background */}
+      {/* Optimized Black Galaxy Background */}
       <div className="absolute inset-0">
-        {/* Base black */}
         <div className="absolute inset-0 bg-black" />
         
-        {/* Subtle deep space gradients */}
+        {/* Subtle gradient - static */}
         <div 
-          className="absolute inset-0 opacity-40"
+          className="absolute inset-0 opacity-30"
           style={{
-            background: "radial-gradient(ellipse 80% 50% at 50% 20%, rgba(20, 20, 40, 0.8) 0%, transparent 50%)",
-          }}
-        />
-        
-        {/* Distant galaxy glow - very subtle */}
-        <div 
-          className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-1/2 opacity-20"
-          style={{
-            background: "radial-gradient(ellipse 100% 80% at 50% 0%, rgba(60, 40, 80, 0.5) 0%, transparent 60%)",
+            background: "radial-gradient(ellipse 80% 50% at 50% 20%, rgba(30, 20, 50, 0.8) 0%, transparent 50%)",
           }}
         />
 
-        {/* Small twinkling stars */}
+        {/* Static small stars - no animation */}
         {stars.map((star) => (
           <div
             key={`star-${star.id}`}
@@ -114,110 +115,69 @@ const Auth = () => {
               height: star.size + "px",
               left: star.left + "%",
               top: star.top + "%",
-              opacity: star.brightness * 0.7 + 0.1,
-              animation: `starTwinkle ${star.duration}s ease-in-out ${star.delay}s infinite`,
+              opacity: star.brightness * 0.6 + 0.15,
             }}
           />
         ))}
 
-        {/* Bigger brighter stars with glow */}
+        {/* Bigger stars with subtle glow - static */}
         {bigStars.map((star) => (
           <div
             key={`big-${star.id}`}
-            className="absolute rounded-full"
+            className="absolute rounded-full bg-white"
             style={{
               width: star.size + "px",
               height: star.size + "px",
               left: star.left + "%",
               top: star.top + "%",
-              background: "radial-gradient(circle, white 0%, rgba(180, 180, 255, 0.6) 40%, transparent 70%)",
-              boxShadow: `0 0 ${star.size * 2}px ${star.size / 2}px rgba(200, 200, 255, 0.3)`,
-              animation: `starGlow ${star.duration + 1}s ease-in-out ${star.delay}s infinite`,
+              opacity: star.brightness * 0.5 + 0.3,
+              boxShadow: `0 0 ${star.size}px rgba(255, 255, 255, 0.3)`,
             }}
           />
         ))}
 
-        {/* Shooting stars */}
-        {[0, 1, 2].map((i) => (
-          <div
-            key={`shoot-${i}`}
-            className="absolute w-0.5 h-0.5 bg-white rounded-full"
-            style={{
-              left: `${15 + i * 25}%`,
-              top: `${5 + i * 10}%`,
-              boxShadow: "0 0 4px 2px rgba(255,255,255,0.8), -30px 0 15px rgba(255,255,255,0.4)",
-              animation: `shootingStarFast 5s linear ${i * 4 + 2}s infinite`,
-            }}
-          />
-        ))}
-
-        {/* Very subtle nebula hints */}
+        {/* Simple nebula hints - static */}
         <div 
-          className="absolute top-1/4 -left-20 w-80 h-80 rounded-full opacity-10"
-          style={{
-            background: "radial-gradient(circle, rgba(80, 40, 120, 0.4) 0%, transparent 70%)",
-            filter: "blur(60px)",
-          }}
+          className="absolute top-1/4 -left-20 w-60 h-60 rounded-full opacity-10 blur-3xl"
+          style={{ background: "rgba(80, 40, 120, 0.5)" }}
         />
         <div 
-          className="absolute bottom-1/4 -right-20 w-96 h-96 rounded-full opacity-10"
-          style={{
-            background: "radial-gradient(circle, rgba(40, 60, 100, 0.4) 0%, transparent 70%)",
-            filter: "blur(80px)",
-          }}
+          className="absolute bottom-1/4 -right-20 w-72 h-72 rounded-full opacity-10 blur-3xl"
+          style={{ background: "rgba(40, 60, 100, 0.5)" }}
         />
       </div>
 
-      {/* Keyframes */}
+      {/* Minimal keyframes - only for robot */}
       <style>{`
-        @keyframes starTwinkle {
-          0%, 100% { opacity: 0.2; }
-          50% { opacity: 0.9; }
-        }
-        @keyframes starGlow {
-          0%, 100% { opacity: 0.4; transform: scale(1); }
-          50% { opacity: 1; transform: scale(1.2); }
-        }
-        @keyframes shootingStarFast {
-          0% { transform: translate(0, 0) rotate(45deg); opacity: 0; }
-          5% { opacity: 1; }
-          30% { opacity: 1; }
-          50% { transform: translate(250px, 250px) rotate(45deg); opacity: 0; }
-          100% { transform: translate(250px, 250px) rotate(45deg); opacity: 0; }
-        }
         @keyframes robotFloat {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-8px); }
-        }
-        @keyframes robotGlow {
-          0%, 100% { filter: drop-shadow(0 0 15px rgba(251, 191, 36, 0.4)); }
-          50% { filter: drop-shadow(0 0 30px rgba(251, 191, 36, 0.7)); }
+          0%, 100% { transform: translateY(0px) scale(1); }
+          50% { transform: translateY(-6px) scale(1.02); }
         }
       `}</style>
 
       {/* Content */}
       <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
-        {/* Cute Yellow Robot */}
-        <div 
-          className="mb-5 relative"
-          style={{ 
-            animation: "robotFloat 3s ease-in-out infinite, robotGlow 2.5s ease-in-out infinite",
-          }}
+        {/* Clickable Yellow Robot */}
+        <button 
+          onClick={handleRobotClick}
+          className="mb-5 relative cursor-pointer focus:outline-none active:scale-95 transition-transform"
+          style={{ animation: "robotFloat 3s ease-in-out infinite" }}
+          aria-label="Click the robot"
         >
-          {/* Glow effect behind robot */}
+          {/* Glow effect */}
           <div 
-            className="absolute inset-0 rounded-full blur-2xl opacity-50"
+            className="absolute inset-0 rounded-full blur-xl opacity-40"
             style={{
-              background: "radial-gradient(circle, rgba(251, 191, 36, 0.5) 0%, transparent 70%)",
-              transform: "scale(1.5)",
+              background: "radial-gradient(circle, rgba(251, 191, 36, 0.6) 0%, transparent 70%)",
+              transform: "scale(1.4)",
             }}
           />
           <img 
             src={cuteRobotYellow} 
-            alt="Cute Robot" 
-            className="w-28 h-28 object-contain relative z-10"
+            alt="Cute Robot - Click me!" 
+            className="w-28 h-28 object-contain relative z-10 hover:drop-shadow-[0_0_20px_rgba(251,191,36,0.6)] transition-all"
           />
-        </div>
+        </button>
 
         {/* Header */}
         <div className="text-center mb-5">
@@ -232,39 +192,28 @@ const Auth = () => {
         {/* Login Card */}
         <div className="w-full bg-white/[0.03] backdrop-blur-xl border border-white/[0.06] rounded-2xl p-5 shadow-2xl">
           <form onSubmit={handleLogin} className="space-y-4">
-            {/* Email Input - Clean real-time suffix */}
+            {/* Email Input - Real visible input with suffix */}
             <div className="space-y-1.5">
               <label className="text-[10px] font-medium text-white/40 uppercase tracking-widest">
                 Email
               </label>
-              <div 
-                className={`relative bg-white/[0.03] border rounded-xl overflow-hidden transition-all duration-200 ${
-                  emailFocused ? "border-amber-500/40 ring-1 ring-amber-500/20" : "border-white/[0.08]"
-                }`}
-                onClick={() => inputRef.current?.focus()}
-              >
-                <div className="flex items-center h-12 px-4 cursor-text">
-                  {/* User's input - visible */}
-                  <span className={`text-base font-medium transition-colors ${emailPrefix ? "text-white" : "text-white/20"}`}>
-                    {emailPrefix || "username"}
-                  </span>
-                  {/* Gmail suffix - subtle and always visible */}
-                  <span className="text-base font-medium text-white/20">
+              <div className="relative bg-white/[0.03] border border-white/[0.08] rounded-xl overflow-hidden focus-within:border-amber-500/40 focus-within:ring-1 focus-within:ring-amber-500/20 transition-all">
+                <div className="flex items-center h-12">
+                  {/* Real input - visible and clickable */}
+                  <input
+                    type="text"
+                    value={emailPrefix}
+                    onChange={handleEmailChange}
+                    placeholder="username"
+                    className="flex-1 h-full pl-4 pr-1 bg-transparent text-white text-base placeholder:text-white/20 focus:outline-none"
+                    required
+                    autoComplete="username"
+                  />
+                  {/* Gmail suffix - always visible, non-editable */}
+                  <span className="pr-4 text-base text-white/25 select-none pointer-events-none">
                     @gmail.com
                   </span>
                 </div>
-                {/* Hidden input for actual typing */}
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={emailPrefix}
-                  onChange={handleEmailChange}
-                  onFocus={() => setEmailFocused(true)}
-                  onBlur={() => setEmailFocused(false)}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-text"
-                  required
-                  autoComplete="username"
-                />
               </div>
             </div>
 
