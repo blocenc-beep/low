@@ -74,30 +74,43 @@ const Trade = () => {
   // Load 24h stats for token
   const load24hStats = async (tokenId: string, currentPrice: number) => {
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const {
-      data: trades
-    } = await supabase.from('trades').select('price').eq('token_id', tokenId).gte('created_at', twentyFourHoursAgo).order('created_at', {
-      ascending: true
-    }).limit(100); // Limit for performance
+    
+    // Get high and low from trades in last 24h - use aggregate query for accuracy
+    const { data: highData } = await supabase
+      .from('trades')
+      .select('price')
+      .eq('token_id', tokenId)
+      .gte('created_at', twentyFourHoursAgo)
+      .order('price', { ascending: false })
+      .limit(1);
+    
+    const { data: lowData } = await supabase
+      .from('trades')
+      .select('price')
+      .eq('token_id', tokenId)
+      .gte('created_at', twentyFourHoursAgo)
+      .order('price', { ascending: true })
+      .limit(1);
+    
+    // Get oldest trade for change calculation
+    const { data: oldestTrade } = await supabase
+      .from('trades')
+      .select('price')
+      .eq('token_id', tokenId)
+      .gte('created_at', twentyFourHoursAgo)
+      .order('created_at', { ascending: true })
+      .limit(1);
 
-    if (trades && trades.length > 0) {
-      const prices = trades.map(t => parseFloat(String(t.price)));
-      const oldestPrice = prices[0];
-      const high = Math.max(...prices);
-      const low = Math.min(...prices);
-      const change = oldestPrice > 0 ? (currentPrice - oldestPrice) / oldestPrice * 100 : 0;
-      setStats24h({
-        change,
-        high,
-        low
-      });
-    } else {
-      setStats24h({
-        change: 0,
-        high: currentPrice,
-        low: currentPrice
-      });
-    }
+    const high24h = highData?.[0]?.price ? parseFloat(String(highData[0].price)) : currentPrice;
+    const low24h = lowData?.[0]?.price ? parseFloat(String(lowData[0].price)) : currentPrice;
+    const oldestPrice = oldestTrade?.[0]?.price ? parseFloat(String(oldestTrade[0].price)) : currentPrice;
+    
+    // Include current price in high/low calculation
+    const high = Math.max(high24h, currentPrice);
+    const low = Math.min(low24h, currentPrice);
+    const change = oldestPrice > 0 ? ((currentPrice - oldestPrice) / oldestPrice) * 100 : 0;
+    
+    setStats24h({ change, high, low });
   };
   useEffect(() => {
     supabase.auth.getSession().then(({
