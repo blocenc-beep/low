@@ -311,27 +311,38 @@ const EarnPageComponent = () => {
       schema: 'public',
       table: 'prediction_rounds'
     }, loadPredictionData).subscribe();
-    // Real-time balance updates
-    let profilesChannel: any = null;
-    if (userId) {
-      profilesChannel = supabase.channel('earn-profiles').on('postgres_changes', {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'profiles',
-        filter: `id=eq.${userId}`
-      }, () => {
-        loadUserBalance(userId);
-      }).subscribe();
-    }
-
+    // Real-time balance updates - needs to be set up when userId is available
     return () => {
       supabase.removeChannel(roundsChannel);
       supabase.removeChannel(ticketsChannel);
       supabase.removeChannel(rewardsChannel);
       supabase.removeChannel(predictionChannel);
-      if (profilesChannel) supabase.removeChannel(profilesChannel);
     };
-  }, [userId, loadLotteryData, loadPredictionData, loadUserBalance]);
+  }, [loadLotteryData, loadPredictionData]);
+
+  // Separate useEffect for profile realtime subscription (depends on userId)
+  useEffect(() => {
+    if (!userId) return;
+    
+    // Load balance immediately when userId is available
+    loadUserBalance(userId);
+    
+    const profilesChannel = supabase.channel(`earn-profiles-${userId}`).on('postgres_changes', {
+      event: 'UPDATE',
+      schema: 'public',
+      table: 'profiles',
+      filter: `id=eq.${userId}`
+    }, (payload) => {
+      // Update balance directly from payload for faster updates
+      if (payload.new?.balance !== undefined) {
+        setUserBalance(parseFloat(String(payload.new.balance || 0)));
+      }
+    }).subscribe();
+
+    return () => {
+      supabase.removeChannel(profilesChannel);
+    };
+  }, [userId, loadUserBalance]);
 
   // Load unclaimed rewards
   const loadUnclaimedRewards = async (uid: string) => {
