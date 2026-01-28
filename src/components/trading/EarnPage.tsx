@@ -100,7 +100,7 @@ const GamePhaseTimer = memo(({ deadline, isGamePhase, onExpire }: {
   const seconds = timeLeft % 60;
 
   return (
-    <div className={`text-3xl font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : 'text-amber-500'}`}>
+    <div className={`text-xl font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : 'text-amber-500'}`}>
       {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
     </div>
   );
@@ -153,6 +153,14 @@ const EarnPageComponent = () => {
   const [showCoinFlipResult, setShowCoinFlipResult] = useState(false);
   const [coinFlipWon, setCoinFlipWon] = useState(false);
   const [coinFlipWinAmount, setCoinFlipWinAmount] = useState(0);
+  
+  // User's personal coin flip stats
+  const [userCoinFlipStats, setUserCoinFlipStats] = useState({
+    totalPaid: 0,
+    totalWon: 0,
+    profit: 0,
+    gamesPlayed: 0
+  });
 
   const ENTRY_FEE = 5;
 
@@ -565,6 +573,38 @@ const EarnPageComponent = () => {
     };
   }, [userId, loadCoinFlipStatus]);
 
+  // Load user's coin flip history stats
+  const loadUserCoinFlipStats = useCallback(async () => {
+    if (!userId) return;
+    
+    try {
+      const { data: entries } = await supabase
+        .from('coin_flip_entries')
+        .select('entry_fee, payout, status')
+        .eq('user_id', userId)
+        .in('status', ['won', 'lost']);
+      
+      if (entries && entries.length > 0) {
+        const totalPaid = entries.reduce((sum, e) => sum + (e.entry_fee || 0), 0);
+        const totalWon = entries.reduce((sum, e) => sum + (e.payout || 0), 0);
+        setUserCoinFlipStats({
+          totalPaid,
+          totalWon,
+          profit: totalWon - totalPaid,
+          gamesPlayed: entries.length
+        });
+      }
+    } catch (err) {
+      console.error('Load user coin flip stats error:', err);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (userId) {
+      loadUserCoinFlipStats();
+    }
+  }, [userId, loadUserCoinFlipStats, showCoinFlipResult]);
+
   // Update countdown timers
   useEffect(() => {
     if (!currentRound?.end_time) return;
@@ -972,31 +1012,26 @@ const EarnPageComponent = () => {
           </button>
         </div>
 
-        {/* Game Stats */}
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          {/* Players in Queue */}
-          <div className={`border rounded-xl p-4 ${coinFlipGame?.status === 'playing' ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-border'}`}>
-            <div className="flex items-center gap-2 mb-2">
-              <Users className="w-4 h-4 text-primary" />
-              <span className="text-xs text-muted-foreground">Players</span>
+        {/* Game Stats - Compact */}
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          {/* Players */}
+          <div className={`border rounded-lg p-2 ${coinFlipGame?.status === 'playing' ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-border'}`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-primary" />
+                <span className="text-[10px] text-muted-foreground">Players</span>
+              </div>
+              <div className={`w-1.5 h-1.5 rounded-full ${coinFlipPlayerCount > 0 ? 'bg-green-500 animate-pulse' : 'bg-muted'}`} />
             </div>
-            <div className="text-3xl font-bold text-foreground">
-              {coinFlipPlayerCount}/3
-            </div>
-            <div className="flex items-center gap-1 mt-1">
-              <div className={`w-2 h-2 rounded-full ${coinFlipPlayerCount > 0 ? 'bg-green-500' : 'bg-muted'} animate-pulse`} />
-              <span className="text-xs text-muted-foreground">
-                {coinFlipPlayerCount === 3 ? 'Game Starting!' : coinFlipPlayerCount > 0 ? 'Waiting...' : 'Queue Empty'}
-              </span>
-            </div>
+            <div className="text-xl font-bold text-foreground mt-0.5">{coinFlipPlayerCount}/3</div>
           </div>
 
           {/* Timer */}
-          <div className={`border rounded-xl p-4 ${coinFlipGame?.status === 'playing' ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-border'}`}>
-            <div className="flex items-center gap-2 mb-2">
-              <Timer className={`w-4 h-4 ${coinFlipGame?.status === 'playing' ? 'text-red-500' : 'text-amber-500'}`} />
-              <span className="text-xs text-muted-foreground">
-                {coinFlipGame?.status === 'playing' ? 'FLIP IN' : 'Time Left'}
+          <div className={`border rounded-lg p-2 ${coinFlipGame?.status === 'playing' ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-border'}`}>
+            <div className="flex items-center gap-1.5">
+              <Timer className={`w-3.5 h-3.5 ${coinFlipGame?.status === 'playing' ? 'text-red-500' : 'text-amber-500'}`} />
+              <span className="text-[10px] text-muted-foreground">
+                {coinFlipGame?.status === 'playing' ? 'FLIP IN' : 'Timer'}
               </span>
             </div>
             <GamePhaseTimer 
@@ -1006,81 +1041,41 @@ const EarnPageComponent = () => {
               isGamePhase={coinFlipGame?.status === 'playing'}
               onExpire={handleTimerExpire}
             />
-            <div className="text-xs text-muted-foreground mt-1">
-              {coinFlipGame?.status === 'playing' ? 'Result soon!' : 'Finding players'}
+          </div>
+        </div>
+
+        {/* User's Personal Stats - Paid / Won / Profit */}
+        <div className="border border-border rounded-lg p-2 mb-3 bg-secondary/20">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[9px] uppercase tracking-wider text-muted-foreground">Your Stats</span>
+            <span className="text-[9px] text-muted-foreground">{userCoinFlipStats.gamesPlayed} games</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 text-center">
+            {/* PAID */}
+            <div className="bg-background/50 rounded-md py-1.5 px-1">
+              <div className="text-[9px] uppercase text-muted-foreground">Paid</div>
+              <div className="text-sm font-bold text-red-400">${formatNumber(userCoinFlipStats.totalPaid, 0)}</div>
+            </div>
+            {/* WON */}
+            <div className="bg-background/50 rounded-md py-1.5 px-1">
+              <div className="text-[9px] uppercase text-muted-foreground">Won</div>
+              <div className="text-sm font-bold text-green-400">${formatNumber(userCoinFlipStats.totalWon, 0)}</div>
+            </div>
+            {/* PROFIT */}
+            <div className="bg-background/50 rounded-md py-1.5 px-1">
+              <div className="text-[9px] uppercase text-muted-foreground">Profit</div>
+              <div className={`text-sm font-bold ${userCoinFlipStats.profit >= 0 ? 'text-amber-400' : 'text-red-400'}`}>
+                {userCoinFlipStats.profit >= 0 ? '+' : ''}${formatNumber(userCoinFlipStats.profit, 0)}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Pay / Win / Profit - Real-time Calculation */}
-        <div className="border border-border rounded-xl p-3 mb-4 bg-secondary/20">
-          <div className="grid grid-cols-3 gap-2 text-center">
-            {/* PAY */}
-            <div className="bg-background/50 rounded-lg p-3">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Pay</div>
-              <div className="text-xl font-bold text-foreground">${ENTRY_FEE}</div>
-            </div>
-            
-            {/* WIN - Dynamic based on player distribution */}
-            <div className="bg-background/50 rounded-lg p-3">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Win</div>
-              <div className="text-xl font-bold text-green-400">
-                ${(() => {
-                  const pot = coinFlipGame?.total_pot || 0;
-                  const platformFee = 1;
-                  const remaining = Math.max(0, pot - platformFee);
-                  
-                  // Calculate based on current side distribution
-                  const headsCount = coinFlipGame?.heads_players?.length || 0;
-                  const tailsCount = coinFlipGame?.tails_players?.length || 0;
-                  
-                  if (coinFlipPlayerCount < 3) {
-                    // Default: assume 2 winners (most common)
-                    return remaining > 0 ? (remaining / 2).toFixed(0) : '7';
-                  }
-                  
-                  // Calculate potential win based on user's side
-                  const userSideCount = coinFlipSide === 'heads' ? headsCount : tailsCount;
-                  if (userSideCount > 0) {
-                    return (remaining / userSideCount).toFixed(0);
-                  }
-                  return (remaining / 2).toFixed(0);
-                })()}
-              </div>
-            </div>
-            
-            {/* PROFIT - Win minus Pay */}
-            <div className="bg-background/50 rounded-lg p-3">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Profit</div>
-              <div className="text-xl font-bold text-amber-400">
-                +${(() => {
-                  const pot = coinFlipGame?.total_pot || 0;
-                  const platformFee = 1;
-                  const remaining = Math.max(0, pot - platformFee);
-                  
-                  const headsCount = coinFlipGame?.heads_players?.length || 0;
-                  const tailsCount = coinFlipGame?.tails_players?.length || 0;
-                  
-                  if (coinFlipPlayerCount < 3) {
-                    return remaining > 0 ? ((remaining / 2) - ENTRY_FEE).toFixed(0) : '2';
-                  }
-                  
-                  const userSideCount = coinFlipSide === 'heads' ? headsCount : tailsCount;
-                  if (userSideCount > 0) {
-                    const win = remaining / userSideCount;
-                    return (win - ENTRY_FEE).toFixed(0);
-                  }
-                  return ((remaining / 2) - ENTRY_FEE).toFixed(0);
-                })()}
-              </div>
-            </div>
-          </div>
-          
-          {/* Pot Info - Smaller */}
-          <div className="flex justify-between items-center mt-2 pt-2 border-t border-border/50 text-xs text-muted-foreground">
-            <span>Total Pot: <span className="text-amber-400 font-medium">${coinFlipGame?.total_pot || 0}</span></span>
-            <span>Fee: <span className="text-muted-foreground">$1</span></span>
-          </div>
+        {/* Current Game Info - Small */}
+        <div className="flex justify-between items-center px-2 py-1.5 mb-3 bg-background/30 rounded-lg text-[10px] text-muted-foreground">
+          <span>Entry: <span className="text-foreground font-medium">${ENTRY_FEE}</span></span>
+          <span>Pot: <span className="text-amber-400 font-medium">${coinFlipGame?.total_pot || 0}</span></span>
+          <span>Fee: <span className="text-muted-foreground">$1</span></span>
         </div>
 
         {/* Action Button */}
