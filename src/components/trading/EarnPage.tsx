@@ -1075,38 +1075,6 @@ const EarnPageComponent = () => {
           {buyingTicket ? "Buying..." : <><Ticket className="w-5 h-5 mr-2" />Buy {ticketAmount} Ticket{ticketAmount > 1 ? 's' : ''} - ${totalCost.toFixed(4)}</>}
         </Button>
 
-        {/* Ticket Holders Toggle */}
-        <Button variant="outline" className="w-full mt-3" onClick={() => setShowTicketHolders(!showTicketHolders)} aria-label="Toggle ticket holders">
-          <Users className="w-4 h-4 mr-2" />
-          {showTicketHolders ? 'Hide' : 'View'} Live Ticket Holders ({ticketHolders.length})
-        </Button>
-
-        {/* Ticket Holders List */}
-        {showTicketHolders && ticketHolders.length > 0 && (
-          <div className="bg-black/20 rounded-lg p-3 mt-3 max-h-40 overflow-y-auto">
-            <div className="space-y-2">
-              {ticketHolders.map((holder, index) => (
-                <div key={holder.user_id} className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ${
-                      index === 0 ? 'bg-amber-500 text-black' : 
-                      index === 1 ? 'bg-gray-400 text-black' : 
-                      index === 2 ? 'bg-orange-700 text-white' : 
-                      'bg-muted text-muted-foreground'
-                    }`}>{index + 1}</span>
-                    <span className={holder.user_id === userId ? 'text-primary font-semibold' : 'text-muted-foreground'}>
-                      {holder.user_id === userId ? 'You' : `${holder.user_id.slice(0, 6)}...`}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Ticket className="w-3 h-3 text-purple-400" />
-                    <span className="font-bold text-purple-400">{holder.ticket_count}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* Leaderboard Button */}
         <Button variant="outline" className="w-full mt-3" onClick={() => setShowLeaderboard(!showLeaderboard)} aria-label="Toggle leaderboard">
