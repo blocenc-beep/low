@@ -32,14 +32,24 @@ export const MobileTradePanel = ({
   // Set initial price from market
   useEffect(() => {
     if (token?.current_price && !price) {
-      setPrice(parseFloat(token.current_price).toFixed(8));
+      const tokenPrice = parseFloat(token.current_price);
+      // Smart decimal formatting based on price range
+      if (tokenPrice > 1000) setPrice(tokenPrice.toFixed(2));
+      else if (tokenPrice >= 1) setPrice(tokenPrice.toFixed(4));
+      else if (tokenPrice >= 0.1) setPrice(tokenPrice.toFixed(6));
+      else setPrice(tokenPrice.toFixed(8));
     }
   }, [token?.current_price]);
 
   // Listen for orderbook price clicks
   useEffect(() => {
     const handlePriceClick = (e: any) => {
-      setPrice(e.detail.toFixed(8));
+      const clickedPrice = e.detail;
+      // Smart decimal formatting based on price range
+      if (clickedPrice > 1000) setPrice(clickedPrice.toFixed(2));
+      else if (clickedPrice >= 1) setPrice(clickedPrice.toFixed(4));
+      else if (clickedPrice >= 0.1) setPrice(clickedPrice.toFixed(6));
+      else setPrice(clickedPrice.toFixed(8));
       if (orderType === "market") {
         setOrderType("limit");
       }
@@ -57,7 +67,11 @@ export const MobileTradePanel = ({
       const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
       if (tokenPrice > 0 && balance > 0) {
         const availableUsd = balance * percent;
-        setAmount((availableUsd / tokenPrice).toFixed(8));
+        const tokenAmount = availableUsd / tokenPrice;
+        // Smart formatting: fewer decimals for larger amounts
+        if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
+        else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
+        else setAmount(tokenAmount.toFixed(6));
       }
     } else {
       // SELL: Get fresh holding from database for accurate calculation
@@ -70,10 +84,16 @@ export const MobileTradePanel = ({
           .single();
         
         const availableTokens = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
-        setAmount((availableTokens * percent).toFixed(8));
+        const tokenAmount = availableTokens * percent;
+        if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
+        else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
+        else setAmount(tokenAmount.toFixed(6));
       } else {
         const availableTokens = holding?.amount || 0;
-        setAmount((availableTokens * percent).toFixed(8));
+        const tokenAmount = availableTokens * percent;
+        if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
+        else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
+        else setAmount(tokenAmount.toFixed(6));
       }
     }
   };
@@ -85,18 +105,27 @@ export const MobileTradePanel = ({
     return tokenPrice * tokenAmount;
   })();
 
-  // Adjust price
+  // Adjust price with smart decimals
   const adjustPrice = (delta: number) => {
     const current = parseFloat(price || "0");
     const step = current * 0.001; // 0.1% step
-    setPrice(Math.max(0.00000001, current + (delta > 0 ? step : -step)).toFixed(8));
+    const newPrice = Math.max(0.00000001, current + (delta > 0 ? step : -step));
+    // Smart formatting
+    if (newPrice > 1000) setPrice(newPrice.toFixed(2));
+    else if (newPrice >= 1) setPrice(newPrice.toFixed(4));
+    else if (newPrice >= 0.1) setPrice(newPrice.toFixed(6));
+    else setPrice(newPrice.toFixed(8));
   };
 
-  // Adjust amount
+  // Adjust amount with smart decimals
   const adjustAmount = (delta: number) => {
     const current = parseFloat(amount || "0");
     const step = current * 0.1 || 1;
-    setAmount(Math.max(0, current + (delta > 0 ? step : -step)).toFixed(8));
+    const newAmount = Math.max(0, current + (delta > 0 ? step : -step));
+    // Smart formatting
+    if (newAmount >= 1000) setAmount(newAmount.toFixed(2));
+    else if (newAmount >= 1) setAmount(newAmount.toFixed(4));
+    else setAmount(newAmount.toFixed(6));
   };
   const handleTrade = async () => {
     const now = Date.now();
