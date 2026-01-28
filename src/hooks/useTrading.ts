@@ -1,32 +1,52 @@
 import { useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
-// EXTREME COST OPTIMIZATION: 
-// All recurring edge function calls removed from client-side
-// Server-side pg_cron handles all background tasks
-// This reduces edge function calls from ~73/min to ~4/min
+const TICK_MS = 12_000;
 
 export const useTrading = () => {
   const initialized = useRef(false);
+  const tickInFlight = useRef(false);
 
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
 
-    // ONE-TIME initialization only - no recurring intervals
-    // All background tasks run server-side via pg_cron
-    supabase.functions.invoke('init-trading').catch(console.error);
-    
-    // NO MORE CLIENT-SIDE INTERVALS
-    // Server-side pg_cron handles:
-    // - ai-traders: every 2 minutes (cron)
-    // - trading-engine: every 2 minutes (cron)
-    // - candle-generator: every 3 minutes (cron)
-    // - cleanup-orders: every 5 minutes (cron)
-    // - chat-archive: hourly (cron)
+    const runTick = async () => {
+      if (tickInFlight.current) return;
+      if (document.visibilityState === "hidden") return;
+
+      tickInFlight.current = true;
+      try {
+        await supabase.functions.invoke("init-trading");
+      } catch (err) {
+        console.error("[Trading Tick] init-trading failed:", err);
+      } finally {
+        tickInFlight.current = false;
+      }
+    };
+
+    // First tick immediately
+    runTick();
+
+    // Keep the simulation alive while the app is open
+    const interval = window.setInterval(runTick, TICK_MS);
+
+    // Pause heavy UI subscriptions when tab is hidden
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        window.dispatchEvent(new Event("pause-subscriptions"));
+        return;
+      }
+
+      window.dispatchEvent(new Event("resume-subscriptions"));
+      runTick();
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
-      // No cleanup needed - no intervals
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 };

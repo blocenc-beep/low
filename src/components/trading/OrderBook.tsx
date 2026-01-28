@@ -149,6 +149,19 @@ const OrderBookComponent = ({
           updatePriceWithAnimation(newPrice);
         }
       })
+      // Fallback: trade stream also updates the displayed market price
+      // (wash trades don't touch orders, so this keeps the middle price live)
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "trades",
+        filter: `token_id=eq.${token.id}`
+      }, (payload) => {
+        const tradePrice = parseFloat(String((payload as any).new?.price || 0));
+        if (tradePrice > 0) {
+          updatePriceWithAnimation(tradePrice);
+        }
+      })
       // Listen to order changes (INSERT, UPDATE, DELETE)
       .on("postgres_changes", {
         event: "*",

@@ -39,31 +39,10 @@ const getRoundedTimestamp = (timeframe: string, now: Date): Date => {
 };
 
 // Generate price movement based on token's unique algorithm
-function generatePriceMovement(currentPrice: number, algorithmConfig: any): { newPrice: number; volume: number } {
-  const config = algorithmConfig || {};
-  
-  // Extract algorithm parameters with defaults
-  const volatilityFactor = config.volatility_factor ?? 1.0;
-  const trendBias = config.trend_bias ?? 0;
-  const momentumFactor = config.momentum_factor ?? 1.0;
-  
-  // Base volatility (0.1% - 0.3% per update)
-  const baseVolatility = 0.002 * volatilityFactor;
-  
-  // Random walk with trend bias
-  const randomWalk = (Math.random() - 0.5) * 2 * baseVolatility;
-  const trendComponent = trendBias * baseVolatility * 0.3;
-  const momentum = (Math.random() - 0.5) * baseVolatility * momentumFactor * 0.2;
-  
-  // Calculate price change
-  const priceChange = currentPrice * (randomWalk + trendComponent + momentum);
-  const newPrice = Math.max(0.00000001, currentPrice + priceChange);
-  
-  // Random volume
-  const volume = Math.random() * 500 + 50;
-  
-  return { newPrice, volume };
-}
+// IMPORTANT:
+// Candle generator should NOT move the market price.
+// Price should only move due to trades / matching engines.
+// This function only syncs OHLCV candles to the latest token price.
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -79,10 +58,10 @@ serve(async (req) => {
     const now = new Date();
     console.log(`[Candle Generator] Starting at ${now.toISOString()}`);
 
-    // Get all active tokens with their algorithm configs
+    // Get all active tokens
     const { data: tokens, error: tokensError } = await supabaseClient
       .from('tokens')
-      .select('id, symbol, current_price, algorithm_config, total_supply')
+      .select('id, symbol, current_price')
       .eq('status', 'listed');
     
     if (tokensError) throw tokensError;
@@ -104,8 +83,9 @@ serve(async (req) => {
         continue;
       }
 
-      // Generate price movement using token's unique algorithm
-      const { newPrice, volume } = generatePriceMovement(currentPrice, token.algorithm_config);
+      // Candle price = current price (do not random-walk here)
+      const newPrice = currentPrice;
+      const volume = 0;
 
       // Process ALL timeframes together
       const candleResults: any[] = [];
@@ -138,7 +118,7 @@ serve(async (req) => {
                 close_price: newPrice,           // Always update close
                 high_price: highPrice,           // Update if new high
                 low_price: lowPrice,             // Update if new low
-                volume: existingVolume + volume, // Accumulate volume
+                volume: existingVolume + volume, // Keep volume stable (0 increment by default)
               })
               .eq('id', existingCandle.id);
             
@@ -186,19 +166,6 @@ serve(async (req) => {
         }
       }
 
-      // Update token price
-      const { error: priceError } = await supabaseClient
-        .from('tokens')
-        .update({ 
-          current_price: newPrice,
-          market_cap: newPrice * parseFloat(String(token.total_supply || 0)),
-        })
-        .eq('id', token.id);
-
-      if (priceError) {
-        console.error(`[Candle Generator] Error updating ${token.symbol} price:`, priceError);
-      }
-
       results.push({
         token: token.symbol,
         oldPrice: currentPrice.toFixed(8),
@@ -206,7 +173,7 @@ serve(async (req) => {
         candles: candleResults,
       });
 
-      console.log(`[Candle Generator] ${token.symbol}: $${currentPrice.toFixed(8)} → $${newPrice.toFixed(8)} (${candleResults.length} timeframes)`);
+      console.log(`[Candle Generator] ${token.symbol}: synced ${candleResults.length} candles @ $${newPrice.toFixed(8)}`);
     }
 
     // Cleanup old candles (keep last 500 per token per timeframe)

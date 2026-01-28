@@ -179,6 +179,27 @@ const Trade = () => {
       supabase.removeChannel(holdingsChannel);
     };
   }, [userId]);
+
+  // Keep selected token's live fields (price/volume/etc.) updated in real time
+  useEffect(() => {
+    if (!selectedToken?.id) return;
+
+    const channel = supabase
+      .channel(`selected-token:${selectedToken.id}`)
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "tokens",
+        filter: `id=eq.${selectedToken.id}`,
+      }, (payload) => {
+        setSelectedToken(payload.new);
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [selectedToken?.id]);
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate("/auth");
