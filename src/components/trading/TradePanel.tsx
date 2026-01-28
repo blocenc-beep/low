@@ -3,7 +3,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { X, Loader2 } from "lucide-react";
+import { X, Loader2, AlertTriangle } from "lucide-react";
+import { 
+  validateLimitOrderPrice, 
+  calculateSlippageControlledAmount,
+  checkPriceImpact,
+  PRICE_SAFETY_CONFIG 
+} from "@/lib/priceValidation";
 
 export const TradePanel = ({ 
   token, 
@@ -22,7 +28,27 @@ export const TradePanel = ({
   const [amount, setAmount] = useState("");
   const [inputMode, setInputMode] = useState<"token" | "usd">("token");
   const [isLoading, setIsLoading] = useState(false);
+  const [priceWarning, setPriceWarning] = useState<string | null>(null);
   const lastOrderTime = useRef<number>(0);
+
+  // Validate limit order price in real-time
+  useEffect(() => {
+    if (orderType === "limit" && price && token?.current_price) {
+      const orderPrice = parseFloat(price);
+      const marketPrice = parseFloat(token.current_price);
+      
+      if (orderPrice > 0 && marketPrice > 0) {
+        const validation = validateLimitOrderPrice(orderPrice, marketPrice, side);
+        if (validation.warning) {
+          setPriceWarning(validation.warning);
+        } else {
+          setPriceWarning(null);
+        }
+      }
+    } else {
+      setPriceWarning(null);
+    }
+  }, [price, token?.current_price, orderType, side]);
 
   // Listen for orderbook price clicks
   useEffect(() => {
@@ -122,11 +148,27 @@ export const TradePanel = ({
       return;
     }
 
+    // ===== FLASH CRASH PREVENTION: Price Band Validation =====
+    if (orderType === "limit") {
+      const orderPrice = parseFloat(price);
+      const marketPrice = parseFloat(token.current_price);
+      
+      if (marketPrice > 0) {
+        const validation = validateLimitOrderPrice(orderPrice, marketPrice, side);
+        
+        if (!validation.isValid) {
+          toast.error(validation.error || "Order price too far from market price");
+          return;
+        }
+      }
+    }
+
     setIsLoading(true);
     lastOrderTime.current = now;
 
     try {
       const fee = 0; // No trading fee
+      const currentMarketPrice = parseFloat(token.current_price);
 
       if (orderType === "market") {
         // MARKET ORDER - EAT FROM ORDERBOOK
@@ -147,7 +189,37 @@ export const TradePanel = ({
             return;
           }
 
-          let remainingAmount = tokenAmount;
+          // ===== SLIPPAGE CONTROL: Calculate max fillable amount within 5% slippage =====
+          const parsedOrders = sellOrders.map(o => ({
+            price: parseFloat(String(o.price)),
+            amount: parseFloat(String(o.amount)),
+            filled_amount: parseFloat(String(o.filled_amount || 0)),
+          }));
+          
+          const slippageResult = calculateSlippageControlledAmount(
+            tokenAmount, 
+            currentMarketPrice, 
+            parsedOrders, 
+            'buy'
+          );
+
+          // Check if order would cause flash crash
+          const impactCheck = checkPriceImpact(tokenAmount, currentMarketPrice, parsedOrders, 'buy');
+          
+          if (impactCheck.wouldCauseFlash && slippageResult.allowedAmount < tokenAmount * 0.1) {
+            toast.error(`Order would cause ${(impactCheck.priceImpact * 100).toFixed(1)}% price impact. Reduce order size.`);
+            setIsLoading(false);
+            return;
+          }
+
+          // Use slippage-controlled amount if partial fill needed
+          let effectiveAmount = tokenAmount;
+          if (slippageResult.partialFill && slippageResult.allowedAmount > 0) {
+            effectiveAmount = slippageResult.allowedAmount;
+            toast.warning(`Partial fill: ${effectiveAmount.toFixed(6)} tokens within ${PRICE_SAFETY_CONFIG.MAX_MARKET_SLIPPAGE * 100}% slippage limit`);
+          }
+
+          let remainingAmount = effectiveAmount;
           let totalCost = 0;
           let lastFilledPrice = 0;
           const tradesCreated: any[] = [];
@@ -309,7 +381,37 @@ export const TradePanel = ({
             return;
           }
 
-          let remainingAmount = actualTokenAmount; // FIXED: Use capped amount, not original tokenAmount
+          // ===== SLIPPAGE CONTROL: Calculate max fillable amount within 5% slippage =====
+          const parsedBuyOrders = buyOrders.map(o => ({
+            price: parseFloat(String(o.price)),
+            amount: parseFloat(String(o.amount)),
+            filled_amount: parseFloat(String(o.filled_amount || 0)),
+          }));
+          
+          const sellSlippageResult = calculateSlippageControlledAmount(
+            actualTokenAmount, 
+            currentMarketPrice, 
+            parsedBuyOrders, 
+            'sell'
+          );
+
+          // Check if order would cause flash crash
+          const sellImpactCheck = checkPriceImpact(actualTokenAmount, currentMarketPrice, parsedBuyOrders, 'sell');
+          
+          if (sellImpactCheck.wouldCauseFlash && sellSlippageResult.allowedAmount < actualTokenAmount * 0.1) {
+            toast.error(`Order would cause ${(sellImpactCheck.priceImpact * 100).toFixed(1)}% price drop. Reduce order size.`);
+            setIsLoading(false);
+            return;
+          }
+
+          // Use slippage-controlled amount if partial fill needed
+          let effectiveSellAmount = actualTokenAmount;
+          if (sellSlippageResult.partialFill && sellSlippageResult.allowedAmount > 0) {
+            effectiveSellAmount = sellSlippageResult.allowedAmount;
+            toast.warning(`Partial fill: ${effectiveSellAmount.toFixed(6)} tokens within ${PRICE_SAFETY_CONFIG.MAX_MARKET_SLIPPAGE * 100}% slippage limit`);
+          }
+
+          let remainingAmount = effectiveSellAmount;
           let totalReceived = 0;
           let lastFilledPrice = 0;
           const tradesCreated: any[] = [];
@@ -590,7 +692,7 @@ export const TradePanel = ({
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               placeholder="0.00000000"
-              className="bg-secondary border-border pr-8"
+              className={`bg-secondary border-border pr-8 ${priceWarning ? 'border-warning' : ''}`}
               step="0.00000001"
             />
             {price && (
@@ -601,6 +703,15 @@ export const TradePanel = ({
                 <X className="w-4 h-4" />
               </button>
             )}
+          </div>
+          {priceWarning && (
+            <div className="flex items-center gap-1 mt-1 text-xs text-warning">
+              <AlertTriangle className="w-3 h-3" />
+              <span>{priceWarning}</span>
+            </div>
+          )}
+          <div className="text-xs text-muted-foreground mt-1">
+            Max deviation: ±{PRICE_SAFETY_CONFIG.MAX_PRICE_DEVIATION * 100}% from market
           </div>
         </div>
       )}
