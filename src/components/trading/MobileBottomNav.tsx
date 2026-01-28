@@ -1,5 +1,4 @@
 import { Wallet, BarChart2, Gift, Menu, Home } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 
 interface MobileBottomNavProps {
   activeTab: string;
@@ -16,14 +15,19 @@ export const MobileBottomNav = ({
   onMenuClick,
   balance = 0
 }: MobileBottomNavProps) => {
-  const navigate = useNavigate();
+  
+  const handleHomeClick = () => {
+    // Scroll to top and switch to exchange tab (main trading view)
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    onTabChange("exchange");
+  };
 
   const tabs = [
+    { id: "home", label: "Home", icon: Home, onClick: handleHomeClick },
     { id: "wallet", label: "Wallet", icon: Wallet, onClick: onWalletClick },
     { id: "exchange", label: "Exchange", icon: BarChart2, onClick: () => onTabChange("exchange") },
     { id: "earn", label: "Earn", icon: Gift, onClick: () => onTabChange("earn") },
     { id: "menu", label: "Menu", icon: Menu, onClick: onMenuClick },
-    { id: "home", label: "Home", icon: Home, onClick: () => navigate("/") },
   ];
 
   return (
@@ -31,13 +35,16 @@ export const MobileBottomNav = ({
       <div className="flex items-center justify-around py-2.5 px-1">
         {tabs.map((tab) => {
           const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
+          // Home is active when on exchange tab (main view)
+          const isActive = tab.id === "home" 
+            ? activeTab === "exchange" || activeTab === "home"
+            : activeTab === tab.id;
           
           return (
             <button
               key={tab.id}
               onClick={tab.onClick}
-              className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-lg transition-all min-w-[60px] ${
+              className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-lg transition-all min-w-[55px] ${
                 isActive 
                   ? "text-primary" 
                   : "text-muted-foreground hover:text-foreground"
