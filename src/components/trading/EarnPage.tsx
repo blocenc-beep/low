@@ -1402,17 +1402,6 @@ const EarnPageComponent = () => {
             </div>
           </div>
 
-          {/* Reward Per Ad Info */}
-          <div 
-            className="flex items-center justify-between p-3 rounded-xl mb-4"
-            style={{ background: "rgba(0,0,0,0.3)", border: "1px solid rgba(16,185,129,0.15)" }}
-          >
-            <div className="flex items-center gap-2">
-              <Play className="w-4 h-4 text-emerald-400" />
-              <span className="text-sm text-emerald-300/80">Per ad reward</span>
-            </div>
-            <span className="text-sm font-bold text-emerald-400">$0.80</span>
-          </div>
           
           {/* Watch Ad Button */}
           <Button 
