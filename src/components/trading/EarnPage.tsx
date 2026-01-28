@@ -1251,16 +1251,23 @@ const EarnPageComponent = () => {
 
         {/* Action Button */}
         {coinFlipJoined ? <div className="space-y-3">
-            {coinFlipGame?.status !== 'playing' && <Button onClick={handleLeaveCoinFlip} variant="outline" className="w-full h-12 border-red-500/50 text-red-400 hover:bg-red-500/10">
-                <AlertCircle className="w-4 h-4 mr-2" />
-                Leave Queue (Refund ${ENTRY_FEE})
-              </Button>}
-            <div className="text-center text-sm text-muted-foreground">
-              {coinFlipGame?.status === 'playing' 
-                ? '⚡ Select your side NOW! Auto-loss if you don\'t choose!' 
-                : `✅ You're in! Waiting for ${3 - coinFlipPlayerCount} more player(s)...`}
+            <div className="w-full h-12 rounded-lg flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/30">
+              {coinFlipGame?.status === 'playing' ? (
+                <span className="text-amber-400 font-medium flex items-center gap-2">
+                  ⚡ Select your side NOW! Auto-loss if you don't choose!
+                </span>
+              ) : (
+                <span className="text-amber-400 font-medium flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Finding players... ({coinFlipPlayerCount}/3)
+                </span>
+              )}
             </div>
-          </div> : <Button 
+            <div className="text-center text-xs text-muted-foreground">
+              {coinFlipGame?.status !== 'playing' && 
+                '⏱️ If no match found, you\'ll be refunded automatically'}
+            </div>
+          </div> : <Button
             onClick={hasEnoughBalance ? handleJoinCoinFlip : undefined} 
             disabled={coinFlipJoining || !coinFlipSide} 
             className={`w-full font-semibold h-12 text-base rounded-lg transition-all duration-200 hover:brightness-110 disabled:opacity-50 ${
