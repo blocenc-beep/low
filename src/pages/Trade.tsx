@@ -15,7 +15,7 @@ import { MobileMenu } from "@/components/trading/MobileMenu";
 import { EarnPage } from "@/components/trading/EarnPage";
 import { HomePage } from "@/components/trading/HomePage";
 import { OnboardingTutorial } from "@/components/OnboardingTutorial";
-import { MobileWalletPage } from "@/components/trading/MobileWalletPage";
+import { WalletPage } from "@/components/trading/WalletPage";
 import { useTrading } from "@/hooks/useTrading";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ const Trade = () => {
   const [userOrdersOpen, setUserOrdersOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [walletOpen, setWalletOpen] = useState(false);
+  // walletOpen removed - wallet is now a tab
   const [mobileTab, setMobileTab] = useState("home");
   const [stats24h, setStats24h] = useState({
     change: 0,
@@ -286,23 +286,18 @@ const Trade = () => {
         <div className={`earn-tab ${mobileTab === "earn" ? "block h-full" : "hidden"}`}>
           <EarnPage />
         </div>
+        {/* Wallet Tab */}
+        <div className={`h-full ${mobileTab === "wallet" ? "block" : "hidden"}`}>
+          <WalletPage 
+            userId={userId} 
+            balance={balance} 
+            onTabChange={setMobileTab}
+          />
+        </div>
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <MobileBottomNav activeTab={mobileTab} onTabChange={setMobileTab} onWalletClick={() => setWalletOpen(true)} onMenuClick={() => setMenuOpen(true)} balance={balance} />
-
-      {/* Mobile Wallet Page */}
-      {walletOpen && (
-        <MobileWalletPage 
-          userId={userId} 
-          balance={balance} 
-          onClose={() => setWalletOpen(false)} 
-          onTabChange={(tab) => {
-            setMobileTab(tab);
-            setWalletOpen(false);
-          }}
-        />
-      )}
+      <MobileBottomNav activeTab={mobileTab} onTabChange={setMobileTab} onMenuClick={() => setMenuOpen(true)} balance={balance} />
     </div>;
 };
 
