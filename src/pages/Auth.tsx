@@ -1,10 +1,9 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { Lock, ArrowRight } from "lucide-react";
-import cuteRobotYellow from "@/assets/yellow-robot.png";
 
 // Reduced stars for better performance
 const generateStars = (count: number) => {
@@ -17,7 +16,6 @@ const generateStars = (count: number) => {
   }));
 };
 
-// Static stars - no animation for performance
 const stars = generateStars(80);
 const bigStars = generateStars(15).map(s => ({ ...s, size: s.size * 2 + 1 }));
 
@@ -31,7 +29,14 @@ const Auth = () => {
   const email = emailPrefix ? `${emailPrefix}@gmail.com` : "";
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value.replace(/@.*$/, "").replace(/\s/g, "");
+    let value = e.target.value;
+    
+    // Handle paste - if user pastes full email with @gmail.com, extract prefix
+    if (value.includes("@gmail.com")) {
+      value = value.replace("@gmail.com", "");
+    }
+    // Remove any @ and everything after (for other domains)
+    value = value.replace(/@.*$/, "").replace(/\s/g, "");
     setEmailPrefix(value);
   };
 
@@ -93,11 +98,10 @@ const Auth = () => {
 
   return (
     <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 relative overflow-hidden">
-      {/* Optimized Black Galaxy Background */}
+      {/* Black Galaxy Background */}
       <div className="absolute inset-0">
         <div className="absolute inset-0 bg-black" />
         
-        {/* Subtle gradient - static */}
         <div 
           className="absolute inset-0 opacity-30"
           style={{
@@ -105,7 +109,6 @@ const Auth = () => {
           }}
         />
 
-        {/* Static small stars - no animation */}
         {stars.map((star) => (
           <div
             key={`star-${star.id}`}
@@ -120,7 +123,6 @@ const Auth = () => {
           />
         ))}
 
-        {/* Bigger stars with subtle glow - static */}
         {bigStars.map((star) => (
           <div
             key={`big-${star.id}`}
@@ -136,7 +138,6 @@ const Auth = () => {
           />
         ))}
 
-        {/* Simple nebula hints - static */}
         <div 
           className="absolute top-1/4 -left-20 w-60 h-60 rounded-full opacity-10 blur-3xl"
           style={{ background: "rgba(80, 40, 120, 0.5)" }}
@@ -147,36 +148,24 @@ const Auth = () => {
         />
       </div>
 
-      {/* Minimal keyframes - only for robot */}
+      {/* Keyframes */}
       <style>{`
         @keyframes robotFloat {
-          0%, 100% { transform: translateY(0px) scale(1); }
-          50% { transform: translateY(-6px) scale(1.02); }
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-8px); }
         }
       `}</style>
 
       {/* Content */}
       <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
-        {/* Clickable Yellow Robot */}
+        {/* Emoji Robot - Clickable */}
         <button 
           onClick={handleRobotClick}
-          className="mb-5 relative cursor-pointer focus:outline-none active:scale-95 transition-transform"
+          className="mb-5 relative cursor-pointer focus:outline-none active:scale-90 transition-transform"
           style={{ animation: "robotFloat 3s ease-in-out infinite" }}
           aria-label="Click the robot"
         >
-          {/* Glow effect */}
-          <div 
-            className="absolute inset-0 rounded-full blur-xl opacity-40"
-            style={{
-              background: "radial-gradient(circle, rgba(251, 191, 36, 0.6) 0%, transparent 70%)",
-              transform: "scale(1.4)",
-            }}
-          />
-          <img 
-            src={cuteRobotYellow} 
-            alt="Cute Robot - Click me!" 
-            className="w-28 h-28 object-contain relative z-10 hover:drop-shadow-[0_0_20px_rgba(251,191,36,0.6)] transition-all"
-          />
+          <div className="text-7xl select-none">🤖</div>
         </button>
 
         {/* Header */}
@@ -192,25 +181,25 @@ const Auth = () => {
         {/* Login Card */}
         <div className="w-full bg-white/[0.03] backdrop-blur-xl border border-white/[0.06] rounded-2xl p-5 shadow-2xl">
           <form onSubmit={handleLogin} className="space-y-4">
-            {/* Email Input - Real visible input with suffix */}
+            {/* Email Input - Clickable text with subtle suffix */}
             <div className="space-y-1.5">
               <label className="text-[10px] font-medium text-white/40 uppercase tracking-widest">
                 Email
               </label>
               <div className="relative bg-white/[0.03] border border-white/[0.08] rounded-xl overflow-hidden focus-within:border-amber-500/40 focus-within:ring-1 focus-within:ring-amber-500/20 transition-all">
                 <div className="flex items-center h-12">
-                  {/* Real input - visible and clickable */}
+                  {/* Real input - fully functional */}
                   <input
                     type="text"
                     value={emailPrefix}
                     onChange={handleEmailChange}
                     placeholder="username"
-                    className="flex-1 h-full pl-4 pr-1 bg-transparent text-white text-base placeholder:text-white/20 focus:outline-none"
+                    className="flex-1 h-full pl-4 pr-0 bg-transparent text-white text-base placeholder:text-white/20 focus:outline-none min-w-0"
                     required
                     autoComplete="username"
                   />
-                  {/* Gmail suffix - always visible, non-editable */}
-                  <span className="pr-4 text-base text-white/25 select-none pointer-events-none">
+                  {/* Gmail suffix - subtle, non-interactive */}
+                  <span className="pr-4 text-base text-white/20 select-none pointer-events-none shrink-0">
                     @gmail.com
                   </span>
                 </div>
