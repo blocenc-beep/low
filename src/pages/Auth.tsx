@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { Lock, ArrowRight } from "lucide-react";
-import yellowRobot from "@/assets/yellow-robot.png";
+import { RobotHead } from "@/components/RobotHead";
 
 const Auth = () => {
   const [emailPrefix, setEmailPrefix] = useState("");
@@ -104,19 +104,13 @@ const Auth = () => {
 
       {/* Content */}
       <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
-        {/* Yellow Robot - Clickable */}
-        <button 
-          onClick={handleRobotClick}
-          className="mb-6 relative cursor-pointer focus:outline-none active:scale-90 transition-transform"
+        {/* Robot Head - Clickable */}
+        <div 
+          className="mb-6"
           style={{ animation: "robotFloat 3s ease-in-out infinite" }}
-          aria-label="Click the robot"
         >
-          <img 
-            src={yellowRobot} 
-            alt="Trading Robot" 
-            className="w-24 h-24 object-contain drop-shadow-[0_0_15px_rgba(251,191,36,0.5)]" 
-          />
-        </button>
+          <RobotHead size={100} onClick={handleRobotClick} />
+        </div>
 
         {/* Header */}
         <div className="text-center mb-6">
