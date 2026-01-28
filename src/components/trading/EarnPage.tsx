@@ -45,6 +45,32 @@ interface PredictionRound {
   down_pot: number;
   status: string;
 }
+// Coin Flip Timer Component
+const CoinFlipTimer = memo(() => {
+  const [timeLeft, setTimeLeft] = useState(30);
+  
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setTimeLeft(prev => {
+        if (prev <= 1) return 30;
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const minutes = Math.floor(timeLeft / 60);
+  const seconds = timeLeft % 60;
+
+  return (
+    <div className="text-2xl font-bold text-amber-500 font-mono">
+      {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
+    </div>
+  );
+});
+
+CoinFlipTimer.displayName = 'CoinFlipTimer';
+
 const EarnPageComponent = () => {
   const [watchingAd, setWatchingAd] = useState(false);
   const [adCooldown, setAdCooldown] = useState(false);
@@ -808,32 +834,48 @@ const EarnPageComponent = () => {
           </button>
         </div>
 
-        {/* Bet Amount */}
+        {/* Game Stats - Players & Timer */}
+        <div className="grid grid-cols-2 gap-3 mb-4">
+          {/* Players Online */}
+          <div className="bg-card border border-border rounded-xl p-4">
+            <div className="flex items-center gap-2 mb-2">
+              <Users className="w-4 h-4 text-primary" />
+              <span className="text-xs text-muted-foreground">Players Online</span>
+            </div>
+            <div className="text-2xl font-bold text-foreground">
+              {Math.floor(Math.random() * 50) + 127}
+            </div>
+            <div className="flex items-center gap-1 mt-1">
+              <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+              <span className="text-xs text-muted-foreground">Live</span>
+            </div>
+          </div>
+
+          {/* Round Timer */}
+          <div className="bg-card border border-border rounded-xl p-4">
+            <div className="flex items-center gap-2 mb-2">
+              <Timer className="w-4 h-4 text-amber-500" />
+              <span className="text-xs text-muted-foreground">Next Round</span>
+            </div>
+            <CoinFlipTimer />
+            <div className="text-xs text-muted-foreground mt-1">Auto refresh</div>
+          </div>
+        </div>
+
+        {/* Bet Amount Input */}
         <div className="mb-4">
           <div className="text-sm text-muted-foreground mb-2">Bet Amount (USDT)</div>
-          <Input 
-            type="number"
-            value={coinFlipBet}
-            onChange={(e) => setCoinFlipBet(e.target.value)}
-            className="text-xl font-bold bg-transparent border-border h-12 mb-3"
-            step="0.1"
-            min="0.1"
-            max="100"
-          />
-          <div className="flex gap-2">
-            {["0.1", "0.5", "1", "5", "10"].map((amount) => (
-              <button
-                key={amount}
-                onClick={() => setCoinFlipBet(amount)}
-                className={`flex-1 py-2 rounded border text-xs font-medium transition-colors ${
-                  coinFlipBet === amount 
-                    ? "bg-foreground/10 border-foreground text-foreground" 
-                    : "border-border text-muted-foreground hover:border-foreground/50"
-                }`}
-              >
-                ${amount}
-              </button>
-            ))}
+          <div className="relative">
+            <Input 
+              type="number"
+              value={coinFlipBet}
+              onChange={(e) => setCoinFlipBet(e.target.value)}
+              className="text-xl font-bold bg-card border-border h-14 pr-16"
+              step="0.1"
+              min="0.1"
+              max="100"
+              placeholder="1.00"
+            />
             <button
               onClick={async () => {
                 if (!userId) return;
@@ -847,7 +889,7 @@ const EarnPageComponent = () => {
                   setCoinFlipBet(maxBet.toFixed(2));
                 }
               }}
-              className="px-4 py-2 rounded border border-border text-xs font-medium text-muted-foreground hover:border-foreground/50"
+              className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg bg-primary/20 text-primary text-xs font-bold hover:bg-primary/30 transition-colors"
             >
               MAX
             </button>
