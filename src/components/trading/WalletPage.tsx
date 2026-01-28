@@ -5,27 +5,27 @@ import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
 interface WalletPageProps {
   userId: string;
   balance: number;
   onTabChange: (tab: string) => void;
 }
-
-export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) => {
+export const WalletPage = ({
+  userId,
+  balance,
+  onTabChange
+}: WalletPageProps) => {
   const [showBalance, setShowBalance] = useState(true);
   const [holdings, setHoldings] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [totalAssetsUSD, setTotalAssetsUSD] = useState(0);
   const [cancelling, setCancelling] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState("overview");
-
   useEffect(() => {
     if (userId) {
       loadData();
     }
   }, [userId]);
-
   useEffect(() => {
     let holdingsValue = 0;
     holdings.forEach(h => {
@@ -33,129 +33,110 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
     });
     setTotalAssetsUSD(balance + holdingsValue);
   }, [balance, holdings]);
-
   const loadData = async () => {
-    const { data: holdingsData } = await supabase
-      .from("holdings")
-      .select("*, tokens(*)")
-      .eq("user_id", userId)
-      .gt("amount", 0);
-    
+    const {
+      data: holdingsData
+    } = await supabase.from("holdings").select("*, tokens(*)").eq("user_id", userId).gt("amount", 0);
     if (holdingsData) {
       setHoldings(holdingsData);
     }
-
-    const { data: ordersData } = await supabase
-      .from('orders')
-      .select('*, tokens(*)')
-      .eq('user_id', userId)
-      .in('status', ['open', 'partial'])
-      .order('created_at', { ascending: false });
-    
+    const {
+      data: ordersData
+    } = await supabase.from('orders').select('*, tokens(*)').eq('user_id', userId).in('status', ['open', 'partial']).order('created_at', {
+      ascending: false
+    });
     if (ordersData) {
       setOrders(ordersData);
     }
   };
-
   const cancelOrder = async (orderId: number) => {
     setCancelling(orderId);
-    
     try {
-      const { data: freshOrder, error: fetchError } = await supabase
-        .from('orders')
-        .select('*')
-        .eq('id', orderId)
-        .single();
-      
+      const {
+        data: freshOrder,
+        error: fetchError
+      } = await supabase.from('orders').select('*').eq('id', orderId).single();
       if (fetchError || !freshOrder) {
         toast.error("Order not found");
         setCancelling(null);
         return;
       }
-      
       if (freshOrder.status === 'cancelled' || freshOrder.status === 'filled') {
         toast.info("Order already processed");
         loadData();
         setCancelling(null);
         return;
       }
-      
       const price = parseFloat(String(freshOrder.price || 0));
       const amount = parseFloat(String(freshOrder.amount || 0));
       const filledAmount = parseFloat(String(freshOrder.filled_amount || 0));
       const remainingAmount = amount - filledAmount;
-
-      const { error: updateError } = await supabase
-        .from('orders')
-        .update({ status: 'cancelled' })
-        .eq('id', orderId)
-        .eq('status', freshOrder.status);
-      
+      const {
+        error: updateError
+      } = await supabase.from('orders').update({
+        status: 'cancelled'
+      }).eq('id', orderId).eq('status', freshOrder.status);
       if (updateError) {
         toast.error("Failed to cancel order");
         setCancelling(null);
         return;
       }
-
       if (freshOrder.side === 'buy') {
         const refundAmount = price * remainingAmount;
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('balance')
-          .eq('id', userId)
-          .single();
-        
+        const {
+          data: profile
+        } = await supabase.from('profiles').select('balance').eq('id', userId).single();
         if (profile) {
-          await supabase
-            .from('profiles')
-            .update({ balance: parseFloat(String(profile.balance)) + refundAmount })
-            .eq('id', userId);
+          await supabase.from('profiles').update({
+            balance: parseFloat(String(profile.balance)) + refundAmount
+          }).eq('id', userId);
         }
         toast.success(`$${refundAmount.toFixed(2)} refunded`);
       } else {
-        const { data: holding } = await supabase
-          .from('holdings')
-          .select('*')
-          .eq('user_id', userId)
-          .eq('token_id', freshOrder.token_id)
-          .maybeSingle();
-        
+        const {
+          data: holding
+        } = await supabase.from('holdings').select('*').eq('user_id', userId).eq('token_id', freshOrder.token_id).maybeSingle();
         if (holding) {
-          await supabase
-            .from('holdings')
-            .update({ amount: parseFloat(String(holding.amount)) + remainingAmount })
-            .eq('id', holding.id);
+          await supabase.from('holdings').update({
+            amount: parseFloat(String(holding.amount)) + remainingAmount
+          }).eq('id', holding.id);
         }
         toast.success(`${remainingAmount.toFixed(4)} tokens refunded`);
       }
-
       loadData();
     } catch (error) {
       toast.error('Failed to cancel order');
     }
     setCancelling(null);
   };
-
   const btcEquivalent = totalAssetsUSD / 100000;
-  const holdingsValue = holdings.reduce((sum, h) => sum + (parseFloat(String(h.amount)) * parseFloat(String(h.tokens?.current_price || 0))), 0);
+  const holdingsValue = holdings.reduce((sum, h) => sum + parseFloat(String(h.amount)) * parseFloat(String(h.tokens?.current_price || 0)), 0);
 
   // Calculate total unrealized P/L
   const totalUnrealizedPnL = holdings.reduce((sum, h) => {
     const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
     const buyPrice = parseFloat(String(h.buy_price || 0));
     const amount = parseFloat(String(h.amount));
-    return sum + ((currentPrice - buyPrice) * amount);
+    return sum + (currentPrice - buyPrice) * amount;
   }, 0);
-
-  const actionButtons = [
-    { id: "deposit", label: "Deposit", icon: Download },
-    { id: "withdraw", label: "Withdraw", icon: Upload },
-    { id: "transfer", label: "Transfer", icon: ArrowLeftRight },
-    { id: "convert", label: "Convert", icon: RefreshCw },
-  ];
-
-  return (
-    <ScrollArea className="h-full bg-background">
+  const actionButtons = [{
+    id: "deposit",
+    label: "Deposit",
+    icon: Download
+  }, {
+    id: "withdraw",
+    label: "Withdraw",
+    icon: Upload
+  }, {
+    id: "transfer",
+    label: "Transfer",
+    icon: ArrowLeftRight
+  }, {
+    id: "convert",
+    label: "Convert",
+    icon: RefreshCw
+  }];
+  return <ScrollArea className="h-full bg-background">
       <div className="pb-24 px-4">
         {/* Header */}
         <div className="pt-5 pb-3">
@@ -167,11 +148,7 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
           <div className="flex items-center gap-2 mb-4">
             <span className="text-sm text-muted-foreground">Total Assets</span>
             <button onClick={() => setShowBalance(!showBalance)}>
-              {showBalance ? (
-                <Eye className="w-4 h-4 text-muted-foreground" />
-              ) : (
-                <EyeOff className="w-4 h-4 text-muted-foreground" />
-              )}
+              {showBalance ? <Eye className="w-4 h-4 text-muted-foreground" /> : <EyeOff className="w-4 h-4 text-muted-foreground" />}
             </button>
           </div>
           
@@ -204,31 +181,22 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
               <span>Unrealized P/L</span>
             </div>
             <div className={`text-xl font-bold ${totalUnrealizedPnL >= 0 ? "text-primary" : "text-destructive"}`}>
-              {showBalance 
-                ? `${totalUnrealizedPnL >= 0 ? "+" : ""}$${formatNumber(Math.abs(totalUnrealizedPnL), 2)}`
-                : "****"
-              }
+              {showBalance ? `${totalUnrealizedPnL >= 0 ? "+" : ""}$${formatNumber(Math.abs(totalUnrealizedPnL), 2)}` : "****"}
             </div>
           </div>
         </div>
 
         {/* Action Buttons */}
         <div className="grid grid-cols-4 gap-4 mt-5">
-          {actionButtons.map((action) => {
-            const Icon = action.icon;
-            return (
-              <button
-                key={action.id}
-                onClick={() => toast.info(`${action.label} coming soon`)}
-                className="flex flex-col items-center gap-2.5 py-3"
-              >
+          {actionButtons.map(action => {
+          const Icon = action.icon;
+          return <button key={action.id} onClick={() => toast.info(`${action.label} coming soon`)} className="flex flex-col items-center gap-2.5 py-3">
                 <div className="w-14 h-14 rounded-xl bg-card border border-border flex items-center justify-center">
                   <Icon className="w-6 h-6 text-foreground" />
                 </div>
                 <span className="text-xs text-muted-foreground font-medium">{action.label}</span>
-              </button>
-            );
-          })}
+              </button>;
+        })}
         </div>
 
         {/* Tabs */}
@@ -237,28 +205,16 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
               <div className="flex items-center justify-between">
                 <TabsList className="bg-transparent p-0 h-auto gap-4">
-                  <TabsTrigger 
-                    value="overview" 
-                    className="bg-transparent px-0 pb-3 pt-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-foreground data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none text-muted-foreground"
-                  >
+                  <TabsTrigger value="overview" className="bg-transparent px-0 pb-3 pt-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-foreground data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none text-muted-foreground">
                     Overview
                   </TabsTrigger>
-                  <TabsTrigger 
-                    value="holdings"
-                    className="bg-transparent px-0 pb-3 pt-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-foreground data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none text-muted-foreground"
-                  >
+                  <TabsTrigger value="holdings" className="bg-transparent px-0 pb-3 pt-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-foreground data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none text-muted-foreground">
                     Holdings
                   </TabsTrigger>
-                  <TabsTrigger 
-                    value="orders"
-                    className="bg-transparent px-0 pb-3 pt-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-foreground data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none text-muted-foreground"
-                  >
+                  <TabsTrigger value="orders" className="bg-transparent px-0 pb-3 pt-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-foreground data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none text-muted-foreground">
                     Orders
                   </TabsTrigger>
-                  <TabsTrigger 
-                    value="history"
-                    className="bg-transparent px-0 pb-3 pt-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-foreground data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none text-muted-foreground"
-                  >
+                  <TabsTrigger value="history" className="bg-transparent px-0 pb-3 pt-0 data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-foreground data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none text-muted-foreground">
                     History
                   </TabsTrigger>
                 </TabsList>
@@ -269,25 +225,16 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
 
               {/* Overview Tab */}
               <TabsContent value="overview" className="mt-4">
-                {holdings.length === 0 && orders.length === 0 ? (
-                  <div className="text-center py-12 text-muted-foreground">
+                {holdings.length === 0 && orders.length === 0 ? <div className="text-center py-12 text-muted-foreground">
                     No holdings yet
-                  </div>
-                ) : (
-                  <div className="space-y-4">
+                  </div> : <div className="space-y-4">
                     {/* Holdings Summary */}
-                    {holdings.length > 0 && (
-                      <div className="space-y-2">
-                        {holdings.slice(0, 3).map((h) => {
-                          const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
-                          const amount = parseFloat(String(h.amount));
-                          const value = amount * currentPrice;
-
-                          return (
-                            <div
-                              key={h.id}
-                              className="flex items-center justify-between py-3 px-3 bg-card rounded-xl border border-border"
-                            >
+                    {holdings.length > 0 && <div className="space-y-2">
+                        {holdings.slice(0, 3).map(h => {
+                    const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
+                    const amount = parseFloat(String(h.amount));
+                    const value = amount * currentPrice;
+                    return <div key={h.id} className="flex items-center justify-between py-3 px-3 bg-card rounded-xl border border-border">
                               <div className="flex items-center gap-3">
                                 <div className="w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center text-sm font-bold text-primary">
                                   {h.tokens?.symbol?.charAt(0) || "?"}
@@ -304,36 +251,25 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
                                   {showBalance ? `$${formatNumber(value, 2)}` : "****"}
                                 </span>
                               </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
+                            </div>;
+                  })}
+                      </div>}
+                  </div>}
               </TabsContent>
 
               {/* Holdings Tab */}
               <TabsContent value="holdings" className="mt-4">
-                {holdings.length === 0 ? (
-                  <div className="text-center py-12 text-muted-foreground">
+                {holdings.length === 0 ? <div className="text-center py-12 text-muted-foreground">
                     No holdings yet
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {holdings.map((h) => {
-                      const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
-                      const buyPrice = parseFloat(String(h.buy_price || 0));
-                      const amount = parseFloat(String(h.amount));
-                      const value = amount * currentPrice;
-                      const pnl = buyPrice > 0 ? ((currentPrice - buyPrice) / buyPrice) * 100 : 0;
-                      const isPositive = pnl >= 0;
-
-                      return (
-                        <div
-                          key={h.id}
-                          className="flex items-center justify-between py-3 px-3 bg-card rounded-xl border border-border"
-                        >
+                  </div> : <div className="space-y-2">
+                    {holdings.map(h => {
+                  const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
+                  const buyPrice = parseFloat(String(h.buy_price || 0));
+                  const amount = parseFloat(String(h.amount));
+                  const value = amount * currentPrice;
+                  const pnl = buyPrice > 0 ? (currentPrice - buyPrice) / buyPrice * 100 : 0;
+                  const isPositive = pnl >= 0;
+                  return <div key={h.id} className="flex items-center justify-between py-3 px-3 bg-card rounded-xl border border-border">
                           <div className="flex items-center gap-3">
                             <div className="w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center text-sm font-bold text-primary">
                               {h.tokens?.symbol?.charAt(0) || "?"}
@@ -353,37 +289,25 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
                               {isPositive ? "+" : ""}{pnl.toFixed(2)}%
                             </p>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                        </div>;
+                })}
+                  </div>}
               </TabsContent>
 
               {/* Orders Tab */}
               <TabsContent value="orders" className="mt-4">
-                {orders.length === 0 ? (
-                  <div className="text-center py-12 text-muted-foreground">
+                {orders.length === 0 ? <div className="text-center py-12 text-muted-foreground">
                     No open orders
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {orders.map((order) => {
-                      const price = parseFloat(String(order.price || 0));
-                      const amount = parseFloat(String(order.amount || 0));
-                      const filled = parseFloat(String(order.filled_amount || 0));
-                      const total = price * amount;
-                      const isBuy = order.side === 'buy';
-
-                      return (
-                        <div
-                          key={order.id}
-                          className="flex items-center justify-between py-3 px-3 bg-card rounded-xl border border-border"
-                        >
+                  </div> : <div className="space-y-2">
+                    {orders.map(order => {
+                  const price = parseFloat(String(order.price || 0));
+                  const amount = parseFloat(String(order.amount || 0));
+                  const filled = parseFloat(String(order.filled_amount || 0));
+                  const total = price * amount;
+                  const isBuy = order.side === 'buy';
+                  return <div key={order.id} className="flex items-center justify-between py-3 px-3 bg-card rounded-xl border border-border">
                           <div className="flex items-center gap-3">
-                            <div className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold ${
-                              isBuy ? "bg-primary/20 text-primary" : "bg-destructive/20 text-destructive"
-                            }`}>
+                            <div className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold ${isBuy ? "bg-primary/20 text-primary" : "bg-destructive/20 text-destructive"}`}>
                               {isBuy ? "B" : "S"}
                             </div>
                             <div>
@@ -402,22 +326,16 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
                             <div className="text-right">
                               <span className="text-sm font-medium text-foreground">${formatNumber(total, 2)}</span>
                               <p className="text-xs text-muted-foreground">
-                                {((filled / amount) * 100).toFixed(0)}% filled
+                                {(filled / amount * 100).toFixed(0)}% filled
                               </p>
                             </div>
-                            <button
-                              onClick={() => cancelOrder(order.id)}
-                              disabled={cancelling === order.id}
-                              className="p-2 rounded-lg bg-destructive/20 text-destructive hover:bg-destructive/30 disabled:opacity-50"
-                            >
+                            <button onClick={() => cancelOrder(order.id)} disabled={cancelling === order.id} className="p-2 rounded-lg bg-destructive/20 text-destructive hover:bg-destructive/30 disabled:opacity-50">
                               <X className="w-4 h-4" />
                             </button>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                        </div>;
+                })}
+                  </div>}
               </TabsContent>
 
               {/* History Tab */}
@@ -431,10 +349,7 @@ export const WalletPage = ({ userId, balance, onTabChange }: WalletPageProps) =>
         </div>
 
         {/* Chat/Support Button */}
-        <button className="fixed bottom-20 left-4 w-12 h-12 rounded-full bg-primary flex items-center justify-center shadow-lg z-40 lg:hidden">
-          <MessageCircle className="w-5 h-5 text-primary-foreground" />
-        </button>
+        
       </div>
-    </ScrollArea>
-  );
+    </ScrollArea>;
 };
