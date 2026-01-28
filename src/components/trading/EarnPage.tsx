@@ -557,7 +557,34 @@ const EarnPageComponent = () => {
     }
   };
 
-  // Handle timer expire (for cancelled games)
+  // Handle side change (can change even after joining during playing phase)
+  const handleSideChange = async (newSide: "heads" | "tails") => {
+    if (newSide === coinFlipSide) return;
+    
+    // If not joined, just update local state
+    if (!coinFlipJoined) {
+      setCoinFlipSide(newSide);
+      return;
+    }
+    
+    // If joined, update via backend
+    try {
+      const { data, error } = await supabase.functions.invoke('coin-flip-game', {
+        body: { action: 'change_side', side: newSide }
+      });
+      
+      if (error || data?.error) {
+        toast.error(data?.error || 'Failed to change side');
+        return;
+      }
+      
+      setCoinFlipSide(newSide);
+      loadCoinFlipStatus();
+    } catch (err) {
+      toast.error('Failed to change side');
+    }
+  };
+
   const handleTimerExpire = useCallback(() => {
     if (coinFlipGame?.status === 'waiting' && coinFlipJoined) {
       setShowCoinFlipCancelled(true);
@@ -1003,22 +1030,21 @@ const EarnPageComponent = () => {
             {coinFlipGame?.status === 'playing' ? '🎮 GAME IN PROGRESS' : 'Coin Flip Battle'}
           </div>
           <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 text-amber-400 text-xs font-bold">
-            <Coins className="w-3 h-3" />
-            ${ENTRY_FEE} Entry
+            <span className="text-lg">∞</span>
+            <DollarSign className="w-3 h-3" />
           </div>
         </div>
 
-        {/* Side Selection - Disabled if already joined */}
+        {/* Side Selection - Can change during playing phase too */}
         <div className="grid grid-cols-2 gap-3 mb-5">
           {/* BTC - HEADS */}
           <button 
-            onClick={() => !coinFlipJoined && setCoinFlipSide("heads")} 
-            disabled={coinFlipJoined} 
+            onClick={() => handleSideChange("heads")} 
             className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${
               coinFlipSide === "heads" 
                 ? "border-orange-500 bg-orange-500/20" 
                 : "border-border bg-card hover:border-orange-500/50"
-            } ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}
+            }`}
           >
             {/* BTC Logo */}
             <div 
@@ -1044,13 +1070,12 @@ const EarnPageComponent = () => {
 
           {/* ETH - TAILS */}
           <button 
-            onClick={() => !coinFlipJoined && setCoinFlipSide("tails")} 
-            disabled={coinFlipJoined} 
+            onClick={() => handleSideChange("tails")} 
             className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${
               coinFlipSide === "tails" 
                 ? "border-indigo-500 bg-indigo-500/20" 
                 : "border-border bg-card hover:border-indigo-500/50"
-            } ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}
+            }`}
           >
             {/* ETH Logo */}
             <div 
@@ -1143,14 +1168,16 @@ const EarnPageComponent = () => {
                 Leave Queue (Refund ${ENTRY_FEE})
               </Button>}
             <div className="text-center text-sm text-muted-foreground">
-              {coinFlipGame?.status === 'playing' ? '🎲 Flipping coin...' : `✅ You're in! Waiting for ${3 - coinFlipPlayerCount} more player(s)...`}
+              {coinFlipGame?.status === 'playing' 
+                ? '⚡ Select your side NOW! Auto-loss if you don\'t choose!' 
+                : `✅ You're in! Waiting for ${3 - coinFlipPlayerCount} more player(s)...`}
             </div>
           </div> : <Button 
             onClick={hasEnoughBalance ? handleJoinCoinFlip : undefined} 
             disabled={coinFlipJoining || !coinFlipSide} 
-            className="w-full font-semibold h-12 text-base rounded-lg transition-all duration-200 hover:opacity-90 disabled:opacity-50"
+            className="w-full font-semibold h-12 text-base rounded-lg transition-all duration-200 hover:brightness-110 disabled:opacity-50"
             style={{
-              background: hasEnoughBalance ? "#f59e0b" : "#a1a1aa",
+              background: hasEnoughBalance && coinFlipSide ? "#f59e0b" : "#71717a",
               color: "#18181b",
             }}
           >
