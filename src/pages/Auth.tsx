@@ -1,10 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { Lock, ArrowRight } from "lucide-react";
-import yellowRobot from "@/assets/yellow-robot.png";
 
 // Reduced stars for better performance
 const generateStars = (count: number) => {
@@ -25,6 +24,7 @@ const Auth = () => {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [robotClicks, setRobotClicks] = useState(0);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
 
   const email = emailPrefix ? `${emailPrefix}@gmail.com` : "";
@@ -159,14 +159,14 @@ const Auth = () => {
 
       {/* Content */}
       <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
-        {/* Yellow Robot - Clickable */}
+        {/* Robot (emoji) - Clickable */}
         <button 
           onClick={handleRobotClick}
           className="mb-5 relative cursor-pointer focus:outline-none active:scale-90 transition-transform"
           style={{ animation: "robotFloat 3s ease-in-out infinite" }}
           aria-label="Click the robot"
         >
-          <img src={yellowRobot} alt="Trading Robot" className="w-20 h-20 object-contain select-none" />
+          <div className="text-7xl select-none">🤖</div>
         </button>
 
         {/* Header */}
@@ -188,16 +188,23 @@ const Auth = () => {
                 Email
               </label>
               <div className="relative bg-white/[0.03] border border-white/[0.08] rounded-xl overflow-hidden focus-within:border-amber-500/40 focus-within:ring-1 focus-within:ring-amber-500/20 transition-all">
-                <div className="flex items-center h-12 px-4">
+                <div
+                  className="flex items-center h-12 px-4"
+                  onClick={() => emailInputRef.current?.focus()}
+                  role="presentation"
+                >
                   {/* Real input - fully functional */}
                   <input
                     type="text"
                     value={emailPrefix}
                     onChange={handleEmailChange}
                     placeholder="username"
-                    className="flex-1 h-full bg-transparent text-white text-base placeholder:text-white/20 focus:outline-none min-w-0"
+                    ref={emailInputRef}
+                    className="h-full bg-transparent text-white text-base placeholder:text-white/20 focus:outline-none min-w-0"
+                    style={{ width: `${Math.max(10, (emailPrefix?.length ?? 0) + 1)}ch` }}
                     required
                     autoComplete="username"
+                    spellCheck={false}
                   />
                   {/* Gmail suffix - always visible */}
                   <span className="text-base text-white/40 select-none pointer-events-none whitespace-nowrap">
