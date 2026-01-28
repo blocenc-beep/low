@@ -18,6 +18,11 @@ interface LotteryRound {
   prize_amount: number;
   prize_claimed: boolean;
 }
+
+interface TicketHolder {
+  user_id: string;
+  ticket_count: number;
+}
 interface WinnerRecord {
   round_number: number;
   pot_amount: number;
@@ -108,6 +113,7 @@ const EarnPageComponent = () => {
   const [currentRound, setCurrentRound] = useState<LotteryRound | null>(null);
   const [userTickets, setUserTickets] = useState(0);
   const [totalTickets, setTotalTickets] = useState(0);
+  const [ticketHolders, setTicketHolders] = useState<TicketHolder[]>([]);
   const [leaderboard, setLeaderboard] = useState<WinnerRecord[]>([]);
   const [buyingTicket, setBuyingTicket] = useState(false);
   const [countdown, setCountdown] = useState("");
@@ -117,6 +123,7 @@ const EarnPageComponent = () => {
   const [unclaimedPrize, setUnclaimedPrize] = useState<LotteryRound | null>(null);
   const [claiming, setClaiming] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [showTicketHolders, setShowTicketHolders] = useState(false);
   // Reward Hub state
   const [unclaimedRewards, setUnclaimedRewards] = useState<UserReward[]>([]);
   const [showCaptcha, setShowCaptcha] = useState(false);
@@ -159,7 +166,7 @@ const EarnPageComponent = () => {
   const ENTRY_FEE = 5;
   const hasEnoughBalance = userBalance >= ENTRY_FEE;
 
-  // Load lottery data
+  // Load lottery data with aggregated ticket counts
   const loadLotteryData = useCallback(async () => {
     // Get active round
     const {
@@ -167,32 +174,46 @@ const EarnPageComponent = () => {
     } = await supabase.from('lottery_rounds').select('*').eq('status', 'active').order('round_number', {
       ascending: false
     }).limit(1).maybeSingle();
+    
     if (round) {
       setCurrentRound(round as LotteryRound);
 
-      // Get total tickets for this round
-      const {
-        count
-      } = await supabase.from('lottery_tickets').select('*', {
-        count: 'exact',
-        head: true
-      }).eq('round_id', round.id);
-      setTotalTickets(count || 0);
-
-      // Get user's tickets
-      const {
-        data: {
-          session
+      // Get aggregated ticket counts per user (sum of tickets per user)
+      const { data: ticketData } = await supabase
+        .from('lottery_tickets')
+        .select('user_id, ticket_number')
+        .eq('round_id', round.id);
+      
+      if (ticketData) {
+        // Aggregate tickets per user
+        const userTicketMap = new Map<string, number>();
+        ticketData.forEach(ticket => {
+          const current = userTicketMap.get(ticket.user_id) || 0;
+          userTicketMap.set(ticket.user_id, current + 1);
+        });
+        
+        // Convert to array for display
+        const holders: TicketHolder[] = Array.from(userTicketMap.entries()).map(([user_id, ticket_count]) => ({
+          user_id,
+          ticket_count
+        })).sort((a, b) => b.ticket_count - a.ticket_count);
+        
+        setTicketHolders(holders);
+        
+        // Calculate total tickets (sum of all)
+        const total = holders.reduce((sum, h) => sum + h.ticket_count, 0);
+        setTotalTickets(total);
+        
+        // Get current user's tickets
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) {
+          const userHolder = holders.find(h => h.user_id === session.user.id);
+          setUserTickets(userHolder?.ticket_count || 0);
         }
-      } = await supabase.auth.getSession();
-      if (session) {
-        const {
-          count: userCount
-        } = await supabase.from('lottery_tickets').select('*', {
-          count: 'exact',
-          head: true
-        }).eq('round_id', round.id).eq('user_id', session.user.id);
-        setUserTickets(userCount || 0);
+      } else {
+        setTotalTickets(0);
+        setUserTickets(0);
+        setTicketHolders([]);
       }
     } else {
       // No active round - trigger creation
@@ -273,8 +294,8 @@ const EarnPageComponent = () => {
       loadLotteryData();
       if (userId) checkUnclaimedPrize(userId);
     }).subscribe();
-    const ticketsChannel = supabase.channel('lottery-tickets').on('postgres_changes', {
-      event: 'INSERT',
+    const ticketsChannel = supabase.channel('lottery-tickets-realtime').on('postgres_changes', {
+      event: '*', // Listen to INSERT, UPDATE, DELETE
       schema: 'public',
       table: 'lottery_tickets'
     }, loadLotteryData).subscribe();
@@ -964,6 +985,58 @@ const EarnPageComponent = () => {
           </div>
         </div>
 
+        {/* Quick Buy Buttons - Premium Tiers */}
+        <div className="grid grid-cols-4 gap-2 mb-4">
+          <button
+            onClick={() => setTicketAmount(5)}
+            className={`p-3 rounded-lg border-2 transition-all text-center ${
+              ticketAmount === 5 
+                ? 'border-blue-400 bg-blue-500/30' 
+                : 'border-blue-400/30 bg-blue-500/10 hover:bg-blue-500/20'
+            }`}
+          >
+            <div className="text-lg font-bold text-blue-400">5</div>
+            <div className="text-[10px] text-blue-300/70">Basic</div>
+          </button>
+          <button
+            onClick={() => setTicketAmount(10)}
+            className={`p-3 rounded-lg border-2 transition-all text-center ${
+              ticketAmount === 10 
+                ? 'border-green-400 bg-green-500/30' 
+                : 'border-green-400/30 bg-green-500/10 hover:bg-green-500/20'
+            }`}
+          >
+            <div className="text-lg font-bold text-green-400">10</div>
+            <div className="text-[10px] text-green-300/70">Standard</div>
+          </button>
+          <button
+            onClick={() => setTicketAmount(50)}
+            className={`p-3 rounded-lg border-2 transition-all text-center relative overflow-hidden ${
+              ticketAmount === 50 
+                ? 'border-amber-400 bg-gradient-to-br from-amber-500/40 to-orange-500/40' 
+                : 'border-amber-400/30 bg-gradient-to-br from-amber-500/10 to-orange-500/10 hover:from-amber-500/20 hover:to-orange-500/20'
+            }`}
+          >
+            <div className="text-lg font-bold text-amber-400">50</div>
+            <div className="text-[10px] text-amber-300/70 font-medium">Premium</div>
+            <div className="absolute top-0 right-0 w-2 h-2 bg-amber-400 rounded-bl-md"></div>
+          </button>
+          <button
+            onClick={() => setTicketAmount(100)}
+            className={`p-3 rounded-lg border-2 transition-all text-center relative overflow-hidden ${
+              ticketAmount === 100 
+                ? 'border-purple-400 bg-gradient-to-br from-purple-500/40 via-pink-500/40 to-rose-500/40 shadow-lg shadow-purple-500/30' 
+                : 'border-purple-400/30 bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-rose-500/10 hover:from-purple-500/20 hover:via-pink-500/20 hover:to-rose-500/20'
+            }`}
+          >
+            <div className="text-lg font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-rose-400 bg-clip-text text-transparent">100</div>
+            <div className="text-[10px] text-purple-300/80 font-semibold uppercase tracking-wide">VIP</div>
+            <div className="absolute top-0 right-0">
+              <Crown className="w-3 h-3 text-purple-400" />
+            </div>
+          </button>
+        </div>
+
         {/* Ticket Amount Selector */}
         <div className="bg-black/20 rounded-lg p-3 mb-4">
           <div className="flex items-center justify-between mb-2">
@@ -987,9 +1060,42 @@ const EarnPageComponent = () => {
         </div>
 
         {/* Buy Ticket Button */}
-        <Button onClick={handleBuyTickets} disabled={buyingTicket} className="w-full bg-purple-500 hover:bg-purple-600 text-white font-semibold h-12" aria-label="Buy lottery tickets">
+        <Button onClick={() => handleBuyTickets()} disabled={buyingTicket} className="w-full bg-purple-500 hover:bg-purple-600 text-white font-semibold h-12" aria-label="Buy lottery tickets">
           {buyingTicket ? "Buying..." : <><Ticket className="w-5 h-5 mr-2" />Buy {ticketAmount} Ticket{ticketAmount > 1 ? 's' : ''} - ${totalCost.toFixed(4)}</>}
         </Button>
+
+        {/* Ticket Holders Toggle */}
+        <Button variant="outline" className="w-full mt-3" onClick={() => setShowTicketHolders(!showTicketHolders)} aria-label="Toggle ticket holders">
+          <Users className="w-4 h-4 mr-2" />
+          {showTicketHolders ? 'Hide' : 'View'} Live Ticket Holders ({ticketHolders.length})
+        </Button>
+
+        {/* Ticket Holders List */}
+        {showTicketHolders && ticketHolders.length > 0 && (
+          <div className="bg-black/20 rounded-lg p-3 mt-3 max-h-40 overflow-y-auto">
+            <div className="space-y-2">
+              {ticketHolders.map((holder, index) => (
+                <div key={holder.user_id} className="flex items-center justify-between text-sm">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ${
+                      index === 0 ? 'bg-amber-500 text-black' : 
+                      index === 1 ? 'bg-gray-400 text-black' : 
+                      index === 2 ? 'bg-orange-700 text-white' : 
+                      'bg-muted text-muted-foreground'
+                    }`}>{index + 1}</span>
+                    <span className={holder.user_id === userId ? 'text-primary font-semibold' : 'text-muted-foreground'}>
+                      {holder.user_id === userId ? 'You' : `${holder.user_id.slice(0, 6)}...`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Ticket className="w-3 h-3 text-purple-400" />
+                    <span className="font-bold text-purple-400">{holder.ticket_count}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Leaderboard Button */}
         <Button variant="outline" className="w-full mt-3" onClick={() => setShowLeaderboard(!showLeaderboard)} aria-label="Toggle leaderboard">
