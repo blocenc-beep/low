@@ -1338,7 +1338,7 @@ const EarnPageComponent = () => {
                     Free
                   </span>
                 </h3>
-                <p className="text-sm text-emerald-300/70">Watch 10 ads, earn $8 💸</p>
+                
               </div>
             </div>
             <div className="text-right">
