@@ -7,19 +7,26 @@
  * 3. Maximum Slippage Control - Limit market order impact to 5%
  */
 
-// Configuration
+// ============== PRICE SAFETY CONFIGURATION ==============
+// IMPORTANT: Keep these values in sync with supabase/functions/trading-engine/index.ts
 export const PRICE_SAFETY_CONFIG = {
   // Price band deviation limit (10% from last traded price)
+  // Orders beyond this range are rejected to prevent flash crashes
   MAX_PRICE_DEVIATION: 0.10,
   
   // Maximum slippage for market orders (5%)
+  // Single order cannot move price more than this amount
   MAX_MARKET_SLIPPAGE: 0.05,
   
-  // Minimum price (prevent $0 orders)
+  // Minimum price (prevent $0 or near-zero orders)
   MIN_PRICE: 0.00000001,
   
   // Warning threshold before rejection (8%)
+  // Shows warning to user but still allows order
   WARNING_THRESHOLD: 0.08,
+  
+  // Gap threshold (2%) - used for order book density monitoring
+  GAP_THRESHOLD: 0.02,
 };
 
 export interface PriceValidationResult {

@@ -689,35 +689,42 @@ serve(async (req) => {
       
       console.log(`[MM v2] ${token.symbol} @ $${currentPrice.toFixed(8)}`);
 
-      // === LOAD MARKET STATE ===
-      let marketState: MarketState = tokenConfig.market_state || {
-        sentiment: 0,
-        sentimentMomentum: 0,
-        volatilityRegime: 'medium',
-        instantVolatility: 0.02,
-        trendDirection: 0,
-        trendStrength: 0,
-        lastLogReturn: 0,
-        meanReversion: 0,
-        supportLevel: currentPrice * 0.9,
-        resistanceLevel: currentPrice * 1.1,
-        lastTradeTimestamp: Date.now(),
-        tradeIntensity: 3,
-        circuitBreaker: {
-          isTripped: false,
-          tripReason: null,
-          tripTimestamp: null,
-          dailyPnL: 0,
-          hourlyPnL: 0,
-          lastResetDay: new Date().toISOString().split('T')[0],
-          lastResetHour: new Date().getUTCHours(),
-        },
-        lastOracleCheck: 0,
-        lastOraclePrice: null,
+      // === LOAD MARKET STATE (with proper defaults) ===
+      const defaultCircuitBreaker: CircuitBreakerState = {
+        isTripped: false,
+        tripReason: null,
+        tripTimestamp: null,
+        dailyPnL: 0,
+        hourlyPnL: 0,
+        lastResetDay: new Date().toISOString().split('T')[0],
+        lastResetHour: new Date().getUTCHours(),
+      };
+      
+      const savedState = tokenConfig.market_state || {};
+      
+      let marketState: MarketState = {
+        sentiment: savedState.sentiment ?? 0,
+        sentimentMomentum: savedState.sentimentMomentum ?? 0,
+        volatilityRegime: savedState.volatilityRegime ?? 'medium',
+        instantVolatility: savedState.instantVolatility ?? 0.02,
+        trendDirection: savedState.trendDirection ?? 0,
+        trendStrength: savedState.trendStrength ?? 0,
+        lastLogReturn: savedState.lastLogReturn ?? 0,
+        meanReversion: savedState.meanReversion ?? 0,
+        supportLevel: savedState.supportLevel ?? currentPrice * 0.9,
+        resistanceLevel: savedState.resistanceLevel ?? currentPrice * 1.1,
+        lastTradeTimestamp: savedState.lastTradeTimestamp ?? Date.now(),
+        tradeIntensity: savedState.tradeIntensity ?? 3,
+        circuitBreaker: savedState.circuitBreaker ? {
+          ...defaultCircuitBreaker,
+          ...savedState.circuitBreaker,
+        } : defaultCircuitBreaker,
+        lastOracleCheck: savedState.lastOracleCheck ?? 0,
+        lastOraclePrice: savedState.lastOraclePrice ?? null,
       };
 
       // === CHECK CIRCUIT BREAKER ===
-      if (marketState.circuitBreaker.isTripped) {
+      if (marketState.circuitBreaker?.isTripped) {
         const pauseRemaining = RISK_CONFIG.PAUSE_DURATION_MS - 
           (Date.now() - (marketState.circuitBreaker.tripTimestamp || 0));
         
