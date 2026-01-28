@@ -21,9 +21,19 @@ const VIRTUAL_BOT_IDS = new Set([
 ]);
 
 // ============== FLASH CRASH PREVENTION CONSTANTS ==============
+// Synced with src/lib/priceValidation.ts for consistent protection
 const PRICE_SAFETY = {
-  MAX_PRICE_DEVIATION: 0.10, // 10% max deviation from market
-  MAX_SLIPPAGE: 0.05, // 5% max slippage per order
+  // Price band deviation limit - reject orders beyond this from market
+  MAX_PRICE_DEVIATION: 0.10, // 10% max deviation from last traded price
+  
+  // Maximum slippage for any single match - prevents flash crashes
+  MAX_SLIPPAGE: 0.05, // 5% max price impact per order
+  
+  // Minimum price to prevent $0 or negative orders
+  MIN_PRICE: 0.00000001,
+  
+  // Gap detection - if spread > this, order book needs filling
+  GAP_THRESHOLD: 0.02, // 2% gap triggers warning
 };
 
 // ============== MARKET ORDER SIMULATION ==============
@@ -91,8 +101,17 @@ serve(async (req) => {
         .limit(100);
 
       if (!buyOrders?.length || !sellOrders?.length) {
-        console.log(`[Trade Engine v2] No matching opportunities for ${token.symbol}`);
+        console.log(`[Trade Engine v2] ${token.symbol}: No matching opportunities (buy=${buyOrders?.length || 0}, sell=${sellOrders?.length || 0})`);
         continue;
+      }
+
+      // === GAP DETECTION ===
+      const bestBid = parseFloat(String(buyOrders[0]?.price || 0));
+      const bestAsk = parseFloat(String(sellOrders[0]?.price || 0));
+      const spread = bestAsk > 0 && bestBid > 0 ? (bestAsk - bestBid) / bestBid : 0;
+      
+      if (spread > PRICE_SAFETY.GAP_THRESHOLD) {
+        console.log(`[Trade Engine v2] ${token.symbol}: Wide spread detected (${(spread * 100).toFixed(2)}%) - market maker should fill gap`);
       }
 
       // Track fill states

@@ -20,30 +20,39 @@ serve(async (req) => {
     const start = Date.now();
     console.log('[Init Trading] Tick start');
 
-    // Keep this list small + deterministic to avoid "algo fights".
-    // Order matters:
-    // 1) Market maker refreshes depth + (optional) wash trade
-    // 2) Matching engine matches any crossed orders
-    // 3) Candle generator syncs candles to the latest price (does NOT move price)
+    // ============== TRADING ENGINE PIPELINE ==============
+    // Order matters for proper market simulation:
+    // 1) Smart Market Maker: GBM price updates, dense order book, inventory management
+    // 2) Trading Engine: Match orders with flash crash protection
+    // 3) AI Traders: Human-like trading behavior (personality-based)
+    // 4) Candle Generator: Sync candles to latest price (doesn't move price)
+    //
+    // NOTE: Coin Flip runs on separate endpoint - no interference with trading
     const pipeline = [
-      'smart-market-maker',
-      'trading-engine',
-      'candle-generator',
+      'smart-market-maker',  // GBM + Gap Filling + Inventory Skewing
+      'trading-engine',       // Best Execution + Price Band Protection
+      'ai-traders',           // Human-like trading personalities
+      'candle-generator',     // OHLC candle sync
     ];
 
     const results: Record<string, any> = {};
 
     for (const funcName of pipeline) {
       const t0 = Date.now();
-      const { data, error } = await supabaseAdmin.functions.invoke(funcName, {
-        body: { source: 'init-trading' },
-      });
+      try {
+        const { data, error } = await supabaseAdmin.functions.invoke(funcName, {
+          body: { source: 'init-trading' },
+        });
 
-      if (error) {
-        console.error(`[Init Trading] ${funcName} error:`, error);
-        results[funcName] = { ok: false, error: String(error) };
-      } else {
-        results[funcName] = { ok: true, ms: Date.now() - t0, data };
+        if (error) {
+          console.error(`[Init Trading] ${funcName} error:`, error);
+          results[funcName] = { ok: false, error: String(error), ms: Date.now() - t0 };
+        } else {
+          results[funcName] = { ok: true, ms: Date.now() - t0, data };
+        }
+      } catch (funcError) {
+        console.error(`[Init Trading] ${funcName} exception:`, funcError);
+        results[funcName] = { ok: false, error: String(funcError), ms: Date.now() - t0 };
       }
     }
 
