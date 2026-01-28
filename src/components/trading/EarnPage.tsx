@@ -1010,23 +1010,71 @@ const EarnPageComponent = () => {
 
         {/* Side Selection - Disabled if already joined */}
         <div className="grid grid-cols-2 gap-3 mb-5">
-          <button onClick={() => !coinFlipJoined && setCoinFlipSide("heads")} disabled={coinFlipJoined} className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${coinFlipSide === "heads" ? "border-foreground bg-foreground/10" : "border-border bg-card hover:border-foreground/50"} ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}>
-            <Twitter className="w-10 h-10 text-foreground" />
+          {/* BTC - HEADS */}
+          <button 
+            onClick={() => !coinFlipJoined && setCoinFlipSide("heads")} 
+            disabled={coinFlipJoined} 
+            className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${
+              coinFlipSide === "heads" 
+                ? "border-orange-500 bg-orange-500/20" 
+                : "border-border bg-card hover:border-orange-500/50"
+            } ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}
+          >
+            {/* BTC Logo */}
+            <div 
+              className="w-12 h-12 rounded-full flex items-center justify-center relative"
+              style={{
+                background: "linear-gradient(135deg, #f7931a 0%, #ffb347 100%)",
+                boxShadow: coinFlipSide === "heads" ? "0 0 20px rgba(247,147,26,0.5)" : "none",
+              }}
+            >
+              <svg width="28" height="28" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M23.638 14.904c.32-2.13-1.303-3.277-3.522-4.04l.72-2.886-1.757-.438-.7 2.811c-.462-.115-.937-.224-1.408-.332l.706-2.832-1.756-.438-.72 2.885c-.382-.087-.757-.173-1.12-.264l.002-.009-2.424-.604-.467 1.877s1.303.299 1.276.317c.712.178.84.649.819 1.023l-.82 3.29c.049.012.112.03.182.057l-.185-.046-1.149 4.607c-.087.216-.308.54-.805.417.017.025-1.276-.318-1.276-.318l-.872 2.014 2.288.57c.426.106.843.218 1.255.323l-.727 2.92 1.754.437.72-2.888c.479.13.943.25 1.398.363l-.718 2.876 1.756.438.727-2.914c2.995.567 5.248.338 6.197-2.37.764-2.182-.038-3.44-1.614-4.26 1.148-.265 2.012-1.02 2.244-2.58zm-4.017 5.634c-.543 2.182-4.217.999-5.41.705l.966-3.87c1.193.298 5.01.887 4.444 3.165zm.543-5.667c-.495 1.988-3.555.978-4.546.73l.875-3.512c.991.248 4.185.709 3.67 2.782z" fill="white"/>
+              </svg>
+            </div>
             <div className="text-center">
-              <div className="font-bold text-base">HEADS</div>
-              <div className="text-xs text-muted-foreground">
-                {coinFlipGame ? `${coinFlipGame.heads_players?.length || 0} player(s)` : 'X (Twitter)'}
+              <div className="font-bold text-base" style={{ color: coinFlipSide === "heads" ? "#f7931a" : undefined }}>
+                HEADS
+              </div>
+              <div className="text-xs text-orange-400/80 font-medium">
+                {coinFlipGame ? `${coinFlipGame.heads_players?.length || 0} player(s)` : 'Bitcoin'}
               </div>
             </div>
           </button>
-          <button onClick={() => !coinFlipJoined && setCoinFlipSide("tails")} disabled={coinFlipJoined} className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${coinFlipSide === "tails" ? "border-cyan-500 bg-cyan-500/20" : "border-border bg-card hover:border-cyan-500/50"} ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}>
-            <div className="w-10 h-10 rounded-full bg-cyan-500 flex items-center justify-center">
-              <Send className="w-6 h-6 text-white" />
+
+          {/* ETH - TAILS */}
+          <button 
+            onClick={() => !coinFlipJoined && setCoinFlipSide("tails")} 
+            disabled={coinFlipJoined} 
+            className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${
+              coinFlipSide === "tails" 
+                ? "border-indigo-500 bg-indigo-500/20" 
+                : "border-border bg-card hover:border-indigo-500/50"
+            } ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}
+          >
+            {/* ETH Logo */}
+            <div 
+              className="w-12 h-12 rounded-full flex items-center justify-center relative"
+              style={{
+                background: "linear-gradient(135deg, #627eea 0%, #8c9eff 100%)",
+                boxShadow: coinFlipSide === "tails" ? "0 0 20px rgba(98,126,234,0.5)" : "none",
+              }}
+            >
+              <svg width="20" height="32" viewBox="0 0 256 417" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M127.961 0l-2.795 9.5v275.668l2.795 2.79 127.962-75.638L127.961 0z" fill="rgba(255,255,255,0.6)"/>
+                <path d="M127.962 0L0 212.32l127.962 75.639V154.158V0z" fill="white"/>
+                <path d="M127.961 312.187l-1.575 1.92v98.199l1.575 4.601 128.038-180.32-127.038 75.6z" fill="rgba(255,255,255,0.6)"/>
+                <path d="M127.962 416.905v-104.72L0 236.585l127.962 180.32z" fill="white"/>
+                <path d="M127.961 287.958l127.96-75.637-127.96-58.162v133.799z" fill="rgba(255,255,255,0.3)"/>
+                <path d="M0 212.32l127.96 75.638V154.158L0 212.32z" fill="rgba(255,255,255,0.6)"/>
+              </svg>
             </div>
             <div className="text-center">
-              <div className="font-bold text-base">TAILS</div>
-              <div className="text-xs text-muted-foreground">
-                {coinFlipGame ? `${coinFlipGame.tails_players?.length || 0} player(s)` : 'Telegram'}
+              <div className="font-bold text-base" style={{ color: coinFlipSide === "tails" ? "#627eea" : undefined }}>
+                TAILS
+              </div>
+              <div className="text-xs text-indigo-400/80 font-medium">
+                {coinFlipGame ? `${coinFlipGame.tails_players?.length || 0} player(s)` : 'Ethereum'}
               </div>
             </div>
           </button>
