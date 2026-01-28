@@ -1,11 +1,12 @@
-import { useState, useEffect, useCallback, memo } from "react";
-import { Ticket, Gift, Clock, Play, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, TrendingUp, TrendingDown, Users, Check, Coins, Twitter, Send } from "lucide-react";
+import { useState, useEffect, useCallback, memo, useRef } from "react";
+import { Ticket, Gift, Clock, Play, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, TrendingUp, TrendingDown, Users, Check, Coins, Twitter, Send, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
+
 interface LotteryRound {
   id: string;
   round_number: number;
@@ -45,31 +46,67 @@ interface PredictionRound {
   down_pot: number;
   status: string;
 }
-// Coin Flip Timer Component
-const CoinFlipTimer = memo(() => {
-  const [timeLeft, setTimeLeft] = useState(30);
+
+// Coin Flip Game Types
+interface CoinFlipGame {
+  id: string;
+  status: string;
+  entry_fee: number;
+  total_pot: number;
+  winner_side: string | null;
+  heads_players: string[];
+  tails_players: string[];
+  matching_deadline: string | null;
+  game_deadline: string | null;
+  winner_ids: string[];
+  loser_ids: string[];
+}
+
+// Game Phase Timer Component
+const GamePhaseTimer = memo(({ deadline, isGamePhase, onExpire }: { 
+  deadline: string | null; 
+  isGamePhase: boolean;
+  onExpire?: () => void;
+}) => {
+  const [timeLeft, setTimeLeft] = useState(0);
+  const expiredRef = useRef(false);
   
   useEffect(() => {
-    const interval = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) return 30;
-        return prev - 1;
-      });
-    }, 1000);
+    if (!deadline) {
+      setTimeLeft(isGamePhase ? 30 : 60);
+      return;
+    }
+
+    expiredRef.current = false;
+
+    const updateTimer = () => {
+      const now = new Date().getTime();
+      const end = new Date(deadline).getTime();
+      const diff = Math.max(0, Math.floor((end - now) / 1000));
+      setTimeLeft(diff);
+
+      if (diff === 0 && !expiredRef.current) {
+        expiredRef.current = true;
+        onExpire?.();
+      }
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [deadline, isGamePhase, onExpire]);
 
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
 
   return (
-    <div className="text-2xl font-bold text-amber-500 font-mono">
+    <div className={`text-3xl font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : 'text-amber-500'}`}>
       {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
     </div>
   );
 });
 
-CoinFlipTimer.displayName = 'CoinFlipTimer';
+GamePhaseTimer.displayName = 'GamePhaseTimer';
 
 const EarnPageComponent = () => {
   const [watchingAd, setWatchingAd] = useState(false);
@@ -106,13 +143,18 @@ const EarnPageComponent = () => {
     amount: number;
   } | null>(null);
 
-  // Coin Flip state
+  // Coin Flip Multiplayer state
   const [coinFlipSide, setCoinFlipSide] = useState<"heads" | "tails" | null>(null);
-  const [coinFlipBet, setCoinFlipBet] = useState("1.00");
-  const [coinFlipPlaying, setCoinFlipPlaying] = useState(false);
-  const [coinFlipResult, setCoinFlipResult] = useState<"heads" | "tails" | null>(null);
+  const [coinFlipGame, setCoinFlipGame] = useState<CoinFlipGame | null>(null);
+  const [coinFlipPlayerCount, setCoinFlipPlayerCount] = useState(0);
+  const [coinFlipJoined, setCoinFlipJoined] = useState(false);
+  const [coinFlipJoining, setCoinFlipJoining] = useState(false);
+  const [showCoinFlipCancelled, setShowCoinFlipCancelled] = useState(false);
   const [showCoinFlipResult, setShowCoinFlipResult] = useState(false);
   const [coinFlipWon, setCoinFlipWon] = useState(false);
+  const [coinFlipWinAmount, setCoinFlipWinAmount] = useState(0);
+
+  const ENTRY_FEE = 5;
 
   // Load lottery data
   const loadLotteryData = useCallback(async () => {
@@ -375,8 +417,50 @@ const EarnPageComponent = () => {
     setPlacingPrediction(false);
   };
 
-  // Coin Flip handler
-  const handleCoinFlip = async () => {
+  // Load Coin Flip Game Status
+  const loadCoinFlipStatus = useCallback(async () => {
+    if (!userId) return;
+
+    try {
+      const { data, error } = await supabase.functions.invoke('coin-flip-game', {
+        body: { action: 'get_status' }
+      });
+
+      if (error) {
+        console.error('Coin flip status error:', error);
+        return;
+      }
+
+      if (data?.game) {
+        setCoinFlipGame(data.game);
+        setCoinFlipPlayerCount(data.playerCount || 0);
+        setCoinFlipJoined(!!data.userEntry);
+        if (data.userEntry) {
+          setCoinFlipSide(data.userEntry.side);
+        }
+
+        // Check if game completed and user was in it
+        if (data.game.status === 'completed' && data.userEntry) {
+          const won = data.game.winner_ids?.includes(userId);
+          setCoinFlipWon(won);
+          if (won) {
+            const payout = data.game.total_pot - 1; // Minus $1 fee
+            setCoinFlipWinAmount(payout / data.game.winner_ids.length);
+          }
+          setShowCoinFlipResult(true);
+        }
+      } else {
+        setCoinFlipGame(null);
+        setCoinFlipPlayerCount(0);
+        setCoinFlipJoined(false);
+      }
+    } catch (err) {
+      console.error('Load coin flip status error:', err);
+    }
+  }, [userId]);
+
+  // Join Coin Flip Game
+  const handleJoinCoinFlip = async () => {
     if (!userId) {
       toast.error("Please login to play");
       return;
@@ -385,61 +469,101 @@ const EarnPageComponent = () => {
       toast.error("Please choose HEADS or TAILS");
       return;
     }
-    const bet = parseFloat(coinFlipBet);
-    if (!bet || bet < 0.1) {
-      toast.error("Minimum bet is $0.1");
-      return;
-    }
-    if (bet > 100) {
-      toast.error("Maximum bet is $100");
-      return;
-    }
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('balance')
-      .eq('id', userId)
-      .single();
+    setCoinFlipJoining(true);
 
-    if (!profile || parseFloat(String(profile.balance)) < bet) {
-      toast.error("Insufficient balance");
-      return;
-    }
+    try {
+      const { data, error } = await supabase.functions.invoke('coin-flip-game', {
+        body: { action: 'join', side: coinFlipSide }
+      });
 
-    setCoinFlipPlaying(true);
-    
-    // Simulate coin flip (50/50 chance)
-    const result: "heads" | "tails" = Math.random() < 0.5 ? "heads" : "tails";
-    const won = result === coinFlipSide;
-    
-    // Deduct bet first
-    let newBalance = parseFloat(String(profile.balance)) - bet;
-    
-    // If won, add winnings (1.96x payout - 4% house edge)
-    if (won) {
-      const winnings = bet * 1.96;
-      newBalance += winnings;
-    }
-
-    await supabase
-      .from('profiles')
-      .update({ balance: newBalance })
-      .eq('id', userId);
-
-    // Show result after animation delay
-    setTimeout(() => {
-      setCoinFlipResult(result);
-      setCoinFlipWon(won);
-      setShowCoinFlipResult(true);
-      setCoinFlipPlaying(false);
-      
-      if (won) {
-        toast.success(`🎉 You won $${(bet * 0.96).toFixed(2)}!`);
-      } else {
-        toast.error(`❌ You lost $${bet.toFixed(2)}`);
+      if (error) {
+        toast.error(error.message || 'Failed to join game');
+        setCoinFlipJoining(false);
+        return;
       }
-    }, 1500);
+
+      if (data?.error) {
+        toast.error(data.error);
+        setCoinFlipJoining(false);
+        return;
+      }
+
+      toast.success(`Joined game! Waiting for ${3 - (data.playerCount || 1)} more player(s)...`);
+      setCoinFlipJoined(true);
+      setCoinFlipPlayerCount(data.playerCount || 1);
+      loadCoinFlipStatus();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to join game');
+    }
+
+    setCoinFlipJoining(false);
   };
+
+  // Leave Coin Flip Queue
+  const handleLeaveCoinFlip = async () => {
+    if (!userId) return;
+
+    try {
+      const { data, error } = await supabase.functions.invoke('coin-flip-game', {
+        body: { action: 'leave' }
+      });
+
+      if (error) {
+        toast.error(error.message || 'Failed to leave game');
+        return;
+      }
+
+      toast.success('Left game, balance refunded!');
+      setCoinFlipJoined(false);
+      setCoinFlipSide(null);
+      loadCoinFlipStatus();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to leave game');
+    }
+  };
+
+  // Handle timer expire (for cancelled games)
+  const handleTimerExpire = useCallback(() => {
+    if (coinFlipGame?.status === 'waiting' && coinFlipJoined) {
+      setShowCoinFlipCancelled(true);
+      loadCoinFlipStatus();
+    }
+  }, [coinFlipGame, coinFlipJoined, loadCoinFlipStatus]);
+
+  // Subscribe to coin flip realtime updates
+  useEffect(() => {
+    if (!userId) return;
+
+    loadCoinFlipStatus();
+
+    const gamesChannel = supabase
+      .channel('coin-flip-games')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'coin_flip_games'
+      }, () => {
+        loadCoinFlipStatus();
+      })
+      .subscribe();
+
+    const entriesChannel = supabase
+      .channel('coin-flip-entries')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'coin_flip_entries'
+      }, () => {
+        loadCoinFlipStatus();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(gamesChannel);
+      supabase.removeChannel(entriesChannel);
+    };
+  }, [userId, loadCoinFlipStatus]);
 
   // Update countdown timers
   useEffect(() => {
@@ -795,165 +919,195 @@ const EarnPageComponent = () => {
           </div>
         </div>}
 
-      {/* Coin Flip Game - AFTER Lottery */}
+      {/* Coin Flip Game - Multiplayer */}
       <div className="bg-card rounded-xl p-4 border border-border mb-4">
         {/* Header */}
-        <div className="text-sm text-muted-foreground uppercase tracking-widest font-semibold mb-4">Choose Your Side</div>
-        
-        {/* Side Selection */}
-        <div className="grid grid-cols-2 gap-3 mb-6">
+        <div className="flex items-center justify-between mb-4">
+          <div className="text-sm text-muted-foreground uppercase tracking-widest font-semibold">
+            {coinFlipGame?.status === 'playing' ? '🎮 GAME IN PROGRESS' : 'Coin Flip Battle'}
+          </div>
+          <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 text-amber-400 text-xs font-bold">
+            <Coins className="w-3 h-3" />
+            ${ENTRY_FEE} Entry
+          </div>
+        </div>
+
+        {/* Side Selection - Disabled if already joined */}
+        <div className="grid grid-cols-2 gap-3 mb-5">
           <button
-            onClick={() => setCoinFlipSide("heads")}
+            onClick={() => !coinFlipJoined && setCoinFlipSide("heads")}
+            disabled={coinFlipJoined}
             className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${
               coinFlipSide === "heads" 
                 ? "border-foreground bg-foreground/10" 
                 : "border-border bg-card hover:border-foreground/50"
-            }`}
+            } ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}
           >
             <Twitter className="w-10 h-10 text-foreground" />
             <div className="text-center">
               <div className="font-bold text-base">HEADS</div>
-              <div className="text-xs text-muted-foreground">X (Twitter)</div>
+              <div className="text-xs text-muted-foreground">
+                {coinFlipGame ? `${coinFlipGame.heads_players?.length || 0} player(s)` : 'X (Twitter)'}
+              </div>
             </div>
           </button>
           <button
-            onClick={() => setCoinFlipSide("tails")}
+            onClick={() => !coinFlipJoined && setCoinFlipSide("tails")}
+            disabled={coinFlipJoined}
             className={`p-5 rounded-xl border-2 transition-all flex flex-col items-center gap-3 ${
               coinFlipSide === "tails" 
                 ? "border-cyan-500 bg-cyan-500/20" 
                 : "border-border bg-card hover:border-cyan-500/50"
-            }`}
+            } ${coinFlipJoined ? 'opacity-60 cursor-not-allowed' : ''}`}
           >
             <div className="w-10 h-10 rounded-full bg-cyan-500 flex items-center justify-center">
               <Send className="w-6 h-6 text-white" />
             </div>
             <div className="text-center">
               <div className="font-bold text-base">TAILS</div>
-              <div className="text-xs text-muted-foreground">Telegram</div>
+              <div className="text-xs text-muted-foreground">
+                {coinFlipGame ? `${coinFlipGame.tails_players?.length || 0} player(s)` : 'Telegram'}
+              </div>
             </div>
           </button>
         </div>
 
-        {/* Game Stats - Players & Timer */}
+        {/* Game Stats */}
         <div className="grid grid-cols-2 gap-3 mb-4">
-          {/* Players Online */}
-          <div className="bg-card border border-border rounded-xl p-4">
+          {/* Players in Queue */}
+          <div className={`border rounded-xl p-4 ${coinFlipGame?.status === 'playing' ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-border'}`}>
             <div className="flex items-center gap-2 mb-2">
               <Users className="w-4 h-4 text-primary" />
-              <span className="text-xs text-muted-foreground">Players Online</span>
+              <span className="text-xs text-muted-foreground">Players</span>
             </div>
-            <div className="text-2xl font-bold text-foreground">
-              {Math.floor(Math.random() * 50) + 127}
+            <div className="text-3xl font-bold text-foreground">
+              {coinFlipPlayerCount}/3
             </div>
             <div className="flex items-center gap-1 mt-1">
-              <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-              <span className="text-xs text-muted-foreground">Live</span>
+              <div className={`w-2 h-2 rounded-full ${coinFlipPlayerCount > 0 ? 'bg-green-500' : 'bg-muted'} animate-pulse`} />
+              <span className="text-xs text-muted-foreground">
+                {coinFlipPlayerCount === 3 ? 'Game Starting!' : coinFlipPlayerCount > 0 ? 'Waiting...' : 'Queue Empty'}
+              </span>
             </div>
           </div>
 
-          {/* Round Timer */}
-          <div className="bg-card border border-border rounded-xl p-4">
+          {/* Timer */}
+          <div className={`border rounded-xl p-4 ${coinFlipGame?.status === 'playing' ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-border'}`}>
             <div className="flex items-center gap-2 mb-2">
-              <Timer className="w-4 h-4 text-amber-500" />
-              <span className="text-xs text-muted-foreground">Next Round</span>
+              <Timer className={`w-4 h-4 ${coinFlipGame?.status === 'playing' ? 'text-red-500' : 'text-amber-500'}`} />
+              <span className="text-xs text-muted-foreground">
+                {coinFlipGame?.status === 'playing' ? 'FLIP IN' : 'Time Left'}
+              </span>
             </div>
-            <CoinFlipTimer />
-            <div className="text-xs text-muted-foreground mt-1">Auto refresh</div>
-          </div>
-        </div>
-
-        {/* Bet Amount Input */}
-        <div className="mb-4">
-          <div className="text-sm text-muted-foreground mb-2">Bet Amount (USDT)</div>
-          <div className="relative">
-            <Input 
-              type="number"
-              value={coinFlipBet}
-              onChange={(e) => setCoinFlipBet(e.target.value)}
-              className="text-xl font-bold bg-card border-border h-14 pr-16"
-              step="0.1"
-              min="0.1"
-              max="100"
-              placeholder="1.00"
+            <GamePhaseTimer 
+              deadline={coinFlipGame?.status === 'playing' 
+                ? coinFlipGame.game_deadline 
+                : coinFlipGame?.matching_deadline || null}
+              isGamePhase={coinFlipGame?.status === 'playing'}
+              onExpire={handleTimerExpire}
             />
-            <button
-              onClick={async () => {
-                if (!userId) return;
-                const { data: profile } = await supabase
-                  .from('profiles')
-                  .select('balance')
-                  .eq('id', userId)
-                  .single();
-                if (profile) {
-                  const maxBet = Math.min(parseFloat(String(profile.balance)), 100);
-                  setCoinFlipBet(maxBet.toFixed(2));
-                }
-              }}
-              className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg bg-primary/20 text-primary text-xs font-bold hover:bg-primary/30 transition-colors"
-            >
-              MAX
-            </button>
-          </div>
-        </div>
-
-        {/* Potential Win Display */}
-        <div className="border-t border-border pt-4 mb-4 space-y-2">
-          <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">Potential Win:</span>
-            <span className="text-success font-semibold">+${(parseFloat(coinFlipBet || "0") * 0.96).toFixed(2)}</span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">Total Payout:</span>
-            <span className="text-foreground font-bold">${(parseFloat(coinFlipBet || "0") * 1.96).toFixed(2)}</span>
-          </div>
-        </div>
-
-        {/* Play Button */}
-        <Button 
-          onClick={handleCoinFlip} 
-          disabled={coinFlipPlaying || !coinFlipSide}
-          className="w-full bg-amber-700 hover:bg-amber-800 text-white font-semibold h-14 text-base"
-        >
-          {coinFlipPlaying ? (
-            <div className="flex items-center gap-2">
-              <Coins className="w-5 h-5 animate-spin" />
-              Flipping...
+            <div className="text-xs text-muted-foreground mt-1">
+              {coinFlipGame?.status === 'playing' ? 'Result soon!' : 'Finding players'}
             </div>
-          ) : (
-            <>
-              <Coins className="w-5 h-5 mr-2" />
-              TRY LUCK
-            </>
-          )}
-        </Button>
+          </div>
+        </div>
+
+        {/* Entry Info */}
+        <div className="border border-border rounded-xl p-4 mb-4 bg-secondary/20">
+          <div className="grid grid-cols-3 gap-3 text-center">
+            <div>
+              <div className="text-xs text-muted-foreground mb-1">Entry Fee</div>
+              <div className="text-lg font-bold text-foreground">${ENTRY_FEE}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground mb-1">Total Pot</div>
+              <div className="text-lg font-bold text-amber-400">${coinFlipGame?.total_pot || 0}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground mb-1">Platform Fee</div>
+              <div className="text-lg font-bold text-muted-foreground">$1</div>
+            </div>
+          </div>
+          <div className="text-center mt-3 pt-3 border-t border-border">
+            <div className="text-xs text-muted-foreground mb-1">Win Payout (2 winners)</div>
+            <div className="text-2xl font-bold text-green-400">$7 each</div>
+          </div>
+        </div>
+
+        {/* Action Button */}
+        {coinFlipJoined ? (
+          <div className="space-y-3">
+            {coinFlipGame?.status !== 'playing' && (
+              <Button 
+                onClick={handleLeaveCoinFlip}
+                variant="outline"
+                className="w-full h-12 border-red-500/50 text-red-400 hover:bg-red-500/10"
+              >
+                <AlertCircle className="w-4 h-4 mr-2" />
+                Leave Queue (Refund ${ENTRY_FEE})
+              </Button>
+            )}
+            <div className="text-center text-sm text-muted-foreground">
+              {coinFlipGame?.status === 'playing' 
+                ? '🎲 Flipping coin...' 
+                : `✅ You're in! Waiting for ${3 - coinFlipPlayerCount} more player(s)...`}
+            </div>
+          </div>
+        ) : (
+          <Button 
+            onClick={handleJoinCoinFlip} 
+            disabled={coinFlipJoining || !coinFlipSide}
+            className="w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-bold h-14 text-base"
+          >
+            {coinFlipJoining ? (
+              <div className="flex items-center gap-2">
+                <Loader2 className="w-5 h-5 animate-spin" />
+                Joining...
+              </div>
+            ) : (
+              <>
+                <Coins className="w-5 h-5 mr-2" />
+                JOIN GAME (${ENTRY_FEE})
+              </>
+            )}
+          </Button>
+        )}
       </div>
 
       {/* Coin Flip Result Dialog */}
       <Dialog open={showCoinFlipResult} onOpenChange={setShowCoinFlipResult}>
-        <DialogContent className={`max-w-sm text-center ${coinFlipWon ? 'border-success/50' : 'border-danger/50'}`}>
+        <DialogContent className={`max-w-sm text-center ${coinFlipWon ? 'border-green-500/50' : 'border-red-500/50'}`}>
           <div className="py-6">
             <div className="flex justify-center mb-4">
-              {coinFlipResult === "heads" ? (
-                <div className="w-20 h-20 rounded-full bg-foreground/10 flex items-center justify-center">
-                  <Twitter className="w-10 h-10 text-foreground" />
+              {coinFlipWon ? (
+                <div className="w-24 h-24 rounded-full bg-green-500/20 flex items-center justify-center">
+                  <PartyPopper className="w-12 h-12 text-green-400" />
                 </div>
               ) : (
-                <div className="w-20 h-20 rounded-full bg-cyan-500 flex items-center justify-center">
-                  <Send className="w-10 h-10 text-white" />
+                <div className="w-24 h-24 rounded-full bg-red-500/20 flex items-center justify-center">
+                  <AlertCircle className="w-12 h-12 text-red-400" />
                 </div>
               )}
             </div>
-            <h2 className={`text-2xl font-bold mb-2 ${coinFlipWon ? 'text-success' : 'text-danger'}`}>
+            <h2 className={`text-2xl font-bold mb-2 ${coinFlipWon ? 'text-green-400' : 'text-red-400'}`}>
               {coinFlipWon ? '🎉 You Won!' : '❌ You Lost'}
             </h2>
             <p className="text-muted-foreground mb-4">
-              The coin landed on <span className="font-bold text-foreground uppercase">{coinFlipResult}</span>
+              The winning side was <span className="font-bold text-foreground uppercase">{coinFlipGame?.winner_side}</span>
             </p>
             {coinFlipWon && (
-              <div className="bg-success/20 rounded-xl p-4 mb-4">
+              <div className="bg-green-500/20 rounded-xl p-4 mb-4">
                 <div className="text-sm text-muted-foreground mb-1">Your Winnings</div>
-                <div className="text-3xl font-bold text-success">
-                  +${(parseFloat(coinFlipBet) * 0.96).toFixed(2)}
+                <div className="text-3xl font-bold text-green-400">
+                  +${coinFlipWinAmount.toFixed(2)}
+                </div>
+              </div>
+            )}
+            {!coinFlipWon && (
+              <div className="bg-red-500/20 rounded-xl p-4 mb-4">
+                <div className="text-sm text-muted-foreground mb-1">You Lost</div>
+                <div className="text-3xl font-bold text-red-400">
+                  -${ENTRY_FEE}
                 </div>
               </div>
             )}
@@ -961,11 +1115,41 @@ const EarnPageComponent = () => {
               onClick={() => {
                 setShowCoinFlipResult(false);
                 setCoinFlipSide(null);
-                setCoinFlipResult(null);
+                setCoinFlipJoined(false);
+                loadCoinFlipStatus();
               }} 
               className="w-full"
             >
               Play Again
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Game Cancelled Dialog */}
+      <Dialog open={showCoinFlipCancelled} onOpenChange={setShowCoinFlipCancelled}>
+        <DialogContent className="max-w-sm text-center border-amber-500/50">
+          <div className="py-6">
+            <div className="flex justify-center mb-4">
+              <div className="w-20 h-20 rounded-full bg-amber-500/20 flex items-center justify-center">
+                <Clock className="w-10 h-10 text-amber-400" />
+              </div>
+            </div>
+            <h2 className="text-2xl font-bold mb-2 text-amber-400">
+              Game Cancelled
+            </h2>
+            <p className="text-muted-foreground mb-4">
+              Not enough players joined in time. Your ${ENTRY_FEE} will be refunded shortly.
+            </p>
+            <Button 
+              onClick={() => {
+                setShowCoinFlipCancelled(false);
+                setCoinFlipSide(null);
+                setCoinFlipJoined(false);
+              }} 
+              className="w-full"
+            >
+              OK
             </Button>
           </div>
         </DialogContent>

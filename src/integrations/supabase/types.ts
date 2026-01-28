@@ -139,6 +139,95 @@ export type Database = {
         }
         Relationships: []
       }
+      coin_flip_entries: {
+        Row: {
+          created_at: string
+          entry_fee: number
+          game_id: string | null
+          id: string
+          payout: number | null
+          side: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          entry_fee?: number
+          game_id?: string | null
+          id?: string
+          payout?: number | null
+          side: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          entry_fee?: number
+          game_id?: string | null
+          id?: string
+          payout?: number | null
+          side?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coin_flip_entries_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "coin_flip_games"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      coin_flip_games: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          entry_fee: number
+          game_deadline: string | null
+          heads_players: string[] | null
+          id: string
+          loser_ids: string[] | null
+          matching_deadline: string | null
+          status: string
+          tails_players: string[] | null
+          total_pot: number
+          winner_ids: string[] | null
+          winner_side: string | null
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          entry_fee?: number
+          game_deadline?: string | null
+          heads_players?: string[] | null
+          id?: string
+          loser_ids?: string[] | null
+          matching_deadline?: string | null
+          status?: string
+          tails_players?: string[] | null
+          total_pot?: number
+          winner_ids?: string[] | null
+          winner_side?: string | null
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          entry_fee?: number
+          game_deadline?: string | null
+          heads_players?: string[] | null
+          id?: string
+          loser_ids?: string[] | null
+          matching_deadline?: string | null
+          status?: string
+          tails_players?: string[] | null
+          total_pot?: number
+          winner_ids?: string[] | null
+          winner_side?: string | null
+        }
+        Relationships: []
+      }
       holdings: {
         Row: {
           amount: number
