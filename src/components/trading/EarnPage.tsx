@@ -163,6 +163,7 @@ const EarnPageComponent = () => {
     gamesPlayed: 0
   });
   const [userBalance, setUserBalance] = useState(0);
+  const [showTicketsModal, setShowTicketsModal] = useState(false);
   const ENTRY_FEE = 5;
   const hasEnoughBalance = userBalance >= ENTRY_FEE;
 
@@ -986,7 +987,10 @@ const EarnPageComponent = () => {
             <div className="text-lg font-bold">{totalTickets}</div>
             <div className="text-xs text-muted-foreground">Total Tickets</div>
           </div>
-          <div className="bg-black/20 rounded-lg p-2">
+          <div 
+            className="bg-black/20 rounded-lg p-2 cursor-pointer hover:bg-primary/20 hover:border-primary/50 border border-transparent transition-all active:scale-95"
+            onClick={() => setShowTicketsModal(true)}
+          >
             <div className="text-lg font-bold text-primary">{userTickets}</div>
             <div className="text-xs text-muted-foreground">Your Tickets</div>
           </div>
@@ -1382,7 +1386,115 @@ const EarnPageComponent = () => {
         </DialogContent>
       </Dialog>
 
-      {/* $RAIN Card - Premium Redesign with Fill Effect */}
+      {/* Your Tickets Modal */}
+      <Dialog open={showTicketsModal} onOpenChange={setShowTicketsModal}>
+        <DialogContent className="max-w-sm border-purple-500/50 bg-gradient-to-b from-purple-900/90 to-background p-0 overflow-hidden">
+          <div className="relative">
+            {/* Header with glow effect */}
+            <div className="relative p-6 pb-4 text-center">
+              <div className="absolute inset-0 bg-gradient-to-b from-purple-500/20 to-transparent" />
+              <div className="relative">
+                <div className="flex justify-center mb-4">
+                  <div className="relative">
+                    <div className="w-20 h-20 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-purple-500/50 animate-pulse">
+                      <Ticket className="w-10 h-10 text-white" />
+                    </div>
+                    {userTickets > 0 && (
+                      <div className="absolute -top-1 -right-1 w-8 h-8 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 flex items-center justify-center text-black font-bold text-sm shadow-lg">
+                        {userTickets}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <h2 className="text-2xl font-bold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent mb-1">
+                  Your Tickets
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Round #{currentRound?.round_number || 1}
+                </p>
+              </div>
+            </div>
+
+            {/* Tickets Info */}
+            <div className="px-6 pb-6">
+              {userTickets === 0 ? (
+                <div className="text-center py-6">
+                  <div className="text-6xl mb-4">🎟️</div>
+                  <p className="text-muted-foreground mb-2">You don't have any tickets yet</p>
+                  <p className="text-xs text-muted-foreground">Buy tickets to increase your winning chances!</p>
+                </div>
+              ) : (
+                <>
+                  {/* Ticket Visual Grid */}
+                  <div className="bg-black/30 rounded-xl p-4 mb-4">
+                    <div className="flex flex-wrap gap-2 justify-center max-h-32 overflow-y-auto">
+                      {Array.from({ length: Math.min(userTickets, 50) }).map((_, i) => (
+                        <div 
+                          key={i} 
+                          className="w-8 h-10 rounded-md bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-[10px] font-bold text-white shadow-md hover:scale-110 transition-transform cursor-default"
+                          style={{ animationDelay: `${i * 50}ms` }}
+                        >
+                          <Ticket className="w-4 h-4" />
+                        </div>
+                      ))}
+                      {userTickets > 50 && (
+                        <div className="w-8 h-10 rounded-md bg-muted flex items-center justify-center text-xs font-bold text-muted-foreground">
+                          +{userTickets - 50}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Stats Cards */}
+                  <div className="grid grid-cols-2 gap-3 mb-4">
+                    <div className="bg-black/20 rounded-lg p-3 text-center border border-purple-500/20">
+                      <div className="text-2xl font-bold text-purple-400">{userTickets}</div>
+                      <div className="text-xs text-muted-foreground">Your Tickets</div>
+                    </div>
+                    <div className="bg-black/20 rounded-lg p-3 text-center border border-green-500/20">
+                      <div className="text-2xl font-bold text-green-400">{winChance}%</div>
+                      <div className="text-xs text-muted-foreground">Win Chance</div>
+                    </div>
+                  </div>
+
+                  {/* Win Chance Info */}
+                  <div className="bg-gradient-to-r from-amber-500/10 to-orange-500/10 border border-amber-500/30 rounded-lg p-3 mb-4">
+                    <div className="flex items-start gap-2">
+                      <Trophy className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-sm font-medium text-amber-400">More tickets = Higher chances!</p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Each ticket increases your probability of winning. Buy more to boost your odds!
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Position in Leaderboard */}
+                  {ticketHolders.length > 0 && (
+                    <div className="bg-black/20 rounded-lg p-3 border border-muted/20">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-muted-foreground">Your Position</span>
+                        <span className="font-bold text-primary">
+                          #{ticketHolders.findIndex(h => h.user_id === userId) + 1} of {ticketHolders.length}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <Button 
+                onClick={() => setShowTicketsModal(false)} 
+                className="w-full mt-4 bg-purple-500 hover:bg-purple-600"
+              >
+                {userTickets === 0 ? 'Buy Tickets' : 'Close'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <div className="relative overflow-hidden rounded-2xl p-5 mb-4" style={{
         background: "linear-gradient(180deg, #0f172a 0%, #1e293b 100%)",
         border: "1px solid rgba(16,185,129,0.3)",
