@@ -1064,13 +1064,13 @@ const EarnPageComponent = () => {
               <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setTicketAmount(Math.max(1, ticketAmount - 1))} disabled={ticketAmount <= 1} aria-label="Decrease ticket amount">
                 <Minus className="w-4 h-4" />
               </Button>
-              <Input type="number" value={ticketAmount} onChange={e => setTicketAmount(Math.max(1, Math.min(100, parseInt(e.target.value) || 1)))} className="text-center font-bold text-lg h-10" min={1} max={100} />
-              <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setTicketAmount(Math.min(100, ticketAmount + 1))} aria-label="Increase ticket amount">
+              <Input type="number" value={ticketAmount} onChange={e => setTicketAmount(Math.max(1, parseInt(e.target.value) || 1))} className="text-center font-bold text-lg h-10" min={1} />
+              <Button variant="outline" size="icon" className="h-10 w-10" onClick={() => setTicketAmount(ticketAmount + 1)} aria-label="Increase ticket amount">
                 <Plus className="w-4 h-4" />
               </Button>
             </div>
             <div className="text-right min-w-[100px]">
-              <div className="text-xl font-bold text-white font-mono">{totalCost.toFixed(4)}</div>
+              <div className="text-xl font-bold text-white font-mono">${totalCost.toFixed(2)}</div>
             </div>
           </div>
         </div>
