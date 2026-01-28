@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo, useRef, memo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowUp, ArrowDown, RefreshCw } from "lucide-react";
+import { ArrowUp, ArrowDown, ArrowLeftRight } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 
 interface Order {
@@ -283,12 +283,12 @@ const OrderBookComponent = ({
           <span>Price</span>
           <button 
             onClick={toggleAmountTotal}
-            className="text-right flex items-center justify-end gap-1 hover:text-foreground transition-colors"
+            className="text-right flex items-center justify-end gap-1"
           >
-            <span className={showTotal ? "text-muted-foreground" : "text-primary"}>
+            <span className="text-muted-foreground">
               {showTotal ? "Total" : "Amount"}
             </span>
-            <RefreshCw className="w-3 h-3" />
+            <ArrowLeftRight className="w-3 h-3 text-muted-foreground" />
           </button>
         </div>
       </div>
