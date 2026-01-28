@@ -934,30 +934,6 @@ const EarnPageComponent = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Reward Hub Card */}
-      {unclaimedRewards.length > 0 && <div className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 rounded-xl p-4 border border-amber-500/30 mb-4">
-          <div className="flex items-center gap-2 mb-4">
-            <Gift className="w-6 h-6 text-amber-400" />
-            <span className="font-semibold text-lg">Reward Hub</span>
-            <span className="text-xs bg-amber-500/20 px-2 py-1 rounded text-amber-400 ml-auto">
-              {unclaimedRewards.length} pending
-            </span>
-          </div>
-          <div className="space-y-2">
-            {unclaimedRewards.map(reward => <div key={reward.id} className="flex justify-between items-center p-3 bg-black/20 rounded-lg">
-                <div>
-                  <div className="font-medium capitalize">{reward.reward_type.replace('_', ' ')}</div>
-                  <div className="text-sm text-amber-400 font-semibold">+${formatNumber(reward.amount, 2)}</div>
-                </div>
-                <Button size="sm" onClick={() => initiateClaimReward(reward.id)} className="bg-amber-500 hover:bg-amber-600 text-black" aria-label={`Claim ${reward.reward_type} reward`}>
-                  Claim
-                </Button>
-              </div>)}
-          </div>
-        </div>}
-
-      {/* Price Prediction Arena - NEW UNIQUE GAME */}
-      
 
       {/* Lottery Card - FIRST */}
       <div className="bg-gradient-to-r from-purple-500/20 to-pink-500/20 rounded-xl p-4 border border-purple-500/30 mb-4">
