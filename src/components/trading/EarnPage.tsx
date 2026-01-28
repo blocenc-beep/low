@@ -536,6 +536,7 @@ const EarnPageComponent = () => {
       return;
     }
     setCoinFlipJoining(true);
+    cancelledShownRef.current = false; // Reset for new game
     try {
       const {
         data,
@@ -559,7 +560,8 @@ const EarnPageComponent = () => {
       toast.success(`Joined game! Waiting for ${3 - (data.playerCount || 1)} more player(s)...`);
       setCoinFlipJoined(true);
       setCoinFlipPlayerCount(data.playerCount || 1);
-      loadCoinFlipStatus();
+      // Refresh to get the full game data with deadline
+      await loadCoinFlipStatus();
     } catch (err: any) {
       toast.error(err.message || 'Failed to join game');
     }
