@@ -78,12 +78,21 @@ const GamePhaseTimer = memo(({
 }) => {
   const [timeLeft, setTimeLeft] = useState(0);
   const expiredRef = useRef(false);
+  
   useEffect(() => {
+    // If no deadline, show 00:00 and trigger expire
     if (!deadline) {
-      setTimeLeft(isGamePhase ? 30 : 60);
+      setTimeLeft(0);
+      if (!expiredRef.current) {
+        expiredRef.current = true;
+        // Delay expire callback slightly to allow state sync
+        setTimeout(() => onExpire?.(), 100);
+      }
       return;
     }
+    
     expiredRef.current = false;
+    
     const updateTimer = () => {
       const now = new Date().getTime();
       const end = new Date(deadline).getTime();
@@ -94,15 +103,20 @@ const GamePhaseTimer = memo(({
         onExpire?.();
       }
     };
+    
     updateTimer();
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
   }, [deadline, isGamePhase, onExpire]);
+  
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
-  return <div className={`text-xl font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : 'text-amber-500'}`}>
+  
+  return (
+    <div className={`text-xl font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : timeLeft === 0 ? 'text-muted-foreground' : 'text-amber-500'}`}>
       {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
-    </div>;
+    </div>
+  );
 });
 GamePhaseTimer.displayName = 'GamePhaseTimer';
 const EarnPageComponent = () => {
@@ -497,6 +511,18 @@ const EarnPageComponent = () => {
         console.error('Coin flip status error:', error);
         return;
       }
+      // Check if game was cancelled/expired
+      if (data?.cancelled) {
+        setCoinFlipGame(null);
+        setCoinFlipPlayerCount(0);
+        setCoinFlipJoined(false);
+        setCoinFlipSide(null);
+        if (data.message) {
+          toast.info(data.message);
+        }
+        return;
+      }
+      
       if (data?.game) {
         setCoinFlipGame(data.game);
         setCoinFlipPlayerCount(data.playerCount || 0);
@@ -621,16 +647,44 @@ const EarnPageComponent = () => {
     }
   };
 
-  const handleTimerExpire = useCallback(() => {
+  const handleTimerExpire = useCallback(async () => {
     // Prevent showing dialog multiple times
     if (cancelledShownRef.current) return;
     
-    if (coinFlipGame?.status === 'waiting' && coinFlipJoined) {
+    if (coinFlipJoined) {
       cancelledShownRef.current = true;
-      // Show refund option dialog instead of auto-cancelling
-      setShowCoinFlipCancelled(true);
+      
+      // First refresh status from backend to check actual state
+      if (userId) {
+        try {
+          const { data } = await supabase.functions.invoke('coin-flip-game', {
+            body: { action: 'get_status' }
+          });
+          
+          // If game no longer exists or was cancelled, reset state
+          if (!data?.game || data?.cancelled) {
+            setCoinFlipGame(null);
+            setCoinFlipJoined(false);
+            setCoinFlipPlayerCount(0);
+            toast.info('Game ended - check your balance for refund');
+            cancelledShownRef.current = false;
+            return;
+          }
+          
+          // Update with latest data
+          setCoinFlipGame(data.game);
+          setCoinFlipPlayerCount(data.playerCount || 0);
+          
+          // Only show dialog if still waiting
+          if (data.game?.status === 'waiting') {
+            setShowCoinFlipCancelled(true);
+          }
+        } catch (err) {
+          console.error('Error checking game status:', err);
+        }
+      }
     }
-  }, [coinFlipGame, coinFlipJoined]);
+  }, [coinFlipJoined, userId]);
 
   // Subscribe to coin flip realtime updates
   useEffect(() => {
