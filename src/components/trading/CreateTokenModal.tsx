@@ -1,12 +1,51 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
-import { DollarSign, Bot, User, Coins } from "lucide-react";
+import { DollarSign, Bot, User, Coins, Upload, X, Image } from "lucide-react";
+
+// Exchange listing fee (fixed)
+const EXCHANGE_FEE = 1000;
+
+// Compress image to low quality
+const compressImage = (file: File, maxWidth = 256, quality = 0.4): Promise<Blob> => {
+  return new Promise((resolve, reject) => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const img = new window.Image();
+    
+    img.onload = () => {
+      // Calculate new dimensions
+      let width = img.width;
+      let height = img.height;
+      
+      if (width > maxWidth) {
+        height = (height * maxWidth) / width;
+        width = maxWidth;
+      }
+      
+      canvas.width = width;
+      canvas.height = height;
+      
+      // Draw and compress
+      ctx?.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error('Compression failed'));
+        },
+        'image/jpeg',
+        quality
+      );
+    };
+    
+    img.onerror = () => reject(new Error('Failed to load image'));
+    img.src = URL.createObjectURL(file);
+  });
+};
 
 // Generate unique algorithm config for each token
 const generateUniqueAlgorithm = () => {
@@ -68,13 +107,15 @@ const generateUniqueAlgorithm = () => {
 export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; open: boolean; setOpen: (open: boolean) => void }) => {
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
-  const [description, setDescription] = useState("");
-  const [supply, setSupply] = useState("1000000");
-  const [marketCap, setMarketCap] = useState("1000");
+  const [supply, setSupply] = useState("10000000");
+  const [marketCap, setMarketCap] = useState("100000");
   const [ownerReservePercent, setOwnerReservePercent] = useState("0");
   const [botPercent, setBotPercent] = useState("0");
   const [loading, setLoading] = useState(false);
   const [userBalance, setUserBalance] = useState(0);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Calculated values
   const totalSupply = parseFloat(supply) || 0;
@@ -85,20 +126,16 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
   // Market Price = Market Cap / Total Supply
   const marketPrice = totalSupply > 0 ? marketCapValue / totalSupply : 0;
   
-  // Listing fee = Market Cap
-  const listingFee = marketCapValue;
-  
   // Bot allocation: same % from tokens AND market cap
   const botTokens = (totalSupply * botPercentValue) / 100;
   const botUsdt = (marketCapValue * botPercentValue) / 100;
   
   // Owner reserve tokens and their dollar value
   const ownerTokens = (totalSupply * ownerPercent) / 100;
-  const ownerTokensCost = ownerTokens * marketPrice; // User pays for these tokens
+  const ownerTokensCost = ownerTokens * marketPrice;
   
-  // Total cost = Market Cap + Bot USDT (extra liquidity) + Owner Tokens Cost
-  // User pays: base market cap + extra USDT for bots + cost of reserved tokens
-  const totalCost = marketCapValue + botUsdt + ownerTokensCost;
+  // Total cost = Exchange Fee + Market Cap + Bot USDT + Owner Tokens Cost
+  const totalCost = EXCHANGE_FEE + marketCapValue + botUsdt + ownerTokensCost;
 
   // Check if has enough balance
   const hasEnoughBalance = userBalance >= totalCost;
@@ -109,6 +146,13 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
       loadBalance();
     }
   }, [open, userId]);
+
+  // Cleanup preview URL on unmount
+  useEffect(() => {
+    return () => {
+      if (logoPreview) URL.revokeObjectURL(logoPreview);
+    };
+  }, [logoPreview]);
 
   const loadBalance = async () => {
     const { data: profile } = await supabase
@@ -122,14 +166,54 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
     }
   };
 
+  const handleLogoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please select an image file');
+      return;
+    }
+    
+    // Validate file size (max 10MB before compression)
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Image must be less than 10MB');
+      return;
+    }
+    
+    setLogoFile(file);
+    // Create preview
+    if (logoPreview) URL.revokeObjectURL(logoPreview);
+    setLogoPreview(URL.createObjectURL(file));
+  };
+
+  const removeLogo = () => {
+    setLogoFile(null);
+    if (logoPreview) URL.revokeObjectURL(logoPreview);
+    setLogoPreview(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
   const handleCreate = async () => {
-    if (!name || !symbol || !supply || !marketCap) {
-      toast.error("Please fill all required fields");
+    // Validation
+    if (!name.trim()) {
+      toast.error("Token name is required");
+      return;
+    }
+    
+    if (!symbol.trim()) {
+      toast.error("Token symbol is required");
       return;
     }
 
-    if (totalSupply <= 0 || marketCapValue <= 0) {
-      toast.error("Invalid supply or market cap");
+    if (totalSupply <= 0) {
+      toast.error("Total supply must be greater than 0");
+      return;
+    }
+    
+    if (marketCapValue <= 0) {
+      toast.error("Market cap must be greater than 0");
       return;
     }
 
@@ -154,15 +238,45 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
     setLoading(true);
 
     try {
+      let logoUrl: string | null = null;
+
+      // Compress and upload logo if provided
+      if (logoFile) {
+        try {
+          const compressedBlob = await compressImage(logoFile, 256, 0.4);
+          const fileName = `${userId}/${Date.now()}-${symbol.toLowerCase()}.jpg`;
+          
+          const { data: uploadData, error: uploadError } = await supabase.storage
+            .from('token-logos')
+            .upload(fileName, compressedBlob, {
+              contentType: 'image/jpeg',
+              upsert: false
+            });
+          
+          if (uploadError) throw uploadError;
+          
+          // Get public URL
+          const { data: urlData } = supabase.storage
+            .from('token-logos')
+            .getPublicUrl(fileName);
+          
+          logoUrl = urlData.publicUrl;
+        } catch (logoError: any) {
+          console.error('Logo upload error:', logoError);
+          toast.error('Failed to upload logo, continuing without it');
+        }
+      }
+
+      // Create token
       const { data: token, error } = await supabase
         .from("tokens")
         .insert({
-          name,
-          symbol: symbol.toUpperCase(),
+          name: name.trim(),
+          symbol: symbol.toUpperCase().trim(),
           total_supply: totalSupply,
           circulating_supply: circulatingSupply,
           liquidity: 0,
-          market_cap: listingFee,
+          market_cap: marketCapValue,
           current_price: marketPrice,
           market_price: marketPrice,
           owner_reserve: ownerTokens,
@@ -171,6 +285,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           algorithm_config: uniqueAlgorithm,
           bot_token_allocation_percent: botPercentValue,
           bot_initial_liquidity_usdt: botUsdt,
+          logo_url: logoUrl,
         })
         .select()
         .single();
@@ -209,14 +324,15 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
 
       toast.success(`Token ${symbol.toUpperCase()} listed successfully!`);
       setOpen(false);
+      
       // Reset form
       setName("");
       setSymbol("");
-      setDescription("");
-      setSupply("1000000");
-      setMarketCap("1000");
+      setSupply("10000000");
+      setMarketCap("100000");
       setOwnerReservePercent("0");
       setBotPercent("0");
+      removeLogo();
     } catch (error: any) {
       toast.error(error.message);
     } finally {
@@ -226,93 +342,108 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="bg-[#1a1a1a] border-[#2a2a2a] text-white max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-white">
-            <div className="w-6 h-6 rounded-full bg-emerald-500/20 flex items-center justify-center">
-              <Coins className="w-4 h-4 text-emerald-400" />
-            </div>
+      <DialogContent className="bg-[#1a1a1a] border-[#2a2a2a] text-white max-w-sm max-h-[90vh] overflow-y-auto p-4">
+        <DialogHeader className="pb-2">
+          <DialogTitle className="flex items-center gap-2 text-white text-base">
+            <Coins className="w-4 h-4 text-emerald-400" />
             List New Token
           </DialogTitle>
         </DialogHeader>
         
-        <div className="space-y-4 py-2">
-          {/* Token Name & Symbol - Two Column */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs text-gray-400 mb-1.5 block">Token Name</label>
-              <Input
-                placeholder="Bitcoin"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-10"
+        <div className="space-y-3">
+          {/* Logo Upload & Name/Symbol Row */}
+          <div className="flex gap-3">
+            {/* Logo Upload */}
+            <div 
+              onClick={() => fileInputRef.current?.click()}
+              className="w-16 h-16 shrink-0 rounded-lg border-2 border-dashed border-[#3a3a3a] hover:border-emerald-500/50 bg-[#0d0d0d] flex items-center justify-center cursor-pointer relative overflow-hidden transition-colors"
+            >
+              {logoPreview ? (
+                <>
+                  <img src={logoPreview} alt="Logo" className="w-full h-full object-cover" />
+                  <button
+                    onClick={(e) => { e.stopPropagation(); removeLogo(); }}
+                    className="absolute top-0.5 right-0.5 w-4 h-4 bg-red-500 rounded-full flex items-center justify-center"
+                  >
+                    <X className="w-3 h-3 text-white" />
+                  </button>
+                </>
+              ) : (
+                <div className="flex flex-col items-center text-gray-500">
+                  <Image className="w-5 h-5" />
+                  <span className="text-[8px] mt-0.5">Logo</span>
+                </div>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleLogoSelect}
+                className="hidden"
               />
             </div>
-            <div>
-              <label className="text-xs text-gray-400 mb-1.5 block">Symbol</label>
-              <Input
-                placeholder="BTC"
-                value={symbol}
-                onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-10"
-              />
+
+            {/* Name & Symbol */}
+            <div className="flex-1 grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[10px] text-gray-400 mb-1 block">Name</label>
+                <Input
+                  placeholder="Bitcoin"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-8 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-gray-400 mb-1 block">Symbol</label>
+                <Input
+                  placeholder="BTC"
+                  value={symbol}
+                  onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                  maxLength={10}
+                  className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-8 text-sm"
+                />
+              </div>
             </div>
           </div>
 
-          {/* Description */}
-          <div>
-            <label className="text-xs text-gray-400 mb-1.5 block">Description</label>
-            <Textarea
-              placeholder="Describe your token, its purpose, and what makes it unique..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 min-h-[70px] resize-none"
-              maxLength={500}
-            />
-            <div className="text-right text-xs text-gray-500 mt-1">{description.length}/500</div>
-          </div>
-
-          {/* Total Supply & Initial Price - Two Column */}
-          <div className="grid grid-cols-2 gap-3">
+          {/* Supply & Market Cap */}
+          <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs text-gray-400 mb-1.5 block">Total Supply</label>
+              <label className="text-[10px] text-gray-400 mb-1 block">Total Supply</label>
               <Input
                 type="number"
-                placeholder="1,000,000"
+                placeholder="10,000,000"
                 value={supply}
                 onChange={(e) => setSupply(e.target.value)}
-                className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-10"
+                className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-8 text-sm"
               />
             </div>
             <div>
-              <label className="text-xs text-gray-400 mb-1.5 block">Market Cap ($)</label>
+              <label className="text-[10px] text-gray-400 mb-1 block">Market Cap ($)</label>
               <Input
                 type="number"
-                placeholder="1000"
+                placeholder="100000"
                 value={marketCap}
                 onChange={(e) => setMarketCap(e.target.value)}
-                step="1"
-                className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-10"
+                className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-8 text-sm"
               />
             </div>
           </div>
 
-          {/* Calculated Market Price Display */}
-          <div className="bg-[#0d0d0d] rounded-lg p-3 border border-emerald-500/30">
-            <div className="flex justify-between items-center">
-              <span className="text-xs text-gray-400">Market Price (auto-calculated)</span>
-              <span className="text-emerald-400 font-bold text-lg">
-                ${marketPrice > 0 ? (marketPrice < 0.000001 ? marketPrice.toExponential(4) : formatNumber(marketPrice, 6)) : '0'}
-              </span>
-            </div>
-            <p className="text-[10px] text-gray-500 mt-1">= Market Cap ÷ Total Supply</p>
+          {/* Market Price Display */}
+          <div className="bg-[#0d0d0d] rounded-lg px-3 py-2 border border-emerald-500/30 flex justify-between items-center">
+            <span className="text-[10px] text-gray-400">Price</span>
+            <span className="text-emerald-400 font-bold">
+              ${marketPrice > 0 ? (marketPrice < 0.000001 ? marketPrice.toExponential(2) : formatNumber(marketPrice, 6)) : '0'}
+            </span>
           </div>
 
-          {/* Owner Reserve & Bot % - Two Column */}
-          <div className="grid grid-cols-2 gap-3">
+          {/* Owner Reserve & Bot % */}
+          <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs text-gray-400 mb-1.5 flex items-center gap-1">
-                <User className="w-3 h-3" /> Owner Reserve %
+              <label className="text-[10px] text-gray-400 mb-1 flex items-center gap-1">
+                <User className="w-3 h-3" /> Owner %
               </label>
               <Input
                 type="number"
@@ -321,12 +452,12 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
                 onChange={(e) => setOwnerReservePercent(e.target.value)}
                 min="0"
                 max="100"
-                className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-10"
+                className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-8 text-sm"
               />
             </div>
             <div>
-              <label className="text-xs text-gray-400 mb-1.5 flex items-center gap-1">
-                <Bot className="w-3 h-3" /> Bot Allocation %
+              <label className="text-[10px] text-gray-400 mb-1 flex items-center gap-1">
+                <Bot className="w-3 h-3" /> Bot %
               </label>
               <Input
                 type="number"
@@ -335,52 +466,46 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
                 onChange={(e) => setBotPercent(e.target.value)}
                 min="0"
                 max="50"
-                className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-10"
+                className="bg-[#0d0d0d] border-[#2a2a2a] text-white placeholder:text-gray-600 h-8 text-sm"
               />
             </div>
           </div>
 
-          {/* Summary Section */}
-          <div className="bg-[#0d0d0d] rounded-lg p-3 space-y-2 border border-[#2a2a2a]">
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-400">Market Cap</span>
-              <span className="text-white font-medium">${formatNumber(marketCapValue)}</span>
+          {/* Cost Summary */}
+          <div className="bg-[#0d0d0d] rounded-lg p-2.5 space-y-1.5 border border-[#2a2a2a] text-xs">
+            <div className="flex justify-between">
+              <span className="text-gray-500">Exchange Fee</span>
+              <span className="text-white">${formatNumber(EXCHANGE_FEE)}</span>
             </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-400">Market Price</span>
-              <span className="text-emerald-400 font-medium">
-                ${marketPrice > 0 ? (marketPrice < 0.000001 ? marketPrice.toExponential(4) : formatNumber(marketPrice, 6)) : '0'}
-              </span>
+            <div className="flex justify-between">
+              <span className="text-gray-500">Market Cap</span>
+              <span className="text-white">${formatNumber(marketCapValue)}</span>
             </div>
             {ownerPercent > 0 && (
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-400">Owner Reserve</span>
-                <span className="text-blue-400">{formatNumber(ownerTokens)} tokens (${formatNumber(ownerTokensCost)})</span>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Owner Tokens</span>
+                <span className="text-blue-400">${formatNumber(ownerTokensCost)}</span>
               </div>
             )}
             {botPercentValue > 0 && (
-              <>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Bot Tokens</span>
-                  <span className="text-purple-400">{formatNumber(botTokens)} tokens</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Bot USDT</span>
-                  <span className="text-purple-400">${formatNumber(botUsdt)}</span>
-                </div>
-              </>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Bot Liquidity</span>
+                <span className="text-purple-400">${formatNumber(botUsdt)}</span>
+              </div>
             )}
-            <div className="border-t border-[#2a2a2a] pt-2 mt-2">
+            <div className="border-t border-[#2a2a2a] pt-1.5 mt-1.5">
               <div className="flex justify-between">
                 <span className="text-white font-medium">Total Cost</span>
-                <span className="text-emerald-400 font-bold text-lg">${formatNumber(totalCost)}</span>
+                <span className={`font-bold ${hasEnoughBalance ? 'text-emerald-400' : 'text-red-400'}`}>
+                  ${formatNumber(totalCost)}
+                </span>
               </div>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Your Balance</span>
-              <span className={hasEnoughBalance ? "text-gray-400" : "text-red-400"}>
-                ${formatNumber(userBalance)}
-              </span>
+              <div className="flex justify-between mt-1">
+                <span className="text-gray-600 text-[10px]">Your Balance</span>
+                <span className={`text-[10px] ${hasEnoughBalance ? 'text-gray-400' : 'text-red-400'}`}>
+                  ${formatNumber(userBalance)}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -388,27 +513,20 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
           <Button
             onClick={handleCreate}
             disabled={loading || !hasEnoughBalance}
-            className={`w-full h-12 text-base font-semibold transition-all ${
+            className={`w-full h-10 text-sm font-semibold transition-all ${
               hasEnoughBalance
                 ? "bg-emerald-500 hover:bg-emerald-600 text-white"
-                : "bg-emerald-500/50 text-white/70 cursor-not-allowed"
+                : "bg-red-500/50 text-white/70 cursor-not-allowed"
             }`}
           >
-            <DollarSign className="w-5 h-5 mr-1" />
+            <DollarSign className="w-4 h-4 mr-1" />
             {loading ? "Listing..." : `List Token ($${formatNumber(totalCost)})`}
           </Button>
 
           {/* Insufficient Balance Warning */}
           {!hasEnoughBalance && totalCost > 0 && (
-            <p className="text-center text-red-400 text-sm">
-              Insufficient balance. Need ${formatNumber(neededMore)} more.
-            </p>
-          )}
-
-          {/* Bot Info */}
-          {botPercentValue > 0 && (
-            <p className="text-center text-xs text-gray-500">
-              🤖 Bots will start smart trading after listing
+            <p className="text-red-400 text-[10px] text-center">
+              Need ${formatNumber(neededMore)} more
             </p>
           )}
         </div>
