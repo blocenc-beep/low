@@ -477,7 +477,7 @@ export const TradingChart = memo(({
   // Launch pool removed - no longer needed
   
   return (
-    <div className="h-full flex flex-col" ref={containerRef}>
+    <div className="h-full flex flex-col min-h-0 overflow-hidden" ref={containerRef}>
       {/* Compact Timeframe Selector - smaller buttons, no flicker */}
       <div className="flex items-center gap-0.5 px-1 py-0.5 border-b border-border bg-background shrink-0">
         {["1m", "5m", "15m", "1h", "4h", "1D"].map(tf => (
@@ -503,16 +503,16 @@ export const TradingChart = memo(({
         </button>
       </div>
 
-      {/* Chart */}
-      <div className="flex-1 relative">
+      {/* Chart - with proper flex sizing */}
+      <div className="flex-1 min-h-0 relative">
         {isLoading && candles.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/50">
+          <div className="absolute inset-0 flex items-center justify-center bg-background/50 z-10">
             <div className="text-muted-foreground text-sm">Loading...</div>
           </div>
         )}
         <canvas
           ref={canvasRef}
-          className="w-full h-full touch-none"
+          className="absolute inset-0 w-full h-full touch-none"
           onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
@@ -522,7 +522,6 @@ export const TradingChart = memo(({
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
         />
-        {/* Removed Snap to Now button */}
       </div>
     </div>
   );
