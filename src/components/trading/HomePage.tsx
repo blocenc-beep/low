@@ -80,49 +80,24 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     loadTokens();
     loadUserStats();
 
-    // Real-time token updates - directly update state for instant UI refresh
-    const channel = supabase
-      .channel("home-tokens-realtime")
-      .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "tokens",
-      }, (payload) => {
-        // Instantly update the specific token in state
-        setTokens(prev => prev.map(t => 
-          t.id === payload.new.id ? { ...t, ...payload.new } : t
-        ));
-        // Queue price change calculation instead of immediate DB query
-        const newPrice = parseFloat(payload.new.current_price || 0);
-        if (newPrice > 0) {
-          pendingPriceUpdates.current.set(payload.new.id, newPrice);
-          batchLoadPriceChanges();
-        }
-      })
-      .on("postgres_changes", {
-        event: "INSERT",
-        schema: "public",
-        table: "tokens",
-      }, (payload) => {
-        // Add new token to the list
-        setTokens(prev => [payload.new, ...prev].slice(0, 10));
-      })
-      // REMOVED: Individual trade listener that caused excessive DB queries
-      // Price changes are now calculated only when token price updates
-      .subscribe();
+    // Poll every 2 minutes for token updates (vs realtime - much lower data usage)
+    // Homepage prices don't need instant updates
+    const pollInterval = setInterval(() => {
+      loadTokens();
+    }, 120000); // 2 minutes
 
     const bannerInterval = setInterval(() => {
       setActiveBanner(prev => (prev + 1) % 3);
     }, 4000);
 
     return () => {
-      supabase.removeChannel(channel);
+      clearInterval(pollInterval);
       clearInterval(bannerInterval);
       if (priceUpdateTimeoutRef.current) {
         clearTimeout(priceUpdateTimeoutRef.current);
       }
     };
-  }, [batchLoadPriceChanges]);
+  }, []);
 
   const loadUserStats = async () => {
     const { data: { user } } = await supabase.auth.getUser();

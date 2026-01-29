@@ -140,7 +140,7 @@ export const TradingChart = memo(({
     return () => clearInterval(interval);
   }, [timeframe]);
 
-  // Live price update every 5 seconds
+  // Live price update every 30 seconds (reduced from 5s for lower data usage)
   useEffect(() => {
     if (!token?.id) return;
     const updateCurrentCandle = async () => {
@@ -161,7 +161,7 @@ export const TradingChart = memo(({
         });
       }
     };
-    const interval = setInterval(updateCurrentCandle, 5000);
+    const interval = setInterval(updateCurrentCandle, 30000); // Every 30 seconds
     updateCurrentCandle();
     return () => clearInterval(interval);
   }, [token?.id]);
@@ -287,7 +287,8 @@ export const TradingChart = memo(({
       filter: `token_id=eq.${token.id}`
     }, () => loadCandles(0, false)).subscribe();
     
-    const refreshInterval = timeframe === '1m' ? 10000 : timeframe === '5m' ? 30000 : 60000;
+    // Increased refresh intervals for lower data usage
+    const refreshInterval = timeframe === '1m' ? 30000 : timeframe === '5m' ? 60000 : 120000;
     const interval = setInterval(() => loadCandles(0, false), refreshInterval);
     
     return () => {
