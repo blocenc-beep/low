@@ -214,16 +214,22 @@ serve(async (req) => {
       let lastTradePrice = parseFloat(String(token.current_price || 0));
 
       for (const match of matches) {
-        // Insert trade
-        const { error: tradeError } = await supabase.from('trades').insert({
-          token_id: token.id,
-          ...match.trade,
-        });
+        // Check if both parties are bots
+        const buyerIsBot = VIRTUAL_BOT_IDS.has(match.trade.buyer_id || '');
+        const sellerIsBot = VIRTUAL_BOT_IDS.has(match.trade.seller_id || '');
+        
+        // Only log trades involving at least one real user
+        if (!buyerIsBot || !sellerIsBot) {
+          const { error: tradeError } = await supabase.from('trades').insert({
+            token_id: token.id,
+            ...match.trade,
+          });
 
-        if (tradeError) {
-          console.error('[Trade Engine v2] Trade error:', tradeError);
-          continue;
+          if (tradeError) {
+            console.error('[Trade Engine v2] Trade error:', tradeError);
+          }
         }
+        // Note: Bot-to-bot trades are skipped from logging but price still updates
 
         totalMatches++;
         lastTradePrice = match.trade.price;
@@ -266,8 +272,7 @@ serve(async (req) => {
         }
 
         // === SETTLE REAL USERS ===
-        const sellerIsBot = VIRTUAL_BOT_IDS.has(match.trade.seller_id || '');
-        const buyerIsBot = VIRTUAL_BOT_IDS.has(match.trade.buyer_id || '');
+        // (buyerIsBot and sellerIsBot already defined above)
 
         // Seller receives USD
         if (!sellerIsBot && match.trade.seller_id) {
