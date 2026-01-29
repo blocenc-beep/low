@@ -93,11 +93,15 @@ export const MobileTradePanel = ({
   // Check if exceeds balance
   const exceedsBalance = side === "buy" ? totalUsd > balance : parseFloat(amount || "0") > (holding?.amount || 0);
 
-  // Check if limit price exceeds ±5% of market price
+  // Check if limit price is risky (warning only, not blocking)
+  // BUY: warning if price > market * 1.05 (overpaying 5%+)
+  // SELL: warning if price < market * 0.95 (underselling 5%+)
   const marketPrice = parseFloat(token?.current_price || "0");
   const limitPrice = parseFloat(price || "0");
-  const priceDeviation = marketPrice > 0 ? Math.abs((limitPrice - marketPrice) / marketPrice) * 100 : 0;
-  const exceedsPriceLimit = orderType === "limit" && limitPrice > 0 && priceDeviation > 5;
+  const isPriceRisky = orderType === "limit" && limitPrice > 0 && marketPrice > 0 && (
+    (side === "buy" && limitPrice > marketPrice * 1.05) ||
+    (side === "sell" && limitPrice < marketPrice * 0.95)
+  );
 
   // Handle total USD input - reverse calculate amount from USD
   const handleTotalChange = (value: string) => {
@@ -113,22 +117,11 @@ export const MobileTradePanel = ({
   };
 
   // Adjust price with smart decimals
-  // BUY: can decrease price freely (better deal), but can't go above market price
-  // SELL: can increase price freely (better deal), but can't go below market price
+  // No hard limits - user can set any price, but will see warning if risky
   const adjustPrice = (delta: number) => {
     const current = parseFloat(price || "0");
-    const marketPrice = parseFloat(token?.current_price || token?.market_price || "0");
     const step = current * 0.001; // 0.1% step
     let newPrice = current + (delta > 0 ? step : -step);
-    
-    // Enforce limits based on side
-    if (side === "buy") {
-      // Buyers can't set price above market (no overpaying)
-      newPrice = Math.min(newPrice, marketPrice);
-    } else {
-      // Sellers can't set price below market (no underselling)
-      newPrice = Math.max(newPrice, marketPrice);
-    }
     
     newPrice = Math.max(0.00000001, newPrice);
     
@@ -168,16 +161,7 @@ export const MobileTradePanel = ({
       toast.error("Please enter a valid price");
       return;
     }
-    // Block trade if limit price exceeds ±5% of market price
-    if (orderType === "limit") {
-      const mktPrice = parseFloat(token.current_price || "0");
-      const lmtPrice = parseFloat(price || "0");
-      const deviation = mktPrice > 0 ? Math.abs((lmtPrice - mktPrice) / mktPrice) * 100 : 0;
-      if (deviation > 5) {
-        toast.error("Limit price must be within ±5% of market price");
-        return;
-      }
-    }
+    // No hard block - just visual warning (isPriceRisky handles this)
     setIsLoading(true);
     lastOrderTime.current = now;
     try {
@@ -531,7 +515,7 @@ export const MobileTradePanel = ({
         {orderType === "limit" && <div className="bg-secondary/30 rounded-lg p-3 py-0 px-0">
             <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
               <span>Price (USDT)</span>
-              {exceedsPriceLimit && <span className="text-danger">±5% limit exceeded</span>}
+              {isPriceRisky && <span className="text-danger font-medium">⚠️ {side === 'buy' ? 'Overpaying 5%+' : 'Underselling 5%+'}</span>}
             </div>
             <div className="flex items-center gap-2">
               {/* Minus button - always enabled */}
@@ -546,7 +530,7 @@ export const MobileTradePanel = ({
             if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
               setPrice(val);
             }
-          }} className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 ${exceedsPriceLimit ? "text-danger" : ""}`} />
+          }} className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 ${isPriceRisky ? "text-danger border-danger" : ""}`} />
               {/* Plus button - always enabled */}
               <button 
                 onClick={() => adjustPrice(1)} 
