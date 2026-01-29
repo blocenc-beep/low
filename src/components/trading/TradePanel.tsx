@@ -697,7 +697,7 @@ export const TradePanel = ({
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               placeholder="0.00000000"
-              className={`bg-secondary border-border pr-8 ${priceWarning ? 'border-warning' : ''}`}
+              className={`bg-secondary border-border pr-8 ${priceWarning ? 'border-danger text-danger' : ''}`}
               step="0.00000001"
             />
             {price && (
@@ -710,14 +710,11 @@ export const TradePanel = ({
             )}
           </div>
           {priceWarning && (
-            <div className="flex items-center gap-1 mt-1 text-xs text-warning">
+            <div className="flex items-center gap-1 mt-1 text-xs text-danger">
               <AlertTriangle className="w-3 h-3" />
               <span>{priceWarning}</span>
             </div>
           )}
-          <div className="text-xs text-muted-foreground mt-1">
-            Max deviation: ±{PRICE_SAFETY_CONFIG.MAX_PRICE_DEVIATION * 100}% from market
-          </div>
         </div>
       )}
 

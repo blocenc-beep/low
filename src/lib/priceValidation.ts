@@ -39,6 +39,9 @@ export interface PriceValidationResult {
 
 /**
  * Validates if a limit order price is within acceptable deviation from market price
+ * NEW LOGIC: No hard blocks - users can place orders at any price
+ * - BUY: Can go as low as they want (getting better deal), warning if >5% ABOVE market (overpaying)
+ * - SELL: Can go as high as they want (getting better price), warning if >5% BELOW market (underselling)
  */
 export function validateLimitOrderPrice(
   orderPrice: number,
@@ -61,29 +64,22 @@ export function validateLimitOrderPrice(
   const deviation = (orderPrice - marketPrice) / marketPrice;
   const absDeviation = Math.abs(deviation);
 
-  // For BUY orders: price significantly BELOW market is the problem (flash crash)
-  // For SELL orders: price significantly BELOW market is the problem (flash crash)
-  // Both can cause flash crashes if too far below market
+  // NEW LOGIC: Only warn for risky orders, never block
+  // BUY risk: paying MORE than 5% above market price (overpaying)
+  // SELL risk: selling MORE than 5% below market price (underselling)
   
-  if (absDeviation > PRICE_SAFETY_CONFIG.MAX_PRICE_DEVIATION) {
-    const direction = deviation > 0 ? 'above' : 'below';
+  const isRiskyBuy = side === 'buy' && deviation > 0.05;  // Buying >5% above market
+  const isRiskySell = side === 'sell' && deviation < -0.05; // Selling >5% below market
+  
+  if (isRiskyBuy || isRiskySell) {
     const percentDeviation = (absDeviation * 100).toFixed(1);
+    const riskMessage = side === 'buy' 
+      ? `Overpaying: ${percentDeviation}% above market price`
+      : `Underselling: ${percentDeviation}% below market price`;
     
     return {
-      isValid: false,
-      error: `Order price too far from market price (${percentDeviation}% ${direction}). Maximum allowed deviation is ${PRICE_SAFETY_CONFIG.MAX_PRICE_DEVIATION * 100}%`,
-      deviation: absDeviation,
-      suggestedPrice: side === 'buy' 
-        ? marketPrice * (1 - PRICE_SAFETY_CONFIG.MAX_PRICE_DEVIATION * 0.5)
-        : marketPrice * (1 + PRICE_SAFETY_CONFIG.MAX_PRICE_DEVIATION * 0.5),
-    };
-  }
-
-  if (absDeviation > PRICE_SAFETY_CONFIG.WARNING_THRESHOLD) {
-    const direction = deviation > 0 ? 'above' : 'below';
-    return {
-      isValid: true,
-      warning: `Order price is ${(absDeviation * 100).toFixed(1)}% ${direction} market price`,
+      isValid: true, // Always valid - just warning
+      warning: riskMessage,
       deviation: absDeviation,
     };
   }
