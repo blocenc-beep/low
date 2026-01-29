@@ -50,10 +50,10 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
   }, []);
 
   const loadTokens = async () => {
-    // OPTIMIZED: Select only needed columns
+    // OPTIMIZED: Select only needed columns - INCLUDE high_24h and low_24h for stats!
     const { data } = await supabase
       .from("tokens")
-      .select("id, symbol, name, current_price, market_price, price_change_24h, volume_24h, creator_id, created_at")
+      .select("id, symbol, name, current_price, market_price, price_change_24h, volume_24h, high_24h, low_24h, creator_id, created_at")
       .order("created_at", { ascending: true });
 
     if (data && data.length > 0) {
