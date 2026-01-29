@@ -138,12 +138,14 @@ const GamePhaseTimer = memo(({
       return () => clearInterval(interval);
     }
     
-    // No deadline at all - show 00:00
-    setTimeLeft(0);
-    if (!expiredRef.current) {
-      expiredRef.current = true;
-      setTimeout(() => onExpire?.(), 100);
+    // No deadline at all but joined - wait for server, don't trigger expire yet
+    if (isJoined) {
+      setTimeLeft(60); // Show 60 while waiting for server deadline
+      return;
     }
+    
+    // Not joined - show 00:00
+    setTimeLeft(0);
   }, [deadline, isGamePhase, isJoined, localFallbackSeconds, onExpire]);
   
   const minutes = Math.floor(timeLeft / 60);
@@ -552,14 +554,19 @@ const EarnPageComponent = () => {
         console.error('Coin flip status error:', error);
         return;
       }
-      // Check if game was cancelled/expired
+      // Check if game was cancelled/expired - but only show toast if user was actually in the game
       if (data?.cancelled) {
+        const wasInGame = coinFlipJoined; // Check if user was previously in a game
         setCoinFlipGame(null);
         setCoinFlipPlayerCount(0);
         setCoinFlipJoined(false);
+        setCoinFlipJoinedAt(null); // Reset timer
         setCoinFlipSide(null);
-        if (data.message) {
-          toast.info(data.message);
+        if (data.message && wasInGame) {
+          // Only show refund message if user was actually in the game
+          toast.success('🔄 ' + data.message);
+          // Refresh balance to show refund
+          loadUserBalance(userId);
         }
         return;
       }
@@ -717,40 +724,45 @@ const EarnPageComponent = () => {
     // Prevent showing dialog multiple times
     if (cancelledShownRef.current) return;
     
-    if (coinFlipJoined) {
+    // Only handle expire if user was actually in a game
+    if (coinFlipJoined && userId) {
       cancelledShownRef.current = true;
       
-      // First refresh status from backend to check actual state
-      if (userId) {
-        try {
-          const { data } = await supabase.functions.invoke('coin-flip-game', {
-            body: { action: 'get_status' }
-          });
-          
-          // If game no longer exists or was cancelled, reset state and notify refund
-          if (!data?.game || data?.cancelled) {
-            setCoinFlipGame(null);
-            setCoinFlipJoined(false);
-            setCoinFlipPlayerCount(0);
-            setCoinFlipSide(null);
-            // Refresh balance to show refund
-            loadUserBalance(userId);
-            toast.success('🔄 Game cancelled - $5 refunded to your balance!');
-            cancelledShownRef.current = false;
-            return;
-          }
-          
-          // Update with latest data
-          setCoinFlipGame(data.game);
-          setCoinFlipPlayerCount(data.playerCount || 0);
-          
-          // Only show dialog if still waiting (not enough players)
-          if (data.game?.status === 'waiting' && data.playerCount < 3) {
-            setShowCoinFlipCancelled(true);
-          }
-        } catch (err) {
-          console.error('Error checking game status:', err);
+      // Small delay to allow server to process
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      try {
+        const { data } = await supabase.functions.invoke('coin-flip-game', {
+          body: { action: 'get_status' }
+        });
+        
+        // If game was cancelled by server, reset state
+        if (!data?.game || data?.cancelled) {
+          setCoinFlipGame(null);
+          setCoinFlipJoined(false);
+          setCoinFlipJoinedAt(null);
+          setCoinFlipPlayerCount(0);
+          setCoinFlipSide(null);
+          // Refresh balance to show refund
+          loadUserBalance(userId);
+          toast.success('🔄 Game cancelled - $5 refunded to your balance!');
+          cancelledShownRef.current = false;
+          return;
         }
+        
+        // Update with latest data
+        setCoinFlipGame(data.game);
+        setCoinFlipPlayerCount(data.playerCount || 0);
+        
+        // Only show dialog if still waiting (not enough players)
+        if (data.game?.status === 'waiting' && data.playerCount < 3) {
+          setShowCoinFlipCancelled(true);
+        }
+        
+        cancelledShownRef.current = false;
+      } catch (err) {
+        console.error('Error checking game status:', err);
+        cancelledShownRef.current = false;
       }
     }
   }, [coinFlipJoined, userId, loadUserBalance]);
