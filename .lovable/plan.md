@@ -1,151 +1,195 @@
 
-# 🛡️ Anti-Exploit Pattern Algorithm - Pattern Prediction Prevention
 
-## সমস্যার বিশ্লেষণ
+# Real-time Data Sync & Performance Optimization Plan
 
-বর্তমানে যদি কেউ pattern algorithm বুঝে ফেলে:
-- Pattern শুরু হলে সে জানে কোন দিকে price যাবে
-- 50-100 candle পর breakout হবে এটা সে জানে
-- প্রতিবার সঠিক সময়ে buy/sell করে সহজে profit করতে পারবে
+## Problem Summary
 
-## সমাধানের পদ্ধতি
+The exchange experience is broken on both PC and mobile:
+1. **OrderBook not updating** - Orders not showing correctly after optimizations
+2. **Data out of sync** - PC and mobile show different data
+3. **Stale user data** - Balance and holdings don't update after trades for up to 2 minutes
+4. **Chart feels dead** - Candles only poll every 1-3 minutes
 
-### পার্ট 1: Random Pattern Interruption
+## Solution: Hybrid Realtime Architecture
 
-**আগে:** Pattern সম্পূর্ণ শেষ হওয়া পর্যন্ত চলে
-**পরে:** 15-40% chance pattern মাঝপথে বাতিল হয়ে অন্য pattern শুরু হবে
+Use realtime subscriptions as **lightweight signals** (tiny data) that trigger optimized refetches. This gives instant UX with minimal data transfer (~5-15KB/min during active trading, ~2KB/min idle).
 
+---
+
+## Phase 1: Fix OrderBook (Critical)
+
+### Current Issue
+The OrderBook has a realtime subscription but:
+- Race conditions between token changes and fetches
+- Debounce timer conflicts with immediate initial load
+- Data not persisting correctly after fetch
+
+### Fix
+1. **Simplify the realtime flow**:
+   - Remove complex debounce logic
+   - Use a single `fetchOrders` call on mount and on realtime signal
+   - Add a 300ms throttle (not debounce) to prevent rapid re-fetches
+   - Clear orders when token changes BEFORE setting new token ID
+
+2. **Stable data fetch pattern**:
 ```text
-┌───────────────────────────────────────────────────────┐
-│  Normal Pattern Execution                             │
-│  ████████████████████████████████ → Breakout ✓        │
-└───────────────────────────────────────────────────────┘
-
-┌───────────────────────────────────────────────────────┐
-│  With Random Interruption                             │
-│  ████████████ ✗ [New Pattern] ███████ → Breakout ?    │
-│               ↑                                       │
-│        Random cancel point                            │
-└───────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────┐
+│  Token Changes                                 │
+│    ↓                                           │
+│  Clear orders → Set tokenId → Fetch orders    │
+│                                                │
+│  Realtime Signal (orders table changes)        │
+│    ↓                                           │
+│  Throttled refetch (300ms min gap)            │
+│                                                │
+│  Fallback poll every 60s if hidden tab         │
+└────────────────────────────────────────────────┘
 ```
 
-### পার্ট 2: Fake Breakouts (Fakeouts)
+---
 
-- 20-35% chance real breakout এর বদলে fakeout হবে
-- Price একদিকে যাওয়ার ভান করে উল্টোদিকে যাবে
-- Traders যারা breakout chase করে তারা trap হবে
+## Phase 2: Unified Data Sync Layer
 
-### পার্ট 3: Variable Duration with Noise
+### Current Problem
+- User data (balance, holdings) only polls every 2 minutes
+- After trades, users see stale data
+- PC and mobile components fetch data independently
 
-**আগে:** `duration = 50 + random(50)` (সর্বদা 50-100)
-**পরে:** `duration = 30 + random(120) + randomSpike()` (30-200+ সম্ভব)
+### Solution: Event-Driven Cache Invalidation
 
-- কখনো 30 candle, কখনো 180 candle
-- Duration শেষ হওয়ার আগেই pattern শেষ হতে পারে
-- Extra 10% chance of sudden duration extension
+1. **Create a shared data context** that:
+   - Holds user balance, holdings, and selected token
+   - Exposes `refreshUserData()` function
+   - Subscribes to realtime signals for the user's data
 
-### পার্ট 4: User Trade Counter-Action System
+2. **After every trade** (in TradePanel and MobileTradePanel):
+   - Dispatch a `trade-completed` event
+   - Context listens and refreshes user data immediately
 
-সবচেয়ে গুরুত্বপূর্ণ feature:
-- Real user যখন বড় trade করবে, system তা detect করবে
-- যদি user trend এর সাথে trade করে → system opposite action নেবে
-- এতে exploiter এর profit limit হয়ে যাবে
-
+3. **Realtime subscriptions**:
 ```text
-┌─────────────────────────────────────────────────────────────┐
-│  User Detects Bullish Pattern → Places BUY Order           │
-│                        ↓                                    │
-│  System Detects Large User Trade                            │
-│                        ↓                                    │
-│  30% Chance: Pattern Invalidates → Price Drops              │
-│  50% Chance: Pattern Continues (Normal)                     │
-│  20% Chance: Fakeout → Sharp Reversal                       │
-└─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────┐
+│  profiles table (user's row only)                   │
+│    → balance changes → refresh balance display      │
+│                                                     │
+│  holdings table (user's rows only)                  │
+│    → holdings changes → refresh holdings display    │
+│                                                     │
+│  tokens table (selected token only)                 │
+│    → price changes → update chart + orderbook       │
+└─────────────────────────────────────────────────────┘
 ```
 
-### পার্ট 5: Multi-Timeframe Desync
+**Data Transfer**: Each realtime payload is ~200-500 bytes. With typical trading activity, this adds ~2-5KB/min.
 
-- Different timeframes এ different patterns
-- 1m chart bullish দেখালেও 5m chart bearish হতে পারে
-- এতে single timeframe analysis দিয়ে exploit করা কঠিন
+---
 
-### পার্ট 6: Chaos Injection
+## Phase 3: TradingChart Improvements
 
-- প্রতি 50-200 candles এ একটি "chaos event"
-- 2-5% sudden price spike (উপরে বা নিচে)
-- কোনো pattern follow করে না
-- Stop losses trigger করে
+### Current Issue
+- Candles only poll every 60-180 seconds
+- No realtime trigger when new trades happen
+- Chart feels disconnected from orderbook
+
+### Solution
+
+1. **Price updates from token prop** (already implemented) - keep this
+2. **Add realtime signal for candles**:
+   - Subscribe to `trades` table for selected token
+   - When a trade happens, schedule a candle refresh after 2 seconds (allows server to generate new candle)
+   - Only refresh if chart is visible
+
+3. **Smarter polling**:
+```text
+Timeframe    Poll Interval    Realtime Trigger
+1m           30s              Yes (2s delay)
+5m           60s              Yes (5s delay)
+15m+         120s             Yes (10s delay)
+```
+
+---
+
+## Phase 4: Trade Execution Callback
+
+### Current Problem
+After placing a trade:
+- User sees old balance
+- Holdings don't update
+- OrderBook doesn't immediately reflect the new order
+
+### Solution
+
+1. **In TradePanel and MobileTradePanel**, after successful trade:
+```text
+await executeTradeLogic();
+toast.success("Trade completed!");
+
+// Immediate refresh
+window.dispatchEvent(new CustomEvent("trade-completed", { 
+  detail: { userId, tokenId } 
+}));
+```
+
+2. **Trade.tsx listens**:
+```text
+useEffect(() => {
+  const handler = (e) => {
+    loadUserData(e.detail.userId);
+  };
+  window.addEventListener("trade-completed", handler);
+  return () => window.removeEventListener("trade-completed", handler);
+}, []);
+```
+
+This ensures instant UI update after trades without waiting for realtime or polling.
 
 ---
 
 ## Technical Implementation Details
 
-### নতুন Anti-Exploit Engine
+### Files to Modify
 
-```typescript
-class AntiExploitEngine {
-  // Random pattern cancellation
-  static shouldCancelPattern(progress: number): boolean {
-    if (progress < 30) return false; // Min 30% completion
-    const cancelChance = 0.15 + (progress / 100) * 0.25; // 15-40%
-    return Math.random() < cancelChance / 100;
-  }
-  
-  // Fakeout decision
-  static shouldFakeout(pattern: string, progress: number): boolean {
-    if (progress < 65) return false; // Only near breakout
-    const baseFakeoutChance = 0.25; // 25%
-    // Higher chance for "obvious" patterns
-    const obviousPatterns = ['double_bottom', 'double_top', 'head_and_shoulders'];
-    const modifier = obviousPatterns.includes(pattern) ? 1.4 : 1.0;
-    return Math.random() < baseFakeoutChance * modifier;
-  }
-  
-  // User trade detection
-  static detectUserExploitAttempt(
-    recentUserTrades: Trade[], 
-    currentPattern: string
-  ): 'counter' | 'fakeout' | 'continue' {
-    // Large user trades following pattern → trigger counter
-  }
-  
-  // Chaos injection
-  static shouldInjectChaos(): { inject: boolean; magnitude: number } {
-    if (Math.random() < 0.02) { // 2% chance
-      return { 
-        inject: true, 
-        magnitude: (Math.random() > 0.5 ? 1 : -1) * (0.02 + Math.random() * 0.03)
-      };
-    }
-    return { inject: false, magnitude: 0 };
-  }
-}
-```
+| File | Changes |
+|------|---------|
+| `src/components/trading/OrderBook.tsx` | Simplify realtime logic, add throttle, fix race conditions |
+| `src/pages/Trade.tsx` | Add trade-completed listener, improve user data refresh |
+| `src/components/trading/TradingChart.tsx` | Add trades realtime signal for candle refresh |
+| `src/components/trading/TradePanel.tsx` | Dispatch trade-completed event after trades |
+| `src/components/trading/MobileTradePanel.tsx` | Dispatch trade-completed event after trades |
+| `src/components/trading/TokenInfo.tsx` | Use shared token data, reduce redundant fetches |
 
-### ফাইল পরিবর্তন
+### Data Usage Estimate
 
-**`supabase/functions/smart-market-maker/index.ts`**:
-1. নতুন `AntiExploitEngine` class যোগ করা
-2. `TAPatternEngine.updatePatternState()` এ interruption logic
-3. `calculatePatternPrice()` এ fakeout support
-4. Variable duration calculation
-5. User trade monitoring
-6. Chaos event injection
+| Activity | Data/min |
+|----------|----------|
+| Idle (no trading) | ~1-2 KB |
+| Active viewing (switching tokens) | ~5-10 KB |
+| Active trading | ~10-15 KB |
+| Background tab | ~0 KB (paused) |
+
+### Performance Optimizations
+
+1. **Throttle vs Debounce**: Use throttle (execute first, ignore rest) instead of debounce (wait and execute last) for better responsiveness
+2. **Visibility API**: Pause all subscriptions and polling when tab is hidden
+3. **Component-level loading states**: Prevent flash of empty content during data refresh
+4. **Optimistic UI**: Update UI immediately after trade, before server confirmation
 
 ---
 
-## প্রত্যাশিত ফলাফল
+## Rollout Order
 
-| Exploit Attempt | আগে | পরে |
-|-----------------|-----|-----|
-| Pattern prediction accuracy | ~80% | ~35% |
-| Breakout timing prediction | ~90% | ~40% |
-| Consistent profit possibility | High | Very Low |
-| Risk for exploiters | Low | High (losses likely) |
+1. **Fix OrderBook first** - Most critical, users can't see orders
+2. **Add trade-completed event** - Instant feedback after trades
+3. **Improve realtime subscriptions** - Better signals for all components
+4. **Chart improvements** - Better candle refresh timing
 
-## সাবধানতা
+---
 
-- Normal trading experience একই থাকবে
-- Chart দেখতে realistic লাগবে
-- শুধু exploit attempts টা কঠিন হবে
-- Legitimate traders প্রভাবিত হবে না
+## Expected Outcome
+
+- OrderBook shows orders correctly on PC and mobile
+- Balance updates instantly after trades
+- Chart reflects new trades within 2-5 seconds
+- Data usage stays under 15 KB/min during active trading
+- Zero data transfer when tab is in background
+
