@@ -561,8 +561,19 @@ const EarnPageComponent = () => {
       toast.error("Please choose HEADS or TAILS");
       return;
     }
+    
+    // Check balance first
+    if (userBalance < ENTRY_FEE) {
+      toast.error("Insufficient balance");
+      return;
+    }
+    
     setCoinFlipJoining(true);
     cancelledShownRef.current = false; // Reset for new game
+    
+    // Optimistic UI update - immediately deduct balance visually
+    setUserBalance(prev => prev - ENTRY_FEE);
+    
     try {
       const {
         data,
@@ -574,21 +585,27 @@ const EarnPageComponent = () => {
         }
       });
       if (error) {
+        // Revert optimistic update on error
+        setUserBalance(prev => prev + ENTRY_FEE);
         toast.error(error.message || 'Failed to join game');
         setCoinFlipJoining(false);
         return;
       }
       if (data?.error) {
+        // Revert optimistic update on error
+        setUserBalance(prev => prev + ENTRY_FEE);
         toast.error(data.error);
         setCoinFlipJoining(false);
         return;
       }
-      toast.success(`Joined game! Waiting for ${3 - (data.playerCount || 1)} more player(s)...`);
+      toast.success(`💰 $${ENTRY_FEE} deducted! Waiting for ${3 - (data.playerCount || 1)} more player(s)...`);
       setCoinFlipJoined(true);
       setCoinFlipPlayerCount(data.playerCount || 1);
       // Refresh to get the full game data with deadline
       await loadCoinFlipStatus();
     } catch (err: any) {
+      // Revert optimistic update on error
+      setUserBalance(prev => prev + ENTRY_FEE);
       toast.error(err.message || 'Failed to join game');
     }
     setCoinFlipJoining(false);
@@ -661,12 +678,15 @@ const EarnPageComponent = () => {
             body: { action: 'get_status' }
           });
           
-          // If game no longer exists or was cancelled, reset state
+          // If game no longer exists or was cancelled, reset state and notify refund
           if (!data?.game || data?.cancelled) {
             setCoinFlipGame(null);
             setCoinFlipJoined(false);
             setCoinFlipPlayerCount(0);
-            toast.info('Game ended - check your balance for refund');
+            setCoinFlipSide(null);
+            // Refresh balance to show refund
+            loadUserBalance(userId);
+            toast.success('🔄 Game cancelled - $5 refunded to your balance!');
             cancelledShownRef.current = false;
             return;
           }
@@ -675,8 +695,8 @@ const EarnPageComponent = () => {
           setCoinFlipGame(data.game);
           setCoinFlipPlayerCount(data.playerCount || 0);
           
-          // Only show dialog if still waiting
-          if (data.game?.status === 'waiting') {
+          // Only show dialog if still waiting (not enough players)
+          if (data.game?.status === 'waiting' && data.playerCount < 3) {
             setShowCoinFlipCancelled(true);
           }
         } catch (err) {
@@ -684,7 +704,7 @@ const EarnPageComponent = () => {
         }
       }
     }
-  }, [coinFlipJoined, userId]);
+  }, [coinFlipJoined, userId, loadUserBalance]);
 
   // Subscribe to coin flip realtime updates
   useEffect(() => {
@@ -1391,10 +1411,20 @@ const EarnPageComponent = () => {
                 onClick={async () => {
                   cancelledShownRef.current = false;
                   setShowCoinFlipCancelled(false);
+                  // Call leave action to get refund
+                  try {
+                    await supabase.functions.invoke('coin-flip-game', {
+                      body: { action: 'leave' }
+                    });
+                    toast.success(`🔄 $${ENTRY_FEE} refunded to your balance!`);
+                  } catch (err) {
+                    console.error('Refund error:', err);
+                  }
                   setCoinFlipSide(null);
                   setCoinFlipJoined(false);
-                  // Trigger backend cleanup/refund
-                  await loadCoinFlipStatus();
+                  setCoinFlipGame(null);
+                  // Refresh balance
+                  if (userId) loadUserBalance(userId);
                 }} 
                 variant="outline"
                 className="flex-1 border-muted-foreground/30"
