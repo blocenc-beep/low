@@ -511,7 +511,7 @@ export const TradingChart = memo(({
 
     ctx.restore();
 
-    // Current price line + LEFT Y-AXIS PRICE LABEL
+    // Current price line + RIGHT SIDE PRICE LABEL (in the free space)
     if (candles.length > 0) {
       const lastCandle = candles[candles.length - 1];
       const priceY =
@@ -525,20 +525,21 @@ export const TradingChart = memo(({
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
       ctx.moveTo(layout.candlePlotLeft, priceY);
-      ctx.lineTo(layout.candlePlotRight, priceY);
+      ctx.lineTo(layout.plotRight, priceY);
       ctx.stroke();
       ctx.setLineDash([]);
       
-      // Current price label on LEFT axis
+      // Current price label on RIGHT side (in the free analysis space)
       const isUp = lastCandle.close_price >= lastCandle.open_price;
       const labelBgColor = isUp ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
       const priceText = formatPrice(lastCandle.close_price);
-      const labelWidth = isMobile ? 50 : 68;
-      const labelHeight = isMobile ? 18 : 24;
-      const labelX = 2;
+      const labelWidth = isMobile ? 48 : 60;
+      const labelHeight = isMobile ? 16 : 20;
+      // Position label at the right edge of the chart
+      const labelX = layout.plotRight - labelWidth - 4;
       const labelY = Math.max(
         5,
-        Math.min(layout.chartHeight - labelHeight - 20, priceY - labelHeight / 2)
+        Math.min(layout.chartHeight - labelHeight - 16, priceY - labelHeight / 2)
       );
       
       ctx.fillStyle = labelBgColor;
@@ -566,12 +567,14 @@ export const TradingChart = memo(({
       ctx.fill();
       
       ctx.fillStyle = "hsla(0, 0%, 100%, 1)";
-      ctx.font = isMobile ? "bold 9px monospace" : "bold 11px monospace";
+      ctx.font = isMobile ? "bold 9px monospace" : "bold 10px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(priceText, labelX + labelWidth / 2, labelY + (isMobile ? 12 : 15));
+      ctx.fillText(priceText, labelX + labelWidth / 2, labelY + (isMobile ? 11 : 14));
+      
+      // Countdown timer below price label
       ctx.fillStyle = "hsla(0, 0%, 100%, 0.7)";
-      ctx.font = isMobile ? "8px monospace" : "10px monospace";
-      ctx.fillText(candleCountdown, labelX + labelWidth / 2, labelY + labelHeight + (isMobile ? 9 : 12));
+      ctx.font = isMobile ? "7px monospace" : "9px monospace";
+      ctx.fillText(candleCountdown, labelX + labelWidth / 2, labelY + labelHeight + (isMobile ? 8 : 10));
       ctx.textAlign = "left";
     }
   }, [candles, patternsByIndex, candleCountdown, isMobile]);
