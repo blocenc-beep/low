@@ -113,7 +113,13 @@ export const MobileTradePanel = ({
   };
 
   // Adjust price with smart decimals
+  // BUY: can only decrease price (get better deal)
+  // SELL: can only increase price (get better deal)
   const adjustPrice = (delta: number) => {
+    // Restrict direction based on side
+    if (side === "buy" && delta > 0) return; // Buy can only go down
+    if (side === "sell" && delta < 0) return; // Sell can only go up
+    
     const current = parseFloat(price || "0");
     const step = current * 0.001; // 0.1% step
     const newPrice = Math.max(0.00000001, current + (delta > 0 ? step : -step));
@@ -519,7 +525,16 @@ export const MobileTradePanel = ({
               {exceedsPriceLimit && <span className="text-danger">±5% limit exceeded</span>}
             </div>
             <div className="flex items-center gap-2">
-              <button onClick={() => adjustPrice(-1)} className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80">
+              {/* Buy: show minus (decrease price), Sell: disabled */}
+              <button 
+                onClick={() => adjustPrice(-1)} 
+                disabled={side === "sell"}
+                className={`w-8 h-8 flex items-center justify-center rounded transition-all ${
+                  side === "sell" 
+                    ? "bg-secondary/30 text-muted-foreground/30 cursor-not-allowed" 
+                    : "bg-secondary hover:bg-secondary/80 text-foreground"
+                }`}
+              >
                 <Minus className="w-4 h-4" />
               </button>
               <Input type="text" inputMode="decimal" value={price} onChange={e => {
@@ -528,7 +543,16 @@ export const MobileTradePanel = ({
               setPrice(val);
             }
           }} className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 ${exceedsPriceLimit ? "text-danger" : ""}`} />
-              <button onClick={() => adjustPrice(1)} className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80">
+              {/* Sell: show plus (increase price), Buy: disabled */}
+              <button 
+                onClick={() => adjustPrice(1)} 
+                disabled={side === "buy"}
+                className={`w-8 h-8 flex items-center justify-center rounded transition-all ${
+                  side === "buy" 
+                    ? "bg-secondary/30 text-muted-foreground/30 cursor-not-allowed" 
+                    : "bg-secondary hover:bg-secondary/80 text-foreground"
+                }`}
+              >
                 <Plus className="w-4 h-4" />
               </button>
             </div>
