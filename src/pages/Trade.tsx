@@ -68,14 +68,41 @@ const Trade = () => {
     }
   };
 
-  // Calculate 24h stats directly from token - NO state, NO subscriptions, 0 data usage!
+  // Subscribe to selected token updates for realtime 24h stats
+  useEffect(() => {
+    if (!selectedToken?.id) return;
+    
+    const channel = supabase
+      .channel(`token-stats-${selectedToken.id}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'tokens',
+        filter: `id=eq.${selectedToken.id}`,
+      }, (payload) => {
+        // Update selectedToken with new data
+        setSelectedToken((prev: any) => prev ? { ...prev, ...payload.new } : prev);
+      })
+      .subscribe();
+    
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [selectedToken?.id]);
+
+  // Calculate 24h stats directly from token
   const get24hStats = () => {
     if (!selectedToken) return { change: 0, high: 0, low: 0 };
     const currentPrice = parseFloat(selectedToken.current_price || 0);
-    const high = parseFloat(selectedToken.high_24h) > 0 ? parseFloat(selectedToken.high_24h) : currentPrice;
-    const low = parseFloat(selectedToken.low_24h) > 0 ? parseFloat(selectedToken.low_24h) : currentPrice;
-    const priceChangePercent = low > 0 ? ((currentPrice - low) / low) * 100 : 0;
-    return { change: priceChangePercent, high, low };
+    const high = parseFloat(selectedToken.high_24h || 0);
+    const low = parseFloat(selectedToken.low_24h || 0);
+    // Use actual price_change_24h from DB if available, otherwise calculate
+    const change = parseFloat(selectedToken.price_change_24h || 0);
+    return { 
+      change: change, 
+      high: high > 0 ? high : currentPrice, 
+      low: low > 0 ? low : currentPrice 
+    };
   };
   const stats24h = get24hStats();
   useEffect(() => {
@@ -204,19 +231,22 @@ const Trade = () => {
       <header className="border-b border-border px-2 py-1.5 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-1">
           <h1 className="text-sm font-bold">Nexus</h1>
-          {/* 24h Stats */}
-          {selectedToken && <div className="flex items-center gap-1 text-[10px]">
-              <span className={`flex items-center ${stats24h.change >= 0 ? "text-success" : "text-danger"}`}>
+          {/* 24h Stats - Clean Professional Design */}
+          {selectedToken && (
+            <div className="flex items-center gap-1.5 text-[10px] bg-muted/30 rounded px-1.5 py-0.5">
+              <span className={`flex items-center gap-0.5 font-medium tabular-nums ${stats24h.change >= 0 ? "text-success" : "text-danger"}`}>
                 {stats24h.change >= 0 ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
-                {stats24h.change >= 0 ? "+" : ""}{stats24h.change.toFixed(1)}%
+                {stats24h.change >= 0 ? "+" : ""}{stats24h.change.toFixed(2)}%
               </span>
-              <span className="text-muted-foreground">
+              <span className="text-muted-foreground/60">|</span>
+              <span className="text-success/80 tabular-nums font-medium">
                 H:{formatPrice(stats24h.high)}
               </span>
-              <span className="text-muted-foreground font-sans">
+              <span className="text-danger/80 tabular-nums font-medium">
                 L:{formatPrice(stats24h.low)}
               </span>
-            </div>}
+            </div>
+          )}
         </div>
         <TokenSelector selectedToken={selectedToken} onSelectToken={handleSelectToken} userId={userId} />
       </header>
