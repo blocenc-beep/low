@@ -147,13 +147,13 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         <div className="flex items-center justify-between px-4 py-3">
           <button 
             onClick={onDepositClick}
-            className="w-9 h-9 rounded-full bg-card border border-border flex items-center justify-center"
+            className="w-9 h-9 rounded-full bg-card border border-border flex items-center justify-center shadow-sm hover:shadow-md transition-shadow"
           >
             <Wallet className="w-4 h-4 text-muted-foreground" />
           </button>
           
           <div className="flex-1 mx-3">
-            <div className="flex items-center gap-2 bg-card border border-border rounded-lg px-3 py-2">
+            <div className="flex items-center gap-2 bg-card/80 backdrop-blur-sm border border-border/60 rounded-lg px-3 py-2 shadow-inner">
               <Search className="w-4 h-4 text-muted-foreground" />
               <input 
                 type="text" 
@@ -163,73 +163,75 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             </div>
           </div>
           
-          <button className="bg-primary text-primary-foreground px-4 py-2 rounded-full text-xs font-semibold">
+          <button className="bg-primary text-primary-foreground px-4 py-2 rounded-full text-xs font-semibold shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/30 transition-shadow">
             Login
           </button>
         </div>
 
-        {/* Balance Card */}
-        <div className="mx-4 mt-2 bg-card border border-border rounded-xl p-4">
+        {/* Balance Card - Enhanced depth */}
+        <div className="mx-4 mt-2 bg-gradient-to-br from-card to-card/80 border border-border/60 rounded-xl p-4 shadow-lg shadow-black/5 backdrop-blur-sm">
           <div className="flex items-center justify-between">
             <div>
-              <span className="text-xs text-muted-foreground">Balance</span>
-              <p className="text-2xl font-bold text-foreground">${formatNumber(userBalance)}</p>
+              <span className="text-xs text-muted-foreground uppercase tracking-wide">Balance</span>
+              <p className="text-2xl font-bold text-foreground drop-shadow-sm">${formatNumber(userBalance)}</p>
             </div>
             <div className="flex gap-6">
               <div className="text-center">
                 <span className="text-lg font-bold text-foreground">{holdingsCount}</span>
-                <p className="text-[10px] text-muted-foreground">Holdings</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Holdings</p>
               </div>
               <div className="text-center">
                 <span className="text-lg font-bold text-foreground">${formatNumber(totalProfit)}</span>
-                <p className="text-[10px] text-muted-foreground">Profit</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Profit</p>
               </div>
               <div className="text-center">
                 <span className="text-lg font-bold text-foreground">{tradesCount}</span>
-                <p className="text-[10px] text-muted-foreground">Trades</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Trades</p>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Lottery Banner Carousel */}
+        {/* Lottery Banner Carousel - Enhanced glow */}
         <div className="mx-4 mt-4">
-          <div className="relative overflow-hidden rounded-xl">
+          <div className="relative overflow-hidden rounded-xl shadow-lg shadow-emerald-900/20">
             {banners.map((banner, index) => (
               <div 
                 key={index}
-                className={`${activeBanner === index ? "block" : "hidden"} bg-gradient-to-r from-emerald-900/50 via-emerald-800/30 to-card border border-emerald-700/30 p-4 relative min-h-[80px]`}
+                className={`${activeBanner === index ? "block" : "hidden"} bg-gradient-to-r from-emerald-900/60 via-emerald-800/40 to-card/90 border border-emerald-600/20 p-4 relative min-h-[80px] backdrop-blur-sm`}
               >
-                <div className="absolute right-4 top-1/2 -translate-y-1/2 opacity-30">
-                  <Ticket className="w-16 h-16 text-emerald-400" />
+                <div className="absolute right-4 top-1/2 -translate-y-1/2 opacity-20">
+                  <Ticket className="w-16 h-16 text-emerald-400 drop-shadow-lg" />
                 </div>
                 <div className="relative z-10">
                   <div className="flex items-center gap-1.5 mb-1">
-                    <span className="text-[10px] text-emerald-400 font-medium">▶ {banner.type}</span>
+                    <span className="text-[10px] text-emerald-400 font-semibold tracking-wide">▶ {banner.type}</span>
                   </div>
-                  <h3 className="text-base font-bold text-foreground">{banner.title}</h3>
+                  <h3 className="text-base font-bold text-foreground drop-shadow-sm">{banner.title}</h3>
                   <p className="text-xs text-muted-foreground">
-                    {banner.subtitle}<span className="text-primary font-semibold">{banner.reward}</span>
+                    {banner.subtitle}<span className="text-primary font-semibold drop-shadow-sm">{banner.reward}</span>
                   </p>
                 </div>
               </div>
             ))}
           </div>
-          {/* Dots */}
-          <div className="flex justify-center gap-1.5 mt-2">
+          {/* Dots - Enhanced visibility */}
+          <div className="flex justify-center gap-1.5 mt-2.5">
             {banners.map((_, index) => (
               <button
                 key={index}
                 onClick={() => setActiveBanner(index)}
-                className={`w-1.5 h-1.5 rounded-full transition-all ${
-                  activeBanner === index ? "bg-primary w-3" : "bg-muted-foreground/30"
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  activeBanner === index 
+                    ? "bg-primary w-4 shadow-sm shadow-primary/50" 
+                    : "bg-muted-foreground/30 w-1.5 hover:bg-muted-foreground/50"
                 }`}
               />
             ))}
           </div>
         </div>
 
-        {/* Features Grid Row 1 */}
+        {/* Features Grid Row 1 - Enhanced depth */}
         <div className="px-4 mt-5 grid grid-cols-5 gap-2">
           {features1.map((feature) => {
             const Icon = feature.icon;
@@ -241,18 +243,18 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     onTabChange("earn");
                   }
                 }}
-                className="flex flex-col items-center gap-1.5 py-2"
+                className="flex flex-col items-center gap-1.5 py-2 group"
               >
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center`}>
-                  <Icon className={`w-6 h-6 ${feature.color}`} />
+                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105`}>
+                  <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
                 </div>
-                <span className="text-[10px] text-muted-foreground font-medium">{feature.label}</span>
+                <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Features Grid Row 2 */}
+        {/* Features Grid Row 2 - Enhanced depth */}
         <div className="px-4 mt-2 grid grid-cols-5 gap-2">
           {features2.map((feature) => {
             const Icon = feature.icon;
@@ -266,14 +268,14 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     onTabChange("earn");
                   }
                 }}
-                className="flex flex-col items-center gap-1.5 py-2 relative"
+                className="flex flex-col items-center gap-1.5 py-2 relative group"
               >
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center`}>
-                  <Icon className={`w-6 h-6 ${feature.color}`} />
+                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105`}>
+                  <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
                 </div>
-                <span className="text-[10px] text-muted-foreground font-medium">{feature.label}</span>
+                <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
                 {feature.badge && (
-                  <span className="absolute top-0 right-1 text-[8px] bg-danger text-white px-1.5 py-0.5 rounded font-bold">
+                  <span className="absolute -top-0.5 right-0 text-[8px] bg-danger text-white px-1.5 py-0.5 rounded font-bold shadow-md shadow-danger/30 animate-pulse">
                     {feature.badge}
                   </span>
                 )}
@@ -285,16 +287,16 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         {/* Markets Section */}
         <div className="mt-6 px-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-base font-bold text-foreground">Markets</h3>
+            <h3 className="text-base font-bold text-foreground drop-shadow-sm">Markets</h3>
             <button 
               onClick={() => onTabChange("exchange")}
-              className="text-xs text-primary"
+              className="text-xs text-primary font-medium hover:text-primary/80 transition-colors"
             >
               See all &gt;
             </button>
           </div>
 
-          {/* Filter Tabs */}
+          {/* Filter Tabs - Enhanced styling */}
           <div className="flex gap-2 mb-4">
             {[
               { id: "hot", label: "Hot", icon: Flame },
@@ -306,10 +308,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 <button
                   key={filter.id}
                   onClick={() => setActiveFilter(filter.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 ${
                     activeFilter === filter.id
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-card border border-border text-muted-foreground"
+                      ? "bg-primary text-primary-foreground shadow-md shadow-primary/30"
+                      : "bg-card/80 border border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
                   }`}
                 >
                   <Icon className="w-3 h-3" />
@@ -319,11 +321,11 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             })}
           </div>
 
-          {/* Horizontal Token Cards */}
+          {/* Horizontal Token Cards - Enhanced depth */}
           <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-3">
             {isLoading ? (
               [1, 2, 3].map(i => (
-                <div key={i} className="min-w-[130px] bg-card rounded-xl p-3 animate-pulse border border-border">
+                <div key={i} className="min-w-[130px] bg-card rounded-xl p-3 animate-pulse border border-border shadow-sm">
                   <div className="h-4 bg-muted rounded w-12 mb-2" />
                   <div className="h-5 bg-muted rounded w-16 mb-1" />
                   <div className="h-3 bg-muted rounded w-10" />
@@ -339,13 +341,13 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                   <button 
                     key={token.id}
                     onClick={() => handleTradeClick(token)}
-                    className="min-w-[130px] bg-card rounded-xl p-3 border border-border hover:border-primary/50 transition-all"
+                    className="min-w-[130px] bg-gradient-to-br from-card to-card/80 rounded-xl p-3 border border-border/60 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all duration-200 group"
                   >
                     <div className="flex items-center gap-2 mb-2">
-                      <div className={`w-7 h-7 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-xs font-bold ${isPositive ? 'text-success' : 'text-danger'}`}>
+                      <div className={`w-7 h-7 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-xs font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm`}>
                         {token.symbol.slice(0, 2)}
                       </div>
-                      <span className="text-sm font-semibold text-foreground">{token.symbol}</span>
+                      <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{token.symbol}</span>
                     </div>
                     <div className="text-base font-bold text-foreground">
                       ${formatPrice(price)}
@@ -360,17 +362,17 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             )}
           </div>
 
-          {/* Token List */}
+          {/* Token List - Enhanced styling */}
           <div className="mt-4">
             {/* Header */}
-            <div className="flex items-center justify-between px-2 py-2 text-[10px] text-muted-foreground uppercase tracking-wider">
+            <div className="flex items-center justify-between px-2 py-2 text-[10px] text-muted-foreground uppercase tracking-wider font-medium border-b border-border/40">
               <span className="flex-1">Pair</span>
               <span className="w-20 text-right">Price</span>
               <span className="w-16 text-right">24H</span>
             </div>
 
             {/* List */}
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {filteredTokens.map((token) => {
                 const price = parseFloat(token.current_price || token.market_price || 0);
                 const change = priceChanges[token.id] ?? parseFloat(token.price_change_24h || 0);
@@ -381,28 +383,28 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                   <button
                     key={token.id}
                     onClick={() => handleTradeClick(token)}
-                    className="w-full flex items-center justify-between py-3 px-2 rounded-xl hover:bg-secondary/30 transition-colors"
+                    className="w-full flex items-center justify-between py-3 px-2 rounded-xl hover:bg-secondary/40 active:bg-secondary/60 transition-all duration-150 group"
                   >
                     <div className="flex items-center gap-3 flex-1">
-                      <div className={`w-8 h-8 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-xs font-bold ${isPositive ? 'text-success' : 'text-danger'}`}>
+                      <div className={`w-8 h-8 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-xs font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm ring-1 ring-inset ${isPositive ? 'ring-success/20' : 'ring-danger/20'}`}>
                         {token.symbol.slice(0, 2)}
                       </div>
                       <div className="text-left">
                         <div className="flex items-center gap-1">
-                          <span className="text-sm font-semibold text-foreground">{token.symbol}</span>
-                          <span className="text-[10px] text-muted-foreground">/USDT</span>
+                          <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{token.symbol}</span>
+                          <span className="text-[10px] text-muted-foreground/80">/USDT</span>
                         </div>
-                        <div className="text-[10px] text-muted-foreground">${formatNumber(volume)} vol</div>
+                        <div className="text-[10px] text-muted-foreground/70">${formatNumber(volume)} vol</div>
                       </div>
                     </div>
                     <div className="w-20 text-right">
-                      <span className="text-sm font-semibold text-foreground">${formatPrice(price)}</span>
+                      <span className="text-sm font-semibold text-foreground tabular-nums">${formatPrice(price)}</span>
                     </div>
                     <div className="w-16 text-right">
-                      <span className={`text-xs px-2 py-1 rounded ${
+                      <span className={`text-xs px-2 py-1 rounded-md font-medium tabular-nums ${
                         isPositive 
-                          ? "bg-success/20 text-success" 
-                          : "bg-danger/20 text-danger"
+                          ? "bg-success/15 text-success shadow-sm shadow-success/10" 
+                          : "bg-danger/15 text-danger shadow-sm shadow-danger/10"
                       }`}>
                         {isPositive ? "+" : ""}{change.toFixed(2)}%
                       </span>
