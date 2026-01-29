@@ -67,57 +67,84 @@ interface CoinFlipGame {
   loser_ids: string[];
 }
 
-// Game Phase Timer Component
+// Game Phase Timer Component - Shows real-time countdown after joining
 const GamePhaseTimer = memo(({
   deadline,
   isGamePhase,
   isJoined,
+  localFallbackSeconds,
   onExpire
 }: {
   deadline: string | null;
   isGamePhase: boolean;
   isJoined: boolean;
+  localFallbackSeconds?: number; // Used when no server deadline yet
   onExpire?: () => void;
 }) => {
   const [timeLeft, setTimeLeft] = useState(0);
   const expiredRef = useRef(false);
+  const localStartRef = useRef<number | null>(null);
   
   useEffect(() => {
     // If not joined yet, don't show any timer
     if (!isJoined) {
       setTimeLeft(0);
       expiredRef.current = false;
+      localStartRef.current = null;
       return;
     }
     
-    // If no deadline, show 00:00 and trigger expire
-    if (!deadline) {
-      setTimeLeft(0);
-      if (!expiredRef.current) {
-        expiredRef.current = true;
-        // Delay expire callback slightly to allow state sync
-        setTimeout(() => onExpire?.(), 100);
-      }
-      return;
+    // If we have a server deadline, use it
+    if (deadline) {
+      expiredRef.current = false;
+      localStartRef.current = null;
+      
+      const updateTimer = () => {
+        const now = Date.now();
+        const end = new Date(deadline).getTime();
+        const diff = Math.max(0, Math.floor((end - now) / 1000));
+        setTimeLeft(diff);
+        if (diff === 0 && !expiredRef.current) {
+          expiredRef.current = true;
+          onExpire?.();
+        }
+      };
+      
+      updateTimer();
+      const interval = setInterval(updateTimer, 1000);
+      return () => clearInterval(interval);
     }
     
-    expiredRef.current = false;
-    
-    const updateTimer = () => {
-      const now = new Date().getTime();
-      const end = new Date(deadline).getTime();
-      const diff = Math.max(0, Math.floor((end - now) / 1000));
-      setTimeLeft(diff);
-      if (diff === 0 && !expiredRef.current) {
-        expiredRef.current = true;
-        onExpire?.();
+    // If no server deadline but we have local fallback, start local countdown
+    if (localFallbackSeconds && localFallbackSeconds > 0) {
+      // Initialize local start time once
+      if (!localStartRef.current) {
+        localStartRef.current = Date.now();
       }
-    };
+      
+      const updateLocalTimer = () => {
+        if (!localStartRef.current) return;
+        const elapsed = Math.floor((Date.now() - localStartRef.current) / 1000);
+        const remaining = Math.max(0, localFallbackSeconds - elapsed);
+        setTimeLeft(remaining);
+        if (remaining === 0 && !expiredRef.current) {
+          expiredRef.current = true;
+          onExpire?.();
+        }
+      };
+      
+      updateLocalTimer();
+      const interval = setInterval(updateLocalTimer, 1000);
+      return () => clearInterval(interval);
+    }
     
-    updateTimer();
-    const interval = setInterval(updateTimer, 1000);
-    return () => clearInterval(interval);
-  }, [deadline, isGamePhase, isJoined, onExpire]);
+    // No deadline at all - show 00:00
+    setTimeLeft(0);
+    if (!expiredRef.current) {
+      expiredRef.current = true;
+      setTimeout(() => onExpire?.(), 100);
+    }
+  }, [deadline, isGamePhase, isJoined, localFallbackSeconds, onExpire]);
   
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
@@ -183,6 +210,7 @@ const EarnPageComponent = () => {
   const [coinFlipPlayerCount, setCoinFlipPlayerCount] = useState(0);
   const [coinFlipJoined, setCoinFlipJoined] = useState(false);
   const [coinFlipJoining, setCoinFlipJoining] = useState(false);
+  const [coinFlipJoinedAt, setCoinFlipJoinedAt] = useState<number | null>(null); // Track when we joined for local timer
   const [showCoinFlipCancelled, setShowCoinFlipCancelled] = useState(false);
   const cancelledShownRef = useRef(false);
   const [showCoinFlipResult, setShowCoinFlipResult] = useState(false);
@@ -613,6 +641,7 @@ const EarnPageComponent = () => {
       }
       toast.success(`💰 $${ENTRY_FEE} deducted! Waiting for ${3 - (data.playerCount || 1)} more player(s)...`);
       setCoinFlipJoined(true);
+      setCoinFlipJoinedAt(Date.now()); // Start local timer immediately
       setCoinFlipPlayerCount(data.playerCount || 1);
       
       // IMPORTANT: Set game state immediately from join response to ensure timer starts
@@ -648,6 +677,7 @@ const EarnPageComponent = () => {
       }
       toast.success('Left game, balance refunded!');
       setCoinFlipJoined(false);
+      setCoinFlipJoinedAt(null); // Reset timer
       setCoinFlipSide(null);
       loadCoinFlipStatus();
     } catch (err: any) {
@@ -1285,7 +1315,13 @@ const EarnPageComponent = () => {
                 {coinFlipGame?.status === 'playing' ? 'FLIP IN' : 'Timer'}
               </span>
             </div>
-            <GamePhaseTimer deadline={coinFlipGame?.status === 'playing' ? coinFlipGame.game_deadline : coinFlipGame?.matching_deadline || null} isGamePhase={coinFlipGame?.status === 'playing'} isJoined={coinFlipJoined} onExpire={handleTimerExpire} />
+            <GamePhaseTimer 
+              deadline={coinFlipGame?.status === 'playing' ? coinFlipGame.game_deadline : coinFlipGame?.matching_deadline || null} 
+              isGamePhase={coinFlipGame?.status === 'playing'} 
+              isJoined={coinFlipJoined} 
+              localFallbackSeconds={coinFlipJoinedAt && !coinFlipGame?.matching_deadline ? Math.max(0, 60 - Math.floor((Date.now() - coinFlipJoinedAt) / 1000)) : undefined}
+              onExpire={handleTimerExpire} 
+            />
           </div>
         </div>
 
@@ -1398,6 +1434,7 @@ const EarnPageComponent = () => {
             setShowCoinFlipResult(false);
             setCoinFlipSide(null);
             setCoinFlipJoined(false);
+            setCoinFlipJoinedAt(null); // Reset timer
             loadCoinFlipStatus();
           }} className="w-full">
               Play Again
@@ -1426,6 +1463,8 @@ const EarnPageComponent = () => {
                 onClick={async () => {
                   cancelledShownRef.current = false;
                   setShowCoinFlipCancelled(false);
+                  // Reset timer for new search
+                  setCoinFlipJoinedAt(Date.now());
                   // Stay in queue - trigger new game search
                   await loadCoinFlipStatus();
                 }} 
@@ -1448,6 +1487,7 @@ const EarnPageComponent = () => {
                   }
                   setCoinFlipSide(null);
                   setCoinFlipJoined(false);
+                  setCoinFlipJoinedAt(null); // Reset timer
                   setCoinFlipGame(null);
                   // Refresh balance
                   if (userId) loadUserBalance(userId);
