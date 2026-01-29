@@ -20,15 +20,247 @@ const VIRTUAL_BOT_IDS = [
   '00000000-0001-0000-0000-000000000010',
 ];
 
-// ============== TIGHT SPREAD CONFIGURATION ==============
+// ============== AVELLANEDA-STOIKOV SPREAD CONFIGURATION ==============
 const SPREAD_CONFIG = {
-  MAX_SPREAD_PERCENT: 0.0005,
+  // Base spread parameters
+  MAX_SPREAD_PERCENT: 0.02,        // Maximum 2% spread - Safety switch
+  MIN_SPREAD_PERCENT: 0.0002,      // Minimum spread = exchange fee + 0.01% profit
+  EXCHANGE_FEE_PERCENT: 0.0001,    // 0.01% exchange fee
+  MIN_PROFIT_MARGIN: 0.0001,       // 0.01% minimum profit margin
+  
+  // Avellaneda-Stoikov parameters
+  GAMMA: 0.1,                      // Risk aversion parameter (higher = wider spreads)
+  KAPPA: 1.5,                      // Order arrival intensity
+  
+  // Order book parameters
   TICK_SIZE: 0.01,
   LEVELS_PER_SIDE: 30,
   LEVEL_INCREMENT_PERCENT: 0.00015,
   BASE_ORDER_USD: 50,
   WHALE_MULTIPLIER: 10,
+  MIN_ORDER_USD: 5,                // Minimum $5 order size
+  
+  // Volatility lookback
+  VOLATILITY_WINDOW_MS: 60_000,    // 1 minute for volatility calculation
+  
+  // Safety parameters
+  SAFETY_SPREAD_LIMIT: 0.02,       // Stop trading if spread > 2%
 };
+
+// ============== AVELLANEDA-STOIKOV SPREAD ENGINE ==============
+class AvellanedaStoikovEngine {
+  /**
+   * Calculate Mid-Price from best bid and ask
+   * Formula: S = (Best Bid + Best Ask) / 2
+   */
+  static calculateMidPrice(bestBid: number, bestAsk: number): number {
+    if (bestBid <= 0 || bestAsk <= 0) {
+      return bestAsk > 0 ? bestAsk : bestBid;
+    }
+    return (bestBid + bestAsk) / 2;
+  }
+
+  /**
+   * Calculate Volatility (σ) using Standard Deviation of recent prices
+   * Uses last 1-minute price action
+   */
+  static calculateVolatility(priceHistory: number[]): number {
+    if (priceHistory.length < 2) return 0.02; // Default 2% volatility
+    
+    // Calculate returns
+    const returns: number[] = [];
+    for (let i = 1; i < priceHistory.length; i++) {
+      const ret = (priceHistory[i] - priceHistory[i - 1]) / priceHistory[i - 1];
+      returns.push(ret);
+    }
+    
+    if (returns.length === 0) return 0.02;
+    
+    // Calculate mean return
+    const meanReturn = returns.reduce((sum, r) => sum + r, 0) / returns.length;
+    
+    // Calculate variance
+    const variance = returns.reduce((sum, r) => sum + Math.pow(r - meanReturn, 2), 0) / returns.length;
+    
+    // Standard deviation (annualized)
+    const stdDev = Math.sqrt(variance);
+    
+    // Clamp volatility between 0.5% and 10%
+    return Math.max(0.005, Math.min(0.10, stdDev));
+  }
+
+  /**
+   * Calculate Reservation Price (r)
+   * Avellaneda-Stoikov Formula: r = S - q * γ * σ² * T
+   * 
+   * Where:
+   * - S = Mid price
+   * - q = Current inventory (positive = long, negative = short)
+   * - γ = Risk aversion parameter
+   * - σ = Volatility
+   * - T = Time horizon (simplified to 1 for continuous MM)
+   * 
+   * If q > 0 (holding tokens): Lower price to incentivize selling
+   * If q < 0 (short tokens): Raise price to incentivize buying
+   */
+  static calculateReservationPrice(
+    midPrice: number,
+    inventory: number,
+    volatility: number,
+    gamma: number = SPREAD_CONFIG.GAMMA
+  ): number {
+    // Normalize inventory to a -1 to 1 scale based on typical position size
+    const normalizedInventory = Math.tanh(inventory / 10000);
+    
+    // Reservation price adjustment
+    const adjustment = normalizedInventory * gamma * Math.pow(volatility, 2) * midPrice;
+    
+    return midPrice - adjustment;
+  }
+
+  /**
+   * Calculate Optimal Spread using Avellaneda-Stoikov model
+   * 
+   * Spread Formula: δ = γ * σ² * T + (2/γ) * ln(1 + γ/κ)
+   * 
+   * The spread widens during high volatility and tightens during low volatility
+   */
+  static calculateOptimalSpread(
+    midPrice: number,
+    volatility: number,
+    gamma: number = SPREAD_CONFIG.GAMMA,
+    kappa: number = SPREAD_CONFIG.KAPPA
+  ): number {
+    // Base spread from A-S formula
+    const term1 = gamma * Math.pow(volatility, 2);
+    const term2 = (2 / gamma) * Math.log(1 + gamma / kappa);
+    
+    let spreadPercent = term1 + term2;
+    
+    // Apply constraints
+    const minSpread = SPREAD_CONFIG.EXCHANGE_FEE_PERCENT + SPREAD_CONFIG.MIN_PROFIT_MARGIN;
+    
+    // Clamp spread between minimum and maximum
+    spreadPercent = Math.max(minSpread, Math.min(SPREAD_CONFIG.MAX_SPREAD_PERCENT, spreadPercent));
+    
+    return midPrice * spreadPercent;
+  }
+
+  /**
+   * Check if spread exceeds safety limit
+   * Returns true if trading should stop
+   */
+  static checkSafetySwitch(spread: number, midPrice: number): boolean {
+    const spreadPercent = spread / midPrice;
+    if (spreadPercent > SPREAD_CONFIG.SAFETY_SPREAD_LIMIT) {
+      console.log(`[SAFETY] Spread ${(spreadPercent * 100).toFixed(3)}% exceeds ${SPREAD_CONFIG.SAFETY_SPREAD_LIMIT * 100}% limit - STOPPING`);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Check if order size meets minimum requirement
+   */
+  static validateOrderSize(amount: number, price: number): boolean {
+    const usdValue = amount * price;
+    return usdValue >= SPREAD_CONFIG.MIN_ORDER_USD;
+  }
+
+  /**
+   * Calculate bid and ask prices from reservation price and spread
+   */
+  static calculateQuotes(
+    reservationPrice: number,
+    spread: number
+  ): { bidPrice: number; askPrice: number } {
+    const halfSpread = spread / 2;
+    return {
+      bidPrice: reservationPrice - halfSpread,
+      askPrice: reservationPrice + halfSpread,
+    };
+  }
+
+  /**
+   * Check if market has moved significantly and orders need replacement
+   * Returns true if price moved more than 50% of spread
+   */
+  static shouldReplaceOrders(
+    currentMidPrice: number,
+    lastOrderMidPrice: number,
+    spread: number
+  ): boolean {
+    const priceMove = Math.abs(currentMidPrice - lastOrderMidPrice);
+    return priceMove > spread * 0.5;
+  }
+
+  /**
+   * Main entry point: Calculate full spread parameters
+   */
+  static calculateSpreadParameters(
+    bestBid: number,
+    bestAsk: number,
+    inventory: number,
+    priceHistory: number[],
+    sentiment: number
+  ): {
+    midPrice: number;
+    volatility: number;
+    reservationPrice: number;
+    spread: number;
+    bidPrice: number;
+    askPrice: number;
+    shouldStop: boolean;
+    spreadPercent: number;
+  } {
+    // Step 1: Calculate mid-price
+    const midPrice = this.calculateMidPrice(bestBid, bestAsk);
+    
+    // Step 2: Calculate volatility from recent prices
+    const volatility = this.calculateVolatility(priceHistory);
+    
+    // Step 3: Adjust gamma based on sentiment (more risk-averse in uncertain markets)
+    const adjustedGamma = SPREAD_CONFIG.GAMMA * (1 + Math.abs(sentiment) * 0.5);
+    
+    // Step 4: Calculate reservation price (inventory-adjusted mid)
+    const reservationPrice = this.calculateReservationPrice(
+      midPrice,
+      inventory,
+      volatility,
+      adjustedGamma
+    );
+    
+    // Step 5: Calculate optimal spread
+    const spread = this.calculateOptimalSpread(
+      midPrice,
+      volatility,
+      adjustedGamma
+    );
+    
+    // Step 6: Check safety switch
+    const shouldStop = this.checkSafetySwitch(spread, midPrice);
+    
+    // Step 7: Calculate final quotes
+    const quotes = this.calculateQuotes(reservationPrice, spread);
+    
+    const spreadPercent = spread / midPrice;
+    
+    console.log(`[A-S Engine] Mid=$${midPrice.toFixed(4)}, Vol=${(volatility * 100).toFixed(2)}%, ` +
+      `Inv=${inventory.toFixed(2)}, Res=$${reservationPrice.toFixed(4)}, ` +
+      `Spread=${(spreadPercent * 100).toFixed(4)}%, Bid=$${quotes.bidPrice.toFixed(4)}, Ask=$${quotes.askPrice.toFixed(4)}`);
+    
+    return {
+      midPrice,
+      volatility,
+      reservationPrice,
+      spread,
+      bidPrice: quotes.bidPrice,
+      askPrice: quotes.askPrice,
+      shouldStop,
+      spreadPercent,
+    };
+  }
+}
 
 // ============== 45 TA PATTERNS ==============
 type TAPattern = 
@@ -430,40 +662,47 @@ class TAPatternEngine {
     switch (currentPattern) {
       // === CLASSIC TRIANGLES ===
       case 'ascending_triangle': {
+        const basePrice = patternStartPrice;
+        const resistance = patternStartPrice * 1.02;
         if (progress < 0.7) {
-          const oscillation = Math.sin(progress * Math.PI * 4);
-          const supportRise = progress * 0.3;
-          patternPrice = patternStartPrice * (1 + supportRise * 0.02 + oscillation * 0.015 * (1 - progress));
+          const oscillation = Math.sin(progress * Math.PI * 5);
+          const compression = 1 - progress * 0.8;
+          const midPoint = (basePrice + resistance) / 2;
+          patternPrice = midPoint + oscillation * (resistance - basePrice) / 2 * compression;
         } else {
-          const breakoutProgress = (progress - 0.7) / 0.3;
-          patternPrice = patternStartPrice + totalMove * breakoutProgress;
+          const phase = (progress - 0.7) / 0.3;
+          patternPrice = resistance + (patternTargetPrice - resistance) * phase;
         }
         break;
       }
-      
+
       case 'descending_triangle': {
+        const support = patternStartPrice * 0.98;
+        const basePrice = patternStartPrice;
         if (progress < 0.7) {
-          const oscillation = Math.sin(progress * Math.PI * 4);
-          const resistanceFall = progress * 0.3;
-          patternPrice = patternStartPrice * (1 - resistanceFall * 0.02 + oscillation * 0.015 * (1 - progress));
+          const oscillation = Math.sin(progress * Math.PI * 5);
+          const compression = 1 - progress * 0.8;
+          const midPoint = (support + basePrice) / 2;
+          patternPrice = midPoint + oscillation * (basePrice - support) / 2 * compression;
         } else {
-          const breakoutProgress = (progress - 0.7) / 0.3;
-          patternPrice = patternStartPrice + totalMove * breakoutProgress;
+          const phase = (progress - 0.7) / 0.3;
+          patternPrice = support + (patternTargetPrice - support) * phase;
         }
         break;
       }
 
       case 'symmetrical_triangle': {
         if (progress < 0.75) {
-          const amplitude = 0.03 * (1 - progress);
-          patternPrice = patternStartPrice * (1 + Math.sin(progress * Math.PI * 5) * amplitude);
+          const oscillation = Math.sin(progress * Math.PI * 6);
+          const compression = 1 - progress * 0.9;
+          patternPrice = patternStartPrice * (1 + oscillation * 0.02 * compression);
         } else {
-          const breakoutProgress = (progress - 0.75) / 0.25;
-          patternPrice = patternStartPrice + totalMove * breakoutProgress;
+          const phase = (progress - 0.75) / 0.25;
+          patternPrice = patternStartPrice + totalMove * phase;
         }
         break;
       }
-      
+
       // === DOUBLE/TRIPLE PATTERNS ===
       case 'double_bottom': {
         if (progress < 0.25) {
@@ -480,7 +719,7 @@ class TAPatternEngine {
         }
         break;
       }
-      
+
       case 'double_top': {
         if (progress < 0.25) {
           patternPrice = patternStartPrice * (1 + 0.05 * (progress / 0.25));
@@ -498,45 +737,45 @@ class TAPatternEngine {
       }
 
       case 'triple_bottom': {
-        if (progress < 0.166) {
-          patternPrice = patternStartPrice * (1 - 0.05 * (progress / 0.166));
-        } else if (progress < 0.333) {
-          const phase = (progress - 0.166) / 0.166;
-          patternPrice = patternStartPrice * (0.95 + 0.025 * phase);
+        if (progress < 0.2) {
+          patternPrice = patternStartPrice * (1 - 0.06 * (progress / 0.2));
+        } else if (progress < 0.35) {
+          const phase = (progress - 0.2) / 0.15;
+          patternPrice = patternStartPrice * (0.94 + 0.03 * phase);
         } else if (progress < 0.5) {
-          const phase = (progress - 0.333) / 0.166;
-          patternPrice = patternStartPrice * (0.975 - 0.025 * phase);
-        } else if (progress < 0.666) {
-          const phase = (progress - 0.5) / 0.166;
-          patternPrice = patternStartPrice * (0.95 + 0.025 * phase);
-        } else if (progress < 0.833) {
-          const phase = (progress - 0.666) / 0.166;
-          patternPrice = patternStartPrice * (0.975 - 0.025 * phase);
+          const phase = (progress - 0.35) / 0.15;
+          patternPrice = patternStartPrice * (0.97 - 0.03 * phase);
+        } else if (progress < 0.65) {
+          const phase = (progress - 0.5) / 0.15;
+          patternPrice = patternStartPrice * (0.94 + 0.02 * phase);
+        } else if (progress < 0.8) {
+          const phase = (progress - 0.65) / 0.15;
+          patternPrice = patternStartPrice * (0.96 - 0.02 * phase);
         } else {
-          const phase = (progress - 0.833) / 0.166;
-          patternPrice = patternStartPrice * 0.95 + (patternTargetPrice - patternStartPrice * 0.95) * phase;
+          const phase = (progress - 0.8) / 0.2;
+          patternPrice = patternStartPrice * 0.94 + (patternTargetPrice - patternStartPrice * 0.94) * phase;
         }
         break;
       }
 
       case 'triple_top': {
-        if (progress < 0.166) {
-          patternPrice = patternStartPrice * (1 + 0.05 * (progress / 0.166));
-        } else if (progress < 0.333) {
-          const phase = (progress - 0.166) / 0.166;
-          patternPrice = patternStartPrice * (1.05 - 0.025 * phase);
+        if (progress < 0.2) {
+          patternPrice = patternStartPrice * (1 + 0.06 * (progress / 0.2));
+        } else if (progress < 0.35) {
+          const phase = (progress - 0.2) / 0.15;
+          patternPrice = patternStartPrice * (1.06 - 0.03 * phase);
         } else if (progress < 0.5) {
-          const phase = (progress - 0.333) / 0.166;
-          patternPrice = patternStartPrice * (1.025 + 0.025 * phase);
-        } else if (progress < 0.666) {
-          const phase = (progress - 0.5) / 0.166;
-          patternPrice = patternStartPrice * (1.05 - 0.025 * phase);
-        } else if (progress < 0.833) {
-          const phase = (progress - 0.666) / 0.166;
-          patternPrice = patternStartPrice * (1.025 + 0.025 * phase);
+          const phase = (progress - 0.35) / 0.15;
+          patternPrice = patternStartPrice * (1.03 + 0.03 * phase);
+        } else if (progress < 0.65) {
+          const phase = (progress - 0.5) / 0.15;
+          patternPrice = patternStartPrice * (1.06 - 0.02 * phase);
+        } else if (progress < 0.8) {
+          const phase = (progress - 0.65) / 0.15;
+          patternPrice = patternStartPrice * (1.04 + 0.02 * phase);
         } else {
-          const phase = (progress - 0.833) / 0.166;
-          patternPrice = patternStartPrice * 1.05 + (patternTargetPrice - patternStartPrice * 1.05) * phase;
+          const phase = (progress - 0.8) / 0.2;
+          patternPrice = patternStartPrice * 1.06 + (patternTargetPrice - patternStartPrice * 1.06) * phase;
         }
         break;
       }
@@ -544,99 +783,95 @@ class TAPatternEngine {
       // === HEAD AND SHOULDERS ===
       case 'head_and_shoulders': {
         if (progress < 0.15) {
-          patternPrice = patternStartPrice * (1 + 0.04 * (progress / 0.15));
-        } else if (progress < 0.25) {
-          const phase = (progress - 0.15) / 0.1;
-          patternPrice = patternStartPrice * (1.04 - 0.02 * phase);
+          patternPrice = patternStartPrice * (1 + 0.03 * (progress / 0.15));
+        } else if (progress < 0.3) {
+          const phase = (progress - 0.15) / 0.15;
+          patternPrice = patternStartPrice * (1.03 - 0.02 * phase);
         } else if (progress < 0.5) {
-          const phase = (progress - 0.25) / 0.25;
-          patternPrice = patternStartPrice * (1.02 + 0.06 * Math.sin(phase * Math.PI));
-        } else if (progress < 0.6) {
-          const phase = (progress - 0.5) / 0.1;
-          patternPrice = patternStartPrice * (1.02 + 0.04 * (1 - phase));
-        } else if (progress < 0.75) {
-          const phase = (progress - 0.6) / 0.15;
-          patternPrice = patternStartPrice * (1.02 + 0.04 * phase);
-        } else if (progress < 0.85) {
-          const phase = (progress - 0.75) / 0.1;
-          patternPrice = patternStartPrice * (1.06 - 0.04 * phase);
+          const phase = (progress - 0.3) / 0.2;
+          patternPrice = patternStartPrice * (1.01 + 0.05 * Math.sin(phase * Math.PI));
+        } else if (progress < 0.65) {
+          const phase = (progress - 0.5) / 0.15;
+          patternPrice = patternStartPrice * (1.01 + 0.02 * phase);
+        } else if (progress < 0.8) {
+          const phase = (progress - 0.65) / 0.15;
+          patternPrice = patternStartPrice * (1.03 - 0.03 * phase);
         } else {
-          const phase = (progress - 0.85) / 0.15;
-          patternPrice = patternStartPrice * 1.02 + (patternTargetPrice - patternStartPrice * 1.02) * phase;
+          const phase = (progress - 0.8) / 0.2;
+          patternPrice = patternStartPrice + totalMove * phase;
         }
         break;
       }
 
       case 'inverse_head_and_shoulders': {
         if (progress < 0.15) {
-          patternPrice = patternStartPrice * (1 - 0.04 * (progress / 0.15));
-        } else if (progress < 0.25) {
-          const phase = (progress - 0.15) / 0.1;
-          patternPrice = patternStartPrice * (0.96 + 0.02 * phase);
+          patternPrice = patternStartPrice * (1 - 0.03 * (progress / 0.15));
+        } else if (progress < 0.3) {
+          const phase = (progress - 0.15) / 0.15;
+          patternPrice = patternStartPrice * (0.97 + 0.02 * phase);
         } else if (progress < 0.5) {
-          const phase = (progress - 0.25) / 0.25;
-          patternPrice = patternStartPrice * (0.98 - 0.06 * Math.sin(phase * Math.PI));
-        } else if (progress < 0.6) {
-          const phase = (progress - 0.5) / 0.1;
-          patternPrice = patternStartPrice * (0.98 - 0.04 * (1 - phase));
-        } else if (progress < 0.75) {
-          const phase = (progress - 0.6) / 0.15;
-          patternPrice = patternStartPrice * (0.98 - 0.04 * phase);
-        } else if (progress < 0.85) {
-          const phase = (progress - 0.75) / 0.1;
-          patternPrice = patternStartPrice * (0.94 + 0.04 * phase);
+          const phase = (progress - 0.3) / 0.2;
+          patternPrice = patternStartPrice * (0.99 - 0.05 * Math.sin(phase * Math.PI));
+        } else if (progress < 0.65) {
+          const phase = (progress - 0.5) / 0.15;
+          patternPrice = patternStartPrice * (0.99 - 0.02 * phase);
+        } else if (progress < 0.8) {
+          const phase = (progress - 0.65) / 0.15;
+          patternPrice = patternStartPrice * (0.97 + 0.03 * phase);
         } else {
-          const phase = (progress - 0.85) / 0.15;
-          patternPrice = patternStartPrice * 0.98 + (patternTargetPrice - patternStartPrice * 0.98) * phase;
+          const phase = (progress - 0.8) / 0.2;
+          patternPrice = patternStartPrice + totalMove * phase;
         }
         break;
       }
 
       // === WEDGES ===
       case 'rising_wedge': {
-        if (progress < 0.7) {
-          const uptrend = progress * 0.04;
-          const narrowing = Math.sin(progress * Math.PI * 3) * 0.02 * (1 - progress * 0.8);
-          patternPrice = patternStartPrice * (1 + uptrend + narrowing);
+        if (progress < 0.75) {
+          const trend = progress * 0.04;
+          const oscillation = Math.sin(progress * Math.PI * 4) * 0.015 * (1 - progress);
+          patternPrice = patternStartPrice * (1 + trend + oscillation);
         } else {
-          const phase = (progress - 0.7) / 0.3;
+          const phase = (progress - 0.75) / 0.25;
           patternPrice = patternStartPrice * 1.04 + (patternTargetPrice - patternStartPrice * 1.04) * phase;
         }
         break;
       }
 
       case 'falling_wedge': {
-        if (progress < 0.7) {
-          const downtrend = progress * 0.04;
-          const narrowing = Math.sin(progress * Math.PI * 3) * 0.02 * (1 - progress * 0.8);
-          patternPrice = patternStartPrice * (1 - downtrend + narrowing);
+        if (progress < 0.75) {
+          const trend = progress * -0.04;
+          const oscillation = Math.sin(progress * Math.PI * 4) * 0.015 * (1 - progress);
+          patternPrice = patternStartPrice * (1 + trend + oscillation);
         } else {
-          const phase = (progress - 0.7) / 0.3;
+          const phase = (progress - 0.75) / 0.25;
           patternPrice = patternStartPrice * 0.96 + (patternTargetPrice - patternStartPrice * 0.96) * phase;
         }
         break;
       }
 
-      // === FLAGS & PENNANTS ===
+      // === FLAGS ===
       case 'bull_flag': {
         if (progress < 0.2) {
           patternPrice = patternStartPrice * (1 + 0.04 * (progress / 0.2));
         } else if (progress < 0.7) {
           const phase = (progress - 0.2) / 0.5;
-          patternPrice = patternStartPrice * (1.04 - 0.02 * phase + Math.sin(phase * Math.PI * 2) * 0.005);
+          const oscillation = Math.sin(phase * Math.PI * 3) * 0.01;
+          patternPrice = patternStartPrice * (1.04 - 0.02 * phase + oscillation);
         } else {
           const phase = (progress - 0.7) / 0.3;
           patternPrice = patternStartPrice * 1.02 + (patternTargetPrice - patternStartPrice * 1.02) * phase;
         }
         break;
       }
-      
+
       case 'bear_flag': {
         if (progress < 0.2) {
           patternPrice = patternStartPrice * (1 - 0.04 * (progress / 0.2));
         } else if (progress < 0.7) {
           const phase = (progress - 0.2) / 0.5;
-          patternPrice = patternStartPrice * (0.96 + 0.02 * phase + Math.sin(phase * Math.PI * 2) * 0.005);
+          const oscillation = Math.sin(phase * Math.PI * 3) * 0.01;
+          patternPrice = patternStartPrice * (0.96 + 0.02 * phase + oscillation);
         } else {
           const phase = (progress - 0.7) / 0.3;
           patternPrice = patternStartPrice * 0.98 + (patternTargetPrice - patternStartPrice * 0.98) * phase;
@@ -644,16 +879,17 @@ class TAPatternEngine {
         break;
       }
 
+      // === PENNANTS ===
       case 'bull_pennant': {
         if (progress < 0.2) {
           patternPrice = patternStartPrice * (1 + 0.05 * (progress / 0.2));
-        } else if (progress < 0.65) {
-          const phase = (progress - 0.2) / 0.45;
-          const amplitude = 0.02 * (1 - phase);
-          patternPrice = patternStartPrice * (1.05 - 0.02 * phase + Math.sin(phase * Math.PI * 3) * amplitude);
+        } else if (progress < 0.7) {
+          const phase = (progress - 0.2) / 0.5;
+          const oscillation = Math.sin(phase * Math.PI * 4) * 0.015 * (1 - phase);
+          patternPrice = patternStartPrice * 1.05 * (1 + oscillation);
         } else {
-          const phase = (progress - 0.65) / 0.35;
-          patternPrice = patternStartPrice * 1.03 + (patternTargetPrice - patternStartPrice * 1.03) * phase;
+          const phase = (progress - 0.7) / 0.3;
+          patternPrice = patternStartPrice * 1.05 + (patternTargetPrice - patternStartPrice * 1.05) * phase;
         }
         break;
       }
@@ -661,47 +897,35 @@ class TAPatternEngine {
       case 'bear_pennant': {
         if (progress < 0.2) {
           patternPrice = patternStartPrice * (1 - 0.05 * (progress / 0.2));
-        } else if (progress < 0.65) {
-          const phase = (progress - 0.2) / 0.45;
-          const amplitude = 0.02 * (1 - phase);
-          patternPrice = patternStartPrice * (0.95 + 0.02 * phase + Math.sin(phase * Math.PI * 3) * amplitude);
+        } else if (progress < 0.7) {
+          const phase = (progress - 0.2) / 0.5;
+          const oscillation = Math.sin(phase * Math.PI * 4) * 0.015 * (1 - phase);
+          patternPrice = patternStartPrice * 0.95 * (1 + oscillation);
         } else {
-          const phase = (progress - 0.65) / 0.35;
-          patternPrice = patternStartPrice * 0.97 + (patternTargetPrice - patternStartPrice * 0.97) * phase;
+          const phase = (progress - 0.7) / 0.3;
+          patternPrice = patternStartPrice * 0.95 + (patternTargetPrice - patternStartPrice * 0.95) * phase;
         }
         break;
       }
 
       // === CHANNELS ===
       case 'ascending_channel': {
-        const uptrend = progress * 0.04;
-        const oscillation = Math.sin(progress * Math.PI * 4) * 0.015;
-        patternPrice = patternStartPrice * (1 + uptrend + oscillation);
-        if (progress > 0.85) {
-          const phase = (progress - 0.85) / 0.15;
-          patternPrice = patternStartPrice * (1 + 0.04) + totalMove * phase * 0.5;
-        }
+        const trend = progress * 0.03;
+        const oscillation = Math.sin(progress * Math.PI * 6) * 0.01;
+        patternPrice = patternStartPrice * (1 + trend + oscillation);
         break;
       }
 
       case 'descending_channel': {
-        const downtrend = progress * 0.04;
-        const oscillation = Math.sin(progress * Math.PI * 4) * 0.015;
-        patternPrice = patternStartPrice * (1 - downtrend + oscillation);
-        if (progress > 0.85) {
-          const phase = (progress - 0.85) / 0.15;
-          patternPrice = patternStartPrice * (1 - 0.04) + totalMove * phase * 0.5;
-        }
+        const trend = progress * -0.03;
+        const oscillation = Math.sin(progress * Math.PI * 6) * 0.01;
+        patternPrice = patternStartPrice * (1 + trend + oscillation);
         break;
       }
 
       case 'horizontal_channel': {
-        const oscillation = Math.sin(progress * Math.PI * 5) * 0.025;
+        const oscillation = Math.sin(progress * Math.PI * 8) * 0.02;
         patternPrice = patternStartPrice * (1 + oscillation);
-        if (progress > 0.9) {
-          const phase = (progress - 0.9) / 0.1;
-          patternPrice = patternStartPrice + totalMove * phase;
-        }
         break;
       }
 
@@ -737,17 +961,7 @@ class TAPatternEngine {
       }
 
       // === RECTANGLES ===
-      case 'rectangle_bullish': {
-        if (progress < 0.75) {
-          const oscillation = Math.sin(progress * Math.PI * 4) * 0.02;
-          patternPrice = patternStartPrice * (1 + oscillation);
-        } else {
-          const phase = (progress - 0.75) / 0.25;
-          patternPrice = patternStartPrice + totalMove * phase;
-        }
-        break;
-      }
-
+      case 'rectangle_bullish':
       case 'rectangle_bearish': {
         if (progress < 0.75) {
           const oscillation = Math.sin(progress * Math.PI * 4) * 0.02;
@@ -915,88 +1129,86 @@ class TAPatternEngine {
 
       case 'v_bottom': {
         if (progress < 0.5) {
-          patternPrice = patternStartPrice * (1 - 0.08 * (progress / 0.5));
+          patternPrice = patternStartPrice * (1 - 0.06 * (progress / 0.5));
         } else {
           const phase = (progress - 0.5) / 0.5;
-          patternPrice = patternStartPrice * 0.92 + (patternTargetPrice - patternStartPrice * 0.92) * phase;
+          patternPrice = patternStartPrice * 0.94 + (patternTargetPrice - patternStartPrice * 0.94) * phase;
         }
         break;
       }
 
       case 'v_top': {
         if (progress < 0.5) {
-          patternPrice = patternStartPrice * (1 + 0.08 * (progress / 0.5));
+          patternPrice = patternStartPrice * (1 + 0.06 * (progress / 0.5));
         } else {
           const phase = (progress - 0.5) / 0.5;
-          patternPrice = patternStartPrice * 1.08 + (patternTargetPrice - patternStartPrice * 1.08) * phase;
+          patternPrice = patternStartPrice * 1.06 + (patternTargetPrice - patternStartPrice * 1.06) * phase;
         }
         break;
       }
 
-      // === CONSOLIDATION PATTERNS ===
+      // === CONSOLIDATION ===
       case 'consolidation': {
-        const amplitude = 0.02 * (1 - progress * 0.7);
-        patternPrice = patternStartPrice * (1 + Math.sin(progress * Math.PI * 6) * amplitude);
+        const oscillation = Math.sin(progress * Math.PI * 10) * 0.01 * (1 - progress * 0.5);
+        patternPrice = patternStartPrice * (1 + oscillation);
         break;
       }
 
       case 'accumulation': {
         if (progress < 0.7) {
-          const drift = progress * 0.01;
-          const oscillation = Math.sin(progress * Math.PI * 5) * 0.015 * (1 - progress * 0.5);
-          patternPrice = patternStartPrice * (1 + drift + oscillation);
+          const oscillation = Math.sin(progress * Math.PI * 6) * 0.015;
+          patternPrice = patternStartPrice * (1 + oscillation);
         } else {
           const phase = (progress - 0.7) / 0.3;
-          patternPrice = patternStartPrice * 1.01 + (patternTargetPrice - patternStartPrice * 1.01) * phase;
+          patternPrice = patternStartPrice + totalMove * phase;
         }
         break;
       }
 
       case 'distribution': {
         if (progress < 0.7) {
-          const drift = progress * 0.01;
-          const oscillation = Math.sin(progress * Math.PI * 5) * 0.015 * (1 - progress * 0.5);
-          patternPrice = patternStartPrice * (1 + drift + oscillation);
+          const oscillation = Math.sin(progress * Math.PI * 6) * 0.015;
+          patternPrice = patternStartPrice * (1 + oscillation);
         } else {
           const phase = (progress - 0.7) / 0.3;
-          patternPrice = patternStartPrice * 1.01 + (patternTargetPrice - patternStartPrice * 1.01) * phase;
-        }
-        break;
-      }
-
-      case 'range_expansion': {
-        if (progress < 0.5) {
-          const amplitude = 0.015 + progress * 0.02;
-          patternPrice = patternStartPrice * (1 + Math.sin(progress * Math.PI * 4) * amplitude);
-        } else {
-          const phase = (progress - 0.5) / 0.5;
           patternPrice = patternStartPrice + totalMove * phase;
         }
         break;
       }
 
-      case 'squeeze_breakout': {
-        if (progress < 0.7) {
-          const amplitude = 0.02 * (1 - progress / 0.7);
-          patternPrice = patternStartPrice * (1 + Math.sin(progress * Math.PI * 6) * amplitude);
+      case 'range_expansion': {
+        if (progress < 0.6) {
+          const oscillation = Math.sin(progress * Math.PI * 5) * 0.01;
+          patternPrice = patternStartPrice * (1 + oscillation);
         } else {
-          const phase = (progress - 0.7) / 0.3;
-          const explosive = phase * phase * phase;
-          patternPrice = patternStartPrice + totalMove * explosive;
+          const phase = (progress - 0.6) / 0.4;
+          const eased = phase * phase;
+          patternPrice = patternStartPrice + totalMove * eased;
+        }
+        break;
+      }
+
+      case 'squeeze_breakout': {
+        if (progress < 0.8) {
+          const oscillation = Math.sin(progress * Math.PI * 8) * 0.01 * (1 - progress);
+          patternPrice = patternStartPrice * (1 + oscillation);
+        } else {
+          const phase = (progress - 0.8) / 0.2;
+          patternPrice = patternStartPrice + totalMove * phase;
         }
         break;
       }
 
       case 'volatility_contraction': {
-        const amplitude = 0.025 * (1 - progress * 0.9);
-        patternPrice = patternStartPrice * (1 + Math.sin(progress * Math.PI * 8) * amplitude);
+        const oscillation = Math.sin(progress * Math.PI * 12) * 0.02 * (1 - progress);
+        patternPrice = patternStartPrice * (1 + oscillation);
         if (progress > 0.9) {
           const phase = (progress - 0.9) / 0.1;
           patternPrice = patternStartPrice + totalMove * phase;
         }
         break;
       }
-      
+
       default:
         patternPrice = patternStartPrice;
     }
@@ -1045,37 +1257,75 @@ function roundToTick(price: number, tickSize: number): number {
   return Math.round(price / tickSize) * tickSize;
 }
 
-// ============== ULTRA-DENSE ORDER BOOK BUILDER ==============
-class UltraDenseOrderBook {
+// ============== DYNAMIC SPREAD ORDER BOOK BUILDER ==============
+class DynamicSpreadOrderBook {
+  /**
+   * Build order book using Avellaneda-Stoikov spread calculation
+   * with inventory-aware reservation price
+   */
   static build(
     lastTradedPrice: number,
     sentiment: number,
-    volatility: number
-  ): { buyOrders: any[]; sellOrders: any[] } {
+    volatility: number,
+    priceHistory: number[],
+    inventory: number = 0
+  ): { buyOrders: any[]; sellOrders: any[]; spreadParams: any } {
     const buyOrders: any[] = [];
     const sellOrders: any[] = [];
     
-    const halfSpread = lastTradedPrice * SPREAD_CONFIG.MAX_SPREAD_PERCENT / 2;
+    // Calculate A-S spread parameters
+    const spreadParams = AvellanedaStoikovEngine.calculateSpreadParameters(
+      lastTradedPrice * 0.9999, // Simulated best bid
+      lastTradedPrice * 1.0001, // Simulated best ask
+      inventory,
+      priceHistory,
+      sentiment
+    );
+    
+    // Safety switch - stop if spread too wide
+    if (spreadParams.shouldStop) {
+      console.log(`[OrderBook] SAFETY STOP - Spread too wide, returning empty book`);
+      return { buyOrders: [], sellOrders: [], spreadParams };
+    }
+    
     const tickSize = Math.max(SPREAD_CONFIG.TICK_SIZE, lastTradedPrice * 0.00001);
     
-    const bestBid = roundToTick(lastTradedPrice - halfSpread, tickSize);
-    const bestAsk = roundToTick(lastTradedPrice + halfSpread, tickSize);
-    const levelIncrement = lastTradedPrice * SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT;
+    // Use A-S calculated bid/ask as starting points
+    const bestBid = roundToTick(spreadParams.bidPrice, tickSize);
+    const bestAsk = roundToTick(spreadParams.askPrice, tickSize);
     
+    // Adjust level increment based on volatility
+    const levelIncrement = lastTradedPrice * SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT * (1 + volatility * 5);
+    
+    // Build order levels
     for (let i = 0; i < SPREAD_CONFIG.LEVELS_PER_SIDE; i++) {
       const depth = i * levelIncrement;
+      
+      // Exponential decay for order sizes at deeper levels
       const baseSizeMultiplier = Math.exp(-i * 0.05) * (0.7 + Math.random() * 0.6);
-      const buyBias = 1 + sentiment * 0.2;
-      const sellBias = 1 - sentiment * 0.2;
+      
+      // Inventory-based bias: if long, incentivize sells; if short, incentivize buys
+      const inventoryBias = Math.tanh(inventory / 5000);
+      const buyBias = 1 + sentiment * 0.2 - inventoryBias * 0.3;
+      const sellBias = 1 - sentiment * 0.2 + inventoryBias * 0.3;
+      
+      // Volatility increases order sizes
       const volMultiplier = 1 + volatility * 2;
       
       const buyPrice = roundToTick(bestBid - depth, tickSize);
       const sellPrice = roundToTick(bestAsk + depth, tickSize);
       
+      // Calculate USD amounts
       const baseUsd = SPREAD_CONFIG.BASE_ORDER_USD * baseSizeMultiplier * volMultiplier;
-      const buyAmount = (baseUsd * buyBias) / buyPrice;
-      const sellAmount = (baseUsd * sellBias) / sellPrice;
       
+      // Ensure minimum order size
+      const buyUsd = Math.max(SPREAD_CONFIG.MIN_ORDER_USD, baseUsd * buyBias);
+      const sellUsd = Math.max(SPREAD_CONFIG.MIN_ORDER_USD, baseUsd * sellBias);
+      
+      const buyAmount = buyUsd / buyPrice;
+      const sellAmount = sellUsd / sellPrice;
+      
+      // More orders at tighter levels
       const ordersAtLevel = i < 5 ? 3 : (i < 15 ? 2 : 1);
       
       for (let j = 0; j < ordersAtLevel; j++) {
@@ -1106,6 +1356,7 @@ class UltraDenseOrderBook {
       }
     }
     
+    // Add whale orders at deeper levels
     for (let i = 0; i < 3; i++) {
       const whaleDepth = (15 + i * 5) * levelIncrement;
       const whaleSize = SPREAD_CONFIG.BASE_ORDER_USD * SPREAD_CONFIG.WHALE_MULTIPLIER / lastTradedPrice;
@@ -1133,10 +1384,11 @@ class UltraDenseOrderBook {
       });
     }
     
+    // Sort orders by price
     buyOrders.sort((a, b) => b.price - a.price);
     sellOrders.sort((a, b) => a.price - b.price);
     
-    return { buyOrders, sellOrders };
+    return { buyOrders, sellOrders, spreadParams };
   }
 }
 
@@ -1160,7 +1412,7 @@ class RealisticTradeGenerator {
       currentPrice += stepDelta + noise;
       
       const sizeZ = Math.abs(gaussianRandom(0, 1));
-      const baseUsd = 20 * Math.exp(sizeZ * 0.7);
+      const baseUsd = Math.max(SPREAD_CONFIG.MIN_ORDER_USD, 20 * Math.exp(sizeZ * 0.7));
       const amount = baseUsd / currentPrice;
       
       const buyProb = 0.5 + sentiment * 0.1;
@@ -1255,6 +1507,8 @@ interface MarketState {
   volatility: number;
   trend: number;
   patternState: PatternState | null;
+  inventory: number; // Bot's net inventory position
+  lastOrderMidPrice: number; // For order replacement logic
 }
 
 // ============== MAIN HANDLER ==============
@@ -1285,7 +1539,7 @@ serve(async (req) => {
       const currentPrice = parseFloat(String(token.current_price || 0.0001));
       const tokenConfig = (token.algorithm_config as any) || {};
       
-      console.log(`[MM v3] ${token.symbol} @ $${currentPrice.toFixed(2)}`);
+      console.log(`[MM v4 A-S] ${token.symbol} @ $${currentPrice.toFixed(4)}`);
 
       const savedState = tokenConfig.market_state || {};
       let marketState: MarketState = {
@@ -1293,6 +1547,8 @@ serve(async (req) => {
         volatility: savedState.volatility ?? 0.02,
         trend: savedState.trend ?? 0,
         patternState: savedState.patternState ?? null,
+        inventory: savedState.inventory ?? 0,
+        lastOrderMidPrice: savedState.lastOrderMidPrice ?? currentPrice,
       };
 
       const { data: lastTrade } = await supabase
@@ -1317,7 +1573,7 @@ serve(async (req) => {
         if (AntiExploitEngine.shouldCancelPattern(progress, seed)) {
           console.log(`[Anti-Exploit] ${token.symbol}: Pattern INTERRUPTED at ${progress.toFixed(0)}%! Selecting new pattern...`);
           patternInterrupted = true;
-          marketState.patternState = null; // Force new pattern selection
+          marketState.patternState = null;
         }
       }
 
@@ -1346,12 +1602,10 @@ serve(async (req) => {
         );
         
         if (exploitAction === 'counter') {
-          // Cancel pattern and start opposite direction
           console.log(`[Anti-Exploit] ${token.symbol}: Counter-action triggered!`);
           const currentPattern = marketState.patternState.currentPattern;
           const isBullish = TAPatternEngine.bullishPatterns.includes(currentPattern);
           
-          // Select pattern from opposite direction
           const oppositePool = isBullish ? TAPatternEngine.bearishPatterns : TAPatternEngine.bullishPatterns;
           const newPattern = oppositePool[Math.floor(Math.random() * oppositePool.length)];
           
@@ -1368,9 +1622,9 @@ serve(async (req) => {
 
       // Select new pattern if needed
       if (!marketState.patternState || marketState.patternState.patternProgress >= 100) {
-        console.log(`[MM v3] ${token.symbol}: Selecting new TA pattern...`);
+        console.log(`[MM v4] ${token.symbol}: Selecting new TA pattern...`);
         marketState.patternState = TAPatternEngine.selectNewPattern(anchorPrice, marketState.trend);
-        console.log(`[MM v3] ${token.symbol}: Pattern=${marketState.patternState.currentPattern}, Duration=${marketState.patternState.patternDuration}, Target=${(marketState.patternState.patternTargetPrice / anchorPrice * 100 - 100).toFixed(2)}%`);
+        console.log(`[MM v4] ${token.symbol}: Pattern=${marketState.patternState.currentPattern}, Duration=${marketState.patternState.patternDuration}, Target=${(marketState.patternState.patternTargetPrice / anchorPrice * 100 - 100).toFixed(2)}%`);
       }
 
       const noise = gaussianRandom();
@@ -1383,7 +1637,6 @@ serve(async (req) => {
         marketState.patternState.chaosInjected = true;
         console.log(`[Anti-Exploit] ${token.symbol}: Chaos injected! Price spike: ${(chaos.magnitude * chaos.direction * 100).toFixed(2)}%`);
       } else if (!chaos.inject) {
-        // Reset chaos flag for next potential injection
         if (marketState.patternState.chaosInjected && Math.random() < 0.1) {
           marketState.patternState.chaosInjected = false;
         }
@@ -1396,6 +1649,11 @@ serve(async (req) => {
       marketState.trend = clamp(marketState.trend * 0.95 + priceChange * 2, -1, 1);
       marketState.volatility = clamp(0.01 + Math.abs(priceChange) * 2, 0.005, 0.1);
 
+      // Calculate A-S volatility from price history
+      const priceHistory = marketState.patternState.priceHistory || [patternPrice];
+      const asVolatility = AvellanedaStoikovEngine.calculateVolatility(priceHistory);
+
+      // Delete old bot orders
       await supabase
         .from('orders')
         .delete()
@@ -1403,12 +1661,28 @@ serve(async (req) => {
         .eq('is_bot', true)
         .in('status', ['open', 'partial']);
 
+      // Build order book with A-S spread management
       const orderBookAnchor = patternPrice;
-      const { buyOrders, sellOrders } = UltraDenseOrderBook.build(
+      const { buyOrders, sellOrders, spreadParams } = DynamicSpreadOrderBook.build(
         orderBookAnchor,
         marketState.sentiment,
-        marketState.volatility
+        asVolatility,
+        priceHistory,
+        marketState.inventory
       );
+      
+      // Check if we should skip trading due to safety switch
+      if (spreadParams.shouldStop) {
+        console.log(`[MM v4] ${token.symbol}: SAFETY STOP - Skipping order placement`);
+        results.push({
+          token: token.symbol,
+          pattern: marketState.patternState.currentPattern,
+          patternProgress: marketState.patternState.patternProgress,
+          safetyStopped: true,
+          spreadPercent: spreadParams.spreadPercent,
+        });
+        continue;
+      }
       
       const allOrders = [...buyOrders, ...sellOrders].map(o => ({
         ...o,
@@ -1420,14 +1694,14 @@ serve(async (req) => {
         if (!error) {
           totalOrders += allOrders.length;
         } else {
-          console.error('[MM v3] Order insert error:', error);
+          console.error('[MM v4] Order insert error:', error);
         }
       }
 
       const bestBid = buyOrders[0]?.price || 0;
       const bestAsk = sellOrders[0]?.price || 0;
       const spreadPct = bestAsk > 0 && bestBid > 0 ? ((bestAsk - bestBid) / orderBookAnchor * 100).toFixed(4) : 'N/A';
-      console.log(`[MM v3] ${token.symbol}: Spread=${spreadPct}%, Bid=$${bestBid.toFixed(2)}, Ask=$${bestAsk.toFixed(2)}, Orders=${allOrders.length}`);
+      console.log(`[MM v4 A-S] ${token.symbol}: Spread=${spreadPct}%, Bid=$${bestBid.toFixed(4)}, Ask=$${bestAsk.toFixed(4)}, Vol=${(asVolatility * 100).toFixed(2)}%, Inv=${marketState.inventory.toFixed(2)}`);
 
       const trades = RealisticTradeGenerator.generateTrades(
         anchorPrice,
@@ -1438,6 +1712,7 @@ serve(async (req) => {
       
       let finalPrice = patternPrice;
       
+      // Update inventory based on simulated trades
       for (const trade of trades) {
         const { error } = await supabase.from('trades').insert({
           token_id: token.id,
@@ -1451,8 +1726,22 @@ serve(async (req) => {
         if (!error) {
           totalTrades++;
           finalPrice = trade.price;
+          
+          // Update inventory: positive when buying, negative when selling
+          const isBotBuying = VIRTUAL_BOT_IDS.includes(trade.buyer_id);
+          const isBotSelling = VIRTUAL_BOT_IDS.includes(trade.seller_id);
+          
+          if (isBotBuying && !isBotSelling) {
+            marketState.inventory += trade.amount;
+          } else if (isBotSelling && !isBotBuying) {
+            marketState.inventory -= trade.amount;
+          }
         }
       }
+
+      // Mean-revert inventory slowly towards zero
+      marketState.inventory = marketState.inventory * 0.995;
+      marketState.lastOrderMidPrice = finalPrice;
 
       const newVolume = parseFloat(String(token.volume_24h || 0)) + 
         trades.reduce((sum, t) => sum + t.total, 0);
@@ -1471,7 +1760,7 @@ serve(async (req) => {
         .eq('id', token.id);
 
       const fakeoutStatus = marketState.patternState.isFakeout ? '[FAKEOUT]' : '';
-      console.log(`[MM v3] ${token.symbol}: Pattern=${marketState.patternState.currentPattern}(${marketState.patternState.patternProgress.toFixed(0)}%)${fakeoutStatus}, Trades=${trades.length}, FinalPrice=$${finalPrice.toFixed(2)}`);
+      console.log(`[MM v4 A-S] ${token.symbol}: Pattern=${marketState.patternState.currentPattern}(${marketState.patternState.patternProgress.toFixed(0)}%)${fakeoutStatus}, Trades=${trades.length}, FinalPrice=$${finalPrice.toFixed(4)}, Spread=${spreadPct}%`);
       
       results.push({
         token: token.symbol,
@@ -1481,6 +1770,10 @@ serve(async (req) => {
         isFakeout: marketState.patternState.isFakeout || false,
         sentiment: marketState.sentiment,
         spread: spreadPct,
+        spreadPercent: spreadParams.spreadPercent,
+        volatility: asVolatility,
+        inventory: marketState.inventory,
+        reservationPrice: spreadParams.reservationPrice,
         orders: allOrders.length,
         trades: trades.length,
         price: finalPrice,
@@ -1489,6 +1782,7 @@ serve(async (req) => {
 
     return new Response(JSON.stringify({ 
       success: true, 
+      version: 'v4-avellaneda-stoikov',
       orders: totalOrders, 
       trades: totalTrades,
       results,
@@ -1497,7 +1791,7 @@ serve(async (req) => {
     });
     
   } catch (error) {
-    console.error('[MM v3] Error:', error);
+    console.error('[MM v4] Error:', error);
     return new Response(JSON.stringify({ error: String(error) }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500,
