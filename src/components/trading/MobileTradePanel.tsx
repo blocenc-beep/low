@@ -113,16 +113,25 @@ export const MobileTradePanel = ({
   };
 
   // Adjust price with smart decimals
-  // BUY: can only decrease price (get better deal)
-  // SELL: can only increase price (get better deal)
+  // BUY: can decrease price freely (better deal), but can't go above market price
+  // SELL: can increase price freely (better deal), but can't go below market price
   const adjustPrice = (delta: number) => {
-    // Restrict direction based on side
-    if (side === "buy" && delta > 0) return; // Buy can only go down
-    if (side === "sell" && delta < 0) return; // Sell can only go up
-    
     const current = parseFloat(price || "0");
+    const marketPrice = parseFloat(token?.current_price || token?.market_price || "0");
     const step = current * 0.001; // 0.1% step
-    const newPrice = Math.max(0.00000001, current + (delta > 0 ? step : -step));
+    let newPrice = current + (delta > 0 ? step : -step);
+    
+    // Enforce limits based on side
+    if (side === "buy") {
+      // Buyers can't set price above market (no overpaying)
+      newPrice = Math.min(newPrice, marketPrice);
+    } else {
+      // Sellers can't set price below market (no underselling)
+      newPrice = Math.max(newPrice, marketPrice);
+    }
+    
+    newPrice = Math.max(0.00000001, newPrice);
+    
     // Smart formatting
     if (newPrice > 1000) setPrice(newPrice.toFixed(2));
     else if (newPrice >= 1) setPrice(newPrice.toFixed(4));
@@ -525,15 +534,10 @@ export const MobileTradePanel = ({
               {exceedsPriceLimit && <span className="text-danger">±5% limit exceeded</span>}
             </div>
             <div className="flex items-center gap-2">
-              {/* Buy: show minus (decrease price), Sell: disabled */}
+              {/* Minus button - always enabled */}
               <button 
                 onClick={() => adjustPrice(-1)} 
-                disabled={side === "sell"}
-                className={`w-8 h-8 flex items-center justify-center rounded transition-all ${
-                  side === "sell" 
-                    ? "bg-secondary/30 text-muted-foreground/30 cursor-not-allowed" 
-                    : "bg-secondary hover:bg-secondary/80 text-foreground"
-                }`}
+                className="w-8 h-8 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground"
               >
                 <Minus className="w-4 h-4" />
               </button>
@@ -543,15 +547,10 @@ export const MobileTradePanel = ({
               setPrice(val);
             }
           }} className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 ${exceedsPriceLimit ? "text-danger" : ""}`} />
-              {/* Sell: show plus (increase price), Buy: disabled */}
+              {/* Plus button - always enabled */}
               <button 
                 onClick={() => adjustPrice(1)} 
-                disabled={side === "buy"}
-                className={`w-8 h-8 flex items-center justify-center rounded transition-all ${
-                  side === "buy" 
-                    ? "bg-secondary/30 text-muted-foreground/30 cursor-not-allowed" 
-                    : "bg-secondary hover:bg-secondary/80 text-foreground"
-                }`}
+                className="w-8 h-8 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground"
               >
                 <Plus className="w-4 h-4" />
               </button>
