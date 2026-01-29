@@ -244,11 +244,15 @@ const OrderBookComponent = ({
           <span className="text-success font-medium">B {buyerSellerRatio.buyPercent}%</span>
           <span className="text-danger font-medium">S {buyerSellerRatio.sellPercent}%</span>
         </div>
-        <div className="h-1.5 rounded-full overflow-hidden flex bg-muted">
-          
-          <div className="bg-danger transition-all duration-500" style={{
-          width: `${buyerSellerRatio.sellPercent}%`
-        }} />
+        <div className="h-1.5 rounded-full overflow-hidden flex">
+          <div 
+            className="bg-success transition-all duration-500" 
+            style={{ width: `${buyerSellerRatio.buyPercent}%` }} 
+          />
+          <div 
+            className="bg-danger transition-all duration-500" 
+            style={{ width: `${buyerSellerRatio.sellPercent}%` }} 
+          />
         </div>
       </div>
 
