@@ -35,10 +35,11 @@ export type ChartLayout = {
   step: number; // px per slot
 };
 
-const getAxisWidthPx = (isMobile: boolean) => (isMobile ? 52 : 72);
+// Narrower left axis for more chart space
+const getAxisWidthPx = (isMobile: boolean) => (isMobile ? 42 : 56);
 
 // TradingView-style layout:
-// - Y-axis price labels on LEFT
+// - Y-axis price labels on LEFT (narrow)
 // - Candles in the middle
 // - Free space on RIGHT for analysis
 export const getLayout = (
@@ -63,7 +64,7 @@ export const getLayout = (
   const maxRightPadSlots = Math.max(minRightPadSlots, Math.floor(totalSlots * 0.2));
   const rightPadSlots = clamp(Math.round(targetRightPadPx / Math.max(1e-6, step)), minRightPadSlots, maxRightPadSlots);
   
-  // Left padding (minimal, just for edge scrolling)
+  // NO left padding - candles go all the way to the edge when scrolling to oldest
   const leftPadSlots = 0;
   
   const candleSlots = Math.max(1, totalSlots - rightPadSlots - leftPadSlots);
