@@ -16,9 +16,9 @@ interface OrderBookProps {
   userId: string;
 }
 
-// ULTRA OPTIMIZED: 60 second polling, no realtime, minimal columns
-const POLLING_INTERVAL = 60000; // 60 seconds - minimal data usage
-const MIN_FETCH_INTERVAL = 5000; // 5 second minimum between fetches
+// OPTIMIZED: 45 second polling, but initial load is immediate
+const POLLING_INTERVAL = 45000;
+const MIN_FETCH_INTERVAL = 3000;
 
 const OrderBookComponent = ({
   token,
@@ -59,14 +59,21 @@ const OrderBookComponent = ({
     lastFetchTimeRef.current = now;
 
     try {
-      // OPTIMIZED: Select only essential columns, limit to 60 orders total
-      const { data } = await supabase
+      // OPTIMIZED: Select only essential columns, limit to 50 orders total
+      const { data, error } = await supabase
         .from("orders")
         .select("id, price, amount, filled_amount, side, user_id")
         .eq("token_id", currentTokenId)
         .in("status", ["open", "partial"])
         .order("price", { ascending: false })
-        .limit(60);
+        .limit(50);
+
+      if (error) {
+        console.error("OrderBook fetch error:", error);
+        setIsLoading(false);
+        fetchInProgressRef.current = false;
+        return;
+      }
 
       if (tokenIdRef.current === currentTokenId && data) {
         const mappedOrders = data.map(o => ({
@@ -85,6 +92,7 @@ const OrderBookComponent = ({
       }
     } catch (error) {
       console.error("OrderBook load error:", error);
+      setIsLoading(false);
     } finally {
       fetchInProgressRef.current = false;
     }
@@ -92,24 +100,33 @@ const OrderBookComponent = ({
 
   // Visibility-based pause
   useEffect(() => {
-    const handlePause = () => { isPausedRef.current = true; };
-    const handleResume = () => { 
-      isPausedRef.current = false; 
-      fetchOrders(true);
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        isPausedRef.current = true;
+      } else {
+        isPausedRef.current = false;
+        // Fetch on resume if it's been a while
+        const now = Date.now();
+        if (now - lastFetchTimeRef.current > POLLING_INTERVAL / 2) {
+          fetchOrders(true);
+        }
+      }
     };
     
-    window.addEventListener('pause-subscriptions', handlePause);
-    window.addEventListener('resume-subscriptions', handleResume);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     
     return () => {
-      window.removeEventListener('pause-subscriptions', handlePause);
-      window.removeEventListener('resume-subscriptions', handleResume);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [fetchOrders]);
 
-  // Main effect - NO REALTIME, polling only
+  // Main effect - polling with IMMEDIATE initial load
   useEffect(() => {
-    if (!token?.id) return;
+    if (!token?.id) {
+      setOrders([]);
+      setIsLoading(false);
+      return;
+    }
     
     tokenIdRef.current = token.id;
     setOrders([]);
@@ -117,7 +134,7 @@ const OrderBookComponent = ({
     lastFetchTimeRef.current = 0;
     fetchInProgressRef.current = false;
     
-    // Initial load
+    // IMMEDIATE initial load
     fetchOrders(true);
     
     // Get price from token prop (no extra fetch)
@@ -126,9 +143,9 @@ const OrderBookComponent = ({
       updatePriceWithAnimation(currentPrice);
     }
 
-    // SIMPLE POLLING - 60 seconds, NO realtime channels
+    // Polling - 45 seconds for low data usage
     const pollingInterval = setInterval(() => {
-      if (!isPausedRef.current) {
+      if (!isPausedRef.current && !document.hidden) {
         fetchOrders(false);
       }
     }, POLLING_INTERVAL);
@@ -137,7 +154,7 @@ const OrderBookComponent = ({
       clearInterval(pollingInterval);
       tokenIdRef.current = null;
     };
-  }, [token?.id]);
+  }, [token?.id, fetchOrders, updatePriceWithAnimation]);
 
   // Update price from token prop changes (no extra fetch)
   useEffect(() => {
@@ -204,7 +221,7 @@ const OrderBookComponent = ({
     );
   }
 
-  if (isLoading && orders.length === 0) {
+  if (isLoading) {
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground p-4">
         <div className="animate-pulse">Loading...</div>
@@ -212,7 +229,7 @@ const OrderBookComponent = ({
     );
   }
 
-  const currentPrice = parseFloat(token.current_price || token.market_price || 0);
+  const currentPrice = parseFloat(String(token.current_price || token.market_price || 0));
   const displayPrice = lastPrice || currentPrice;
   const maxSellTotal = Math.max(...groupedOrders.sellOrders.map(o => o.total), 1);
   const maxBuyTotal = Math.max(...groupedOrders.buyOrders.map(o => o.total), 1);
@@ -265,8 +282,15 @@ const OrderBookComponent = ({
             );
           })}
 
+          {/* No orders message */}
+          {groupedOrders.sellOrders.length === 0 && groupedOrders.buyOrders.length === 0 && (
+            <div className="text-center text-muted-foreground text-sm py-4">
+              No open orders
+            </div>
+          )}
+
           {/* Current Price */}
-          {token && (
+          {token && displayPrice > 0 && (
             <div className={`px-3 py-2 font-bold text-sm border-y border-border flex items-center justify-between transition-all duration-300 ${
               priceChange === "up" ? "bg-success/20 shadow-[0_0_15px_rgba(34,197,94,0.5)]" :
               priceChange === "down" ? "bg-danger/20 shadow-[0_0_15px_rgba(239,68,68,0.5)]" : ""

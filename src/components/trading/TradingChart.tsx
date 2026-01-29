@@ -190,38 +190,50 @@ export const TradingChart = memo(({
     setIsLoading(true);
     const currentTimeframe = timeframeRef.current;
     
-    const { data } = await supabase
-      .from("candles")
-      .select("*")
-      .eq("token_id", currentTokenId)
-      .eq("timeframe", currentTimeframe)
-      .order("timestamp", { ascending: false })
-      .range(offset, offset + CANDLES_PER_LOAD - 1);
+    try {
+      const { data, error } = await supabase
+        .from("candles")
+        .select("timestamp, open_price, high_price, low_price, close_price, volume")
+        .eq("token_id", currentTokenId)
+        .eq("timeframe", currentTimeframe)
+        .order("timestamp", { ascending: false })
+        .range(offset, offset + CANDLES_PER_LOAD - 1);
 
-    // Only update if still same token and timeframe
-    if (timeframeRef.current === currentTimeframe && tokenIdRef.current === currentTokenId && data) {
-      const mappedCandles = data.map(c => ({
-        timestamp: c.timestamp,
-        open_price: parseFloat(String(c.open_price)),
-        high_price: parseFloat(String(c.high_price)),
-        low_price: parseFloat(String(c.low_price)),
-        close_price: parseFloat(String(c.close_price)),
-        volume: parseFloat(String(c.volume))
-      })).reverse();
+      if (error) {
+        console.error("Candles fetch error:", error);
+        loadingRef.current = false;
+        setIsLoading(false);
+        return;
+      }
 
-      if (append && offset > 0) {
-        setCandles(prev => [...mappedCandles, ...prev]);
-      } else {
-        setCandles(mappedCandles);
-        detectPatterns(mappedCandles);
-        if (mappedCandles.length > 0) {
-          setCurrentPrice(mappedCandles[mappedCandles.length - 1].close_price);
+      // Only update if still same token and timeframe
+      if (timeframeRef.current === currentTimeframe && tokenIdRef.current === currentTokenId && data) {
+        const mappedCandles = data.map(c => ({
+          timestamp: c.timestamp,
+          open_price: parseFloat(String(c.open_price)),
+          high_price: parseFloat(String(c.high_price)),
+          low_price: parseFloat(String(c.low_price)),
+          close_price: parseFloat(String(c.close_price)),
+          volume: parseFloat(String(c.volume))
+        })).reverse();
+
+        if (append && offset > 0) {
+          setCandles(prev => [...mappedCandles, ...prev]);
+        } else {
+          setCandles(mappedCandles);
+          detectPatterns(mappedCandles);
+          if (mappedCandles.length > 0) {
+            setCurrentPrice(mappedCandles[mappedCandles.length - 1].close_price);
+          }
         }
       }
+    } catch (err) {
+      console.error("Candles load error:", err);
+    } finally {
+      loadingRef.current = false;
+      setIsLoading(false);
     }
-    loadingRef.current = false;
-    setIsLoading(false);
-  }, [detectPatterns]); // Remove token?.id dependency
+  }, [detectPatterns]);
 
   // Handle timeframe change with debounce to prevent flicker
   const handleTimeframeChange = useCallback((newTimeframe: string) => {
@@ -244,16 +256,26 @@ export const TradingChart = memo(({
     }, 100);
   }, [timeframe]);
 
-  // Load candles - NO REALTIME CHANNELS, polling only for minimal data usage
+  // Load candles - polling with IMMEDIATE initial load
   useEffect(() => {
-    if (!token?.id) return;
+    if (!token?.id) {
+      setCandles([]);
+      return;
+    }
+    
     timeframeRef.current = timeframe;
     setCandleOffset(0);
+    
+    // IMMEDIATE initial load
     loadCandles(0, false);
     
-    // ULTRA-LOW DATA: Poll every 2-5 minutes based on timeframe (no realtime)
-    const refreshInterval = timeframe === '1m' ? 120000 : timeframe === '5m' ? 180000 : 300000;
-    const interval = setInterval(() => loadCandles(0, false), refreshInterval);
+    // LOW DATA: Poll every 60-180 seconds based on timeframe
+    const refreshInterval = timeframe === '1m' ? 60000 : timeframe === '5m' ? 90000 : 180000;
+    const interval = setInterval(() => {
+      if (!document.hidden) {
+        loadCandles(0, false);
+      }
+    }, refreshInterval);
     
     return () => {
       clearInterval(interval);
@@ -261,7 +283,7 @@ export const TradingChart = memo(({
         clearTimeout(timeframeChangeTimeout.current);
       }
     };
-  }, [token?.id, timeframe]);
+  }, [token?.id, timeframe, loadCandles]);
 
   // Load more candles when scrolling left
   const loadMoreCandles = useCallback(() => {
