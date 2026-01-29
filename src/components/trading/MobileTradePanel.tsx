@@ -90,6 +90,22 @@ export const MobileTradePanel = ({
     return tokenPrice * tokenAmount;
   })();
 
+  // Check if exceeds balance
+  const exceedsBalance = side === "buy" ? totalUsd > balance : parseFloat(amount || "0") > (holding?.amount || 0);
+
+  // Handle total USD input - reverse calculate amount from USD
+  const handleTotalChange = (value: string) => {
+    const usdValue = parseFloat(value || "0");
+    const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
+    
+    if (tokenPrice > 0) {
+      const tokenAmount = usdValue / tokenPrice;
+      if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
+      else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
+      else setAmount(tokenAmount.toFixed(6));
+    }
+  };
+
   // Adjust price with smart decimals
   const adjustPrice = (delta: number) => {
     const current = parseFloat(price || "0");
@@ -527,8 +543,16 @@ export const MobileTradePanel = ({
         {/* Total */}
         <div className="bg-secondary/30 p-3 rounded-md px-0 py-0">
           <div className="text-xs text-muted-foreground mb-1">Total (USDT)</div>
-          <div className="text-center font-mono text-lg">
-            {formatNumber(totalUsd, 2)}
+          <div className="flex items-center justify-center">
+            <span className="text-muted-foreground mr-1">$</span>
+            <Input 
+              type="text" 
+              inputMode="decimal" 
+              value={totalUsd > 0 ? totalUsd.toFixed(2) : ""} 
+              onChange={e => handleTotalChange(e.target.value)} 
+              placeholder="0.00" 
+              className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 ${exceedsBalance ? "text-danger" : ""}`} 
+            />
           </div>
         </div>
 
