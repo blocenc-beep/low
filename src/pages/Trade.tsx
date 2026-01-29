@@ -144,11 +144,15 @@ const Trade = () => {
     if (holdingsData) {
       const holdingsMap: any = {};
       holdingsData.forEach((h: any) => {
-        holdingsMap[h.token_id] = {
-          amount: parseFloat(String(h.amount)),
-          buy_price: parseFloat(String(h.buy_price || 0)),
-          token: h.tokens
-        };
+        const amount = parseFloat(String(h.amount));
+        // Only include holdings with amount > 0 (filter out sold positions)
+        if (amount > 0.00000001) {
+          holdingsMap[h.token_id] = {
+            amount: amount,
+            buy_price: parseFloat(String(h.buy_price || 0)),
+            token: h.tokens
+          };
+        }
       });
       setHoldings(holdingsMap);
     }
