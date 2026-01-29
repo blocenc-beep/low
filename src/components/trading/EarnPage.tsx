@@ -79,17 +79,25 @@ const GamePhaseTimer = memo(({
   isGamePhase: boolean;
   isJoined: boolean;
   joinedAt: number | null; // Timestamp when user joined
-  onExpire?: () => void;
+  onExpire?: () => void | Promise<void>;
 }) => {
   const [timeLeft, setTimeLeft] = useState(0);
   const expiredRef = useRef(false);
+  const localStartRef = useRef<number | null>(null);
   
   useEffect(() => {
-    // Reset expired flag when join state changes
+    // Reset state when leaving
     if (!isJoined) {
       expiredRef.current = false;
+      localStartRef.current = null;
+      return;
     }
-  }, [isJoined]);
+
+    // Ensure we always have a stable local start time for the matching countdown
+    if (localStartRef.current == null) {
+      localStartRef.current = joinedAt ?? Date.now();
+    }
+  }, [isJoined, joinedAt]);
   
   useEffect(() => {
     // If not joined yet, don't show any timer
@@ -98,18 +106,19 @@ const GamePhaseTimer = memo(({
       return;
     }
     
-    // If we have a server deadline, use it
-    if (deadline) {
+    // Playing phase: always use server deadline when available
+    if (isGamePhase && deadline) {
       expiredRef.current = false;
       
       const updateTimer = () => {
         const now = Date.now();
         const end = new Date(deadline).getTime();
-        const diff = Math.max(0, Math.floor((end - now) / 1000));
+        const raw = Math.floor((end - now) / 1000);
+        const diff = Number.isFinite(raw) ? Math.max(0, raw) : 0;
         setTimeLeft(diff);
         if (diff === 0 && !expiredRef.current) {
           expiredRef.current = true;
-          onExpire?.();
+          void onExpire?.();
         }
       };
       
@@ -117,26 +126,39 @@ const GamePhaseTimer = memo(({
       const interval = setInterval(updateTimer, 1000);
       return () => clearInterval(interval);
     }
-    
-    // If no server deadline but we have joinedAt timestamp, use local 60-second countdown
-    if (joinedAt) {
-      const updateLocalTimer = () => {
-        const elapsed = Math.floor((Date.now() - joinedAt) / 1000);
-        const remaining = Math.max(0, 60 - elapsed);
-        setTimeLeft(remaining);
-        if (remaining === 0 && !expiredRef.current) {
-          expiredRef.current = true;
-          onExpire?.();
+
+    // Waiting/matching phase:
+    // Prefer server deadline only if it produces a sensible future countdown;
+    // otherwise fall back to a local 60s countdown that starts immediately on JOIN.
+    const updateWaitingTimer = () => {
+      const now = Date.now();
+
+      if (deadline) {
+        const end = new Date(deadline).getTime();
+        const raw = Math.floor((end - now) / 1000);
+        const diff = Number.isFinite(raw) ? Math.max(0, raw) : 0;
+
+        // If server deadline already expired/invalid, ignore it and use local fallback.
+        if (diff > 0 && diff <= 60) {
+          setTimeLeft(diff);
+          return;
         }
-      };
-      
-      updateLocalTimer();
-      const interval = setInterval(updateLocalTimer, 1000);
-      return () => clearInterval(interval);
-    }
-    
-    // Joined but no deadline - show waiting state
-    setTimeLeft(60);
+      }
+
+      const start = localStartRef.current ?? joinedAt ?? now;
+      const elapsed = Math.floor((now - start) / 1000);
+      const remaining = Math.max(0, 60 - elapsed);
+      setTimeLeft(remaining);
+
+      if (remaining === 0 && !expiredRef.current) {
+        expiredRef.current = true;
+        void onExpire?.();
+      }
+    };
+
+    updateWaitingTimer();
+    const interval = setInterval(updateWaitingTimer, 1000);
+    return () => clearInterval(interval);
   }, [deadline, isGamePhase, isJoined, joinedAt, onExpire]);
   
   const minutes = Math.floor(timeLeft / 60);
