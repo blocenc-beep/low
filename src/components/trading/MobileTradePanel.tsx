@@ -556,7 +556,7 @@ export const MobileTradePanel = ({
             <span className="ml-3 min-w-[40px] text-right text-sm font-medium text-primary">{sliderValue[0]}%</span>
           </div>
           <div className="flex justify-between">
-            {[0, 25, 50, 75, 100].map(percent => <button key={percent} onClick={() => handleSliderChange([percent])} className={`px-2 py-1 text-xs rounded ${sliderValue[0] === percent ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+            {[1, 25, 50, 75, 100].map(percent => <button key={percent} onClick={() => handleSliderChange([percent])} className={`px-2 py-1 text-xs rounded ${sliderValue[0] === percent ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
                 {percent}%
               </button>)}
           </div>
