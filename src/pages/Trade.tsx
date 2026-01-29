@@ -73,27 +73,21 @@ const Trade = () => {
     }
   };
 
-  // Calculate position percentage (where current price is between L and H)
-  const calculatePositionPercent = (current: number, high: number, low: number): number => {
-    if (high === low || high === 0) return 0;
-    const position = ((current - low) / (high - low)) * 100;
-    return Math.min(100, Math.max(0, position));
-  };
-
   // Load 24h stats directly from token columns (no extra queries!)
   const load24hStats = (token: any) => {
     if (!token) return;
     const currentPrice = parseFloat(token.current_price || 0);
-    const high = parseFloat(token.high_24h || currentPrice);
-    const low = parseFloat(token.low_24h || currentPrice);
+    // Fallback to current price if high/low are 0 or missing
+    const high = parseFloat(token.high_24h) > 0 ? parseFloat(token.high_24h) : currentPrice;
+    const low = parseFloat(token.low_24h) > 0 ? parseFloat(token.low_24h) : currentPrice;
     
-    // Position percentage: where price is between L and H
-    const positionPercent = calculatePositionPercent(currentPrice, high, low);
+    // Calculate 24h price change percentage (from low to current)
+    const priceChangePercent = low > 0 ? ((currentPrice - low) / low) * 100 : 0;
     
     setStats24h({ 
-      change: positionPercent, // Now shows position % instead of price change
-      high: high || currentPrice, 
-      low: low || currentPrice 
+      change: priceChangePercent, // Shows actual price change from 24h low
+      high: high, 
+      low: low 
     });
   };
   useEffect(() => {
