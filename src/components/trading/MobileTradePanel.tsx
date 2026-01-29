@@ -551,10 +551,7 @@ export const MobileTradePanel = ({
 
         {/* Percentage Slider */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Slider value={sliderValue} onValueChange={handleSliderChange} max={100} step={1} className="flex-1" />
-            <span className="ml-3 min-w-[40px] text-right text-sm font-medium text-primary">{sliderValue[0]}%</span>
-          </div>
+          <Slider value={sliderValue} onValueChange={handleSliderChange} max={100} step={1} showValue className="w-full" />
           <div className="flex justify-between">
             {[1, 25, 50, 75, 100].map(percent => <button key={percent} onClick={() => handleSliderChange([percent])} className={`px-2 py-1 text-xs rounded ${sliderValue[0] === percent ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
                 {percent}%
