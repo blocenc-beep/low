@@ -311,18 +311,18 @@ const OrderBookComponent = ({
 
           {/* Current Price */}
           {token && displayPrice > 0 && (
-            <div className={`px-3 py-2 font-bold text-sm border-y border-border flex items-center justify-between transition-all duration-300 ${
-              priceChange === "up" ? "bg-success/20 shadow-[0_0_15px_rgba(34,197,94,0.5)]" :
-              priceChange === "down" ? "bg-danger/20 shadow-[0_0_15px_rgba(239,68,68,0.5)]" : ""
+            <div className={`px-3 py-2 font-bold text-sm border-y border-border flex items-center justify-between ${
+              priceChange === "up" ? "bg-success/10" :
+              priceChange === "down" ? "bg-danger/10" : ""
             }`}>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <span className={`text-base font-bold ${
                   priceChange === "up" ? "text-success" : priceChange === "down" ? "text-danger" : "text-foreground"
                 }`}>
                   {formatPrice(displayPrice)}
                 </span>
-                {priceChange === "up" && <ArrowUp className="w-4 h-4 text-success animate-bounce" />}
-                {priceChange === "down" && <ArrowDown className="w-4 h-4 text-danger animate-bounce" />}
+                {priceChange === "up" && <ArrowUp className="w-3.5 h-3.5 text-success" />}
+                {priceChange === "down" && <ArrowDown className="w-3.5 h-3.5 text-danger" />}
               </div>
               <span className="text-xs text-muted-foreground font-normal">${formatNumber(displayPrice, 4)}</span>
             </div>
