@@ -143,18 +143,18 @@ const Trade = () => {
     return () => subscription.unsubscribe();
   }, []);
 
-  // Update 24h stats when token price changes
+  // Update 24h stats when token changes (not on every price change)
   useEffect(() => {
     if (selectedToken?.id) {
       load24hStats(selectedToken.id, parseFloat(selectedToken.current_price || 0));
 
-      // Refresh every 60 seconds (increased from 30s for performance)
+      // Refresh every 3 minutes (reduced from 60s for performance)
       const interval = setInterval(() => {
         load24hStats(selectedToken.id, parseFloat(selectedToken.current_price || 0));
-      }, 60000);
+      }, 180000);
       return () => clearInterval(interval);
     }
-  }, [selectedToken?.id, selectedToken?.current_price]);
+  }, [selectedToken?.id]); // Removed current_price dependency to reduce calls
   const loadUserData = async (uid: string) => {
     const {
       data: profile

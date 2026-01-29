@@ -39,36 +39,14 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
   useEffect(() => {
     loadTokens();
 
-    // Real-time instant updates
-    const channel = supabase
-      .channel("tokens-list-realtime")
-      .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "tokens",
-      }, (payload) => {
-        setTokens(prev => prev.map(t => 
-          t.id === payload.new.id ? { ...t, ...payload.new } : t
-        ));
-      })
-      .on("postgres_changes", {
-        event: "INSERT",
-        schema: "public",
-        table: "tokens",
-      }, (payload) => {
-        setTokens(prev => [...prev, payload.new]);
-      })
-      .on("postgres_changes", {
-        event: "DELETE",
-        schema: "public",
-        table: "tokens",
-      }, (payload) => {
-        setTokens(prev => prev.filter(t => t.id !== payload.old.id));
-      })
-      .subscribe();
+    // Poll every 3 minutes for price updates (much lower data usage vs realtime)
+    // Prices on buttons don't need instant updates
+    const pollInterval = setInterval(() => {
+      loadTokens();
+    }, 180000); // 3 minutes
 
     return () => {
-      supabase.removeChannel(channel);
+      clearInterval(pollInterval);
     };
   }, []);
 
