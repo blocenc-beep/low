@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   TrendingUp, Search, Wallet, PiggyBank, CalendarDays, Target, 
@@ -26,6 +26,56 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [totalProfit, setTotalProfit] = useState(0);
   const [activeBanner, setActiveBanner] = useState(0);
 
+  // Debounced price change loader to prevent excessive DB calls
+  const pendingPriceUpdates = useRef<Map<string, number>>(new Map());
+  const priceUpdateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const batchLoadPriceChanges = useCallback(() => {
+    if (priceUpdateTimeoutRef.current) {
+      clearTimeout(priceUpdateTimeoutRef.current);
+    }
+    
+    priceUpdateTimeoutRef.current = setTimeout(async () => {
+      const updates = new Map(pendingPriceUpdates.current);
+      pendingPriceUpdates.current.clear();
+      
+      if (updates.size === 0) return;
+      
+      // Batch load price changes - only one query for all tokens
+      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const tokenIds = Array.from(updates.keys());
+      
+      // Get oldest trade for each token in ONE query
+      const { data: trades } = await supabase
+        .from('trades')
+        .select('token_id, price, created_at')
+        .in('token_id', tokenIds)
+        .gte('created_at', twentyFourHoursAgo)
+        .order('created_at', { ascending: true });
+      
+      // Group by token and get oldest price
+      const oldestPrices: Record<string, number> = {};
+      trades?.forEach(t => {
+        if (!oldestPrices[t.token_id as string]) {
+          oldestPrices[t.token_id as string] = parseFloat(String(t.price));
+        }
+      });
+      
+      // Calculate changes
+      const newChanges: Record<string, number> = {};
+      updates.forEach((currentPrice, tokenId) => {
+        const oldestPrice = oldestPrices[tokenId];
+        if (oldestPrice && oldestPrice > 0) {
+          newChanges[tokenId] = ((currentPrice - oldestPrice) / oldestPrice) * 100;
+        } else {
+          newChanges[tokenId] = 0;
+        }
+      });
+      
+      setPriceChanges(prev => ({ ...prev, ...newChanges }));
+    }, 500); // Batch updates every 500ms
+  }, []);
+
   useEffect(() => {
     loadTokens();
     loadUserStats();
@@ -42,8 +92,12 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         setTokens(prev => prev.map(t => 
           t.id === payload.new.id ? { ...t, ...payload.new } : t
         ));
-        // Recalculate price change for this token
-        load24hPriceChange(payload.new.id, parseFloat(payload.new.current_price || 0));
+        // Queue price change calculation instead of immediate DB query
+        const newPrice = parseFloat(payload.new.current_price || 0);
+        if (newPrice > 0) {
+          pendingPriceUpdates.current.set(payload.new.id, newPrice);
+          batchLoadPriceChanges();
+        }
       })
       .on("postgres_changes", {
         event: "INSERT",
@@ -53,18 +107,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         // Add new token to the list
         setTokens(prev => [payload.new, ...prev].slice(0, 10));
       })
-      // Listen for new trades to update price changes
-      .on("postgres_changes", {
-        event: "INSERT",
-        schema: "public",
-        table: "trades",
-      }, (payload: any) => {
-        const tokenId = payload.new?.token_id;
-        const tradePrice = parseFloat(payload.new?.price || 0);
-        if (tokenId && tradePrice > 0) {
-          load24hPriceChange(tokenId, tradePrice);
-        }
-      })
+      // REMOVED: Individual trade listener that caused excessive DB queries
+      // Price changes are now calculated only when token price updates
       .subscribe();
 
     const bannerInterval = setInterval(() => {
@@ -74,8 +118,11 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     return () => {
       supabase.removeChannel(channel);
       clearInterval(bannerInterval);
+      if (priceUpdateTimeoutRef.current) {
+        clearTimeout(priceUpdateTimeoutRef.current);
+      }
     };
-  }, []);
+  }, [batchLoadPriceChanges]);
 
   const loadUserStats = async () => {
     const { data: { user } } = await supabase.auth.getUser();
