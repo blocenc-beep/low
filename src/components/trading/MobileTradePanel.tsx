@@ -58,8 +58,8 @@ export const MobileTradePanel = ({
     return () => window.removeEventListener("orderbook-price-click", handlePriceClick);
   }, [orderType]);
 
-  // Calculate amount from slider - use fresh holding for sell
-  const handleSliderChange = async (value: number[]) => {
+  // Calculate amount from slider - use local holding prop (no DB calls!)
+  const handleSliderChange = (value: number[]) => {
     setSliderValue(value);
     const percent = value[0] / 100;
     
@@ -74,27 +74,12 @@ export const MobileTradePanel = ({
         else setAmount(tokenAmount.toFixed(6));
       }
     } else {
-      // SELL: Get fresh holding from database for accurate calculation
-      if (token?.id && userId) {
-        const { data: freshHolding } = await supabase
-          .from("holdings")
-          .select("amount")
-          .eq("user_id", userId)
-          .eq("token_id", token.id)
-          .single();
-        
-        const availableTokens = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
-        const tokenAmount = availableTokens * percent;
-        if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
-        else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
-        else setAmount(tokenAmount.toFixed(6));
-      } else {
-        const availableTokens = holding?.amount || 0;
-        const tokenAmount = availableTokens * percent;
-        if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
-        else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
-        else setAmount(tokenAmount.toFixed(6));
-      }
+      // SELL: Use local holding prop - already synced via realtime
+      const availableTokens = holding?.amount || 0;
+      const tokenAmount = availableTokens * percent;
+      if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
+      else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
+      else setAmount(tokenAmount.toFixed(6));
     }
   };
 
