@@ -404,10 +404,30 @@ export const TradingChart = memo(({
       const labelHeight = isMobile ? 18 : 24;
       const labelX = chartWidth + 2;
       const labelY = Math.max(5, Math.min(chartHeight - labelHeight - 20, priceY - labelHeight / 2));
-      ctx.fillStyle = labelBgColor;
-      ctx.beginPath();
-      ctx.roundRect(labelX, labelY, labelWidth, labelHeight, 3);
-      ctx.fill();
+       ctx.fillStyle = labelBgColor;
+       ctx.beginPath();
+       // Mobile blank-screen fix: some browsers don't support CanvasRenderingContext2D.roundRect
+       const r = 3;
+       const anyCtx = ctx as any;
+       if (typeof anyCtx.roundRect === "function") {
+         anyCtx.roundRect(labelX, labelY, labelWidth, labelHeight, r);
+       } else {
+         const x = labelX;
+         const y = labelY;
+         const w = labelWidth;
+         const h = labelHeight;
+         ctx.moveTo(x + r, y);
+         ctx.lineTo(x + w - r, y);
+         ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+         ctx.lineTo(x + w, y + h - r);
+         ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+         ctx.lineTo(x + r, y + h);
+         ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+         ctx.lineTo(x, y + r);
+         ctx.quadraticCurveTo(x, y, x + r, y);
+         ctx.closePath();
+       }
+       ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.font = isMobile ? "bold 9px monospace" : "bold 11px monospace";
       ctx.textAlign = "center";
