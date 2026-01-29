@@ -68,9 +68,11 @@ const CANDLES_PER_LOAD = 500;
 
 // Base visible candle count based on zoom level
 const getVisibleCandleCount = (zoom: number, isMobile: boolean) => {
-  const baseVisibleCandles = isMobile ? 50 : 60;
-  const maxVisibleCandles = 200;
-  const minVisibleCandles = isMobile ? 10 : 15;
+  // This is the TOTAL slot count (candles + small future padding)
+  // Higher number = denser / less blank gaps.
+  const baseVisibleCandles = isMobile ? 44 : 72;
+  const maxVisibleCandles = 260;
+  const minVisibleCandles = isMobile ? 16 : 22;
   return Math.max(
     minVisibleCandles,
     Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom))
@@ -78,14 +80,17 @@ const getVisibleCandleCount = (zoom: number, isMobile: boolean) => {
 };
 
 // Right padding - empty "future" space for analysis
-const getRightPaddingBars = (isMobile: boolean) => (isMobile ? 8 : 20);
+// Keep this small to avoid "blank blank" areas.
+const getRightPaddingBars = (isMobile: boolean) => (isMobile ? 4 : 6);
 
 // Scroll offset works like TradingView:
 // offset = 0 => latest candle at right edge (with future padding)
 // offset > 0 => viewing older history (scrolled left)
-const getMaxOffset = (candleCount: number, visibleCount: number) => {
-  // Can scroll left until oldest candles are visible
-  return Math.max(0, candleCount - Math.floor(visibleCount * 0.3));
+const getMaxOffset = (candleCount: number, _zoom: number, _isMobile: boolean) => {
+  // IMPORTANT: keep max scroll independent of zoom.
+  // This prevents "zoom out করলে auto left/right scroll" feeling.
+  // User can always scroll until the very first loaded candle.
+  return Math.max(0, candleCount - 1);
 };
 
 export const TradingChart = memo(({
@@ -359,36 +364,33 @@ export const TradingChart = memo(({
     const rightMargin = isMobile ? 55 : 80;
     const chartWidth = width - rightMargin;
 
-    const visibleCandles = getVisibleCandleCount(zoom, isMobile);
-    const rightPaddingBars = getRightPaddingBars(isMobile);
+    const totalSlots = getVisibleCandleCount(zoom, isMobile);
+    const padSlots = getRightPaddingBars(isMobile);
+    const candleSlots = Math.max(1, totalSlots - padSlots);
 
     // TradingView-style viewport calculation:
-    // scrollOffset=0 => latest candles visible at right edge + future padding
-    // scrollOffset>0 => viewing older history (scrolled left)
-    const maxOffset = getMaxOffset(candles.length, visibleCandles);
+    // scrollOffset=0 => latest candle is right-aligned (with small future padding)
+    // scrollOffset>0 => user scrolled left to older history
+    const maxOffset = getMaxOffset(candles.length, zoom, isMobile);
     const clampedOffset = Math.max(0, Math.min(maxOffset, scrollOffset));
 
-    // Calculate which candles to show
-    // End index is the rightmost visible candle (latest minus offset)
-    const endIndex = candles.length - Math.floor(clampedOffset);
-    const startIndex = Math.max(0, endIndex - visibleCandles + rightPaddingBars);
-    
-    const windowCandles = candles.slice(
-      Math.max(0, startIndex),
-      Math.min(candles.length, endIndex)
-    );
+    const rightCandleIndex = Math.max(0, candles.length - 1 - Math.round(clampedOffset));
+    const leftCandleIndex = Math.max(0, rightCandleIndex - candleSlots + 1);
+    const windowCandles = candles.slice(leftCandleIndex, rightCandleIndex + 1);
 
     if (windowCandles.length === 0) return;
     
     const maxPrice = Math.max(...windowCandles.map(c => c.high_price));
     const minPrice = Math.min(...windowCandles.map(c => c.low_price));
     const priceRange = maxPrice - minPrice || 1;
-    const padding = priceRange * 0.1;
-    const candleGap = isMobile ? 2 : 4;
-    // Important: compute width by the *slots* count (visibleCandles), so empty "future" space stays visible
+    // Keep padding small so candles don't look like they have a "blank layer" above
+    const padding = priceRange * 0.04;
+    // Smaller gap = less "blank blank" feeling between candles
+    const candleGap = isMobile ? 1 : 2;
+    // Compute width by TOTAL slots (candles + future padding)
     const candleWidth = Math.max(
       isMobile ? 4 : 6,
-      (chartWidth - 20) / visibleCandles - candleGap
+      (chartWidth - 20) / totalSlots - candleGap
     );
     const chartHeight = height - 30;
 
@@ -407,13 +409,11 @@ export const TradingChart = memo(({
       ctx.fillText(formatPrice(price), 2, y + 10);
     }
 
-    // Draw candles - position from left edge based on window
-    const totalSlots = visibleCandles;
+    // Draw candles:
+    // Slots [0..candleSlots-1] are for candles, [candleSlots..totalSlots-1] are future space.
     const candlesInWindow = windowCandles.length;
-    // How many empty slots on the right (future space)
-    const emptyRightSlots = Math.max(0, rightPaddingBars - Math.floor(clampedOffset));
-    const candleStartSlot = totalSlots - candlesInWindow - emptyRightSlots;
-    
+    const candleStartSlot = Math.max(0, candleSlots - candlesInWindow);
+
     for (let i = 0; i < candlesInWindow; i++) {
       const candle = windowCandles[i];
 
@@ -441,7 +441,7 @@ export const TradingChart = memo(({
 
       // Pattern markers
       if (!isMobile) {
-        const actualCandleIndex = startIndex + i;
+        const actualCandleIndex = leftCandleIndex + i;
         const pattern = patterns.find(p => p.index === actualCandleIndex);
         if (pattern) {
           const markerY = highY - 15;
@@ -515,8 +515,7 @@ export const TradingChart = memo(({
 
   // Clamp scrollOffset when zoom/candle count changes (prevents zoom-out auto scroll)
   useEffect(() => {
-    const visibleCandles = getVisibleCandleCount(zoom, isMobile);
-    const maxOffset = getMaxOffset(candles.length, visibleCandles);
+    const maxOffset = getMaxOffset(candles.length, zoom, isMobile);
     setScrollOffset(prev => Math.min(prev, maxOffset));
   }, [candles.length, zoom, isMobile]);
 
@@ -527,8 +526,7 @@ export const TradingChart = memo(({
       return;
     }
     
-    const visibleCandles = getVisibleCandleCount(zoom, isMobile);
-    const maxOffset = getMaxOffset(candles.length, visibleCandles);
+    const maxOffset = getMaxOffset(candles.length, zoom, isMobile);
     
     setScrollOffset(prev => {
       const newOffset = prev + velocityX.current;
@@ -573,8 +571,7 @@ export const TradingChart = memo(({
     lastX.current = e.clientX;
     lastMoveTime.current = now;
     
-    const visibleCandles = getVisibleCandleCount(zoom, isMobile);
-    const maxOffset = getMaxOffset(candles.length, visibleCandles);
+    const maxOffset = getMaxOffset(candles.length, zoom, isMobile);
     
     // TradingView behavior: drag LEFT (negative dx) = increase offset (older candles)
     // drag RIGHT (positive dx) = decrease offset (newer candles)
@@ -584,8 +581,12 @@ export const TradingChart = memo(({
     setScrollOffset(prev => {
       const newOffset = prev + offsetChange;
       
-      // Load more candles when approaching oldest edge
-      if (newOffset >= maxOffset - 5 && !isLoading) {
+      // Load more candles when approaching oldest loaded edge
+      const totalSlots = getVisibleCandleCount(zoom, isMobile);
+      const padSlots = getRightPaddingBars(isMobile);
+      const candleSlots = Math.max(1, totalSlots - padSlots);
+      const loadMoreThreshold = Math.max(0, candles.length - candleSlots - 8);
+      if (newOffset >= loadMoreThreshold && !isLoading) {
         loadMoreCandles();
       }
       
@@ -651,8 +652,7 @@ export const TradingChart = memo(({
       lastX.current = e.touches[0].clientX;
       lastMoveTime.current = now;
       
-      const visibleCandles = getVisibleCandleCount(zoom, isMobile);
-      const maxOffset = getMaxOffset(candles.length, visibleCandles);
+      const maxOffset = getMaxOffset(candles.length, zoom, isMobile);
       
       // Same as mouse - drag LEFT = older, drag RIGHT = newer
       const sensitivity = 4;
@@ -661,7 +661,11 @@ export const TradingChart = memo(({
       setScrollOffset(prev => {
         const newOffset = prev + offsetChange;
         
-        if (newOffset >= maxOffset - 5 && !isLoading) {
+        const totalSlots = getVisibleCandleCount(zoom, isMobile);
+        const padSlots = getRightPaddingBars(isMobile);
+        const candleSlots = Math.max(1, totalSlots - padSlots);
+        const loadMoreThreshold = Math.max(0, candles.length - candleSlots - 8);
+        if (newOffset >= loadMoreThreshold && !isLoading) {
           loadMoreCandles();
         }
         
