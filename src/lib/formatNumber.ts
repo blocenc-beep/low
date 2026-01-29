@@ -14,8 +14,13 @@ export const formatNumber = (num: number, decimals: number = 2): string => {
   if (absNum >= 1_000_000) {
     return sign + (absNum / 1_000_000).toFixed(decimals) + "M";
   }
-  if (absNum >= 1_000) {
+  // Only use K suffix for 100K and above
+  if (absNum >= 100_000) {
     return sign + (absNum / 1_000).toFixed(decimals) + "K";
+  }
+  // Below 100K: show raw number with comma separators
+  if (absNum >= 1_000) {
+    return sign + absNum.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   }
   
   return sign + absNum.toFixed(decimals);
