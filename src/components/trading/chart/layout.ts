@@ -58,9 +58,9 @@ export const getLayout = (
   const totalSlots = getVisibleCandleCount(zoom, isMobile);
   const step = plotWidth / totalSlots;
 
-  // Right padding for analysis - this is VIRTUAL padding (affects scroll limits, not visible area)
-  // When at scroll offset 0 (latest), the last candle will be positioned this many slots from the right edge
-  const rightPadSlots = isMobile ? 25 : 40;
+  // Right padding for analysis - allows scrolling until last candle is near left edge
+  // This gives maximum analysis space on the right (like TradingView)
+  const rightPadSlots = Math.floor(totalSlots * 0.75); // 75% of visible area can be future space
   
   // NO left padding - candles go all the way to the left edge when scrolling to oldest
   const leftPadSlots = 0;
