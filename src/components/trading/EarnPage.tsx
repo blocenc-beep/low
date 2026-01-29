@@ -70,16 +70,25 @@ interface CoinFlipGame {
 const GamePhaseTimer = memo(({
   deadline,
   isGamePhase,
+  isJoined,
   onExpire
 }: {
   deadline: string | null;
   isGamePhase: boolean;
+  isJoined: boolean;
   onExpire?: () => void;
 }) => {
   const [timeLeft, setTimeLeft] = useState(0);
   const expiredRef = useRef(false);
   
   useEffect(() => {
+    // If not joined yet, don't show any timer
+    if (!isJoined) {
+      setTimeLeft(0);
+      expiredRef.current = false;
+      return;
+    }
+    
     // If no deadline, show 00:00 and trigger expire
     if (!deadline) {
       setTimeLeft(0);
@@ -107,10 +116,19 @@ const GamePhaseTimer = memo(({
     updateTimer();
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
-  }, [deadline, isGamePhase, onExpire]);
+  }, [deadline, isGamePhase, isJoined, onExpire]);
   
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
+  
+  // Show "--:--" if not joined yet
+  if (!isJoined) {
+    return (
+      <div className="text-xl font-bold font-mono text-muted-foreground">
+        --:--
+      </div>
+    );
+  }
   
   return (
     <div className={`text-xl font-bold font-mono ${isGamePhase ? 'text-red-500 animate-pulse' : timeLeft === 0 ? 'text-muted-foreground' : 'text-amber-500'}`}>
@@ -1259,7 +1277,7 @@ const EarnPageComponent = () => {
                 {coinFlipGame?.status === 'playing' ? 'FLIP IN' : 'Timer'}
               </span>
             </div>
-            <GamePhaseTimer deadline={coinFlipGame?.status === 'playing' ? coinFlipGame.game_deadline : coinFlipGame?.matching_deadline || null} isGamePhase={coinFlipGame?.status === 'playing'} onExpire={handleTimerExpire} />
+            <GamePhaseTimer deadline={coinFlipGame?.status === 'playing' ? coinFlipGame.game_deadline : coinFlipGame?.matching_deadline || null} isGamePhase={coinFlipGame?.status === 'playing'} isJoined={coinFlipJoined} onExpire={handleTimerExpire} />
           </div>
         </div>
 
