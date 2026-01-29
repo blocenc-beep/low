@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -11,60 +11,40 @@ const Trade = lazy(() => import("./pages/Trade"));
 const Auth = lazy(() => import("./pages/Auth"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
-// Premium loading spinner
+// Loading spinner component
 const PageLoader = () => (
   <div className="h-screen w-screen flex items-center justify-center bg-background">
-    <div className="flex flex-col items-center gap-3">
-      {/* Animated logo/spinner */}
-      <div className="relative">
-        <div className="w-10 h-10 border-2 border-primary/20 rounded-full" />
-        <div className="absolute inset-0 w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-      <span className="text-xs text-muted-foreground font-medium tracking-wide">Loading...</span>
-    </div>
+    <div className="animate-spin w-8 h-8 border-2 border-primary border-t-transparent rounded-full" />
   </div>
 );
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 30000,
-      gcTime: 120000,
+      staleTime: 30000, // Increased from 10s to 30s
+      gcTime: 120000, // Increased from 60s to 120s
       refetchOnWindowFocus: false,
     },
   },
 });
 
-const App = () => {
-  // Force dark mode on mount
-  useEffect(() => {
-    document.documentElement.classList.add('dark');
-  }, []);
-
-  return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner 
-          position="top-center"
-          toastOptions={{
-            className: 'bg-card border-border text-foreground',
-            duration: 3000,
-          }}
-        />
-        <BrowserRouter>
-          <Suspense fallback={<PageLoader />}>
-            <Routes>
-              <Route path="/" element={<Trade />} />
-              <Route path="/auth" element={<Auth />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </Suspense>
-          <ChatBubble />
-        </BrowserRouter>
-      </TooltipProvider>
-    </QueryClientProvider>
-  );
-};
+const App = () => (
+  <QueryClientProvider client={queryClient}>
+    <TooltipProvider>
+      <Toaster />
+      <Sonner />
+      <BrowserRouter>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/" element={<Trade />} />
+            <Route path="/auth" element={<Auth />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
+        <ChatBubble />
+      </BrowserRouter>
+    </TooltipProvider>
+  </QueryClientProvider>
+);
 
 export default App;

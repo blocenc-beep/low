@@ -2,80 +2,58 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 
-  NNDEX Premium Trading Platform - Design System
-  Ultra-lightweight, professional dark theme
-  All colors in HSL format
+/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
+All colors MUST be HSL.
 */
 
 @layer base {
   :root {
-    /* Light mode (fallback) */
-    --background: 220 20% 97%;
-    --foreground: 220 20% 10%;
+    --background: 0 0% 100%;
+    --foreground: 0 0% 9%;
     --card: 0 0% 100%;
-    --card-foreground: 220 20% 10%;
+    --card-foreground: 0 0% 9%;
     --popover: 0 0% 100%;
-    --popover-foreground: 220 20% 10%;
-    --primary: 165 80% 45%;
-    --primary-foreground: 220 20% 5%;
-    --secondary: 220 15% 92%;
-    --secondary-foreground: 220 20% 10%;
-    --muted: 220 15% 92%;
-    --muted-foreground: 220 10% 50%;
-    --accent: 45 90% 55%;
-    --accent-foreground: 220 20% 5%;
-    --destructive: 0 72% 55%;
+    --popover-foreground: 0 0% 9%;
+    --primary: 142 76% 36%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 96%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 45%;
+    --accent: 0 0% 96%;
+    --accent-foreground: 0 0% 9%;
+    --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 15% 88%;
-    --input: 220 15% 88%;
-    --ring: 165 80% 45%;
-    --radius: 0.5rem;
-    --success: 160 75% 42%;
-    --danger: 355 78% 55%;
+    --border: 0 0% 90%;
+    --input: 0 0% 90%;
+    --ring: 142 76% 36%;
+    --radius: 0.375rem;
+    --success: 142 76% 36%;
+    --danger: 0 84% 60%;
   }
 
   .dark {
-    /* Premium Dark Theme - Refined & Professional */
-    --background: 225 25% 6%;
-    --foreground: 220 15% 94%;
-    
-    /* Cards with subtle depth */
-    --card: 225 22% 9%;
-    --card-foreground: 220 15% 94%;
-    
-    /* Popovers slightly elevated */
-    --popover: 225 22% 11%;
-    --popover-foreground: 220 15% 94%;
-    
-    /* Primary - Refined Teal/Cyan accent */
-    --primary: 170 85% 48%;
-    --primary-foreground: 225 25% 5%;
-    
-    /* Secondary - Subtle contrast */
-    --secondary: 225 18% 14%;
-    --secondary-foreground: 220 15% 85%;
-    
-    /* Muted - For disabled/placeholder */
-    --muted: 225 18% 14%;
-    --muted-foreground: 220 10% 55%;
-    
-    /* Accent - Gold/Amber for highlights */
-    --accent: 42 95% 55%;
-    --accent-foreground: 225 25% 5%;
-    
-    /* Destructive - Error states */
-    --destructive: 355 75% 55%;
+    --background: 0 0% 8%;
+    --foreground: 0 0% 98%;
+    --card: 0 0% 10%;
+    --card-foreground: 0 0% 98%;
+    --popover: 0 0% 10%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 142 76% 36%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 14%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 0 0% 14%;
+    --muted-foreground: 0 0% 60%;
+    --accent: 0 0% 14%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
-    
-    /* Borders - Subtle definition */
-    --border: 225 15% 16%;
-    --input: 225 15% 16%;
-    --ring: 170 85% 48%;
-    
-    /* Trading colors - Vibrant & Clear */
-    --success: 160 80% 45%;
-    --danger: 355 78% 55%;
+    --border: 0 0% 18%;
+    --input: 0 0% 18%;
+    --ring: 142 76% 36%;
+    --success: 142 76% 36%;
+    --danger: 0 84% 60%;
   }
 }
 
@@ -84,190 +62,7 @@
     @apply border-border;
   }
 
-  html {
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
-  }
-
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: "kern" 1, "liga" 1;
-  }
-
-  /* Smooth scrolling - only when not reduced motion */
-  @media (prefers-reduced-motion: no-preference) {
-    html {
-      scroll-behavior: smooth;
-    }
-  }
-}
-
-@layer utilities {
-  /* Hide scrollbar utility */
-  .scrollbar-hide {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-  }
-  .scrollbar-hide::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* Glass morphism effect - lightweight */
-  .glass {
-    @apply bg-card/80 backdrop-blur-sm;
-  }
-
-  /* Subtle glow effect for primary elements */
-  .glow-primary {
-    box-shadow: 0 0 20px -5px hsl(var(--primary) / 0.3);
-  }
-
-  /* Premium card styling */
-  .card-premium {
-    @apply bg-card border border-border/50 rounded-xl;
-    background: linear-gradient(
-      145deg,
-      hsl(var(--card)) 0%,
-      hsl(225 22% 8%) 100%
-    );
-  }
-
-  /* Gradient text */
-  .text-gradient {
-    @apply bg-clip-text text-transparent;
-    background-image: linear-gradient(
-      135deg,
-      hsl(var(--primary)) 0%,
-      hsl(var(--accent)) 100%
-    );
-  }
-
-  /* Success/Danger gradients for trading */
-  .bg-success-gradient {
-    background: linear-gradient(
-      135deg,
-      hsl(var(--success)) 0%,
-      hsl(160 80% 38%) 100%
-    );
-  }
-
-  .bg-danger-gradient {
-    background: linear-gradient(
-      135deg,
-      hsl(var(--danger)) 0%,
-      hsl(355 78% 48%) 100%
-    );
-  }
-
-  /* Lightweight animations */
-  .animate-fade-in {
-    animation: fadeIn 0.2s ease-out;
-  }
-
-  .animate-slide-up {
-    animation: slideUp 0.25s ease-out;
-  }
-
-  .animate-scale-in {
-    animation: scaleIn 0.15s ease-out;
-  }
-
-  /* Hover transitions - GPU accelerated */
-  .hover-lift {
-    @apply transition-transform duration-150;
-  }
-  .hover-lift:hover {
-    transform: translateY(-1px);
-  }
-
-  .hover-glow {
-    @apply transition-shadow duration-150;
-  }
-  .hover-glow:hover {
-    box-shadow: 0 0 15px -3px hsl(var(--primary) / 0.25);
-  }
-}
-
-/* Minimal keyframes - performance optimized */
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes slideUp {
-  from { 
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to { 
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes scaleIn {
-  from { 
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to { 
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* Pulse animation for live indicators */
-@keyframes pulse-soft {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
-}
-
-.animate-pulse-soft {
-  animation: pulse-soft 2s ease-in-out infinite;
-}
-
-/* Custom focus styles */
-@layer base {
-  *:focus-visible {
-    @apply outline-none ring-2 ring-primary/50 ring-offset-2 ring-offset-background;
-  }
-
-  button:focus-visible,
-  [role="button"]:focus-visible {
-    @apply ring-offset-1;
-  }
-}
-
-/* Optimized input styling */
-@layer components {
-  .input-premium {
-    @apply bg-secondary/50 border-border/50 rounded-lg px-3 py-2;
-    @apply focus:bg-secondary focus:border-primary/50;
-    @apply transition-colors duration-150;
-  }
-
-  .btn-premium {
-    @apply relative overflow-hidden;
-    @apply bg-primary text-primary-foreground;
-    @apply font-semibold rounded-lg px-4 py-2;
-    @apply hover:brightness-110 active:brightness-95;
-    @apply transition-all duration-150;
-  }
-
-  .btn-ghost {
-    @apply text-muted-foreground hover:text-foreground hover:bg-secondary/50;
-    @apply transition-colors duration-150;
-  }
-}
-
-/* Performance: Reduce motion for users who prefer it */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
   }
 }
