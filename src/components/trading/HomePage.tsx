@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { 
-  TrendingUp, Search, Wallet, PiggyBank, CalendarDays, Target, 
+  TrendingUp, Search, Wallet, PiggyBank, DollarSign, Target, 
   Building2, Pickaxe, Gift, Ticket, Users, Rocket, LayoutGrid,
   Flame, TrendingDown, Sparkles
 } from "lucide-react";
@@ -118,7 +118,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   const features1 = [
     { id: "savings", label: "Savings", icon: PiggyBank, color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
-    { id: "daily", label: "Daily", icon: CalendarDays, color: "text-orange-400", bgColor: "bg-orange-400/20" },
+    { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-emerald-400/20" },
     { id: "quests", label: "Quests", icon: Target, color: "text-purple-400", bgColor: "bg-purple-400/20" },
     { id: "bank", label: "Bank", icon: Building2, color: "text-amber-500", bgColor: "bg-amber-500/20" },
     { id: "mining", label: "Mining", icon: Pickaxe, color: "text-pink-400", bgColor: "bg-pink-400/20" },
@@ -236,6 +236,11 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             return (
               <button
                 key={feature.id}
+                onClick={() => {
+                  if (feature.id === "rain") {
+                    onTabChange("earn");
+                  }
+                }}
                 className="flex flex-col items-center gap-1.5 py-2"
               >
                 <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center`}>
