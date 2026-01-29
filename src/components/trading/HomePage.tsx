@@ -26,21 +26,47 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [totalProfit, setTotalProfit] = useState(0);
   const [activeBanner, setActiveBanner] = useState(0);
 
-
+  // Realtime subscription for token updates - ultra low data (signal-based)
   useEffect(() => {
     loadTokens();
     loadUserStats();
 
-    // Poll every 3 minutes - ultra low data usage
+    // Realtime: subscribe to tokens table changes as lightweight signal
+    let refetchTimeout: NodeJS.Timeout | null = null;
+    const channel = supabase
+      .channel('homepage-tokens')
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'tokens',
+      }, (payload) => {
+        // Throttled update: debounce 500ms to batch rapid changes
+        if (refetchTimeout) clearTimeout(refetchTimeout);
+        refetchTimeout = setTimeout(() => {
+          // Direct state update from payload - NO refetch needed!
+          setTokens(prev => prev.map(t => 
+            t.id === payload.new.id ? { ...t, ...payload.new } : t
+          ));
+          setPriceChanges(prev => ({
+            ...prev,
+            [payload.new.id]: parseFloat(String(payload.new.price_change_24h || 0))
+          }));
+        }, 500);
+      })
+      .subscribe();
+
+    // Fallback poll every 2 minutes (120s) when tab is visible
     const pollInterval = setInterval(() => {
-      loadTokens();
-    }, 180000); // 3 minutes
+      if (!document.hidden) loadTokens();
+    }, 120000);
 
     const bannerInterval = setInterval(() => {
       setActiveBanner(prev => (prev + 1) % 3);
     }, 4000);
 
     return () => {
+      channel.unsubscribe();
+      if (refetchTimeout) clearTimeout(refetchTimeout);
       clearInterval(pollInterval);
       clearInterval(bannerInterval);
     };
