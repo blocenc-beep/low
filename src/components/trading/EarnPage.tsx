@@ -1095,14 +1095,42 @@ const EarnPageComponent = () => {
           </div>
         </div>
 
-        {/* Countdown Timer */}
-        <div className="bg-black/30 rounded-lg p-3 mb-4">
-          <div className="flex items-center justify-between">
+        {/* Countdown Timer - Premium Urgency Design */}
+        <div className="relative overflow-hidden rounded-xl p-4 mb-4 bg-gradient-to-br from-purple-900/60 via-black/40 to-amber-900/30 border border-amber-500/20">
+          {/* Animated glow effect */}
+          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-amber-500/10 to-transparent animate-pulse" />
+          
+          <div className="relative flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Timer className="w-4 h-4 text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">Next Draw</span>
+              <div className="relative">
+                <Timer className="w-5 h-5 text-amber-400" />
+                <div className="absolute inset-0 animate-ping">
+                  <Timer className="w-5 h-5 text-amber-400/40" />
+                </div>
+              </div>
+              <div>
+                <span className="text-xs font-medium text-amber-300/80 uppercase tracking-wider">⏰ Drawing In</span>
+              </div>
             </div>
-            <div className="text-2xl font-mono font-bold bg-gradient-to-r from-amber-400 via-orange-500 to-amber-400 bg-clip-text text-transparent drop-shadow-sm">{countdown || "--:--:--"}</div>
+            
+            {/* Big Premium Timer */}
+            <div className="flex items-center gap-1">
+              {(countdown || "00:00:00").split(":").map((unit, i) => (
+                <div key={i} className="flex items-center">
+                  <div className="bg-gradient-to-b from-amber-500/30 to-amber-700/20 border border-amber-400/40 rounded-lg px-2.5 py-1 shadow-lg shadow-amber-500/20">
+                    <span className="text-2xl font-mono font-black bg-gradient-to-b from-amber-200 via-yellow-400 to-amber-500 bg-clip-text text-transparent drop-shadow-[0_0_10px_rgba(251,191,36,0.5)]">
+                      {unit}
+                    </span>
+                  </div>
+                  {i < 2 && <span className="text-amber-400 font-bold mx-0.5 animate-pulse">:</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+          
+          {/* Urgency bar */}
+          <div className="mt-3 h-1 bg-black/30 rounded-full overflow-hidden">
+            <div className="h-full bg-gradient-to-r from-green-500 via-yellow-500 to-red-500 animate-pulse" style={{ width: '100%' }} />
           </div>
         </div>
 
