@@ -16,9 +16,9 @@ interface OrderBookProps {
   userId: string;
 }
 
-// OPTIMIZED: 45 second polling, but initial load is immediate
-const POLLING_INTERVAL = 45000;
-const MIN_FETCH_INTERVAL = 3000;
+// Realtime-first with smart debounce
+const DEBOUNCE_MS = 500;
+const FALLBACK_POLL_INTERVAL = 60000; // 1 min fallback only
 
 const OrderBookComponent = ({
   token,
@@ -30,11 +30,11 @@ const OrderBookComponent = ({
   const [userOrders, setUserOrders] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [showTotal, setShowTotal] = useState(false);
+  
   const lastPriceRef = useRef<number>(0);
-  const lastFetchTimeRef = useRef<number>(0);
-  const fetchInProgressRef = useRef<boolean>(false);
-  const isPausedRef = useRef<boolean>(false);
   const tokenIdRef = useRef<string | null>(null);
+  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const isFetchingRef = useRef(false);
 
   const updatePriceWithAnimation = useCallback((newPrice: number) => {
     if (newPrice <= 0) return;
@@ -46,20 +46,14 @@ const OrderBookComponent = ({
     lastPriceRef.current = newPrice;
   }, []);
 
-  // Minimal fetch - only essential columns
-  const fetchOrders = useCallback(async (force = false) => {
+  // Optimized fetch - minimal columns
+  const fetchOrders = useCallback(async () => {
     const currentTokenId = tokenIdRef.current;
-    if (!currentTokenId || isPausedRef.current) return;
-
-    const now = Date.now();
-    if (fetchInProgressRef.current) return;
-    if (!force && now - lastFetchTimeRef.current < MIN_FETCH_INTERVAL) return;
-
-    fetchInProgressRef.current = true;
-    lastFetchTimeRef.current = now;
+    if (!currentTokenId || isFetchingRef.current) return;
+    
+    isFetchingRef.current = true;
 
     try {
-      // OPTIMIZED: Select only essential columns, limit to 50 orders total
       const { data, error } = await supabase
         .from("orders")
         .select("id, price, amount, filled_amount, side, user_id")
@@ -70,8 +64,6 @@ const OrderBookComponent = ({
 
       if (error) {
         console.error("OrderBook fetch error:", error);
-        setIsLoading(false);
-        fetchInProgressRef.current = false;
         return;
       }
 
@@ -92,35 +84,22 @@ const OrderBookComponent = ({
       }
     } catch (error) {
       console.error("OrderBook load error:", error);
-      setIsLoading(false);
     } finally {
-      fetchInProgressRef.current = false;
+      isFetchingRef.current = false;
     }
   }, [userId]);
 
-  // Visibility-based pause
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        isPausedRef.current = true;
-      } else {
-        isPausedRef.current = false;
-        // Fetch on resume if it's been a while
-        const now = Date.now();
-        if (now - lastFetchTimeRef.current > POLLING_INTERVAL / 2) {
-          fetchOrders(true);
-        }
-      }
-    };
-    
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
+  // Debounced fetch for realtime events
+  const debouncedFetch = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      fetchOrders();
+    }, DEBOUNCE_MS);
   }, [fetchOrders]);
 
-  // Main effect - polling with IMMEDIATE initial load
+  // Main effect - Realtime subscription + initial fetch
   useEffect(() => {
     if (!token?.id) {
       setOrders([]);
@@ -131,32 +110,52 @@ const OrderBookComponent = ({
     tokenIdRef.current = token.id;
     setOrders([]);
     setIsLoading(true);
-    lastFetchTimeRef.current = 0;
-    fetchInProgressRef.current = false;
     
     // IMMEDIATE initial load
-    fetchOrders(true);
+    fetchOrders();
     
-    // Get price from token prop (no extra fetch)
+    // Get price from token prop
     const currentPrice = parseFloat(String(token.current_price || token.market_price || 0));
     if (currentPrice > 0) {
       updatePriceWithAnimation(currentPrice);
     }
 
-    // Polling - 45 seconds for low data usage
-    const pollingInterval = setInterval(() => {
-      if (!isPausedRef.current && !document.hidden) {
-        fetchOrders(false);
+    // REALTIME subscription - ultra low data (just signals, we refetch)
+    const channel = supabase
+      .channel(`orderbook-${token.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+          filter: `token_id=eq.${token.id}`
+        },
+        () => {
+          // Just trigger debounced refetch on any order change
+          debouncedFetch();
+        }
+      )
+      .subscribe();
+
+    // Fallback polling only if realtime fails (1 min)
+    const fallbackInterval = setInterval(() => {
+      if (!document.hidden) {
+        fetchOrders();
       }
-    }, POLLING_INTERVAL);
+    }, FALLBACK_POLL_INTERVAL);
 
     return () => {
-      clearInterval(pollingInterval);
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      supabase.removeChannel(channel);
+      clearInterval(fallbackInterval);
       tokenIdRef.current = null;
     };
-  }, [token?.id, fetchOrders, updatePriceWithAnimation]);
+  }, [token?.id, fetchOrders, debouncedFetch, updatePriceWithAnimation]);
 
-  // Update price from token prop changes (no extra fetch)
+  // Update price from token prop changes
   useEffect(() => {
     if (token?.current_price) {
       const newPrice = parseFloat(String(token.current_price));
