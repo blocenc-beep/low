@@ -256,7 +256,7 @@ export const TradingChart = memo(({
     }, 100);
   }, [timeframe]);
 
-  // Load candles - polling with IMMEDIATE initial load
+  // Load candles - with realtime signal from trades
   useEffect(() => {
     if (!token?.id) {
       setCandles([]);
@@ -269,6 +269,20 @@ export const TradingChart = memo(({
     // IMMEDIATE initial load
     loadCandles(0, false);
     
+    // Listen for trade-completed events - refresh candles after short delay
+    const handleTradeCompleted = (e: CustomEvent) => {
+      if (e.detail?.tokenId === token.id && !loadingRef.current) {
+        // Delay based on timeframe to allow server to generate candle
+        const delay = timeframe === '1m' ? 2000 : timeframe === '5m' ? 3000 : 5000;
+        setTimeout(() => {
+          if (!document.hidden) {
+            loadCandles(0, false);
+          }
+        }, delay);
+      }
+    };
+    window.addEventListener("trade-completed", handleTradeCompleted as EventListener);
+    
     // LOW DATA: Poll every 60-180 seconds based on timeframe
     const refreshInterval = timeframe === '1m' ? 60000 : timeframe === '5m' ? 90000 : 180000;
     const interval = setInterval(() => {
@@ -278,6 +292,7 @@ export const TradingChart = memo(({
     }, refreshInterval);
     
     return () => {
+      window.removeEventListener("trade-completed", handleTradeCompleted as EventListener);
       clearInterval(interval);
       if (timeframeChangeTimeout.current) {
         clearTimeout(timeframeChangeTimeout.current);

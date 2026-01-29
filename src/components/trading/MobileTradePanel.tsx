@@ -424,6 +424,11 @@ export const MobileTradePanel = ({
         });
         toast.success(`Limit ${side} order placed @ $${orderPrice.toFixed(8)}`);
       }
+      // Dispatch trade-completed event for instant UI refresh
+      window.dispatchEvent(new CustomEvent("trade-completed", { 
+        detail: { userId, tokenId: token.id } 
+      }));
+
     } catch (error) {
       console.error("Trade error:", error);
       toast.error("Trade failed. Please try again.");
