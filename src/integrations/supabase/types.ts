@@ -570,9 +570,11 @@ export type Database = {
           created_at: string | null
           creator_id: string | null
           current_price: number | null
+          high_24h: number | null
           id: string
           liquidity: number | null
           logo_url: string | null
+          low_24h: number | null
           market_cap: number | null
           market_price: number | null
           name: string
@@ -591,9 +593,11 @@ export type Database = {
           created_at?: string | null
           creator_id?: string | null
           current_price?: number | null
+          high_24h?: number | null
           id?: string
           liquidity?: number | null
           logo_url?: string | null
+          low_24h?: number | null
           market_cap?: number | null
           market_price?: number | null
           name: string
@@ -612,9 +616,11 @@ export type Database = {
           created_at?: string | null
           creator_id?: string | null
           current_price?: number | null
+          high_24h?: number | null
           id?: string
           liquidity?: number | null
           logo_url?: string | null
+          low_24h?: number | null
           market_cap?: number | null
           market_price?: number | null
           name?: string

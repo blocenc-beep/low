@@ -69,50 +69,32 @@ const Trade = () => {
     setSelectedToken(token);
     if (token?.id) {
       localStorage.setItem('nexus-selected-token', token.id);
-      load24hStats(token.id, parseFloat(token.current_price || 0));
+      load24hStats(token);
     }
   };
 
-  // Load 24h stats for token
-  const load24hStats = async (tokenId: string, currentPrice: number) => {
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    
-    // Get high and low from trades in last 24h - use aggregate query for accuracy
-    const { data: highData } = await supabase
-      .from('trades')
-      .select('price')
-      .eq('token_id', tokenId)
-      .gte('created_at', twentyFourHoursAgo)
-      .order('price', { ascending: false })
-      .limit(1);
-    
-    const { data: lowData } = await supabase
-      .from('trades')
-      .select('price')
-      .eq('token_id', tokenId)
-      .gte('created_at', twentyFourHoursAgo)
-      .order('price', { ascending: true })
-      .limit(1);
-    
-    // Get oldest trade for change calculation
-    const { data: oldestTrade } = await supabase
-      .from('trades')
-      .select('price')
-      .eq('token_id', tokenId)
-      .gte('created_at', twentyFourHoursAgo)
-      .order('created_at', { ascending: true })
-      .limit(1);
+  // Calculate position percentage (where current price is between L and H)
+  const calculatePositionPercent = (current: number, high: number, low: number): number => {
+    if (high === low || high === 0) return 0;
+    const position = ((current - low) / (high - low)) * 100;
+    return Math.min(100, Math.max(0, position));
+  };
 
-    const high24h = highData?.[0]?.price ? parseFloat(String(highData[0].price)) : currentPrice;
-    const low24h = lowData?.[0]?.price ? parseFloat(String(lowData[0].price)) : currentPrice;
-    const oldestPrice = oldestTrade?.[0]?.price ? parseFloat(String(oldestTrade[0].price)) : currentPrice;
+  // Load 24h stats directly from token columns (no extra queries!)
+  const load24hStats = (token: any) => {
+    if (!token) return;
+    const currentPrice = parseFloat(token.current_price || 0);
+    const high = parseFloat(token.high_24h || currentPrice);
+    const low = parseFloat(token.low_24h || currentPrice);
     
-    // Include current price in high/low calculation
-    const high = Math.max(high24h, currentPrice);
-    const low = Math.min(low24h, currentPrice);
-    const change = oldestPrice > 0 ? ((currentPrice - oldestPrice) / oldestPrice) * 100 : 0;
+    // Position percentage: where price is between L and H
+    const positionPercent = calculatePositionPercent(currentPrice, high, low);
     
-    setStats24h({ change, high, low });
+    setStats24h({ 
+      change: positionPercent, // Now shows position % instead of price change
+      high: high || currentPrice, 
+      low: low || currentPrice 
+    });
   };
   useEffect(() => {
     supabase.auth.getSession().then(({
@@ -145,18 +127,12 @@ const Trade = () => {
     return () => subscription.unsubscribe();
   }, []);
 
-  // Update 24h stats when token changes (not on every price change)
+  // Update 24h stats when token data changes (including H/L from realtime)
   useEffect(() => {
-    if (selectedToken?.id) {
-      load24hStats(selectedToken.id, parseFloat(selectedToken.current_price || 0));
-
-      // Refresh every 3 minutes (reduced from 60s for performance)
-      const interval = setInterval(() => {
-        load24hStats(selectedToken.id, parseFloat(selectedToken.current_price || 0));
-      }, 180000);
-      return () => clearInterval(interval);
+    if (selectedToken) {
+      load24hStats(selectedToken);
     }
-  }, [selectedToken?.id]); // Removed current_price dependency to reduce calls
+  }, [selectedToken?.id, selectedToken?.current_price, selectedToken?.high_24h, selectedToken?.low_24h]);
   const loadUserData = async (uid: string) => {
     const {
       data: profile

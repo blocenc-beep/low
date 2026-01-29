@@ -49,6 +49,8 @@ serve(async (req) => {
         id: token.id,
         price_change_24h: priceChange24h,
         volume_24h: 0, // Reset volume to zero
+        high_24h: currentPrice, // Reset high to current price
+        low_24h: currentPrice,  // Reset low to current price
       });
     }
 
@@ -59,6 +61,8 @@ serve(async (req) => {
         .update({
           price_change_24h: update.price_change_24h,
           volume_24h: update.volume_24h,
+          high_24h: update.high_24h,
+          low_24h: update.low_24h,
         })
         .eq('id', update.id);
     }
