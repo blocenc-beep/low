@@ -6,6 +6,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
+import { debounce } from "@/lib/debounce";
 interface LotteryRound {
   id: string;
   round_number: number;
@@ -320,36 +321,30 @@ const EarnPageComponent = () => {
         loadUserBalance(session.user.id);
       }
     });
-    const roundsChannel = supabase.channel('lottery-rounds').on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'lottery_rounds'
-    }, () => {
-      loadLotteryData();
-      if (userId) checkUnclaimedPrize(userId);
-    }).subscribe();
-    const ticketsChannel = supabase.channel('lottery-tickets-realtime').on('postgres_changes', {
-      event: '*', // Listen to INSERT, UPDATE, DELETE
-      schema: 'public',
-      table: 'lottery_tickets'
-    }, loadLotteryData).subscribe();
-    const rewardsChannel = supabase.channel('user-rewards').on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'user_rewards'
-    }, () => {
-      if (userId) loadUnclaimedRewards(userId);
-    }).subscribe();
-    const predictionChannel = supabase.channel('prediction-rounds').on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'prediction_rounds'
-    }, loadPredictionData).subscribe();
-    // Real-time balance updates - needs to be set up when userId is available
+    
+    // Debounced data loaders to batch multiple realtime events
+    const debouncedLotteryLoad = debounce(loadLotteryData, 300);
+    const debouncedPredictionLoad = debounce(loadPredictionData, 300);
+    
+    // CONSOLIDATED channel for lottery + rewards
+    const lotteryChannel = supabase.channel('earn-lottery-unified')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_rounds' }, () => {
+        debouncedLotteryLoad();
+        if (userId) checkUnclaimedPrize(userId);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_tickets' }, debouncedLotteryLoad)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_rewards' }, () => {
+        if (userId) loadUnclaimedRewards(userId);
+      })
+      .subscribe();
+    
+    // Prediction channel (already separate - different table)
+    const predictionChannel = supabase.channel('prediction-rounds')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'prediction_rounds' }, debouncedPredictionLoad)
+      .subscribe();
+    
     return () => {
-      supabase.removeChannel(roundsChannel);
-      supabase.removeChannel(ticketsChannel);
-      supabase.removeChannel(rewardsChannel);
+      supabase.removeChannel(lotteryChannel);
       supabase.removeChannel(predictionChannel);
     };
   }, [loadLotteryData, loadPredictionData]);
@@ -730,38 +725,33 @@ const EarnPageComponent = () => {
     }
   }, [coinFlipJoined, userId, loadUserBalance]);
 
-  // Subscribe to coin flip realtime updates
+  // Subscribe to coin flip realtime updates - CONSOLIDATED
   useEffect(() => {
     if (!userId) return;
     loadCoinFlipStatus();
-    const gamesChannel = supabase.channel('coin-flip-games').on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'coin_flip_games'
-    }, () => {
-      loadCoinFlipStatus();
-    }).subscribe();
-    const entriesChannel = supabase.channel('coin-flip-entries').on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'coin_flip_entries'
-    }, () => {
-      loadCoinFlipStatus();
-    }).subscribe();
+    
+    // Debounced loader for batching events
+    const debouncedLoad = debounce(loadCoinFlipStatus, 300);
+    
+    // SINGLE channel for both coin flip tables
+    const coinFlipChannel = supabase.channel('coin-flip-unified')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'coin_flip_games' }, debouncedLoad)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'coin_flip_entries' }, debouncedLoad)
+      .subscribe();
+    
     return () => {
-      supabase.removeChannel(gamesChannel);
-      supabase.removeChannel(entriesChannel);
+      supabase.removeChannel(coinFlipChannel);
     };
   }, [userId, loadCoinFlipStatus]);
 
-  // Fallback polling: ensures player count + timer start even if realtime doesn't fire
+  // Fallback polling: 5 seconds (reduced from 2s) - only when joined
   useEffect(() => {
     if (!userId) return;
     if (!coinFlipJoined) return;
 
     const interval = setInterval(() => {
       loadCoinFlipStatus();
-    }, 2000);
+    }, 5000); // Changed from 2000 to 5000
 
     return () => clearInterval(interval);
   }, [userId, coinFlipJoined, loadCoinFlipStatus]);

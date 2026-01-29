@@ -2,6 +2,10 @@ import { useEffect, useRef, useState, useCallback, memo } from "react";
 import { createChart, IChartApi, ISeriesApi, CandlestickData, Time, CandlestickSeries } from 'lightweight-charts';
 import { supabase } from "@/integrations/supabase/client";
 import { cacheCandles, getCachedCandles } from "@/lib/indexedDB";
+import { debounce } from "@/lib/debounce";
+
+const POLLING_INTERVAL_CONNECTED = 30000; // 30s when realtime connected
+const POLLING_INTERVAL_DISCONNECTED = 10000; // 10s fallback
 
 interface LightweightChartProps {
   token: any;
@@ -39,6 +43,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const isPausedRef = useRef(false);
   const candlesRef = useRef<CandlestickData[]>([]);
   const currentTimeframeRef = useRef(timeframe);
+  const realtimeConnectedRef = useRef(false);
 
   // Keep ref in sync
   useEffect(() => {
@@ -311,15 +316,25 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     }
   }, [timeframe, loadCandles, token?.id]);
 
-  // Initial load and realtime subscriptions
+  // Initial load and realtime subscriptions - CONSOLIDATED into single channel
   useEffect(() => {
     if (!token?.id) return;
 
     loadCandles();
+    realtimeConnectedRef.current = false;
 
-    // Subscribe to token price updates (for live candle update)
-    const priceChannel = supabase
-      .channel(`token-price:${token.id}`)
+    // Debounced candle load for batching multiple events
+    const debouncedLoadCandles = debounce(() => {
+      if (!isPausedRef.current) {
+        loadCandles();
+      }
+    }, 300);
+
+    // SINGLE consolidated channel for all chart-related events
+    const channelName = `chart-unified-${token.id}-${Date.now()}`;
+    const channel = supabase
+      .channel(channelName)
+      // Token price updates (for live candle)
       .on('postgres_changes', {
         event: 'UPDATE',
         schema: 'public',
@@ -331,42 +346,41 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
           updateLiveCandle(newPrice);
         }
       })
-      .subscribe();
-
-    // Subscribe to candle inserts (new candles)
-    const candleInsertChannel = supabase
-      .channel(`candles-insert:${token.id}`)
+      // Candle inserts
       .on('postgres_changes', {
         event: 'INSERT',
         schema: 'public',
         table: 'candles',
         filter: `token_id=eq.${token.id}`,
       }, handleNewCandle)
-      .subscribe();
-
-    // Subscribe to candle updates
-    const candleUpdateChannel = supabase
-      .channel(`candles-update:${token.id}`)
+      // Candle updates
       .on('postgres_changes', {
         event: 'UPDATE',
         schema: 'public',
         table: 'candles',
         filter: `token_id=eq.${token.id}`,
       }, handleCandleUpdate)
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          realtimeConnectedRef.current = true;
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeConnectedRef.current = false;
+        }
+      });
 
-    // Fallback polling every 10 seconds
+    // Conditional polling - 30s when connected, 10s when disconnected
     const interval = setInterval(() => {
       if (!isPausedRef.current) {
-        loadCandles();
+        // Skip polling if realtime is connected (reduces requests)
+        if (!realtimeConnectedRef.current) {
+          loadCandles();
+        }
       }
-    }, 10000);
+    }, realtimeConnectedRef.current ? POLLING_INTERVAL_CONNECTED : POLLING_INTERVAL_DISCONNECTED);
 
     return () => {
       clearInterval(interval);
-      supabase.removeChannel(priceChannel);
-      supabase.removeChannel(candleInsertChannel);
-      supabase.removeChannel(candleUpdateChannel);
+      channel.unsubscribe();
     };
   }, [token?.id, loadCandles, updateLiveCandle, handleNewCandle, handleCandleUpdate]);
 
