@@ -93,14 +93,21 @@ export const MobileTradePanel = ({
   // Check if exceeds balance
   const exceedsBalance = side === "buy" ? totalUsd > balance : parseFloat(amount || "0") > (holding?.amount || 0);
 
-  // Check if limit price is risky (warning only, not blocking)
-  // BUY: warning if price > market * 1.05 (overpaying 5%+)
-  // SELL: warning if price < market * 0.95 (underselling 5%+)
-  const marketPrice = parseFloat(token?.current_price || "0");
+  // Check if limit price is risky - block order if exceeds 5% threshold
+  // Use current_price (last traded) as primary, market_price as fallback
+  // BUY: block if price > market * 1.05 (overpaying 5%+)
+  // SELL: block if price < market * 0.95 (underselling 5%+)
+  const marketPrice = parseFloat(token?.current_price || token?.market_price || "0");
   const limitPrice = parseFloat(price || "0");
+  
+  // Calculate exact deviation percentage for accuracy
+  const priceDeviation = marketPrice > 0 && limitPrice > 0 
+    ? ((limitPrice - marketPrice) / marketPrice) * 100 
+    : 0;
+  
   const isPriceRisky = orderType === "limit" && limitPrice > 0 && marketPrice > 0 && (
-    (side === "buy" && limitPrice > marketPrice * 1.05) ||
-    (side === "sell" && limitPrice < marketPrice * 0.95)
+    (side === "buy" && priceDeviation > 5) ||   // Buying >5% above market
+    (side === "sell" && priceDeviation < -5)    // Selling >5% below market
   );
 
   // Handle total USD input - reverse calculate amount from USD
