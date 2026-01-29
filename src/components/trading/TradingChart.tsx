@@ -62,26 +62,30 @@ interface CandlePattern {
 
 const CANDLES_PER_LOAD = 500;
 
-// Helpers for natural pan/zoom + future space (same behavior on mobile/desktop)
+// ============================================================
+// TradingView-style Chart Navigation System
+// ============================================================
+
+// Base visible candle count based on zoom level
 const getVisibleCandleCount = (zoom: number, isMobile: boolean) => {
-  const baseVisibleCandles = isMobile ? 40 : 30;
-  const maxVisibleCandles = 120;
-  const minVisibleCandles = isMobile ? 8 : 5;
+  const baseVisibleCandles = isMobile ? 50 : 60;
+  const maxVisibleCandles = 200;
+  const minVisibleCandles = isMobile ? 10 : 15;
   return Math.max(
     minVisibleCandles,
     Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom))
   );
 };
 
-// "Future" empty space to the right (in candle slots)
-const getRightPaddingBars = (isMobile: boolean) => (isMobile ? 4 : 10);
+// Right padding - empty "future" space for analysis
+const getRightPaddingBars = (isMobile: boolean) => (isMobile ? 8 : 20);
 
-const getMaxPan = (candleCount: number, zoom: number, isMobile: boolean) => {
-  const visible = getVisibleCandleCount(zoom, isMobile);
-  const pad = getRightPaddingBars(isMobile);
-  // pan = 0 => show latest candles + future space
-  // pan increases => move viewport left (older candles)
-  return Math.max(0, candleCount + pad - visible);
+// Scroll offset works like TradingView:
+// offset = 0 => latest candle at right edge (with future padding)
+// offset > 0 => viewing older history (scrolled left)
+const getMaxOffset = (candleCount: number, visibleCount: number) => {
+  // Can scroll left until oldest candles are visible
+  return Math.max(0, candleCount - Math.floor(visibleCount * 0.3));
 };
 
 export const TradingChart = memo(({
@@ -95,8 +99,9 @@ export const TradingChart = memo(({
   const containerRef = useRef<HTMLDivElement>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [timeframe, setTimeframe] = useState("1m");
-  const [zoom, setZoom] = useState(0.8);
-  const [pan, setPan] = useState(0); // 0 = showing newest candles (right side)
+  const [zoom, setZoom] = useState(1);
+  // scrollOffset: 0 = latest candles visible, positive = viewing older history
+  const [scrollOffset, setScrollOffset] = useState(0);
   const [candleCountdown, setCandleCountdown] = useState("");
   const [isMobile, setIsMobile] = useState(false);
   const [patterns, setPatterns] = useState<CandlePattern[]>([]);
@@ -104,15 +109,21 @@ export const TradingChart = memo(({
   const [isLoading, setIsLoading] = useState(false);
   const [candleOffset, setCandleOffset] = useState(0);
 
-  // Touch handling refs
+  // Interaction refs
   const isDragging = useRef(false);
   const lastX = useRef(0);
+  const lastY = useRef(0);
   const lastTouchDistance = useRef(0);
   const lastTapTime = useRef(0);
   const isPinching = useRef(false);
   const loadingRef = useRef(false);
   const timeframeRef = useRef(timeframe);
   const timeframeChangeTimeout = useRef<NodeJS.Timeout | null>(null);
+  
+  // Momentum scrolling
+  const velocityX = useRef(0);
+  const lastMoveTime = useRef(0);
+  const animationFrame = useRef<number | null>(null);
   const tokenIdRef = useRef<string | null>(null);
 
   // Keep tokenId ref updated
@@ -269,7 +280,7 @@ export const TradingChart = memo(({
     // Debounce to prevent rapid changes
     timeframeChangeTimeout.current = setTimeout(() => {
       setCandles([]);
-      setPan(0);
+      setScrollOffset(0);
       setZoom(1);
       setPatterns([]);
       setCandleOffset(0);
@@ -351,19 +362,20 @@ export const TradingChart = memo(({
     const visibleCandles = getVisibleCandleCount(zoom, isMobile);
     const rightPaddingBars = getRightPaddingBars(isMobile);
 
-    // Clamp pan so zooming doesn't "auto jump" left/right
-    const maxPan = getMaxPan(candles.length, zoom, isMobile);
-    const clampedPan = Math.max(0, Math.min(maxPan, pan));
+    // TradingView-style viewport calculation:
+    // scrollOffset=0 => latest candles visible at right edge + future padding
+    // scrollOffset>0 => viewing older history (scrolled left)
+    const maxOffset = getMaxOffset(candles.length, visibleCandles);
+    const clampedOffset = Math.max(0, Math.min(maxOffset, scrollOffset));
 
-    // Anchor view to the RIGHT (latest) + future space.
-    // pan=0 => right edge = latest candle + padding bars
-    const startIndex = Math.floor(
-      candles.length - visibleCandles + rightPaddingBars - clampedPan
-    );
-    const endIndexExclusive = startIndex + visibleCandles;
+    // Calculate which candles to show
+    // End index is the rightmost visible candle (latest minus offset)
+    const endIndex = candles.length - Math.floor(clampedOffset);
+    const startIndex = Math.max(0, endIndex - visibleCandles + rightPaddingBars);
+    
     const windowCandles = candles.slice(
       Math.max(0, startIndex),
-      Math.min(candles.length, endIndexExclusive)
+      Math.min(candles.length, endIndex)
     );
 
     if (windowCandles.length === 0) return;
@@ -395,14 +407,18 @@ export const TradingChart = memo(({
       ctx.fillText(formatPrice(price), 2, y + 10);
     }
 
-    // Draw candles (leave empty slots on the right for future space)
-    for (let i = 0; i < visibleCandles; i++) {
-      const candleIndex = startIndex + i;
-      if (candleIndex < 0 || candleIndex >= candles.length) continue; // future empty space
+    // Draw candles - position from left edge based on window
+    const totalSlots = visibleCandles;
+    const candlesInWindow = windowCandles.length;
+    // How many empty slots on the right (future space)
+    const emptyRightSlots = Math.max(0, rightPaddingBars - Math.floor(clampedOffset));
+    const candleStartSlot = totalSlots - candlesInWindow - emptyRightSlots;
+    
+    for (let i = 0; i < candlesInWindow; i++) {
+      const candle = windowCandles[i];
 
-      const candle = candles[candleIndex];
-
-      const x = 15 + i * (candleWidth + candleGap);
+      const slotIndex = candleStartSlot + i;
+      const x = 15 + slotIndex * (candleWidth + candleGap);
       const openY = chartHeight - (candle.open_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
       const closeY = chartHeight - (candle.close_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
       const highY = chartHeight - (candle.high_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
@@ -425,7 +441,8 @@ export const TradingChart = memo(({
 
       // Pattern markers
       if (!isMobile) {
-        const pattern = patterns.find(p => p.index === candleIndex);
+        const actualCandleIndex = startIndex + i;
+        const pattern = patterns.find(p => p.index === actualCandleIndex);
         if (pattern) {
           const markerY = highY - 15;
           ctx.beginPath();
@@ -494,53 +511,97 @@ export const TradingChart = memo(({
       ctx.fillText(candleCountdown, labelX + labelWidth / 2, labelY + labelHeight + (isMobile ? 9 : 12));
       ctx.textAlign = "left";
     }
-  }, [candles, zoom, pan, patterns, currentPrice, candleCountdown, isMobile]);
+  }, [candles, zoom, scrollOffset, patterns, currentPrice, candleCountdown, isMobile]);
 
-  // Clamp pan when zoom/candle count changes (prevents zoom-out auto scroll)
+  // Clamp scrollOffset when zoom/candle count changes (prevents zoom-out auto scroll)
   useEffect(() => {
-    const maxPan = getMaxPan(candles.length, zoom, isMobile);
-    setPan(prev => (prev > maxPan ? maxPan : prev));
+    const visibleCandles = getVisibleCandleCount(zoom, isMobile);
+    const maxOffset = getMaxOffset(candles.length, visibleCandles);
+    setScrollOffset(prev => Math.min(prev, maxOffset));
   }, [candles.length, zoom, isMobile]);
 
-  // Mouse wheel zoom
+  // Momentum animation
+  const animateMomentum = useCallback(() => {
+    if (Math.abs(velocityX.current) < 0.1) {
+      animationFrame.current = null;
+      return;
+    }
+    
+    const visibleCandles = getVisibleCandleCount(zoom, isMobile);
+    const maxOffset = getMaxOffset(candles.length, visibleCandles);
+    
+    setScrollOffset(prev => {
+      const newOffset = prev + velocityX.current;
+      return Math.max(0, Math.min(maxOffset, newOffset));
+    });
+    
+    // Friction
+    velocityX.current *= 0.92;
+    animationFrame.current = requestAnimationFrame(animateMomentum);
+  }, [candles.length, zoom, isMobile]);
+
+  // Mouse wheel zoom (centered zoom)
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
-    const delta = e.deltaY > 0 ? 0.9 : 1.1;
-    setZoom(prev => Math.max(0.25, Math.min(6, prev * delta)));
+    const delta = e.deltaY > 0 ? 0.92 : 1.08;
+    setZoom(prev => Math.max(0.3, Math.min(5, prev * delta)));
   }, []);
 
-  // Mouse drag (natural): drag left => go to older candles, drag right => return to newer
+  // Mouse drag - TradingView style: drag LEFT = see older, drag RIGHT = see newer
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     isDragging.current = true;
     lastX.current = e.clientX;
+    lastMoveTime.current = Date.now();
+    velocityX.current = 0;
+    if (animationFrame.current) {
+      cancelAnimationFrame(animationFrame.current);
+      animationFrame.current = null;
+    }
   }, []);
   
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     if (!isDragging.current) return;
-    const dx = e.clientX - lastX.current;
-    lastX.current = e.clientX;
     
-    // Negative dx (drag left) => increase pan (older)
-    // Positive dx (drag right) => decrease pan (newer)
-    const sensitivity = 10; // pixels per candle
-    setPan(prev => {
-      const maxPan = getMaxPan(candles.length, zoom, isMobile);
-      const newPan = prev - dx / sensitivity;
+    const dx = e.clientX - lastX.current;
+    const now = Date.now();
+    const dt = now - lastMoveTime.current;
+    
+    if (dt > 0) {
+      velocityX.current = -dx / (isMobile ? 4 : 8); // Track velocity for momentum
+    }
+    
+    lastX.current = e.clientX;
+    lastMoveTime.current = now;
+    
+    const visibleCandles = getVisibleCandleCount(zoom, isMobile);
+    const maxOffset = getMaxOffset(candles.length, visibleCandles);
+    
+    // TradingView behavior: drag LEFT (negative dx) = increase offset (older candles)
+    // drag RIGHT (positive dx) = decrease offset (newer candles)
+    const sensitivity = isMobile ? 4 : 8;
+    const offsetChange = -dx / sensitivity;
+    
+    setScrollOffset(prev => {
+      const newOffset = prev + offsetChange;
       
-      // Load more candles when user reaches oldest edge
-      if (newPan >= maxPan - 1 && !isLoading) {
+      // Load more candles when approaching oldest edge
+      if (newOffset >= maxOffset - 5 && !isLoading) {
         loadMoreCandles();
       }
       
-      return Math.max(0, Math.min(maxPan, newPan));
+      return Math.max(0, Math.min(maxOffset, newOffset));
     });
   }, [candles.length, isLoading, loadMoreCandles, zoom, isMobile]);
   
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
-  }, []);
+    // Start momentum scrolling
+    if (Math.abs(velocityX.current) > 0.5) {
+      animateMomentum();
+    }
+  }, [animateMomentum]);
 
-  // Touch handlers - FIXED DIRECTION for mobile
+  // Touch handlers
   const getTouchDistance = (touches: React.TouchList) => {
     if (touches.length < 2) return 0;
     const dx = touches[0].clientX - touches[1].clientX;
@@ -549,14 +610,23 @@ export const TradingChart = memo(({
   };
   
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    if (animationFrame.current) {
+      cancelAnimationFrame(animationFrame.current);
+      animationFrame.current = null;
+    }
+    
     if (e.touches.length === 1) {
       isDragging.current = true;
       isPinching.current = false;
       lastX.current = e.touches[0].clientX;
+      lastMoveTime.current = Date.now();
+      velocityX.current = 0;
+      
+      // Double tap to reset
       const now = Date.now();
       if (now - lastTapTime.current < 300) {
-        setZoom(0.8);
-        setPan(0);
+        setZoom(1);
+        setScrollOffset(0);
       }
       lastTapTime.current = now;
     } else if (e.touches.length === 2) {
@@ -568,28 +638,40 @@ export const TradingChart = memo(({
   
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     e.preventDefault();
+    
     if (e.touches.length === 1 && isDragging.current && !isPinching.current) {
       const dx = e.touches[0].clientX - lastX.current;
-      lastX.current = e.touches[0].clientX;
+      const now = Date.now();
+      const dt = now - lastMoveTime.current;
       
-      // Same logic as mouse
-      const sensitivity = 6; // More sensitive on mobile
-      setPan(prev => {
-        const maxPan = getMaxPan(candles.length, zoom, isMobile);
-        const newPan = prev - dx / sensitivity;
+      if (dt > 0) {
+        velocityX.current = -dx / 4;
+      }
+      
+      lastX.current = e.touches[0].clientX;
+      lastMoveTime.current = now;
+      
+      const visibleCandles = getVisibleCandleCount(zoom, isMobile);
+      const maxOffset = getMaxOffset(candles.length, visibleCandles);
+      
+      // Same as mouse - drag LEFT = older, drag RIGHT = newer
+      const sensitivity = 4;
+      const offsetChange = -dx / sensitivity;
+      
+      setScrollOffset(prev => {
+        const newOffset = prev + offsetChange;
         
-        // Load more candles when user reaches oldest edge
-        if (newPan >= maxPan - 1 && !isLoading) {
+        if (newOffset >= maxOffset - 5 && !isLoading) {
           loadMoreCandles();
         }
         
-        return Math.max(0, Math.min(maxPan, newPan));
+        return Math.max(0, Math.min(maxOffset, newOffset));
       });
     } else if (e.touches.length === 2 && isPinching.current) {
       const distance = getTouchDistance(e.touches);
       if (lastTouchDistance.current > 0) {
         const scale = distance / lastTouchDistance.current;
-        setZoom(prev => Math.max(0.2, Math.min(4, prev * scale)));
+        setZoom(prev => Math.max(0.3, Math.min(5, prev * scale)));
       }
       lastTouchDistance.current = distance;
     }
@@ -599,11 +681,16 @@ export const TradingChart = memo(({
     isDragging.current = false;
     isPinching.current = false;
     lastTouchDistance.current = 0;
-  }, []);
+    
+    // Start momentum
+    if (Math.abs(velocityX.current) > 0.5) {
+      animateMomentum();
+    }
+  }, [animateMomentum]);
 
   const resetZoom = useCallback(() => {
-    setZoom(0.8);
-    setPan(0); // Reset to show newest candles (right side)
+    setZoom(1);
+    setScrollOffset(0);
   }, []);
   
   if (!token) {
