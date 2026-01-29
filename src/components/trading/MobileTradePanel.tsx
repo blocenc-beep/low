@@ -161,7 +161,11 @@ export const MobileTradePanel = ({
       toast.error("Please enter a valid price");
       return;
     }
-    // No hard block - just visual warning (isPriceRisky handles this)
+    // Block trade if price is risky (5%+ above for buy, 5%+ below for sell)
+    if (isPriceRisky) {
+      toast.error(side === 'buy' ? "Price too high - reduce to within 5% of market" : "Price too low - increase to within 5% of market");
+      return;
+    }
     setIsLoading(true);
     lastOrderTime.current = now;
     try {
@@ -515,7 +519,6 @@ export const MobileTradePanel = ({
         {orderType === "limit" && <div className="bg-secondary/30 rounded-lg p-3 py-0 px-0">
             <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
               <span>Price (USDT)</span>
-              {isPriceRisky && <span className="text-danger font-medium">⚠️ {side === 'buy' ? 'Overpaying 5%+' : 'Underselling 5%+'}</span>}
             </div>
             <div className="flex items-center gap-2">
               {/* Minus button - always enabled */}

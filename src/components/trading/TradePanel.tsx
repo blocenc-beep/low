@@ -709,12 +709,6 @@ export const TradePanel = ({
               </button>
             )}
           </div>
-          {priceWarning && (
-            <div className="flex items-center gap-1 mt-1 text-xs text-danger">
-              <AlertTriangle className="w-3 h-3" />
-              <span>{priceWarning}</span>
-            </div>
-          )}
         </div>
       )}
 
