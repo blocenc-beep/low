@@ -18,6 +18,7 @@ import { RewardsPage } from "@/components/trading/RewardsPage";
 import { OnboardingTutorial } from "@/components/OnboardingTutorial";
 import { WalletPage } from "@/components/trading/WalletPage";
 import { useTrading } from "@/hooks/useTrading";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { LogOut, Send, Wallet, TrendingUp, TrendingDown } from "lucide-react";
@@ -43,6 +44,7 @@ const Trade = () => {
   });
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const clickTimeout = useRef<NodeJS.Timeout | null>(null);
   const clickCount = useRef(0);
   useTrading();
@@ -187,25 +189,59 @@ const Trade = () => {
     return () => clearInterval(pollInterval);
   }, [userId]);
 
-  // OPTIMIZED: Poll selected token every 30 seconds instead of realtime
+  // OPTIMIZED: Use realtime for active token (lower data + faster), with slow fallback poll
   useEffect(() => {
     if (!selectedToken?.id) return;
 
-    const pollToken = async () => {
-      const { data } = await supabase
+    let mounted = true;
+
+    const fetchTokenOnce = async () => {
+      if (document.hidden) return;
+      const { data, error } = await supabase
         .from("tokens")
-        .select("id, current_price, price_change_24h, volume_24h, market_cap")
+        .select("id, current_price, price_change_24h, volume_24h, market_cap, market_price")
         .eq("id", selectedToken.id)
-        .single();
+        .maybeSingle();
+
+      if (!mounted) return;
+      if (error) {
+        console.error("Token refresh error:", error);
+        return;
+      }
       if (data) {
-        setSelectedToken((prev: any) => ({ ...prev, ...data }));
+        setSelectedToken((prev: any) => (prev ? { ...prev, ...data } : data));
       }
     };
 
-    // Poll every 30 seconds for active token
-    const interval = setInterval(pollToken, 30000);
-    
-    return () => clearInterval(interval);
+    // Initial small fetch
+    fetchTokenOnce();
+
+    // Realtime updates (single row)
+    const channel = supabase
+      .channel(`active-token-${selectedToken.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "tokens",
+          filter: `id=eq.${selectedToken.id}`,
+        },
+        (payload) => {
+          if (!mounted) return;
+          setSelectedToken((prev: any) => (prev ? { ...prev, ...(payload.new as any) } : payload.new));
+        }
+      )
+      .subscribe();
+
+    // Slow fallback poll (2 min)
+    const interval = setInterval(fetchTokenOnce, 120000);
+
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+      supabase.removeChannel(channel);
+    };
   }, [selectedToken?.id]);
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -221,7 +257,8 @@ const Trade = () => {
       {showOnboarding && <OnboardingTutorial onComplete={() => setShowOnboarding(false)} />}
 
       {/* Desktop Header */}
-      <header className="hidden lg:flex border-b border-border px-4 py-2 items-center justify-between shrink-0">
+      {!isMobile && (
+      <header className="border-b border-border px-4 py-2 items-center justify-between shrink-0 flex">
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-bold">Nexus Trade</h1>
           <TokenSelector selectedToken={selectedToken} onSelectToken={handleSelectToken} userId={userId} />
@@ -242,9 +279,11 @@ const Trade = () => {
             </> : <Button variant="default" size="sm" onClick={() => navigate("/auth")} aria-label="Login to trade">Login to Trade</Button>}
         </div>
       </header>
+      )}
 
       {/* Mobile Header with 24h Stats */}
-      <header className="lg:hidden border-b border-border px-2 py-1.5 flex items-center justify-between shrink-0">
+      {isMobile && (
+      <header className="border-b border-border px-2 py-1.5 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-1">
           <h1 className="text-sm font-bold">Nexus</h1>
           {/* 24h Stats */}
@@ -263,6 +302,7 @@ const Trade = () => {
         </div>
         <TokenSelector selectedToken={selectedToken} onSelectToken={handleSelectToken} userId={userId} />
       </header>
+      )}
 
       <CreateTokenModal userId={userId} open={createTokenOpen} setOpen={setCreateTokenOpen} />
       <SendMoneyModal userId={userId} open={sendMoneyOpen} setOpen={setSendMoneyOpen} />
@@ -271,7 +311,8 @@ const Trade = () => {
       <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} onLogout={handleLogout} onCreateToken={() => setCreateTokenOpen(true)} onSendMoney={() => setSendMoneyOpen(true)} onOpenProfile={() => setProfileOpen(true)} isLoggedIn={!!session} />
 
       {/* Desktop Layout */}
-      <div className="hidden lg:grid lg:grid-cols-[1fr_280px] flex-1 overflow-hidden">
+      {!isMobile && (
+      <div className="grid grid-cols-[1fr_280px] flex-1 overflow-hidden">
         <div className="flex flex-col overflow-hidden">
           <div className="h-[55%] border-b border-border relative trading-chart">
             <TradingChart token={selectedToken} />
@@ -285,9 +326,11 @@ const Trade = () => {
           <OrderBook token={selectedToken} userId={userId} />
         </div>
       </div>
+      )}
 
       {/* Mobile Layout - Tab Caching */}
-      <div className="lg:hidden flex-1 overflow-hidden pb-14">
+      {isMobile && (<> 
+      <div className="flex-1 overflow-hidden pb-14">
         {/* Rewards Page Overlay */}
         {showRewards && (
           <div className="absolute inset-0 z-50 bg-background">
@@ -333,6 +376,7 @@ const Trade = () => {
 
       {/* Mobile Bottom Navigation */}
       <MobileBottomNav activeTab={mobileTab} onTabChange={setMobileTab} onMenuClick={() => setMenuOpen(true)} balance={balance} />
+      </>)}
     </div>;
 };
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Info, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +25,7 @@ export const TokenInfo = ({
   const [sellAmount, setSellAmount] = useState("");
   const [sellPrice, setSellPrice] = useState("");
   const [loading, setLoading] = useState(false);
+  const liquidityCooldownRef = useRef<number>(0);
 
   useEffect(() => {
     setToken(initialToken);
@@ -33,11 +34,17 @@ export const TokenInfo = ({
   const calculateLiquidity = async () => {
     if (!initialToken?.id) return;
 
+    // Throttle: realtime events can be noisy; keep UX realtime but avoid repeated heavy fetches
+    const now = Date.now();
+    if (now - liquidityCooldownRef.current < 1500) return;
+    liquidityCooldownRef.current = now;
+
     const { data: orders } = await supabase
       .from("orders")
-      .select("*")
+      // IMPORTANT: don't fetch full rows (saves a lot of data)
+      .select("price, amount, filled_amount")
       .eq("token_id", initialToken.id)
-      .eq("status", "open");
+      .in("status", ["open", "partial"]);
 
     if (orders) {
       const totalLiq = orders.reduce((sum, order) => {
