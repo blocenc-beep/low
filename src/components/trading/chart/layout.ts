@@ -11,8 +11,8 @@ export const getVisibleCandleCount = (zoom: number, isMobile: boolean) => {
   );
 };
 
-// scrollOffset: 0 = latest candle aligned to the right (with future padding), positive = older history
-export const getMaxOffset = (candleCount: number) => Math.max(0, candleCount - 1);
+// scrollOffset: 0 = latest candle positioned with rightPadSlots from right edge
+// Max offset is calculated dynamically based on candle count and visible slots
 
 export type ChartLayout = {
   width: number;
@@ -36,12 +36,12 @@ export type ChartLayout = {
 };
 
 // Narrower left axis for more chart space
-const getAxisWidthPx = (isMobile: boolean) => (isMobile ? 42 : 56);
+const getAxisWidthPx = (isMobile: boolean) => (isMobile ? 38 : 50);
 
 // TradingView-style layout:
 // - Y-axis price labels on LEFT (narrow)
-// - Candles in the middle
-// - Free space on RIGHT for analysis
+// - Candles fill the entire plot area
+// - Right padding is VIRTUAL (built into scroll offset calculation, not a visible blank area)
 export const getLayout = (
   rect: { width: number; height: number },
   zoom: number,
@@ -50,7 +50,7 @@ export const getLayout = (
   const axisWidth = getAxisWidthPx(isMobile);
   const axisLeft = 0;
   
-  // Plot area starts after the left axis
+  // Plot area starts after the left axis and goes to the edge
   const plotLeft = axisWidth;
   const plotRight = rect.width;
   const plotWidth = Math.max(1, plotRight - plotLeft);
@@ -58,19 +58,19 @@ export const getLayout = (
   const totalSlots = getVisibleCandleCount(zoom, isMobile);
   const step = plotWidth / totalSlots;
 
-  // Right padding for analysis (like TradingView "future space")
-  const targetRightPadPx = isMobile ? 40 : 60;
-  const minRightPadSlots = isMobile ? 3 : 4;
-  const maxRightPadSlots = Math.max(minRightPadSlots, Math.floor(totalSlots * 0.2));
-  const rightPadSlots = clamp(Math.round(targetRightPadPx / Math.max(1e-6, step)), minRightPadSlots, maxRightPadSlots);
+  // Right padding for analysis - this is VIRTUAL padding (affects scroll limits, not visible area)
+  // When at scroll offset 0 (latest), the last candle will be positioned this many slots from the right edge
+  const rightPadSlots = isMobile ? 6 : 10;
   
-  // NO left padding - candles go all the way to the edge when scrolling to oldest
+  // NO left padding - candles go all the way to the left edge when scrolling to oldest
   const leftPadSlots = 0;
   
-  const candleSlots = Math.max(1, totalSlots - rightPadSlots - leftPadSlots);
+  // All slots are available for candles - the entire plot area
+  const candleSlots = totalSlots;
 
-  const candlePlotLeft = plotLeft + leftPadSlots * step;
-  const candlePlotRight = plotLeft + (leftPadSlots + candleSlots) * step;
+  // Candle plot area fills the entire plot (no blank columns)
+  const candlePlotLeft = plotLeft;
+  const candlePlotRight = plotRight;
   const chartHeight = rect.height - (isMobile ? 24 : 28);
 
   return {
