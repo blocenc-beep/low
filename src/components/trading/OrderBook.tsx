@@ -1,8 +1,7 @@
 import { useEffect, useState, useMemo, useRef, memo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowUp, ArrowDown, ArrowLeftRight, Wifi, WifiOff } from "lucide-react";
+import { ArrowUp, ArrowDown, ArrowLeftRight } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
-import { debounce } from "@/lib/debounce";
 
 interface Order {
   id: number;
@@ -18,9 +17,8 @@ interface OrderBookProps {
   userId: string;
 }
 
-const THROTTLE_MS = 300; // Debounce window for batching realtime events
-const POLLING_INTERVAL_CONNECTED = 15000; // 15s when realtime is connected
-const POLLING_INTERVAL_DISCONNECTED = 5000; // 5s fallback when disconnected
+const DEBOUNCE_MS = 250;
+const POLLING_INTERVAL = 3000; // 3s polling as fallback
 
 const OrderBookComponent = ({
   token,
@@ -32,13 +30,12 @@ const OrderBookComponent = ({
   const [userOrders, setUserOrders] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [showTotal, setShowTotal] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
+  
   const lastPriceRef = useRef<number>(0);
   const priceGlowRef = useRef<HTMLDivElement>(null);
-  const lastUpdateRef = useRef<number>(0);
-  const pendingUpdateRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
-  const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastFetchTimeRef = useRef<number>(0);
 
   const updatePriceWithAnimation = useCallback((newPrice: number) => {
     if (newPrice <= 0) return;
@@ -50,22 +47,9 @@ const OrderBookComponent = ({
     lastPriceRef.current = newPrice;
   }, []);
 
-  const loadOrders = useCallback(async () => {
+  // Core fetch function - no throttling inside, caller handles it
+  const fetchOrders = useCallback(async () => {
     if (!token?.id || isPausedRef.current) return;
-
-    // Throttle updates
-    const now = Date.now();
-    if (now - lastUpdateRef.current < THROTTLE_MS) {
-      if (!pendingUpdateRef.current) {
-        pendingUpdateRef.current = true;
-        setTimeout(() => {
-          pendingUpdateRef.current = false;
-          loadOrders();
-        }, THROTTLE_MS);
-      }
-      return;
-    }
-    lastUpdateRef.current = now;
 
     try {
       const { data } = await supabase
@@ -88,6 +72,7 @@ const OrderBookComponent = ({
 
         setOrders(mappedOrders);
         setIsLoading(false);
+        lastFetchTimeRef.current = Date.now();
         
         const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
         setUserOrders(userOrderIds);
@@ -97,12 +82,23 @@ const OrderBookComponent = ({
     }
   }, [token?.id, userId]);
 
+  // Debounced fetch - consolidates rapid events
+  const debouncedFetch = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      fetchOrders();
+      debounceTimerRef.current = null;
+    }, DEBOUNCE_MS);
+  }, [fetchOrders]);
+
   // Visibility-based pause
   useEffect(() => {
     const handlePause = () => { isPausedRef.current = true; };
     const handleResume = () => { 
       isPausedRef.current = false; 
-      loadOrders();
+      fetchOrders();
     };
     
     window.addEventListener('pause-subscriptions', handlePause);
@@ -112,26 +108,19 @@ const OrderBookComponent = ({
       window.removeEventListener('pause-subscriptions', handlePause);
       window.removeEventListener('resume-subscriptions', handleResume);
     };
-  }, [loadOrders]);
+  }, [fetchOrders]);
 
-  // Main subscription effect with consolidated channel
+  // Main subscription effect - SINGLE useEffect for realtime + polling
   useEffect(() => {
     if (!token?.id) return;
     
     // Reset state when token changes
     setOrders([]);
     setIsLoading(true);
-    setConnectionStatus('connecting');
-    lastUpdateRef.current = 0;
-    
-    // Clear any pending retry
-    if (retryTimeoutRef.current) {
-      clearTimeout(retryTimeoutRef.current);
-      retryTimeoutRef.current = null;
-    }
+    lastFetchTimeRef.current = 0;
     
     // Initial load
-    loadOrders();
+    fetchOrders();
     
     // Fetch initial price from token
     const fetchPrice = async () => {
@@ -146,21 +135,10 @@ const OrderBookComponent = ({
     };
     fetchPrice();
 
-    // Debounced refresh function - multiple events will trigger only one fetch
-    const debouncedLoadOrders = debounce(() => {
-      if (!isPausedRef.current) {
-        loadOrders();
-      }
-    }, THROTTLE_MS);
-
-    // Create SINGLE consolidated channel for all realtime events
-    const channelName = `orderbook-unified-${token.id}-${Date.now()}`;
+    // Create consolidated realtime channel
+    const channelName = `orderbook-${token.id}-${Date.now()}`;
     const channel = supabase
-      .channel(channelName, {
-        config: {
-          broadcast: { self: false },
-        }
-      })
+      .channel(channelName)
       // Token price updates
       .on("postgres_changes", {
         event: "UPDATE",
@@ -184,53 +162,40 @@ const OrderBookComponent = ({
         if (tradePrice > 0) {
           updatePriceWithAnimation(tradePrice);
         }
-        debouncedLoadOrders();
+        debouncedFetch();
       })
       // Orders - all events consolidated with debounce
       .on("postgres_changes", {
-        event: "*", // INSERT, UPDATE, DELETE all in one
+        event: "*",
         schema: "public",
         table: "orders",
         filter: `token_id=eq.${token.id}`
       }, () => {
-        debouncedLoadOrders();
+        debouncedFetch();
       })
-      .subscribe((status, err) => {
-        if (status === 'SUBSCRIBED') {
-          setConnectionStatus('connected');
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          setConnectionStatus('disconnected');
-          // Auto-retry after 3 seconds
-          retryTimeoutRef.current = setTimeout(() => {
-            channel.subscribe();
-          }, 3000);
-        } else if (status === 'CLOSED') {
-          setConnectionStatus('disconnected');
-        }
+      .subscribe((status) => {
+        console.log('[OrderBook] Channel status:', status);
       });
 
-    // Conditional polling - slower when realtime is connected
-    let pollingInterval: NodeJS.Timeout;
-    
-    const startPolling = () => {
-      pollingInterval = setInterval(() => {
-        if (!isPausedRef.current) {
-          // Use faster polling when disconnected
-          loadOrders();
+    // Fallback polling - always runs as safety net
+    const pollingInterval = setInterval(() => {
+      if (!isPausedRef.current) {
+        // Only poll if no recent fetch (avoid duplicate fetches)
+        const timeSinceLastFetch = Date.now() - lastFetchTimeRef.current;
+        if (timeSinceLastFetch > POLLING_INTERVAL - 500) {
+          fetchOrders();
         }
-      }, connectionStatus === 'connected' ? POLLING_INTERVAL_CONNECTED : POLLING_INTERVAL_DISCONNECTED);
-    };
-    
-    startPolling();
+      }
+    }, POLLING_INTERVAL);
 
     return () => {
       clearInterval(pollingInterval);
-      if (retryTimeoutRef.current) {
-        clearTimeout(retryTimeoutRef.current);
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
       }
-      channel.unsubscribe();
+      supabase.removeChannel(channel);
     };
-  }, [token?.id, loadOrders, updatePriceWithAnimation, connectionStatus]);
+  }, [token?.id, fetchOrders, updatePriceWithAnimation, debouncedFetch]);
 
   // Group orders by price level - limit to 10 rows each side
   const groupedOrders = useMemo(() => {
