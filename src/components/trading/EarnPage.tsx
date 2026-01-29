@@ -619,8 +619,14 @@ const EarnPageComponent = () => {
       toast.success(`💰 $${ENTRY_FEE} deducted! Waiting for ${3 - (data.playerCount || 1)} more player(s)...`);
       setCoinFlipJoined(true);
       setCoinFlipPlayerCount(data.playerCount || 1);
-      // Refresh to get the full game data with deadline
-      await loadCoinFlipStatus();
+      
+      // IMPORTANT: Set game state immediately from join response to ensure timer starts
+      if (data.game) {
+        setCoinFlipGame(data.game);
+      }
+      
+      // Also refresh to stay in sync
+      loadCoinFlipStatus();
     } catch (err: any) {
       // Revert optimistic update on error
       setUserBalance(prev => prev + ENTRY_FEE);
