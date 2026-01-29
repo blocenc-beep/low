@@ -62,6 +62,28 @@ interface CandlePattern {
 
 const CANDLES_PER_LOAD = 500;
 
+// Helpers for natural pan/zoom + future space (same behavior on mobile/desktop)
+const getVisibleCandleCount = (zoom: number, isMobile: boolean) => {
+  const baseVisibleCandles = isMobile ? 40 : 30;
+  const maxVisibleCandles = 120;
+  const minVisibleCandles = isMobile ? 8 : 5;
+  return Math.max(
+    minVisibleCandles,
+    Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom))
+  );
+};
+
+// "Future" empty space to the right (in candle slots)
+const getRightPaddingBars = (isMobile: boolean) => (isMobile ? 4 : 10);
+
+const getMaxPan = (candleCount: number, zoom: number, isMobile: boolean) => {
+  const visible = getVisibleCandleCount(zoom, isMobile);
+  const pad = getRightPaddingBars(isMobile);
+  // pan = 0 => show latest candles + future space
+  // pan increases => move viewport left (older candles)
+  return Math.max(0, candleCount + pad - visible);
+};
+
 export const TradingChart = memo(({
   token,
   showCountdown
@@ -324,27 +346,38 @@ export const TradingChart = memo(({
     ctx.clearRect(0, 0, width, height);
     
     const rightMargin = isMobile ? 55 : 80;
-    const rightPadding = 30; // Free space on right side of candles
-    const chartWidth = width - rightMargin - rightPadding;
-    const baseVisibleCandles = isMobile ? 40 : 30;
-    const maxVisibleCandles = 120;
-    const minVisibleCandles = isMobile ? 8 : 5;
-    const visibleCandles = Math.max(minVisibleCandles, Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom)));
-    
-    // Pan is in "candles" units - positive means scrolled right (seeing older), negative means newer
-    const maxPan = Math.max(0, candles.length - visibleCandles);
+    const chartWidth = width - rightMargin;
+
+    const visibleCandles = getVisibleCandleCount(zoom, isMobile);
+    const rightPaddingBars = getRightPaddingBars(isMobile);
+
+    // Clamp pan so zooming doesn't "auto jump" left/right
+    const maxPan = getMaxPan(candles.length, zoom, isMobile);
     const clampedPan = Math.max(0, Math.min(maxPan, pan));
-    const startIndex = Math.floor(clampedPan);
-    const endIndex = Math.min(candles.length, startIndex + visibleCandles);
-    const displayCandles = candles.slice(startIndex, endIndex);
-    if (displayCandles.length === 0) return;
+
+    // Anchor view to the RIGHT (latest) + future space.
+    // pan=0 => right edge = latest candle + padding bars
+    const startIndex = Math.floor(
+      candles.length - visibleCandles + rightPaddingBars - clampedPan
+    );
+    const endIndexExclusive = startIndex + visibleCandles;
+    const windowCandles = candles.slice(
+      Math.max(0, startIndex),
+      Math.min(candles.length, endIndexExclusive)
+    );
+
+    if (windowCandles.length === 0) return;
     
-    const maxPrice = Math.max(...displayCandles.map(c => c.high_price));
-    const minPrice = Math.min(...displayCandles.map(c => c.low_price));
+    const maxPrice = Math.max(...windowCandles.map(c => c.high_price));
+    const minPrice = Math.min(...windowCandles.map(c => c.low_price));
     const priceRange = maxPrice - minPrice || 1;
     const padding = priceRange * 0.1;
     const candleGap = isMobile ? 2 : 4;
-    const candleWidth = Math.max(isMobile ? 4 : 6, (chartWidth - 20) / displayCandles.length - candleGap);
+    // Important: compute width by the *slots* count (visibleCandles), so empty "future" space stays visible
+    const candleWidth = Math.max(
+      isMobile ? 4 : 6,
+      (chartWidth - 20) / visibleCandles - candleGap
+    );
     const chartHeight = height - 30;
 
     // Draw grid
@@ -362,8 +395,13 @@ export const TradingChart = memo(({
       ctx.fillText(formatPrice(price), 2, y + 10);
     }
 
-    // Draw candles
-    displayCandles.forEach((candle, i) => {
+    // Draw candles (leave empty slots on the right for future space)
+    for (let i = 0; i < visibleCandles; i++) {
+      const candleIndex = startIndex + i;
+      if (candleIndex < 0 || candleIndex >= candles.length) continue; // future empty space
+
+      const candle = candles[candleIndex];
+
       const x = 15 + i * (candleWidth + candleGap);
       const openY = chartHeight - (candle.open_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
       const closeY = chartHeight - (candle.close_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
@@ -387,8 +425,7 @@ export const TradingChart = memo(({
 
       // Pattern markers
       if (!isMobile) {
-        const realIndex = startIndex + i;
-        const pattern = patterns.find(p => p.index === realIndex);
+        const pattern = patterns.find(p => p.index === candleIndex);
         if (pattern) {
           const markerY = highY - 15;
           ctx.beginPath();
@@ -403,7 +440,7 @@ export const TradingChart = memo(({
           ctx.textAlign = "left";
         }
       }
-    });
+    }
 
     // Current price line + RIGHT Y-AXIS PRICE LABEL
     if (candles.length > 0) {
@@ -459,6 +496,12 @@ export const TradingChart = memo(({
     }
   }, [candles, zoom, pan, patterns, currentPrice, candleCountdown, isMobile]);
 
+  // Clamp pan when zoom/candle count changes (prevents zoom-out auto scroll)
+  useEffect(() => {
+    const maxPan = getMaxPan(candles.length, zoom, isMobile);
+    setPan(prev => (prev > maxPan ? maxPan : prev));
+  }, [candles.length, zoom, isMobile]);
+
   // Mouse wheel zoom
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
@@ -466,7 +509,7 @@ export const TradingChart = memo(({
     setZoom(prev => Math.max(0.25, Math.min(6, prev * delta)));
   }, []);
 
-  // Mouse drag - CORRECTED: Drag left = see newer (right side), Drag right = see older (left side)
+  // Mouse drag (natural): drag left => go to older candles, drag right => return to newer
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     isDragging.current = true;
     lastX.current = e.clientX;
@@ -477,21 +520,21 @@ export const TradingChart = memo(({
     const dx = e.clientX - lastX.current;
     lastX.current = e.clientX;
     
-    // CORRECTED: Positive dx (drag right) = decrease pan (see newer candles on right)
-    // Negative dx (drag left) = increase pan (see older candles on left)
+    // Negative dx (drag left) => increase pan (older)
+    // Positive dx (drag right) => decrease pan (newer)
     const sensitivity = 10; // pixels per candle
     setPan(prev => {
-      const maxPan = Math.max(0, candles.length - 10);
+      const maxPan = getMaxPan(candles.length, zoom, isMobile);
       const newPan = prev - dx / sensitivity;
       
-      // Load more candles when reaching the left edge (oldest)
-      if (newPan >= candles.length - 30 && !isLoading) {
+      // Load more candles when user reaches oldest edge
+      if (newPan >= maxPan - 1 && !isLoading) {
         loadMoreCandles();
       }
       
       return Math.max(0, Math.min(maxPan, newPan));
     });
-  }, [candles.length, isLoading, loadMoreCandles]);
+  }, [candles.length, isLoading, loadMoreCandles, zoom, isMobile]);
   
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
@@ -529,14 +572,14 @@ export const TradingChart = memo(({
       const dx = e.touches[0].clientX - lastX.current;
       lastX.current = e.touches[0].clientX;
       
-      // CORRECTED: Same logic as mouse - drag right sees newer, drag left sees older
+      // Same logic as mouse
       const sensitivity = 6; // More sensitive on mobile
       setPan(prev => {
-        const maxPan = Math.max(0, candles.length - 10);
+        const maxPan = getMaxPan(candles.length, zoom, isMobile);
         const newPan = prev - dx / sensitivity;
         
-        // Load more candles when reaching the left edge (oldest)
-        if (newPan >= candles.length - 30 && !isLoading) {
+        // Load more candles when user reaches oldest edge
+        if (newPan >= maxPan - 1 && !isLoading) {
           loadMoreCandles();
         }
         
@@ -550,7 +593,7 @@ export const TradingChart = memo(({
       }
       lastTouchDistance.current = distance;
     }
-  }, [candles.length, isLoading, loadMoreCandles]);
+  }, [candles.length, isLoading, loadMoreCandles, zoom, isMobile]);
   
   const handleTouchEnd = useCallback(() => {
     isDragging.current = false;
