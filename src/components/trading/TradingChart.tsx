@@ -2,7 +2,13 @@ import { useEffect, useRef, useState, useCallback, memo, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/formatNumber";
 import { Maximize2 } from "lucide-react";
-import { clamp, getLayout, getMaxOffset, getVisibleCandleCount } from "@/components/trading/chart/layout";
+import { clamp, getLayout, getVisibleCandleCount } from "@/components/trading/chart/layout";
+
+// Helper to calculate max scroll offset based on visible slots (accounts for virtual right padding)
+const getMaxOffset = (candleCount: number, layout: { candleSlots: number; rightPadSlots: number }) => {
+  const visibleSlots = layout.candleSlots - layout.rightPadSlots;
+  return Math.max(0, candleCount - visibleSlots);
+};
 
 // Memoized Timeframe Selector to prevent blinking on chart updates
 const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1D"] as const;
@@ -356,16 +362,23 @@ export const TradingChart = memo(({
 
     const layout = getLayout({ width, height }, zoomRef.current, isMobile);
 
-    // Clamp to avoid zoom/pan "auto-jump"
-    const maxOffset = getMaxOffset(candles.length);
+    // Virtual right padding: latest candle is positioned `rightPadSlots` from right edge
+    // This creates analysis space on the right without a visible blank column
+    const visibleSlots = layout.candleSlots - layout.rightPadSlots;
+    
+    // Max offset: oldest candle at left edge
+    const maxOffset = Math.max(0, candles.length - visibleSlots);
     const clampedOffset = clamp(scrollOffsetRef.current, 0, maxOffset);
     scrollOffsetRef.current = clampedOffset;
 
-    // Smooth viewport (fractional offset) like TradingView
-    const rightIndexFloat = Math.max(0, (candles.length - 1) - clampedOffset);
-    const leftIndexFloat = rightIndexFloat - (layout.candleSlots - 1);
-    const sliceStart = Math.max(0, Math.floor(leftIndexFloat));
-    const sliceEnd = Math.min(candles.length - 1, Math.ceil(rightIndexFloat));
+    // At offset 0: latest candle is `rightPadSlots` from right edge
+    // The "rightmost visible slot" is at index (candleSlots - rightPadSlots - 1)
+    const rightSlotIndex = layout.candleSlots - layout.rightPadSlots - 1;
+    const rightCandleIndex = candles.length - 1 - clampedOffset;
+    const leftCandleIndexFloat = rightCandleIndex - rightSlotIndex;
+    
+    const sliceStart = Math.max(0, Math.floor(leftCandleIndexFloat));
+    const sliceEnd = Math.min(candles.length - 1, Math.ceil(rightCandleIndex) + layout.rightPadSlots);
     const windowCandles = candles.slice(sliceStart, sliceEnd + 1);
 
     if (windowCandles.length === 0) return;
@@ -429,7 +442,7 @@ export const TradingChart = memo(({
       for (let i = 0; i < windowCandles.length; i++) {
         const candle = windowCandles[i];
         const candleIndex = sliceStart + i;
-        const slotPos = candleIndex - leftIndexFloat;
+        const slotPos = candleIndex - leftCandleIndexFloat;
 
         if (slotPos < -1 || slotPos > layout.candleSlots + 1) continue;
 
@@ -452,7 +465,7 @@ export const TradingChart = memo(({
       for (let i = 0; i < windowCandles.length; i++) {
         const candle = windowCandles[i];
         const candleIndex = sliceStart + i;
-        const slotPos = candleIndex - leftIndexFloat;
+        const slotPos = candleIndex - leftCandleIndexFloat;
 
         if (slotPos < -1 || slotPos > layout.candleSlots + 1) continue;
 
@@ -604,7 +617,12 @@ export const TradingChart = memo(({
       return;
     }
     
-    const maxOffset = getMaxOffset(candles.length);
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    const layout = rect 
+      ? getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile)
+      : getLayout({ width: isMobile ? 360 : 1024, height: 240 }, zoomRef.current, isMobile);
+    const maxOffset = getMaxOffset(candles.length, layout);
 
     scrollOffsetRef.current = clamp(scrollOffsetRef.current + velocityX.current, 0, maxOffset);
     scheduleDraw();
@@ -612,7 +630,7 @@ export const TradingChart = memo(({
     // Friction
     velocityX.current *= 0.92;
     animationFrame.current = requestAnimationFrame(animateMomentum);
-  }, [candles.length, scheduleDraw]);
+  }, [candles.length, isMobile, scheduleDraw]);
 
   const computeAnchoredOffset = useCallback((
     params: {
@@ -649,7 +667,7 @@ export const TradingChart = memo(({
     const anchorIndex = oldRightIndex - (oldLayout.candleSlots - 1 - oldAnchorSlot);
 
     const newOffset = (candles.length - 1 - anchorIndex) - (newLayout.candleSlots - 1 - newAnchorSlot);
-    return clamp(newOffset, 0, getMaxOffset(candles.length));
+    return clamp(newOffset, 0, getMaxOffset(candles.length, newLayout));
   }, [candles.length, isMobile]);
 
   // Mouse wheel zoom (cursor-anchored, no auto-scroll/jump)
@@ -715,14 +733,14 @@ export const TradingChart = memo(({
     lastX.current = e.clientX;
     lastMoveTime.current = now;
     
-    const maxOffset = getMaxOffset(candles.length);
-    
-    const nextOffset = clamp(scrollOffsetRef.current + offsetChange, 0, maxOffset);
-
     // Load more candles when approaching oldest loaded edge
     const layoutNow = rect
       ? getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile)
       : getLayout({ width: isMobile ? 360 : 1024, height: 240 }, zoomRef.current, isMobile);
+    
+    const maxOffset = getMaxOffset(candles.length, layoutNow);
+    const nextOffset = clamp(scrollOffsetRef.current + offsetChange, 0, maxOffset);
+
     const candleSlots = layoutNow.candleSlots;
     const loadMoreThreshold = Math.max(0, candles.length - candleSlots - 8);
     if (nextOffset >= loadMoreThreshold && !isLoading) {
@@ -798,13 +816,13 @@ export const TradingChart = memo(({
       lastX.current = e.touches[0].clientX;
       lastMoveTime.current = now;
       
-      const maxOffset = getMaxOffset(candles.length);
-      
-      const nextOffset = clamp(scrollOffsetRef.current + offsetChange, 0, maxOffset);
-
       const layoutNow = rect
         ? getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile)
         : getLayout({ width: 360, height: 240 }, zoomRef.current, isMobile);
+      
+      const maxOffset = getMaxOffset(candles.length, layoutNow);
+      const nextOffset = clamp(scrollOffsetRef.current + offsetChange, 0, maxOffset);
+
       const candleSlots = layoutNow.candleSlots;
       const loadMoreThreshold = Math.max(0, candles.length - candleSlots - 8);
       if (nextOffset >= loadMoreThreshold && !isLoading) {
