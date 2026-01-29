@@ -74,7 +74,7 @@ export const TradingChart = memo(({
   const [candles, setCandles] = useState<Candle[]>([]);
   const [timeframe, setTimeframe] = useState("1m");
   const [zoom, setZoom] = useState(0.8);
-  const [pan, setPan] = useState(0);
+  const [pan, setPan] = useState(0); // 0 = showing newest candles (right side)
   const [candleCountdown, setCandleCountdown] = useState("");
   const [isMobile, setIsMobile] = useState(false);
   const [patterns, setPatterns] = useState<CandlePattern[]>([]);
@@ -324,12 +324,17 @@ export const TradingChart = memo(({
     ctx.clearRect(0, 0, width, height);
     
     const rightMargin = isMobile ? 55 : 80;
-    const chartWidth = width - rightMargin;
+    const rightPadding = 30; // Free space on right side of candles
+    const chartWidth = width - rightMargin - rightPadding;
     const baseVisibleCandles = isMobile ? 40 : 30;
     const maxVisibleCandles = 120;
     const minVisibleCandles = isMobile ? 8 : 5;
     const visibleCandles = Math.max(minVisibleCandles, Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom)));
-    const startIndex = Math.max(0, Math.min(candles.length - visibleCandles, candles.length - visibleCandles + Math.floor(pan)));
+    
+    // Pan is in "candles" units - positive means scrolled right (seeing older), negative means newer
+    const maxPan = Math.max(0, candles.length - visibleCandles);
+    const clampedPan = Math.max(0, Math.min(maxPan, pan));
+    const startIndex = Math.floor(clampedPan);
     const endIndex = Math.min(candles.length, startIndex + visibleCandles);
     const displayCandles = candles.slice(startIndex, endIndex);
     if (displayCandles.length === 0) return;
@@ -461,7 +466,7 @@ export const TradingChart = memo(({
     setZoom(prev => Math.max(0.25, Math.min(6, prev * delta)));
   }, []);
 
-  // Mouse drag - FIXED DIRECTION
+  // Mouse drag - CORRECTED: Drag left = see newer (right side), Drag right = see older (left side)
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     isDragging.current = true;
     lastX.current = e.clientX;
@@ -471,12 +476,20 @@ export const TradingChart = memo(({
     if (!isDragging.current) return;
     const dx = e.clientX - lastX.current;
     lastX.current = e.clientX;
+    
+    // CORRECTED: Positive dx (drag right) = decrease pan (see newer candles on right)
+    // Negative dx (drag left) = increase pan (see older candles on left)
+    const sensitivity = 10; // pixels per candle
     setPan(prev => {
-      const newPan = Math.max(-(candles.length - 5), Math.min(0, prev + dx / 15));
-      if (newPan <= -(candles.length - 20) && !isLoading) {
+      const maxPan = Math.max(0, candles.length - 10);
+      const newPan = prev - dx / sensitivity;
+      
+      // Load more candles when reaching the left edge (oldest)
+      if (newPan >= candles.length - 30 && !isLoading) {
         loadMoreCandles();
       }
-      return newPan;
+      
+      return Math.max(0, Math.min(maxPan, newPan));
     });
   }, [candles.length, isLoading, loadMoreCandles]);
   
@@ -515,13 +528,19 @@ export const TradingChart = memo(({
     if (e.touches.length === 1 && isDragging.current && !isPinching.current) {
       const dx = e.touches[0].clientX - lastX.current;
       lastX.current = e.touches[0].clientX;
-      // FIXED: Correct direction - swipe right sees older candles, swipe left sees newer
+      
+      // CORRECTED: Same logic as mouse - drag right sees newer, drag left sees older
+      const sensitivity = 6; // More sensitive on mobile
       setPan(prev => {
-        const newPan = Math.max(-(candles.length - 5), Math.min(0, prev + dx / 8));
-        if (newPan <= -(candles.length - 20) && !isLoading) {
+        const maxPan = Math.max(0, candles.length - 10);
+        const newPan = prev - dx / sensitivity;
+        
+        // Load more candles when reaching the left edge (oldest)
+        if (newPan >= candles.length - 30 && !isLoading) {
           loadMoreCandles();
         }
-        return newPan;
+        
+        return Math.max(0, Math.min(maxPan, newPan));
       });
     } else if (e.touches.length === 2 && isPinching.current) {
       const distance = getTouchDistance(e.touches);
@@ -539,10 +558,10 @@ export const TradingChart = memo(({
     lastTouchDistance.current = 0;
   }, []);
 
-  const resetZoom = () => {
+  const resetZoom = useCallback(() => {
     setZoom(0.8);
-    setPan(0);
-  };
+    setPan(0); // Reset to show newest candles (right side)
+  }, []);
   
   if (!token) {
     return (
