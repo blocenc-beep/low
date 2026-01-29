@@ -160,13 +160,95 @@ export const WalletPage = ({
   const btcEquivalent = totalAssetsUSD / 100000;
   const holdingsValue = holdings.reduce((sum, h) => sum + parseFloat(String(h.amount)) * parseFloat(String(h.tokens?.current_price || 0)), 0);
 
-  // Calculate total unrealized P/L
-  const totalUnrealizedPnL = holdings.reduce((sum, h) => {
-    const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
-    const buyPrice = parseFloat(String(h.buy_price || 0));
-    const amount = parseFloat(String(h.amount));
-    return sum + (currentPrice - buyPrice) * amount;
-  }, 0);
+  // State for 24h P/L with realtime updates
+  const [pnl24h, setPnl24h] = useState(0);
+  const [lastResetTime, setLastResetTime] = useState<Date | null>(null);
+
+  // Calculate 24h P/L from trades
+  const calculate24hPnL = async () => {
+    if (!userId) return;
+    
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    
+    // Get trades in last 24 hours where user was buyer or seller
+    const { data: trades } = await supabase
+      .from("trades")
+      .select("*, tokens(*)")
+      .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`)
+      .gte("created_at", twentyFourHoursAgo)
+      .order("created_at", { ascending: false });
+
+    if (!trades || trades.length === 0) {
+      setPnl24h(0);
+      return;
+    }
+
+    // Calculate realized P/L from trades
+    let realizedPnL = 0;
+    
+    trades.forEach(trade => {
+      const tradeTotal = parseFloat(String(trade.total || 0));
+      
+      if (trade.seller_id === userId) {
+        // User sold - positive P/L (received money)
+        realizedPnL += tradeTotal;
+      }
+      if (trade.buyer_id === userId) {
+        // User bought - negative P/L (spent money)
+        realizedPnL -= tradeTotal;
+      }
+    });
+
+    // Add unrealized P/L from current holdings
+    const unrealizedPnL = holdings.reduce((sum, h) => {
+      const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
+      const buyPrice = parseFloat(String(h.buy_price || 0));
+      const amount = parseFloat(String(h.amount));
+      return sum + (currentPrice - buyPrice) * amount;
+    }, 0);
+
+    setPnl24h(realizedPnL + unrealizedPnL);
+    setLastResetTime(new Date(Date.now() - (Date.now() % (24 * 60 * 60 * 1000)))); // Midnight UTC
+  };
+
+  // Initial calculation and realtime subscription
+  useEffect(() => {
+    calculate24hPnL();
+
+    // Subscribe to trades for realtime updates
+    const tradesChannel = supabase
+      .channel('wallet-24h-pnl')
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'trades',
+      }, (payload: any) => {
+        if (payload.new.buyer_id === userId || payload.new.seller_id === userId) {
+          calculate24hPnL();
+        }
+      })
+      .subscribe();
+
+    // Subscribe to token price changes for unrealized P/L updates
+    const tokensChannel = supabase
+      .channel('wallet-token-prices')
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'tokens',
+      }, () => {
+        calculate24hPnL();
+      })
+      .subscribe();
+
+    return () => {
+      tradesChannel.unsubscribe();
+      tokensChannel.unsubscribe();
+    };
+  }, [userId, holdings]);
+
+  // For display - use 24h P/L
+  const totalUnrealizedPnL = pnl24h;
   const actionButtons = [{
     id: "deposit",
     label: "Deposit",
@@ -226,10 +308,13 @@ export const WalletPage = ({
           <div className="bg-card rounded-xl p-4 border border-border">
             <div className="flex items-center gap-1 text-xs text-muted-foreground mb-2">
               <RefreshCw className="w-3 h-3" />
-              <span>Unrealized P/L</span>
+              <span>24h P/L</span>
             </div>
-            <div className={`text-xl font-bold ${totalUnrealizedPnL >= 0 ? "text-primary" : "text-destructive"}`}>
+            <div className={`text-xl font-bold ${totalUnrealizedPnL >= 0 ? "text-success" : "text-danger"}`}>
               {showBalance ? `${totalUnrealizedPnL >= 0 ? "+" : ""}$${formatNumber(Math.abs(totalUnrealizedPnL), 2)}` : "****"}
+            </div>
+            <div className="text-[10px] text-muted-foreground mt-1">
+              Resets daily at 00:00 UTC
             </div>
           </div>
         </div>
