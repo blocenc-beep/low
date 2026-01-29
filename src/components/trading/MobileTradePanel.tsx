@@ -93,6 +93,12 @@ export const MobileTradePanel = ({
   // Check if exceeds balance
   const exceedsBalance = side === "buy" ? totalUsd > balance : parseFloat(amount || "0") > (holding?.amount || 0);
 
+  // Check if limit price exceeds ±5% of market price
+  const marketPrice = parseFloat(token?.current_price || "0");
+  const limitPrice = parseFloat(price || "0");
+  const priceDeviation = marketPrice > 0 ? Math.abs((limitPrice - marketPrice) / marketPrice) * 100 : 0;
+  const exceedsPriceLimit = orderType === "limit" && limitPrice > 0 && priceDeviation > 5;
+
   // Handle total USD input - reverse calculate amount from USD
   const handleTotalChange = (value: string) => {
     const usdValue = parseFloat(value || "0");
@@ -146,6 +152,16 @@ export const MobileTradePanel = ({
     if (orderType === "limit" && (!price || parseFloat(price) <= 0)) {
       toast.error("Please enter a valid price");
       return;
+    }
+    // Block trade if limit price exceeds ±5% of market price
+    if (orderType === "limit") {
+      const mktPrice = parseFloat(token.current_price || "0");
+      const lmtPrice = parseFloat(price || "0");
+      const deviation = mktPrice > 0 ? Math.abs((lmtPrice - mktPrice) / mktPrice) * 100 : 0;
+      if (deviation > 5) {
+        toast.error("Limit price must be within ±5% of market price");
+        return;
+      }
     }
     setIsLoading(true);
     lastOrderTime.current = now;
@@ -498,7 +514,10 @@ export const MobileTradePanel = ({
 
         {/* Price Input (Limit only) */}
         {orderType === "limit" && <div className="bg-secondary/30 rounded-lg p-3 py-0 px-0">
-            <div className="text-xs text-muted-foreground mb-1">Price (USDT)</div>
+            <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+              <span>Price (USDT)</span>
+              {exceedsPriceLimit && <span className="text-danger">±5% limit exceeded</span>}
+            </div>
             <div className="flex items-center gap-2">
               <button onClick={() => adjustPrice(-1)} className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80">
                 <Minus className="w-4 h-4" />
@@ -508,7 +527,7 @@ export const MobileTradePanel = ({
             if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
               setPrice(val);
             }
-          }} className="flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0" />
+          }} className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 ${exceedsPriceLimit ? "text-danger" : ""}`} />
               <button onClick={() => adjustPrice(1)} className="w-8 h-8 flex items-center justify-center bg-secondary rounded hover:bg-secondary/80">
                 <Plus className="w-4 h-4" />
               </button>
