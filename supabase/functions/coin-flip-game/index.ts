@@ -416,9 +416,17 @@ Deno.serve(async (req) => {
         }
       }
 
+      // Fetch updated game to return with response
+      const { data: updatedGame } = await supabase
+        .from('coin_flip_games')
+        .select('*')
+        .eq('id', activeGame.id)
+        .single();
+
       return new Response(JSON.stringify({
         success: true,
         game_id: activeGame.id,
+        game: updatedGame || activeGame,
         playerCount,
         message: playerCount === 3 ? 'Game starting! 30 seconds to confirm your side!' : 'Waiting for players...',
       }), {
