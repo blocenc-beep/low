@@ -192,7 +192,7 @@ const Trade = () => {
       if (document.hidden) return;
       const { data, error } = await supabase
         .from("tokens")
-        .select("id, current_price, price_change_24h, volume_24h, market_cap, market_price")
+        .select("id, current_price, price_change_24h, volume_24h, market_cap, market_price, high_24h, low_24h")
         .eq("id", selectedToken.id)
         .maybeSingle();
 
