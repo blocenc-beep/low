@@ -175,45 +175,37 @@ const Trade = () => {
       setHoldings(holdingsMap);
     }
   };
+  // OPTIMIZED: Poll user data every 2 minutes instead of realtime channels
   useEffect(() => {
     if (!userId) return;
-    const profileChannel = supabase.channel("user-profile").on("postgres_changes", {
-      event: "UPDATE",
-      schema: "public",
-      table: "profiles",
-      filter: `id=eq.${userId}`
-    }, payload => setBalance(parseFloat(String(payload.new.balance)))).subscribe();
-    const holdingsChannel = supabase.channel("user-holdings").on("postgres_changes", {
-      event: "*",
-      schema: "public",
-      table: "holdings",
-      filter: `user_id=eq.${userId}`
-    }, () => loadUserData(userId)).subscribe();
-    return () => {
-      supabase.removeChannel(profileChannel);
-      supabase.removeChannel(holdingsChannel);
-    };
+    
+    // Poll every 2 minutes - much lower data usage than realtime
+    const pollInterval = setInterval(() => {
+      loadUserData(userId);
+    }, 120000);
+    
+    return () => clearInterval(pollInterval);
   }, [userId]);
 
-  // Keep selected token's live fields (price/volume/etc.) updated in real time
+  // OPTIMIZED: Poll selected token every 30 seconds instead of realtime
   useEffect(() => {
     if (!selectedToken?.id) return;
 
-    const channel = supabase
-      .channel(`selected-token:${selectedToken.id}`)
-      .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "tokens",
-        filter: `id=eq.${selectedToken.id}`,
-      }, (payload) => {
-        setSelectedToken(payload.new);
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
+    const pollToken = async () => {
+      const { data } = await supabase
+        .from("tokens")
+        .select("id, current_price, price_change_24h, volume_24h, market_cap")
+        .eq("id", selectedToken.id)
+        .single();
+      if (data) {
+        setSelectedToken((prev: any) => ({ ...prev, ...data }));
+      }
     };
+
+    // Poll every 30 seconds for active token
+    const interval = setInterval(pollToken, 30000);
+    
+    return () => clearInterval(interval);
   }, [selectedToken?.id]);
   const handleLogout = async () => {
     await supabase.auth.signOut();

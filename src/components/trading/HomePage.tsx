@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   TrendingUp, Search, Wallet, PiggyBank, CalendarDays, Target, 
@@ -26,65 +26,15 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [totalProfit, setTotalProfit] = useState(0);
   const [activeBanner, setActiveBanner] = useState(0);
 
-  // Debounced price change loader to prevent excessive DB calls
-  const pendingPriceUpdates = useRef<Map<string, number>>(new Map());
-  const priceUpdateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  const batchLoadPriceChanges = useCallback(() => {
-    if (priceUpdateTimeoutRef.current) {
-      clearTimeout(priceUpdateTimeoutRef.current);
-    }
-    
-    priceUpdateTimeoutRef.current = setTimeout(async () => {
-      const updates = new Map(pendingPriceUpdates.current);
-      pendingPriceUpdates.current.clear();
-      
-      if (updates.size === 0) return;
-      
-      // Batch load price changes - only one query for all tokens
-      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const tokenIds = Array.from(updates.keys());
-      
-      // Get oldest trade for each token in ONE query
-      const { data: trades } = await supabase
-        .from('trades')
-        .select('token_id, price, created_at')
-        .in('token_id', tokenIds)
-        .gte('created_at', twentyFourHoursAgo)
-        .order('created_at', { ascending: true });
-      
-      // Group by token and get oldest price
-      const oldestPrices: Record<string, number> = {};
-      trades?.forEach(t => {
-        if (!oldestPrices[t.token_id as string]) {
-          oldestPrices[t.token_id as string] = parseFloat(String(t.price));
-        }
-      });
-      
-      // Calculate changes
-      const newChanges: Record<string, number> = {};
-      updates.forEach((currentPrice, tokenId) => {
-        const oldestPrice = oldestPrices[tokenId];
-        if (oldestPrice && oldestPrice > 0) {
-          newChanges[tokenId] = ((currentPrice - oldestPrice) / oldestPrice) * 100;
-        } else {
-          newChanges[tokenId] = 0;
-        }
-      });
-      
-      setPriceChanges(prev => ({ ...prev, ...newChanges }));
-    }, 500); // Batch updates every 500ms
-  }, []);
 
   useEffect(() => {
     loadTokens();
     loadUserStats();
 
-    // Poll every 2 minutes for token updates (vs realtime - much lower data usage)
-    // Homepage prices don't need instant updates
+    // Poll every 3 minutes - ultra low data usage
     const pollInterval = setInterval(() => {
       loadTokens();
-    }, 120000); // 2 minutes
+    }, 180000); // 3 minutes
 
     const bannerInterval = setInterval(() => {
       setActiveBanner(prev => (prev + 1) % 3);
@@ -93,9 +43,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     return () => {
       clearInterval(pollInterval);
       clearInterval(bannerInterval);
-      if (priceUpdateTimeoutRef.current) {
-        clearTimeout(priceUpdateTimeoutRef.current);
-      }
     };
   }, []);
 
@@ -128,39 +75,22 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     }
   };
 
-  // Load 24h price change from trades
-  const load24hPriceChange = async (tokenId: string, currentPrice: number) => {
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const { data: trades } = await supabase
-      .from('trades')
-      .select('price')
-      .eq('token_id', tokenId)
-      .gte('created_at', twentyFourHoursAgo)
-      .order('created_at', { ascending: true })
-      .limit(1);
-
-    if (trades && trades.length > 0) {
-      const oldestPrice = parseFloat(String(trades[0].price));
-      const change = oldestPrice > 0 ? ((currentPrice - oldestPrice) / oldestPrice) * 100 : 0;
-      setPriceChanges(prev => ({ ...prev, [tokenId]: change }));
-    } else {
-      setPriceChanges(prev => ({ ...prev, [tokenId]: 0 }));
-    }
-  };
-
+  // OPTIMIZED: Load tokens with price_change_24h from DB (no extra trades queries)
   const loadTokens = async () => {
     const { data } = await supabase
       .from("tokens")
-      .select("*")
+      .select("id, symbol, name, current_price, market_price, price_change_24h, volume_24h, market_cap, created_at")
       .order("volume_24h", { ascending: false })
       .limit(10);
 
     if (data) {
       setTokens(data);
-      // Load 24h price changes for all tokens
+      // Use price_change_24h from tokens table directly - NO extra queries
+      const changes: Record<string, number> = {};
       data.forEach(token => {
-        load24hPriceChange(token.id, parseFloat(String(token.current_price || 0)));
+        changes[token.id] = parseFloat(String(token.price_change_24h || 0));
       });
+      setPriceChanges(changes);
     }
     setIsLoading(false);
   };
