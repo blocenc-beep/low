@@ -341,10 +341,22 @@ serve(async (req) => {
         }
       }
 
-      // === UPDATE TOKEN PRICE ===
+      // === UPDATE TOKEN PRICE + 24H STATS ===
       if (matches.length > 0) {
         const totalVolume = matches.reduce((sum, m) => sum + m.trade.total, 0);
         const marketCap = lastTradePrice * parseFloat(String(token.total_supply || 0));
+        
+        // Update 24h high/low based on trade prices
+        const currentHigh = parseFloat(String(token.high_24h || 0));
+        const currentLow = parseFloat(String(token.low_24h || 0));
+        
+        // Calculate new high (max of current high and last trade price)
+        const newHigh = currentHigh > 0 ? Math.max(currentHigh, lastTradePrice) : lastTradePrice;
+        // Calculate new low (min of current low and last trade price, but only if low > 0)
+        const newLow = currentLow > 0 ? Math.min(currentLow, lastTradePrice) : lastTradePrice;
+        
+        // Calculate 24h price change percentage based on low
+        const priceChange24h = newLow > 0 ? ((lastTradePrice - newLow) / newLow) * 100 : 0;
         
         await supabase
           .from('tokens')
@@ -353,6 +365,9 @@ serve(async (req) => {
             market_price: lastTradePrice,
             market_cap: marketCap,
             volume_24h: parseFloat(String(token.volume_24h || 0)) + totalVolume,
+            high_24h: newHigh,
+            low_24h: newLow,
+            price_change_24h: priceChange24h,
           })
           .eq('id', token.id);
       }
