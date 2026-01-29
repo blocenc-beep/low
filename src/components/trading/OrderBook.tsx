@@ -256,15 +256,32 @@ const OrderBookComponent = ({
 
   return (
     <div className="h-full flex flex-col bg-card">
-      {/* Buyer/Seller Ratio Bar */}
-      <div className="px-3 py-2 border-b border-border">
-        <div className="flex items-center justify-between text-xs mb-1">
-          <span className="text-success font-medium">B {buyerSellerRatio.buyPercent}%</span>
-          <span className="text-danger font-medium">S {buyerSellerRatio.sellPercent}%</span>
-        </div>
-        <div className="h-1.5 rounded-full overflow-hidden flex bg-muted">
-          <div className="bg-success transition-all duration-500" style={{ width: `${buyerSellerRatio.buyPercent}%` }} />
-          <div className="bg-danger transition-all duration-500" style={{ width: `${buyerSellerRatio.sellPercent}%` }} />
+      {/* Buyer/Seller Ratio Bar - Professional Trading Style */}
+      <div className="px-3 py-2.5 border-b border-border bg-gradient-to-b from-background to-card">
+        <div className="flex items-center gap-2">
+          {/* Buy Side */}
+          <div className="flex items-center gap-1.5 min-w-[52px]">
+            <div className="w-2 h-2 rounded-sm bg-success shadow-[0_0_6px_rgba(34,197,94,0.5)]" />
+            <span className="text-xs font-bold text-success tabular-nums">{buyerSellerRatio.buyPercent}%</span>
+          </div>
+          
+          {/* Progress Bar */}
+          <div className="flex-1 h-1 rounded-full overflow-hidden flex bg-muted/50 shadow-inner">
+            <div 
+              className="bg-gradient-to-r from-success to-success/80 transition-all duration-700 ease-out shadow-[0_0_8px_rgba(34,197,94,0.4)]" 
+              style={{ width: `${buyerSellerRatio.buyPercent}%` }} 
+            />
+            <div 
+              className="bg-gradient-to-r from-danger/80 to-danger transition-all duration-700 ease-out shadow-[0_0_8px_rgba(239,68,68,0.4)]" 
+              style={{ width: `${buyerSellerRatio.sellPercent}%` }} 
+            />
+          </div>
+          
+          {/* Sell Side */}
+          <div className="flex items-center gap-1.5 min-w-[52px] justify-end">
+            <span className="text-xs font-bold text-danger tabular-nums">{buyerSellerRatio.sellPercent}%</span>
+            <div className="w-2 h-2 rounded-sm bg-danger shadow-[0_0_6px_rgba(239,68,68,0.5)]" />
+          </div>
         </div>
       </div>
 
