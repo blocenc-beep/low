@@ -91,6 +91,196 @@ interface PatternState {
   patternTargetPrice: number;
   patternPhase: 'setup' | 'trigger' | 'execution' | 'completion';
   priceHistory: number[];
+  // Anti-exploit fields
+  isFakeout?: boolean;
+  fakeoutTriggered?: boolean;
+  originalTarget?: number;
+  chaosInjected?: boolean;
+  interruptionSeed?: number;
+}
+
+// ============== ANTI-EXPLOIT ENGINE ==============
+class AntiExploitEngine {
+  // Obvious patterns that exploiters target most
+  static obviousPatterns: TAPattern[] = [
+    'double_bottom', 'double_top', 'triple_bottom', 'triple_top',
+    'head_and_shoulders', 'inverse_head_and_shoulders',
+    'cup_and_handle', 'ascending_triangle', 'descending_triangle',
+    'bull_flag', 'bear_flag', 'breakout_up', 'breakout_down',
+  ];
+
+  // Part 1: Random Pattern Interruption (15-40% chance)
+  static shouldCancelPattern(progress: number, seed: number): boolean {
+    if (progress < 30) return false; // Min 30% completion before cancel possible
+    if (progress > 85) return false; // Don't cancel near completion
+    
+    // 15% base + up to 25% more based on progress
+    const cancelChance = 0.15 + (progress / 100) * 0.25;
+    
+    // Use seed for deterministic randomness per pattern instance
+    const randomValue = (Math.sin(seed * 9999 + progress * 123) + 1) / 2;
+    
+    return randomValue < cancelChance / 100 * 3; // ~3% per tick chance
+  }
+
+  // Part 2: Fakeout Decision (20-35% chance for obvious patterns)
+  static shouldTriggerFakeout(pattern: TAPattern, progress: number): boolean {
+    if (progress < 60) return false; // Only near breakout point
+    if (progress > 85) return false; // Don't fakeout at very end
+    
+    const baseFakeoutChance = 0.22; // 22% base
+    
+    // Higher chance for "obvious" patterns that exploiters target
+    const isObvious = this.obviousPatterns.includes(pattern);
+    const modifier = isObvious ? 1.5 : 1.0; // 50% higher for obvious patterns
+    
+    const finalChance = baseFakeoutChance * modifier;
+    
+    // Random check with progress-based seed
+    return Math.random() < finalChance / 10; // ~2-3% per tick
+  }
+
+  // Part 3: Variable Duration with Noise (30-200+ candles instead of 50-100)
+  static calculateVariableDuration(): number {
+    // Base: 30-150 candles
+    let duration = 30 + Math.floor(Math.random() * 120);
+    
+    // 10% chance of extended duration (add 30-80 more)
+    if (Math.random() < 0.10) {
+      duration += 30 + Math.floor(Math.random() * 50);
+      console.log(`[Anti-Exploit] Extended duration triggered: ${duration} candles`);
+    }
+    
+    // 5% chance of very short pattern (25-40 candles)
+    if (Math.random() < 0.05) {
+      duration = 25 + Math.floor(Math.random() * 15);
+      console.log(`[Anti-Exploit] Short pattern triggered: ${duration} candles`);
+    }
+    
+    return duration;
+  }
+
+  // Part 4: User Trade Counter-Action Detection
+  static async detectUserExploitAttempt(
+    supabase: any,
+    tokenId: string,
+    currentPattern: TAPattern,
+    patternProgress: number
+  ): Promise<'counter' | 'fakeout' | 'continue'> {
+    try {
+      // Get recent user trades (last 2 minutes, non-bot)
+      const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+      
+      const { data: recentTrades } = await supabase
+        .from('trades')
+        .select('buyer_id, seller_id, amount, total, price')
+        .eq('token_id', tokenId)
+        .gte('created_at', twoMinutesAgo)
+        .order('created_at', { ascending: false })
+        .limit(20);
+      
+      if (!recentTrades || recentTrades.length < 3) {
+        return 'continue';
+      }
+      
+      // Check if any non-bot large trades exist
+      const nonBotTrades = recentTrades.filter((t: any) => 
+        !VIRTUAL_BOT_IDS.includes(t.buyer_id) || !VIRTUAL_BOT_IDS.includes(t.seller_id)
+      );
+      
+      if (nonBotTrades.length === 0) return 'continue';
+      
+      // Calculate total user volume
+      const userVolume = nonBotTrades.reduce((sum: number, t: any) => sum + parseFloat(t.total || 0), 0);
+      
+      // Large user trade detected (> $100 in 2 min during pattern)
+      if (userVolume > 100 && patternProgress > 30 && patternProgress < 80) {
+        // Determine if user is trading WITH the pattern direction
+        const isBullishPattern = this.obviousPatterns.slice(0, 6).some(p => 
+          currentPattern.includes('bullish') || currentPattern.includes('bottom') || 
+          currentPattern.includes('up') || currentPattern === 'ascending_triangle'
+        );
+        
+        // Check dominant side of user trades
+        const buyVolume = nonBotTrades.filter((t: any) => !VIRTUAL_BOT_IDS.includes(t.buyer_id))
+          .reduce((sum: number, t: any) => sum + parseFloat(t.total || 0), 0);
+        const sellVolume = userVolume - buyVolume;
+        
+        const userIsBuying = buyVolume > sellVolume * 1.5;
+        const userIsSelling = sellVolume > buyVolume * 1.5;
+        
+        // If user is trading WITH pattern → counter them
+        if ((isBullishPattern && userIsBuying) || (!isBullishPattern && userIsSelling)) {
+          const roll = Math.random();
+          if (roll < 0.25) {
+            console.log(`[Anti-Exploit] Large user trade detected WITH pattern - triggering COUNTER`);
+            return 'counter';
+          } else if (roll < 0.45) {
+            console.log(`[Anti-Exploit] Large user trade detected WITH pattern - triggering FAKEOUT`);
+            return 'fakeout';
+          }
+        }
+      }
+      
+      return 'continue';
+    } catch (e) {
+      console.error('[Anti-Exploit] Error detecting user trades:', e);
+      return 'continue';
+    }
+  }
+
+  // Part 5: Chaos Injection (2% chance of sudden spike)
+  static shouldInjectChaos(): { inject: boolean; magnitude: number; direction: number } {
+    if (Math.random() < 0.02) { // 2% chance per tick
+      const direction = Math.random() > 0.5 ? 1 : -1;
+      const magnitude = 0.02 + Math.random() * 0.03; // 2-5% spike
+      
+      console.log(`[Anti-Exploit] CHAOS EVENT: ${direction > 0 ? '+' : '-'}${(magnitude * 100).toFixed(2)}%`);
+      
+      return { 
+        inject: true, 
+        magnitude,
+        direction,
+      };
+    }
+    return { inject: false, magnitude: 0, direction: 0 };
+  }
+
+  // Part 6: Multi-Timeframe Desync (make different timeframes show different patterns)
+  static getTimeframeNoise(timeframeIndex: number): number {
+    // Different noise multipliers for different "virtual timeframes"
+    const noises = [1.0, -0.5, 0.3, -0.2, 0.7, -0.4];
+    return noises[timeframeIndex % noises.length];
+  }
+
+  // Calculate fakeout price (reverse of expected breakout)
+  static calculateFakeoutPrice(
+    state: PatternState,
+    normalPrice: number
+  ): number {
+    const { patternStartPrice, patternTargetPrice, patternProgress } = state;
+    const progress = patternProgress / 100;
+    
+    if (progress < 0.65) {
+      // Before fakeout trigger - normal price
+      return normalPrice;
+    }
+    
+    // Fakeout phase: first go towards target, then sharply reverse
+    const fakeoutPhase = (progress - 0.65) / 0.35;
+    
+    if (fakeoutPhase < 0.3) {
+      // Initial move towards breakout (trap users)
+      const breakoutTease = (patternTargetPrice - patternStartPrice) * 0.3 * (fakeoutPhase / 0.3);
+      return patternStartPrice + breakoutTease;
+    } else {
+      // Sharp reversal (opposite direction)
+      const reversalPhase = (fakeoutPhase - 0.3) / 0.7;
+      const reverseMove = (patternStartPrice - patternTargetPrice) * 0.5; // 50% of original move, opposite direction
+      const teaseLevel = patternStartPrice + (patternTargetPrice - patternStartPrice) * 0.3;
+      return teaseLevel + reverseMove * reversalPhase;
+    }
+  }
 }
 
 class TAPatternEngine {
@@ -135,17 +325,25 @@ class TAPatternEngine {
   static selectNewPattern(currentPrice: number, trend: number): PatternState {
     let patternPool: TAPattern[];
     
-    if (trend > 0.3) {
+    // Add randomness to pattern selection (don't always follow trend)
+    const trendRandom = trend + (Math.random() - 0.5) * 0.4; // Add ±20% randomness
+    
+    if (trendRandom > 0.3) {
       patternPool = this.bullishPatterns;
-    } else if (trend < -0.3) {
+    } else if (trendRandom < -0.3) {
       patternPool = this.bearishPatterns;
     } else {
       patternPool = this.patterns;
     }
     
     const pattern = patternPool[Math.floor(Math.random() * patternPool.length)];
-    const duration = 50 + Math.floor(Math.random() * 50);
+    
+    // Use variable duration instead of fixed 50-100
+    const duration = AntiExploitEngine.calculateVariableDuration();
     const targetMove = this.getPatternTargetMove(pattern);
+    
+    // Random seed for this pattern instance (for deterministic anti-exploit decisions)
+    const interruptionSeed = Math.random() * 10000;
     
     return {
       currentPattern: pattern,
@@ -155,68 +353,76 @@ class TAPatternEngine {
       patternTargetPrice: currentPrice * (1 + targetMove),
       patternPhase: 'setup',
       priceHistory: [currentPrice],
+      isFakeout: false,
+      fakeoutTriggered: false,
+      originalTarget: currentPrice * (1 + targetMove),
+      chaosInjected: false,
+      interruptionSeed,
     };
   }
 
   static getPatternTargetMove(pattern: TAPattern): number {
+    // Add some randomness to target moves (±20%)
+    const randomizer = 0.8 + Math.random() * 0.4;
+    
     switch (pattern) {
       // Classic Patterns
-      case 'ascending_triangle': return 0.03 + Math.random() * 0.05;
-      case 'descending_triangle': return -(0.03 + Math.random() * 0.05);
-      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.03 + Math.random() * 0.04);
-      case 'double_bottom': return 0.05 + Math.random() * 0.08;
-      case 'double_top': return -(0.05 + Math.random() * 0.08);
-      case 'triple_bottom': return 0.06 + Math.random() * 0.10;
-      case 'triple_top': return -(0.06 + Math.random() * 0.10);
-      case 'head_and_shoulders': return -(0.08 + Math.random() * 0.12);
-      case 'inverse_head_and_shoulders': return 0.08 + Math.random() * 0.12;
-      case 'rising_wedge': return -(0.04 + Math.random() * 0.06);
-      case 'falling_wedge': return 0.04 + Math.random() * 0.06;
-      case 'bull_flag': return 0.02 + Math.random() * 0.04;
-      case 'bear_flag': return -(0.02 + Math.random() * 0.04);
-      case 'bull_pennant': return 0.03 + Math.random() * 0.05;
-      case 'bear_pennant': return -(0.03 + Math.random() * 0.05);
+      case 'ascending_triangle': return (0.03 + Math.random() * 0.05) * randomizer;
+      case 'descending_triangle': return -(0.03 + Math.random() * 0.05) * randomizer;
+      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.03 + Math.random() * 0.04) * randomizer;
+      case 'double_bottom': return (0.05 + Math.random() * 0.08) * randomizer;
+      case 'double_top': return -(0.05 + Math.random() * 0.08) * randomizer;
+      case 'triple_bottom': return (0.06 + Math.random() * 0.10) * randomizer;
+      case 'triple_top': return -(0.06 + Math.random() * 0.10) * randomizer;
+      case 'head_and_shoulders': return -(0.08 + Math.random() * 0.12) * randomizer;
+      case 'inverse_head_and_shoulders': return (0.08 + Math.random() * 0.12) * randomizer;
+      case 'rising_wedge': return -(0.04 + Math.random() * 0.06) * randomizer;
+      case 'falling_wedge': return (0.04 + Math.random() * 0.06) * randomizer;
+      case 'bull_flag': return (0.02 + Math.random() * 0.04) * randomizer;
+      case 'bear_flag': return -(0.02 + Math.random() * 0.04) * randomizer;
+      case 'bull_pennant': return (0.03 + Math.random() * 0.05) * randomizer;
+      case 'bear_pennant': return -(0.03 + Math.random() * 0.05) * randomizer;
       // Continuation
-      case 'ascending_channel': return 0.02 + Math.random() * 0.03;
-      case 'descending_channel': return -(0.02 + Math.random() * 0.03);
-      case 'horizontal_channel': return (Math.random() - 0.5) * 0.02;
-      case 'cup_and_handle': return 0.06 + Math.random() * 0.10;
-      case 'inverse_cup_and_handle': return -(0.06 + Math.random() * 0.10);
-      case 'rectangle_bullish': return 0.03 + Math.random() * 0.04;
-      case 'rectangle_bearish': return -(0.03 + Math.random() * 0.04);
-      case 'rounding_bottom': return 0.08 + Math.random() * 0.12;
+      case 'ascending_channel': return (0.02 + Math.random() * 0.03) * randomizer;
+      case 'descending_channel': return -(0.02 + Math.random() * 0.03) * randomizer;
+      case 'horizontal_channel': return (Math.random() - 0.5) * 0.02 * randomizer;
+      case 'cup_and_handle': return (0.06 + Math.random() * 0.10) * randomizer;
+      case 'inverse_cup_and_handle': return -(0.06 + Math.random() * 0.10) * randomizer;
+      case 'rectangle_bullish': return (0.03 + Math.random() * 0.04) * randomizer;
+      case 'rectangle_bearish': return -(0.03 + Math.random() * 0.04) * randomizer;
+      case 'rounding_bottom': return (0.08 + Math.random() * 0.12) * randomizer;
       // Harmonic Patterns (larger moves)
-      case 'gartley_bullish': return 0.05 + Math.random() * 0.08;
-      case 'gartley_bearish': return -(0.05 + Math.random() * 0.08);
-      case 'butterfly_bullish': return 0.08 + Math.random() * 0.12;
-      case 'butterfly_bearish': return -(0.08 + Math.random() * 0.12);
-      case 'bat_bullish': return 0.04 + Math.random() * 0.06;
-      case 'bat_bearish': return -(0.04 + Math.random() * 0.06);
-      case 'crab_bullish': return 0.10 + Math.random() * 0.15;
-      case 'crab_bearish': return -(0.10 + Math.random() * 0.15);
+      case 'gartley_bullish': return (0.05 + Math.random() * 0.08) * randomizer;
+      case 'gartley_bearish': return -(0.05 + Math.random() * 0.08) * randomizer;
+      case 'butterfly_bullish': return (0.08 + Math.random() * 0.12) * randomizer;
+      case 'butterfly_bearish': return -(0.08 + Math.random() * 0.12) * randomizer;
+      case 'bat_bullish': return (0.04 + Math.random() * 0.06) * randomizer;
+      case 'bat_bearish': return -(0.04 + Math.random() * 0.06) * randomizer;
+      case 'crab_bullish': return (0.10 + Math.random() * 0.15) * randomizer;
+      case 'crab_bearish': return -(0.10 + Math.random() * 0.15) * randomizer;
       // Reversal & Momentum
-      case 'support_bounce': return 0.015 + Math.random() * 0.03;
-      case 'resistance_rejection': return -(0.015 + Math.random() * 0.03);
-      case 'breakout_up': return 0.08 + Math.random() * 0.12;
-      case 'breakout_down': return -(0.08 + Math.random() * 0.12);
-      case 'fakeout_up': return -(0.02 + Math.random() * 0.03);
-      case 'fakeout_down': return 0.02 + Math.random() * 0.03;
-      case 'v_bottom': return 0.06 + Math.random() * 0.08;
-      case 'v_top': return -(0.06 + Math.random() * 0.08);
+      case 'support_bounce': return (0.015 + Math.random() * 0.03) * randomizer;
+      case 'resistance_rejection': return -(0.015 + Math.random() * 0.03) * randomizer;
+      case 'breakout_up': return (0.08 + Math.random() * 0.12) * randomizer;
+      case 'breakout_down': return -(0.08 + Math.random() * 0.12) * randomizer;
+      case 'fakeout_up': return -(0.02 + Math.random() * 0.03) * randomizer;
+      case 'fakeout_down': return (0.02 + Math.random() * 0.03) * randomizer;
+      case 'v_bottom': return (0.06 + Math.random() * 0.08) * randomizer;
+      case 'v_top': return -(0.06 + Math.random() * 0.08) * randomizer;
       // Consolidation
-      case 'consolidation': return (Math.random() - 0.5) * 0.02;
-      case 'accumulation': return 0.04 + Math.random() * 0.06;
-      case 'distribution': return -(0.04 + Math.random() * 0.06);
-      case 'range_expansion': return (Math.random() > 0.5 ? 1 : -1) * (0.05 + Math.random() * 0.08);
-      case 'squeeze_breakout': return 0.06 + Math.random() * 0.10;
-      case 'volatility_contraction': return (Math.random() - 0.5) * 0.015;
+      case 'consolidation': return (Math.random() - 0.5) * 0.02 * randomizer;
+      case 'accumulation': return (0.04 + Math.random() * 0.06) * randomizer;
+      case 'distribution': return -(0.04 + Math.random() * 0.06) * randomizer;
+      case 'range_expansion': return (Math.random() > 0.5 ? 1 : -1) * (0.05 + Math.random() * 0.08) * randomizer;
+      case 'squeeze_breakout': return (0.06 + Math.random() * 0.10) * randomizer;
+      case 'volatility_contraction': return (Math.random() - 0.5) * 0.015 * randomizer;
       default: return 0;
     }
   }
 
   static calculatePatternPrice(state: PatternState, noise: number): number {
     const progress = state.patternProgress / 100;
-    const { currentPattern, patternStartPrice, patternTargetPrice } = state;
+    const { currentPattern, patternStartPrice, patternTargetPrice, isFakeout } = state;
     const totalMove = patternTargetPrice - patternStartPrice;
     
     let patternPrice: number;
@@ -795,6 +1001,11 @@ class TAPatternEngine {
         patternPrice = patternStartPrice;
     }
     
+    // Apply fakeout price calculation if fakeout is triggered
+    if (isFakeout) {
+      patternPrice = AntiExploitEngine.calculateFakeoutPrice(state, patternPrice);
+    }
+    
     const noiseAmount = patternPrice * noise * 0.003;
     return patternPrice + noiseAmount;
   }
@@ -1097,14 +1308,86 @@ serve(async (req) => {
       const oraclePrice = await PriceOracle.getGlobalPrice(token.symbol);
       let anchorPrice = PriceOracle.correctPrice(lastTradedPrice, oraclePrice);
 
+      // ===== ANTI-EXPLOIT: Check for pattern interruption =====
+      let patternInterrupted = false;
+      if (marketState.patternState && marketState.patternState.patternProgress < 100) {
+        const progress = marketState.patternState.patternProgress;
+        const seed = marketState.patternState.interruptionSeed || Math.random() * 10000;
+        
+        if (AntiExploitEngine.shouldCancelPattern(progress, seed)) {
+          console.log(`[Anti-Exploit] ${token.symbol}: Pattern INTERRUPTED at ${progress.toFixed(0)}%! Selecting new pattern...`);
+          patternInterrupted = true;
+          marketState.patternState = null; // Force new pattern selection
+        }
+      }
+
+      // ===== ANTI-EXPLOIT: Check for fakeout trigger =====
+      if (marketState.patternState && !marketState.patternState.isFakeout && !patternInterrupted) {
+        const { currentPattern, patternProgress } = marketState.patternState;
+        
+        if (AntiExploitEngine.shouldTriggerFakeout(currentPattern, patternProgress)) {
+          console.log(`[Anti-Exploit] ${token.symbol}: FAKEOUT triggered for ${currentPattern}!`);
+          marketState.patternState = {
+            ...marketState.patternState,
+            isFakeout: true,
+            fakeoutTriggered: true,
+            originalTarget: marketState.patternState.patternTargetPrice,
+          };
+        }
+      }
+
+      // ===== ANTI-EXPLOIT: Detect user exploit attempts =====
+      if (marketState.patternState && !patternInterrupted) {
+        const exploitAction = await AntiExploitEngine.detectUserExploitAttempt(
+          supabase,
+          token.id,
+          marketState.patternState.currentPattern,
+          marketState.patternState.patternProgress
+        );
+        
+        if (exploitAction === 'counter') {
+          // Cancel pattern and start opposite direction
+          console.log(`[Anti-Exploit] ${token.symbol}: Counter-action triggered!`);
+          const currentPattern = marketState.patternState.currentPattern;
+          const isBullish = TAPatternEngine.bullishPatterns.includes(currentPattern);
+          
+          // Select pattern from opposite direction
+          const oppositePool = isBullish ? TAPatternEngine.bearishPatterns : TAPatternEngine.bullishPatterns;
+          const newPattern = oppositePool[Math.floor(Math.random() * oppositePool.length)];
+          
+          marketState.patternState = TAPatternEngine.selectNewPattern(anchorPrice, isBullish ? -0.5 : 0.5);
+          marketState.patternState.currentPattern = newPattern;
+        } else if (exploitAction === 'fakeout') {
+          marketState.patternState = {
+            ...marketState.patternState,
+            isFakeout: true,
+            fakeoutTriggered: true,
+          };
+        }
+      }
+
+      // Select new pattern if needed
       if (!marketState.patternState || marketState.patternState.patternProgress >= 100) {
         console.log(`[MM v3] ${token.symbol}: Selecting new TA pattern...`);
         marketState.patternState = TAPatternEngine.selectNewPattern(anchorPrice, marketState.trend);
-        console.log(`[MM v3] ${token.symbol}: Pattern=${marketState.patternState.currentPattern}, Target=${(marketState.patternState.patternTargetPrice / anchorPrice * 100 - 100).toFixed(2)}%`);
+        console.log(`[MM v3] ${token.symbol}: Pattern=${marketState.patternState.currentPattern}, Duration=${marketState.patternState.patternDuration}, Target=${(marketState.patternState.patternTargetPrice / anchorPrice * 100 - 100).toFixed(2)}%`);
       }
 
       const noise = gaussianRandom();
-      const patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise);
+      let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise);
+      
+      // ===== ANTI-EXPLOIT: Chaos injection =====
+      const chaos = AntiExploitEngine.shouldInjectChaos();
+      if (chaos.inject && !marketState.patternState.chaosInjected) {
+        patternPrice = patternPrice * (1 + chaos.magnitude * chaos.direction);
+        marketState.patternState.chaosInjected = true;
+        console.log(`[Anti-Exploit] ${token.symbol}: Chaos injected! Price spike: ${(chaos.magnitude * chaos.direction * 100).toFixed(2)}%`);
+      } else if (!chaos.inject) {
+        // Reset chaos flag for next potential injection
+        if (marketState.patternState.chaosInjected && Math.random() < 0.1) {
+          marketState.patternState.chaosInjected = false;
+        }
+      }
       
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
@@ -1187,12 +1470,15 @@ serve(async (req) => {
         })
         .eq('id', token.id);
 
-      console.log(`[MM v3] ${token.symbol}: Pattern=${marketState.patternState.currentPattern}(${marketState.patternState.patternProgress.toFixed(0)}%), Trades=${trades.length}, FinalPrice=$${finalPrice.toFixed(2)}`);
+      const fakeoutStatus = marketState.patternState.isFakeout ? '[FAKEOUT]' : '';
+      console.log(`[MM v3] ${token.symbol}: Pattern=${marketState.patternState.currentPattern}(${marketState.patternState.patternProgress.toFixed(0)}%)${fakeoutStatus}, Trades=${trades.length}, FinalPrice=$${finalPrice.toFixed(2)}`);
       
       results.push({
         token: token.symbol,
         pattern: marketState.patternState.currentPattern,
         patternProgress: marketState.patternState.patternProgress,
+        patternDuration: marketState.patternState.patternDuration,
+        isFakeout: marketState.patternState.isFakeout || false,
         sentiment: marketState.sentiment,
         spread: spreadPct,
         orders: allOrders.length,
