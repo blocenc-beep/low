@@ -5,16 +5,17 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { ChatBubble } from "@/components/ChatBubble";
+import { CubeLoader } from "@/components/ui/cube-loader";
 
 // Lazy load pages for code splitting
 const Trade = lazy(() => import("./pages/Trade"));
 const Auth = lazy(() => import("./pages/Auth"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
-// Loading spinner component
+// Loading component with cube animation
 const PageLoader = () => (
   <div className="h-screen w-screen flex items-center justify-center bg-background">
-    <div className="animate-spin w-8 h-8 border-2 border-primary border-t-transparent rounded-full" />
+    <CubeLoader size={50} />
   </div>
 );
 
