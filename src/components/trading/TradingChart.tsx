@@ -140,30 +140,68 @@ export const TradingChart = memo(({
     return () => clearInterval(interval);
   }, [timeframe]);
 
-  // Live price update every 5 seconds
+  // Live price update via realtime + fallback polling
   useEffect(() => {
     if (!token?.id) return;
-    const updateCurrentCandle = async () => {
+    
+    const updateCandleWithPrice = (newPrice: number) => {
+      if (newPrice <= 0) return;
+      setCurrentPrice(newPrice);
+      setCandles(prev => {
+        if (prev.length === 0) return prev;
+        const updated = [...prev];
+        const lastIdx = updated.length - 1;
+        const last = { ...updated[lastIdx] };
+        last.close_price = newPrice;
+        last.high_price = Math.max(last.high_price, newPrice);
+        last.low_price = Math.min(last.low_price, newPrice);
+        updated[lastIdx] = last;
+        return updated;
+      });
+    };
+    
+    // Initial fetch
+    const fetchInitialPrice = async () => {
       const { data: latestToken } = await supabase.from("tokens").select("current_price").eq("id", token.id).single();
       if (latestToken) {
-        const newPrice = parseFloat(String(latestToken.current_price));
-        setCurrentPrice(newPrice);
-        setCandles(prev => {
-          if (prev.length === 0) return prev;
-          const updated = [...prev];
-          const lastIdx = updated.length - 1;
-          const last = { ...updated[lastIdx] };
-          last.close_price = newPrice;
-          last.high_price = Math.max(last.high_price, newPrice);
-          last.low_price = Math.min(last.low_price, newPrice);
-          updated[lastIdx] = last;
-          return updated;
-        });
+        updateCandleWithPrice(parseFloat(String(latestToken.current_price)));
       }
     };
-    const interval = setInterval(updateCurrentCandle, 5000);
-    updateCurrentCandle();
-    return () => clearInterval(interval);
+    fetchInitialPrice();
+    
+    // Realtime subscription for instant updates
+    const channelName = `chart-price-${token.id}-${Date.now()}`;
+    const channel = supabase
+      .channel(channelName)
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "tokens",
+        filter: `id=eq.${token.id}`
+      }, (payload) => {
+        const newPrice = parseFloat(String(payload.new.current_price || 0));
+        updateCandleWithPrice(newPrice);
+      })
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "trades",
+        filter: `token_id=eq.${token.id}`
+      }, (payload) => {
+        const tradePrice = parseFloat(String((payload as any).new?.price || 0));
+        if (tradePrice > 0) {
+          updateCandleWithPrice(tradePrice);
+        }
+      })
+      .subscribe();
+    
+    // Fallback polling every 10 seconds (slower since realtime handles most updates)
+    const interval = setInterval(fetchInitialPrice, 10000);
+    
+    return () => {
+      clearInterval(interval);
+      channel.unsubscribe();
+    };
   }, [token?.id]);
 
   // Detect candle patterns
