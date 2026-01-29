@@ -748,6 +748,18 @@ const EarnPageComponent = () => {
     };
   }, [userId, loadCoinFlipStatus]);
 
+  // Fallback polling: ensures player count + timer start even if realtime doesn't fire
+  useEffect(() => {
+    if (!userId) return;
+    if (!coinFlipJoined) return;
+
+    const interval = setInterval(() => {
+      loadCoinFlipStatus();
+    }, 2000);
+
+    return () => clearInterval(interval);
+  }, [userId, coinFlipJoined, loadCoinFlipStatus]);
+
   // Load user's coin flip history stats
   const loadUserCoinFlipStats = useCallback(async () => {
     if (!userId) return;
