@@ -281,7 +281,7 @@ const Trade = () => {
         </div>
         {/* Exchange Tab */}
         <div className={`h-full flex flex-col ${mobileTab === "exchange" ? "block" : "hidden"}`}>
-          <div className="h-[200px] border-b border-border trading-chart">
+          <div className="h-[280px] border-b border-border trading-chart">
             <TradingChart token={selectedToken} />
           </div>
           <div className="flex-1 flex overflow-hidden">
