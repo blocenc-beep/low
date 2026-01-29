@@ -17,8 +17,8 @@ interface OrderBookProps {
 }
 
 // Realtime-first with smart debounce
-const DEBOUNCE_MS = 500;
-const FALLBACK_POLL_INTERVAL = 60000; // 1 min fallback only
+const DEBOUNCE_MS = 400;
+const FALLBACK_POLL_INTERVAL = 60000;
 
 const OrderBookComponent = ({
   token,
@@ -35,6 +35,7 @@ const OrderBookComponent = ({
   const tokenIdRef = useRef<string | null>(null);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isFetchingRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const updatePriceWithAnimation = useCallback((newPrice: number) => {
     if (newPrice <= 0) return;
@@ -46,10 +47,10 @@ const OrderBookComponent = ({
     lastPriceRef.current = newPrice;
   }, []);
 
-  // Optimized fetch - minimal columns
+  // Optimized fetch - minimal columns, proper typing
   const fetchOrders = useCallback(async () => {
     const currentTokenId = tokenIdRef.current;
-    if (!currentTokenId || isFetchingRef.current) return;
+    if (!currentTokenId || isFetchingRef.current || !mountedRef.current) return;
     
     isFetchingRef.current = true;
 
@@ -60,30 +61,39 @@ const OrderBookComponent = ({
         .eq("token_id", currentTokenId)
         .in("status", ["open", "partial"])
         .order("price", { ascending: false })
-        .limit(50);
+        .limit(100);
 
       if (error) {
         console.error("OrderBook fetch error:", error);
         return;
       }
 
-      if (tokenIdRef.current === currentTokenId && data) {
-        const mappedOrders = data.map(o => ({
-          id: o.id,
-          price: parseFloat(String(o.price || "0")),
-          amount: parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || "0")),
-          side: o.side as "buy" | "sell",
-          user_id: o.user_id || "",
-        })).filter(o => o.amount > 0.00000001);
+      if (!mountedRef.current || tokenIdRef.current !== currentTokenId) return;
+
+      if (data && data.length > 0) {
+        const mappedOrders: Order[] = data
+          .filter(o => o.side === 'buy' || o.side === 'sell') // Ensure valid side
+          .map(o => ({
+            id: o.id,
+            price: parseFloat(String(o.price || "0")),
+            amount: parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || "0")),
+            side: o.side as "buy" | "sell",
+            user_id: o.user_id || "",
+          }))
+          .filter(o => o.amount > 0.00000001);
 
         setOrders(mappedOrders);
-        setIsLoading(false);
         
         const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
         setUserOrders(userOrderIds);
+      } else {
+        setOrders([]);
       }
+      
+      setIsLoading(false);
     } catch (error) {
       console.error("OrderBook load error:", error);
+      setIsLoading(false);
     } finally {
       isFetchingRef.current = false;
     }
@@ -101,6 +111,8 @@ const OrderBookComponent = ({
 
   // Main effect - Realtime subscription + initial fetch
   useEffect(() => {
+    mountedRef.current = true;
+    
     if (!token?.id) {
       setOrders([]);
       setIsLoading(false);
@@ -120,9 +132,9 @@ const OrderBookComponent = ({
       updatePriceWithAnimation(currentPrice);
     }
 
-    // REALTIME subscription - ultra low data (just signals, we refetch)
+    // REALTIME subscription
     const channel = supabase
-      .channel(`orderbook-${token.id}`)
+      .channel(`orderbook-realtime-${token.id}`)
       .on(
         'postgres_changes',
         {
@@ -132,13 +144,12 @@ const OrderBookComponent = ({
           filter: `token_id=eq.${token.id}`
         },
         () => {
-          // Just trigger debounced refetch on any order change
           debouncedFetch();
         }
       )
       .subscribe();
 
-    // Fallback polling only if realtime fails (1 min)
+    // Fallback polling (1 min)
     const fallbackInterval = setInterval(() => {
       if (!document.hidden) {
         fetchOrders();
@@ -146,6 +157,7 @@ const OrderBookComponent = ({
     }, FALLBACK_POLL_INTERVAL);
 
     return () => {
+      mountedRef.current = false;
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
@@ -183,11 +195,13 @@ const OrderBookComponent = ({
       group.orders.push(order);
     });
 
+    // Sell: sort ascending (lowest at bottom near price), take top 5
     const sellArray = Array.from(sellGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => a.price - b.price)
       .slice(0, 5);
 
+    // Buy: sort descending (highest at top near price), take top 5
     const buyArray = Array.from(buyGroups.entries())
       .map(([price, data]) => ({ price, ...data }))
       .sort((a, b) => b.price - a.price)
@@ -260,7 +274,7 @@ const OrderBookComponent = ({
 
       <div className="flex-1 overflow-hidden flex flex-col">
         <div className="flex-1 overflow-y-auto">
-          {/* Sell orders */}
+          {/* Sell orders - reversed so lowest price is closest to current price */}
           {[...groupedOrders.sellOrders].reverse().map((order, idx) => {
             const hasUserOrder = order.orders.some(o => userOrders.has(o.id));
             const barWidth = (order.total / maxSellTotal) * 100;
