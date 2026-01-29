@@ -140,31 +140,23 @@ export const TradingChart = memo(({
     return () => clearInterval(interval);
   }, [timeframe]);
 
-  // Live price update every 30 seconds (reduced from 5s for lower data usage)
+  // NO POLLING - use token prop for price updates (zero extra network calls)
   useEffect(() => {
-    if (!token?.id) return;
-    const updateCurrentCandle = async () => {
-      const { data: latestToken } = await supabase.from("tokens").select("current_price").eq("id", token.id).single();
-      if (latestToken) {
-        const newPrice = parseFloat(String(latestToken.current_price));
-        setCurrentPrice(newPrice);
-        setCandles(prev => {
-          if (prev.length === 0) return prev;
-          const updated = [...prev];
-          const lastIdx = updated.length - 1;
-          const last = { ...updated[lastIdx] };
-          last.close_price = newPrice;
-          last.high_price = Math.max(last.high_price, newPrice);
-          last.low_price = Math.min(last.low_price, newPrice);
-          updated[lastIdx] = last;
-          return updated;
-        });
-      }
-    };
-    const interval = setInterval(updateCurrentCandle, 30000); // Every 30 seconds
-    updateCurrentCandle();
-    return () => clearInterval(interval);
-  }, [token?.id]);
+    if (!token?.current_price) return;
+    const newPrice = parseFloat(String(token.current_price));
+    setCurrentPrice(newPrice);
+    setCandles(prev => {
+      if (prev.length === 0) return prev;
+      const updated = [...prev];
+      const lastIdx = updated.length - 1;
+      const last = { ...updated[lastIdx] };
+      last.close_price = newPrice;
+      last.high_price = Math.max(last.high_price, newPrice);
+      last.low_price = Math.min(last.low_price, newPrice);
+      updated[lastIdx] = last;
+      return updated;
+    });
+  }, [token?.current_price]);
 
   // Detect candle patterns
   const detectPatterns = useCallback((candleData: Candle[]) => {
@@ -252,54 +244,24 @@ export const TradingChart = memo(({
     }, 100);
   }, [timeframe]);
 
-  // Load candles and set up realtime
+  // Load candles - NO REALTIME CHANNELS, polling only for minimal data usage
   useEffect(() => {
     if (!token?.id) return;
     timeframeRef.current = timeframe;
     setCandleOffset(0);
     loadCandles(0, false);
     
-    const tradesChannel = supabase.channel(`trades:${token.id}`).on("postgres_changes", {
-      event: "INSERT",
-      schema: "public",
-      table: "trades",
-      filter: `token_id=eq.${token.id}`
-    }, payload => {
-      const tradePrice = parseFloat(String(payload.new.price));
-      setCurrentPrice(tradePrice);
-      setCandles(prev => {
-        if (prev.length === 0) return prev;
-        const updated = [...prev];
-        const lastIdx = updated.length - 1;
-        const last = { ...updated[lastIdx] };
-        last.close_price = tradePrice;
-        last.high_price = Math.max(last.high_price, tradePrice);
-        last.low_price = Math.min(last.low_price, tradePrice);
-        updated[lastIdx] = last;
-        return updated;
-      });
-    }).subscribe();
-    
-    const candleChannel = supabase.channel(`candles:${token.id}:${timeframe}`).on("postgres_changes", {
-      event: "*",
-      schema: "public",
-      table: "candles",
-      filter: `token_id=eq.${token.id}`
-    }, () => loadCandles(0, false)).subscribe();
-    
-    // Increased refresh intervals for lower data usage
-    const refreshInterval = timeframe === '1m' ? 30000 : timeframe === '5m' ? 60000 : 120000;
+    // ULTRA-LOW DATA: Poll every 2-5 minutes based on timeframe (no realtime)
+    const refreshInterval = timeframe === '1m' ? 120000 : timeframe === '5m' ? 180000 : 300000;
     const interval = setInterval(() => loadCandles(0, false), refreshInterval);
     
     return () => {
       clearInterval(interval);
-      supabase.removeChannel(tradesChannel);
-      supabase.removeChannel(candleChannel);
       if (timeframeChangeTimeout.current) {
         clearTimeout(timeframeChangeTimeout.current);
       }
     };
-  }, [token?.id, timeframe]); // Remove loadCandles from deps - it's stable now
+  }, [token?.id, timeframe]);
 
   // Load more candles when scrolling left
   const loadMoreCandles = useCallback(() => {

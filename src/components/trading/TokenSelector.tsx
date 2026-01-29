@@ -39,11 +39,10 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
   useEffect(() => {
     loadTokens();
 
-    // Poll every 3 minutes for price updates (much lower data usage vs realtime)
-    // Prices on buttons don't need instant updates
+    // Poll every 5 minutes - ultra low data usage for token list
     const pollInterval = setInterval(() => {
       loadTokens();
-    }, 180000); // 3 minutes
+    }, 300000); // 5 minutes
 
     return () => {
       clearInterval(pollInterval);
@@ -51,9 +50,10 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
   }, []);
 
   const loadTokens = async () => {
+    // OPTIMIZED: Select only needed columns
     const { data } = await supabase
       .from("tokens")
-      .select("*")
+      .select("id, symbol, name, current_price, market_price, price_change_24h, volume_24h, creator_id, created_at")
       .order("created_at", { ascending: true });
 
     if (data && data.length > 0) {
