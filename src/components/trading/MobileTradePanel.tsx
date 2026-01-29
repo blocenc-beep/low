@@ -579,7 +579,7 @@ export const MobileTradePanel = ({
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted-foreground">Balance</span>
           <div className="flex items-center gap-1">
-            <span className="font-mono text-lg">
+            <span className="font-medium">
               {side === "buy" ? `${formatNumber(balance, 2)} USDT` : `${formatNumber(holding?.amount || 0, 4)} ${token.symbol}`}
             </span>
             <span className="text-success text-lg">+</span>
