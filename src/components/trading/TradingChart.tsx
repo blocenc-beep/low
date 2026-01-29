@@ -66,6 +66,8 @@ const CANDLES_PER_LOAD = 500;
 // TradingView-style Chart Navigation System
 // ============================================================
 
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+
 // Base visible candle count based on zoom level
 const getVisibleCandleCount = (zoom: number, isMobile: boolean) => {
   // Optimized for dense candle display without blank gaps
@@ -79,10 +81,58 @@ const getVisibleCandleCount = (zoom: number, isMobile: boolean) => {
 };
 
 // Right padding - minimal future space for analysis (TradingView style)
-const getRightPaddingBars = (isMobile: boolean) => (isMobile ? 3 : 5);
+const getRightPaddingBars = (isMobile: boolean) => (isMobile ? 2 : 4);
 
 // Scroll offset: 0 = latest candle at right, positive = older history
 const getMaxOffset = (candleCount: number) => Math.max(0, candleCount - 1);
+
+const getRightScaleWidth = (isMobile: boolean) => (isMobile ? 56 : 84);
+
+type ChartLayout = {
+  width: number;
+  height: number;
+  chartHeight: number;
+  plotLeft: number;
+  plotRight: number;
+  plotWidth: number;
+  rightScaleWidth: number;
+  totalSlots: number;
+  padSlots: number;
+  candleSlots: number;
+  step: number; // px per slot
+};
+
+const getLayout = (
+  rect: { width: number; height: number },
+  zoom: number,
+  isMobile: boolean
+): ChartLayout => {
+  const rightScaleWidth = getRightScaleWidth(isMobile);
+  const plotLeft = 10;
+  const plotRight = Math.max(plotLeft + 50, rect.width - rightScaleWidth);
+  const plotWidth = Math.max(1, plotRight - plotLeft);
+
+  const totalSlots = getVisibleCandleCount(zoom, isMobile);
+  const padSlots = getRightPaddingBars(isMobile);
+  const candleSlots = Math.max(1, totalSlots - padSlots);
+  const step = plotWidth / totalSlots;
+
+  const chartHeight = rect.height - (isMobile ? 24 : 28);
+
+  return {
+    width: rect.width,
+    height: rect.height,
+    chartHeight,
+    plotLeft,
+    plotRight,
+    plotWidth,
+    rightScaleWidth,
+    totalSlots,
+    padSlots,
+    candleSlots,
+    step,
+  };
+};
 
 export const TradingChart = memo(({
   token,
@@ -121,6 +171,31 @@ export const TradingChart = memo(({
   const lastMoveTime = useRef(0);
   const animationFrame = useRef<number | null>(null);
   const tokenIdRef = useRef<string | null>(null);
+
+  const zoomRef = useRef(zoom);
+  const scrollOffsetRef = useRef(scrollOffset);
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+  useEffect(() => {
+    scrollOffsetRef.current = scrollOffset;
+  }, [scrollOffset]);
+
+  const scrollRaf = useRef<number | null>(null);
+  const commitScrollOffset = useCallback((nextOffset: number) => {
+    scrollOffsetRef.current = nextOffset;
+    if (scrollRaf.current) return;
+    scrollRaf.current = requestAnimationFrame(() => {
+      scrollRaf.current = null;
+      setScrollOffset(scrollOffsetRef.current);
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRaf.current) cancelAnimationFrame(scrollRaf.current);
+    };
+  }, []);
 
   // Keep tokenId ref updated
   useEffect(() => {
@@ -351,22 +426,18 @@ export const TradingChart = memo(({
     canvas.height = height * dpr;
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, width, height);
-    
-    const rightMargin = isMobile ? 55 : 80;
-    const chartWidth = width - rightMargin;
 
-    const totalSlots = getVisibleCandleCount(zoom, isMobile);
-    const padSlots = getRightPaddingBars(isMobile);
-    const candleSlots = Math.max(1, totalSlots - padSlots);
+    const layout = getLayout({ width, height }, zoom, isMobile);
 
     // TradingView-style viewport calculation:
     // scrollOffset=0 => latest candle is right-aligned (with small future padding)
     // scrollOffset>0 => user scrolled left to older history
     const maxOffset = getMaxOffset(candles.length);
-    const clampedOffset = Math.max(0, Math.min(maxOffset, scrollOffset));
+    const clampedOffset = clamp(scrollOffset, 0, maxOffset);
 
-    const rightCandleIndex = Math.max(0, candles.length - 1 - Math.round(clampedOffset));
-    const leftCandleIndex = Math.max(0, rightCandleIndex - candleSlots + 1);
+    // Use floor so viewport doesn't "shake" while dragging
+    const rightCandleIndex = Math.max(0, candles.length - 1 - Math.floor(clampedOffset));
+    const leftCandleIndex = Math.max(0, rightCandleIndex - layout.candleSlots + 1);
     const windowCandles = candles.slice(leftCandleIndex, rightCandleIndex + 1);
 
     if (windowCandles.length === 0) return;
@@ -375,45 +446,59 @@ export const TradingChart = memo(({
     const minPrice = Math.min(...windowCandles.map(c => c.low_price));
     const priceRange = maxPrice - minPrice || 1;
     // Keep padding small so candles don't look like they have a "blank layer" above
-    const padding = priceRange * 0.04;
-    // Smaller gap = less "blank blank" feeling between candles
-    const candleGap = isMobile ? 1 : 2;
-    // Compute width by TOTAL slots (candles + future padding)
-    const candleWidth = Math.max(
-      isMobile ? 4 : 6,
-      (chartWidth - 20) / totalSlots - candleGap
-    );
-    const chartHeight = height - 30;
+    const padding = priceRange * (isMobile ? 0.03 : 0.035);
 
-    // Draw grid
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
+    const step = layout.step;
+    const candleGap = isMobile ? 1 : 2;
+    const minCandleWidth = isMobile ? 3 : 5;
+    const candleWidth = clamp(step - candleGap, minCandleWidth, Math.max(minCandleWidth, step));
+
+    // Plot-area clip so candles never go under the right price scale ("blank layer")
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(layout.plotLeft, 0, layout.plotWidth, layout.chartHeight);
+    ctx.clip();
+
+    // Grid (aligned with right price scale ticks)
+    ctx.strokeStyle = "hsla(0, 0%, 100%, 0.06)";
     ctx.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
-      const y = chartHeight / 4 * i;
+      const y = (layout.chartHeight / 4) * i;
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(chartWidth, y);
+      ctx.moveTo(layout.plotLeft, y);
+      ctx.lineTo(layout.plotRight, y);
       ctx.stroke();
-      const price = maxPrice + padding - (priceRange + padding * 2) / 4 * i;
-      ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
-      ctx.font = isMobile ? "8px monospace" : "9px monospace";
-      ctx.fillText(formatPrice(price), 2, y + 10);
     }
 
     // Draw candles:
     // Slots [0..candleSlots-1] are for candles, [candleSlots..totalSlots-1] are future space.
     const candlesInWindow = windowCandles.length;
-    const candleStartSlot = Math.max(0, candleSlots - candlesInWindow);
+    const candleStartSlot = Math.max(0, layout.candleSlots - candlesInWindow);
 
     for (let i = 0; i < candlesInWindow; i++) {
       const candle = windowCandles[i];
 
       const slotIndex = candleStartSlot + i;
-      const x = 15 + slotIndex * (candleWidth + candleGap);
-      const openY = chartHeight - (candle.open_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
-      const closeY = chartHeight - (candle.close_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
-      const highY = chartHeight - (candle.high_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
-      const lowY = chartHeight - (candle.low_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
+      const x =
+        layout.plotLeft +
+        slotIndex * step +
+        (step - candleWidth) / 2;
+      const openY =
+        layout.chartHeight -
+        ((candle.open_price - minPrice + padding) / (priceRange + padding * 2)) *
+          layout.chartHeight;
+      const closeY =
+        layout.chartHeight -
+        ((candle.close_price - minPrice + padding) / (priceRange + padding * 2)) *
+          layout.chartHeight;
+      const highY =
+        layout.chartHeight -
+        ((candle.high_price - minPrice + padding) / (priceRange + padding * 2)) *
+          layout.chartHeight;
+      const lowY =
+        layout.chartHeight -
+        ((candle.low_price - minPrice + padding) / (priceRange + padding * 2)) *
+          layout.chartHeight;
       const isGreen = candle.close_price >= candle.open_price;
       ctx.fillStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
       ctx.strokeStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
@@ -450,16 +535,42 @@ export const TradingChart = memo(({
       }
     }
 
+    ctx.restore();
+
+    // Right price scale separator (so it doesn't look like a blank overlay)
+    ctx.strokeStyle = "hsla(0, 0%, 100%, 0.10)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(layout.plotRight + 0.5, 0);
+    ctx.lineTo(layout.plotRight + 0.5, layout.chartHeight);
+    ctx.stroke();
+
+    // Right price ticks (TradingView-style)
+    ctx.fillStyle = "hsla(0, 0%, 100%, 0.55)";
+    ctx.font = isMobile ? "8px monospace" : "10px monospace";
+    ctx.textAlign = "left";
+    for (let i = 0; i <= 4; i++) {
+      const y = (layout.chartHeight / 4) * i;
+      const price =
+        maxPrice +
+        padding -
+        ((priceRange + padding * 2) / 4) * i;
+      ctx.fillText(formatPrice(price), layout.plotRight + 6, y + 3);
+    }
+
     // Current price line + RIGHT Y-AXIS PRICE LABEL
     if (candles.length > 0) {
       const lastCandle = candles[candles.length - 1];
-      const priceY = chartHeight - (lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2) * chartHeight;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+      const priceY =
+        layout.chartHeight -
+        ((lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2)) *
+          layout.chartHeight;
+      ctx.strokeStyle = "hsla(0, 0%, 100%, 0.30)";
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(0, priceY);
-      ctx.lineTo(chartWidth, priceY);
+      ctx.moveTo(layout.plotLeft, priceY);
+      ctx.lineTo(layout.plotRight, priceY);
       ctx.stroke();
       ctx.setLineDash([]);
       const isUp = lastCandle.close_price >= lastCandle.open_price;
@@ -467,8 +578,11 @@ export const TradingChart = memo(({
       const priceText = formatPrice(lastCandle.close_price);
       const labelWidth = isMobile ? 50 : 70;
       const labelHeight = isMobile ? 18 : 24;
-      const labelX = chartWidth + 2;
-      const labelY = Math.max(5, Math.min(chartHeight - labelHeight - 20, priceY - labelHeight / 2));
+      const labelX = layout.plotRight + 2;
+      const labelY = Math.max(
+        5,
+        Math.min(layout.chartHeight - labelHeight - 20, priceY - labelHeight / 2)
+      );
        ctx.fillStyle = labelBgColor;
        ctx.beginPath();
        // Mobile blank-screen fix: some browsers don't support CanvasRenderingContext2D.roundRect
@@ -493,11 +607,11 @@ export const TradingChart = memo(({
          ctx.closePath();
        }
        ctx.fill();
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = "hsla(0, 0%, 100%, 1)";
       ctx.font = isMobile ? "bold 9px monospace" : "bold 11px monospace";
       ctx.textAlign = "center";
       ctx.fillText(priceText, labelX + labelWidth / 2, labelY + (isMobile ? 12 : 15));
-      ctx.fillStyle = "rgba(255,255,255,0.7)";
+      ctx.fillStyle = "hsla(0, 0%, 100%, 0.7)";
       ctx.font = isMobile ? "8px monospace" : "10px monospace";
       ctx.fillText(candleCountdown, labelX + labelWidth / 2, labelY + labelHeight + (isMobile ? 9 : 12));
       ctx.textAlign = "left";
@@ -529,12 +643,67 @@ export const TradingChart = memo(({
     animationFrame.current = requestAnimationFrame(animateMomentum);
   }, [candles.length, zoom, isMobile]);
 
-  // Mouse wheel zoom (centered zoom)
+  const computeAnchoredOffset = useCallback((
+    params: {
+      clientX: number;
+      newZoom: number;
+      oldZoom: number;
+      oldOffset: number;
+    }
+  ) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return params.oldOffset;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = params.clientX - rect.left;
+
+    const oldLayout = getLayout({ width: rect.width, height: rect.height }, params.oldZoom, isMobile);
+    const newLayout = getLayout({ width: rect.width, height: rect.height }, params.newZoom, isMobile);
+
+    // If user is zooming on the right scale area, anchor to last candle (no jump)
+    const isOnScale = x >= oldLayout.plotRight;
+    const oldAnchorSlot = isOnScale
+      ? oldLayout.candleSlots - 1
+      : clamp(Math.floor((x - oldLayout.plotLeft) / oldLayout.step), 0, oldLayout.candleSlots - 1);
+    const newAnchorSlot = isOnScale
+      ? newLayout.candleSlots - 1
+      : clamp(Math.floor((x - newLayout.plotLeft) / newLayout.step), 0, newLayout.candleSlots - 1);
+
+    const oldRightIndex = Math.max(0, candles.length - 1 - Math.floor(params.oldOffset));
+    const anchorIndex = oldRightIndex - (oldLayout.candleSlots - 1 - oldAnchorSlot);
+
+    const newOffset = (candles.length - 1 - anchorIndex) - (newLayout.candleSlots - 1 - newAnchorSlot);
+    return clamp(newOffset, 0, getMaxOffset(candles.length));
+  }, [candles.length, isMobile]);
+
+  // Mouse wheel zoom (cursor-anchored, no auto-scroll/jump)
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
-    const delta = e.deltaY > 0 ? 0.92 : 1.08;
-    setZoom(prev => Math.max(0.3, Math.min(5, prev * delta)));
-  }, []);
+
+    // Stop momentum when user zooms
+    if (animationFrame.current) {
+      cancelAnimationFrame(animationFrame.current);
+      animationFrame.current = null;
+    }
+    velocityX.current = 0;
+
+    const oldZoom = zoomRef.current;
+    const oldOffset = scrollOffsetRef.current;
+
+    // Trackpads can send huge deltas; damp it a bit
+    const zoomFactor = e.deltaY > 0 ? 0.92 : 1.08;
+    const newZoom = clamp(oldZoom * zoomFactor, 0.3, 5);
+
+    const newOffset = computeAnchoredOffset({
+      clientX: e.clientX,
+      newZoom,
+      oldZoom,
+      oldOffset,
+    });
+
+    setZoom(newZoom);
+    setScrollOffset(newOffset);
+  }, [computeAnchoredOffset]);
 
   // Mouse drag - TradingView style: drag LEFT = see older, drag RIGHT = see newer
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
@@ -554,9 +723,15 @@ export const TradingChart = memo(({
     const dx = e.clientX - lastX.current;
     const now = Date.now();
     const dt = now - lastMoveTime.current;
-    
+
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    const step = rect ? getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile).step : (isMobile ? 6 : 8);
+    const offsetChange = -dx / Math.max(1, step);
+
     if (dt > 0) {
-      velocityX.current = -dx / (isMobile ? 4 : 8); // Track velocity for momentum
+      // velocity in "bars per frame" (roughly)
+      velocityX.current = offsetChange * (16 / dt);
     }
     
     lastX.current = e.clientX;
@@ -564,26 +739,19 @@ export const TradingChart = memo(({
     
     const maxOffset = getMaxOffset(candles.length);
     
-    // TradingView behavior: drag LEFT (negative dx) = increase offset (older candles)
-    // drag RIGHT (positive dx) = decrease offset (newer candles)
-    const sensitivity = isMobile ? 4 : 8;
-    const offsetChange = -dx / sensitivity;
-    
-    setScrollOffset(prev => {
-      const newOffset = prev + offsetChange;
-      
-      // Load more candles when approaching oldest loaded edge
-      const totalSlots = getVisibleCandleCount(zoom, isMobile);
-      const padSlots = getRightPaddingBars(isMobile);
-      const candleSlots = Math.max(1, totalSlots - padSlots);
-      const loadMoreThreshold = Math.max(0, candles.length - candleSlots - 8);
-      if (newOffset >= loadMoreThreshold && !isLoading) {
-        loadMoreCandles();
-      }
-      
-      return Math.max(0, Math.min(maxOffset, newOffset));
-    });
-  }, [candles.length, isLoading, loadMoreCandles, zoom, isMobile]);
+    const nextOffset = clamp(scrollOffsetRef.current + offsetChange, 0, maxOffset);
+
+    // Load more candles when approaching oldest loaded edge
+    const totalSlots = getVisibleCandleCount(zoomRef.current, isMobile);
+    const padSlots = getRightPaddingBars(isMobile);
+    const candleSlots = Math.max(1, totalSlots - padSlots);
+    const loadMoreThreshold = Math.max(0, candles.length - candleSlots - 8);
+    if (nextOffset >= loadMoreThreshold && !isLoading) {
+      loadMoreCandles();
+    }
+
+    commitScrollOffset(nextOffset);
+  }, [candles.length, isLoading, loadMoreCandles, isMobile, commitScrollOffset]);
   
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
@@ -635,9 +803,14 @@ export const TradingChart = memo(({
       const dx = e.touches[0].clientX - lastX.current;
       const now = Date.now();
       const dt = now - lastMoveTime.current;
-      
+
+      const canvas = canvasRef.current;
+      const rect = canvas?.getBoundingClientRect();
+      const step = rect ? getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile).step : 6;
+      const offsetChange = -dx / Math.max(1, step);
+
       if (dt > 0) {
-        velocityX.current = -dx / 4;
+        velocityX.current = offsetChange * (16 / dt);
       }
       
       lastX.current = e.touches[0].clientX;
@@ -645,32 +818,40 @@ export const TradingChart = memo(({
       
       const maxOffset = getMaxOffset(candles.length);
       
-      // Same as mouse - drag LEFT = older, drag RIGHT = newer
-      const sensitivity = 4;
-      const offsetChange = -dx / sensitivity;
-      
-      setScrollOffset(prev => {
-        const newOffset = prev + offsetChange;
-        
-        const totalSlots = getVisibleCandleCount(zoom, isMobile);
-        const padSlots = getRightPaddingBars(isMobile);
-        const candleSlots = Math.max(1, totalSlots - padSlots);
-        const loadMoreThreshold = Math.max(0, candles.length - candleSlots - 8);
-        if (newOffset >= loadMoreThreshold && !isLoading) {
-          loadMoreCandles();
-        }
-        
-        return Math.max(0, Math.min(maxOffset, newOffset));
-      });
+      const nextOffset = clamp(scrollOffsetRef.current + offsetChange, 0, maxOffset);
+
+      const totalSlots = getVisibleCandleCount(zoomRef.current, isMobile);
+      const padSlots = getRightPaddingBars(isMobile);
+      const candleSlots = Math.max(1, totalSlots - padSlots);
+      const loadMoreThreshold = Math.max(0, candles.length - candleSlots - 8);
+      if (nextOffset >= loadMoreThreshold && !isLoading) {
+        loadMoreCandles();
+      }
+
+      commitScrollOffset(nextOffset);
     } else if (e.touches.length === 2 && isPinching.current) {
       const distance = getTouchDistance(e.touches);
       if (lastTouchDistance.current > 0) {
         const scale = distance / lastTouchDistance.current;
-        setZoom(prev => Math.max(0.3, Math.min(5, prev * scale)));
+
+        // Pinch-zoom anchored to pinch midpoint
+        const oldZoom = zoomRef.current;
+        const oldOffset = scrollOffsetRef.current;
+        const newZoom = clamp(oldZoom * scale, 0.3, 5);
+        const midClientX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const newOffset = computeAnchoredOffset({
+          clientX: midClientX,
+          newZoom,
+          oldZoom,
+          oldOffset,
+        });
+
+        setZoom(newZoom);
+        setScrollOffset(newOffset);
       }
       lastTouchDistance.current = distance;
     }
-  }, [candles.length, isLoading, loadMoreCandles, zoom, isMobile]);
+  }, [candles.length, isLoading, loadMoreCandles, isMobile, computeAnchoredOffset, commitScrollOffset]);
   
   const handleTouchEnd = useCallback(() => {
     isDragging.current = false;
