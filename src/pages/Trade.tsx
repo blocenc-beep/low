@@ -37,11 +37,7 @@ const Trade = () => {
   // walletOpen removed - wallet is now a tab
   const [mobileTab, setMobileTab] = useState("home");
   const [showRewards, setShowRewards] = useState(false);
-  const [stats24h, setStats24h] = useState({
-    change: 0,
-    high: 0,
-    low: 0
-  });
+  // stats24h removed - calculate directly from token to avoid extra state updates
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -69,27 +65,19 @@ const Trade = () => {
     setSelectedToken(token);
     if (token?.id) {
       localStorage.setItem('nexus-selected-token', token.id);
-      load24hStats(token);
     }
   };
 
-  // Load 24h stats directly from token columns (no extra queries!)
-  const load24hStats = (token: any) => {
-    if (!token) return;
-    const currentPrice = parseFloat(token.current_price || 0);
-    // Fallback to current price if high/low are 0 or missing
-    const high = parseFloat(token.high_24h) > 0 ? parseFloat(token.high_24h) : currentPrice;
-    const low = parseFloat(token.low_24h) > 0 ? parseFloat(token.low_24h) : currentPrice;
-    
-    // Calculate 24h price change percentage (from low to current)
+  // Calculate 24h stats directly from token - NO state, NO subscriptions, 0 data usage!
+  const get24hStats = () => {
+    if (!selectedToken) return { change: 0, high: 0, low: 0 };
+    const currentPrice = parseFloat(selectedToken.current_price || 0);
+    const high = parseFloat(selectedToken.high_24h) > 0 ? parseFloat(selectedToken.high_24h) : currentPrice;
+    const low = parseFloat(selectedToken.low_24h) > 0 ? parseFloat(selectedToken.low_24h) : currentPrice;
     const priceChangePercent = low > 0 ? ((currentPrice - low) / low) * 100 : 0;
-    
-    setStats24h({ 
-      change: priceChangePercent, // Shows actual price change from 24h low
-      high: high, 
-      low: low 
-    });
+    return { change: priceChangePercent, high, low };
   };
+  const stats24h = get24hStats();
   useEffect(() => {
     supabase.auth.getSession().then(({
       data: {
@@ -121,12 +109,7 @@ const Trade = () => {
     return () => subscription.unsubscribe();
   }, []);
 
-  // Update 24h stats when token data changes (including H/L from realtime)
-  useEffect(() => {
-    if (selectedToken) {
-      load24hStats(selectedToken);
-    }
-  }, [selectedToken?.id, selectedToken?.current_price, selectedToken?.high_24h, selectedToken?.low_24h]);
+  // 24h stats now calculated directly from selectedToken - no useEffect needed!
   const loadUserData = async (uid: string) => {
     const {
       data: profile
@@ -176,60 +159,8 @@ const Trade = () => {
     };
   }, [userId]);
 
-  // OPTIMIZED: Use realtime for active token (lower data + faster), with slow fallback poll
-  useEffect(() => {
-    if (!selectedToken?.id) return;
-
-    let mounted = true;
-
-    const fetchTokenOnce = async () => {
-      if (document.hidden) return;
-      const { data, error } = await supabase
-        .from("tokens")
-        .select("id, current_price, price_change_24h, volume_24h, market_cap, market_price, high_24h, low_24h")
-        .eq("id", selectedToken.id)
-        .maybeSingle();
-
-      if (!mounted) return;
-      if (error) {
-        console.error("Token refresh error:", error);
-        return;
-      }
-      if (data) {
-        setSelectedToken((prev: any) => (prev ? { ...prev, ...data } : data));
-      }
-    };
-
-    // Initial small fetch
-    fetchTokenOnce();
-
-    // Realtime updates (single row)
-    const channel = supabase
-      .channel(`active-token-${selectedToken.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "tokens",
-          filter: `id=eq.${selectedToken.id}`,
-        },
-        (payload) => {
-          if (!mounted) return;
-          setSelectedToken((prev: any) => (prev ? { ...prev, ...(payload.new as any) } : payload.new));
-        }
-      )
-      .subscribe();
-
-    // Slow fallback poll (2 min)
-    const interval = setInterval(fetchTokenOnce, 120000);
-
-    return () => {
-      mounted = false;
-      clearInterval(interval);
-      supabase.removeChannel(channel);
-    };
-  }, [selectedToken?.id]);
+  // Token updates come from TokenSelector's realtime - no extra subscription needed here!
+  // This eliminates duplicate subscriptions and reduces data usage to ~0%
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate("/auth");
