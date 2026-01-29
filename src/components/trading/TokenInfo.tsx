@@ -150,66 +150,87 @@ export const TokenInfo = ({
   const currentHolding = holding ? parseFloat(holding.amount || 0) : 0;
 
   return (
-    <div className="absolute top-2 right-2 flex items-center gap-1">
-      {isOwner && currentHolding > 0 && (
-        <Popover open={showOwnerPanel} onOpenChange={setShowOwnerPanel}>
+    <div className="flex items-center justify-between px-4 py-2 bg-card/50">
+      {/* Token Stats - Inline */}
+      <div className="flex items-center gap-6 text-xs">
+        <div className="flex items-center gap-1.5">
+          <span className="text-muted-foreground">MCap:</span>
+          <span className="font-medium tabular-nums">${formatNumber(token.market_cap)}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="text-muted-foreground">Liq:</span>
+          <span className="font-medium tabular-nums">${formatNumber(liquidity)}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="text-muted-foreground">Supply:</span>
+          <span className="font-medium tabular-nums">{formatNumber(token.total_supply)}</span>
+        </div>
+      </div>
+      
+      {/* Action Buttons */}
+      <div className="flex items-center gap-1">
+        {isOwner && currentHolding > 0 && (
+          <Popover open={showOwnerPanel} onOpenChange={setShowOwnerPanel}>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="sm" className="h-7 px-2 gap-1 text-xs text-primary hover:text-primary/80">
+                <Lock className="h-3 w-3" />
+                <span>Reserve</span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64" align="end">
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Lock className="h-4 w-4 text-primary" />
+                  <span className="font-semibold text-sm">Owner Reserve</span>
+                </div>
+                <div className="text-sm">
+                  <span className="text-muted-foreground">Holdings: </span>
+                  <span className="font-semibold">{currentHolding.toFixed(4)} {token.symbol}</span>
+                </div>
+                <div className="space-y-2">
+                  <Input type="number" placeholder="Amount" value={sellAmount} onChange={(e) => setSellAmount(e.target.value)} className="h-8 text-sm" />
+                  <Input type="number" placeholder="Price (USDT)" value={sellPrice} onChange={(e) => setSellPrice(e.target.value)} className="h-8 text-sm" />
+                  <Button onClick={handleOwnerSell} disabled={loading} size="sm" className="w-full">
+                    {loading ? "Placing..." : "Sell Reserve"}
+                  </Button>
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
+
+        <Popover>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full bg-primary/20 hover:bg-primary/30">
-              <Lock className="h-4 w-4 text-primary" />
+            <Button variant="ghost" size="sm" className="h-7 px-2 gap-1 text-xs text-muted-foreground hover:text-foreground">
+              <Info className="h-3 w-3" />
+              <span>Info</span>
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-64" align="end">
             <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Lock className="h-4 w-4 text-primary" />
-                <span className="font-semibold text-sm">Owner Reserve</span>
-              </div>
-              <div className="text-sm">
-                <span className="text-muted-foreground">Holdings: </span>
-                <span className="font-semibold">{currentHolding.toFixed(4)} {token.symbol}</span>
-              </div>
-              <div className="space-y-2">
-                <Input type="number" placeholder="Amount" value={sellAmount} onChange={(e) => setSellAmount(e.target.value)} className="h-8 text-sm" />
-                <Input type="number" placeholder="Price (USDT)" value={sellPrice} onChange={(e) => setSellPrice(e.target.value)} className="h-8 text-sm" />
-                <Button onClick={handleOwnerSell} disabled={loading} size="sm" className="w-full">
-                  {loading ? "Placing..." : "Sell Reserve"}
-                </Button>
+              <h4 className="font-semibold text-sm">{token.name} ({token.symbol})</h4>
+              <div className="space-y-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Market Cap:</span>
+                  <span className="font-medium">${formatNumber(token.market_cap)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Liquidity:</span>
+                  <span className="font-medium">${formatNumber(liquidity)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Supply:</span>
+                  <span className="font-medium">{formatNumber(token.total_supply)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">24h Vol:</span>
+                  <span className="font-medium">${formatNumber(token.volume_24h)}</span>
+                </div>
               </div>
             </div>
           </PopoverContent>
         </Popover>
-      )}
-
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full bg-secondary/50 hover:bg-secondary">
-            <Info className="h-4 w-4" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-64" align="end">
-          <div className="space-y-3">
-            <h4 className="font-semibold text-sm">{token.name} ({token.symbol})</h4>
-            <div className="space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Market Cap:</span>
-                <span className="font-medium">${formatNumber(token.market_cap)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Liquidity:</span>
-                <span className="font-medium">${formatNumber(liquidity)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Supply:</span>
-                <span className="font-medium">{formatNumber(token.total_supply)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">24h Vol:</span>
-                <span className="font-medium">${formatNumber(token.volume_24h)}</span>
-              </div>
-            </div>
-          </div>
-        </PopoverContent>
-      </Popover>
+      </div>
     </div>
   );
 };

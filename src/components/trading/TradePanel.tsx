@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { X, Loader2, AlertTriangle } from "lucide-react";
+import { formatNumber } from "@/lib/formatNumber";
 import { 
   validateLimitOrderPrice, 
   calculateSlippageControlledAmount,
@@ -649,144 +650,170 @@ export const TradePanel = ({
   const canSell = side === "sell" && (!holding || parseFloat(String(holding?.amount || 0)) === 0);
 
   return (
-    <div className="h-full p-4">
-      <div className="flex gap-2 mb-4">
+    <div className="h-full flex flex-col">
+      {/* Buy/Sell Tabs - KuCoin Style */}
+      <div className="flex border-b border-border">
         <button
           onClick={() => setSide("buy")}
-          className={`flex-1 py-2 rounded text-sm font-medium transition-colors ${
-            side === "buy" ? "bg-success text-white" : "bg-secondary text-muted-foreground"
+          className={`flex-1 py-3 text-sm font-semibold transition-colors relative ${
+            side === "buy" 
+              ? "text-success" 
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
           Buy
+          {side === "buy" && (
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-success" />
+          )}
         </button>
         <button
           onClick={() => setSide("sell")}
-          className={`flex-1 py-2 rounded text-sm font-medium transition-colors ${
-            side === "sell" ? "bg-danger text-white" : "bg-secondary text-muted-foreground"
+          className={`flex-1 py-3 text-sm font-semibold transition-colors relative ${
+            side === "sell" 
+              ? "text-danger" 
+              : "text-muted-foreground hover:text-foreground"
           }`}
         >
           Sell
+          {side === "sell" && (
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-danger" />
+          )}
         </button>
       </div>
 
-      <div className="flex gap-2 mb-4">
-        <button
-          onClick={() => setOrderType("market")}
-          className={`flex-1 py-1.5 rounded text-xs transition-colors ${
-            orderType === "market" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"
-          }`}
-        >
-          Market
-        </button>
-        <button
-          onClick={() => setOrderType("limit")}
-          className={`flex-1 py-1.5 rounded text-xs transition-colors ${
-            orderType === "limit" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"
-          }`}
-        >
-          Limit
-        </button>
-      </div>
+      <div className="flex-1 p-4 space-y-4">
+        {/* Order Type Selector */}
+        <div className="flex items-center gap-4 text-xs">
+          <button
+            onClick={() => setOrderType("limit")}
+            className={`font-medium transition-colors ${
+              orderType === "limit" 
+                ? "text-foreground" 
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Limit
+          </button>
+          <button
+            onClick={() => setOrderType("market")}
+            className={`font-medium transition-colors ${
+              orderType === "market" 
+                ? "text-foreground" 
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Market
+          </button>
+        </div>
 
-      {orderType === "limit" && (
-        <div className="mb-4">
-          <label className="text-xs text-muted-foreground mb-1 block">Price (USD)</label>
+        {/* Price Input */}
+        {orderType === "limit" && (
+          <div>
+            <label className="text-xs text-muted-foreground mb-1.5 block">Price</label>
+            <div className="relative">
+              <Input
+                type="number"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                placeholder="0.00000000"
+                className={`bg-secondary/50 border-border pr-16 h-10 text-sm font-medium tabular-nums ${priceWarning ? 'border-warning/50' : ''}`}
+                step="0.00000001"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">USDT</span>
+              {price && (
+                <button
+                  onClick={clearPrice}
+                  className="absolute right-12 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            {priceWarning && (
+              <div className="flex items-center gap-1 mt-1.5 text-[10px] text-warning">
+                <AlertTriangle className="w-3 h-3" />
+                <span>{priceWarning}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Amount Input */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-xs text-muted-foreground">Amount</label>
+            <button
+              onClick={() => setInputMode(inputMode === "token" ? "usd" : "token")}
+              className="text-[10px] text-primary hover:text-primary/80 font-medium"
+            >
+              {inputMode === "token" ? "USD" : token?.symbol}
+            </button>
+          </div>
           <div className="relative">
             <Input
               type="number"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              placeholder="0.00000000"
-              className={`bg-secondary border-border pr-8 ${priceWarning ? 'border-warning' : ''}`}
-              step="0.00000001"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder={inputMode === "token" ? "0.00000000" : "0.00"}
+              className="bg-secondary/50 border-border pr-16 h-10 text-sm font-medium tabular-nums"
+              step={inputMode === "token" ? "0.00000001" : "0.01"}
             />
-            {price && (
-              <button
-                onClick={clearPrice}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                <X className="w-4 h-4" />
-              </button>
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+              {inputMode === "token" ? token?.symbol || "TOKEN" : "USDT"}
+            </span>
+          </div>
+          <div className="text-[10px] text-muted-foreground mt-1.5 tabular-nums">
+            {inputMode === "token" ? (
+              <>≈ ${((parseFloat(amount) || 0) * parseFloat(token?.current_price || "0")).toFixed(2)} USDT</>
+            ) : (
+              <>≈ {((parseFloat(amount) || 0) / parseFloat(token?.current_price || "1")).toFixed(8)} {token?.symbol}</>
             )}
           </div>
-          {priceWarning && (
-            <div className="flex items-center gap-1 mt-1 text-xs text-warning">
-              <AlertTriangle className="w-3 h-3" />
-              <span>{priceWarning}</span>
-            </div>
-          )}
-          <div className="text-xs text-muted-foreground mt-1">
-            Max deviation: ±{PRICE_SAFETY_CONFIG.MAX_PRICE_DEVIATION * 100}% from market
-          </div>
         </div>
-      )}
 
-      <div className="mb-4">
-        <div className="flex items-center justify-between mb-1">
-          <label className="text-xs text-muted-foreground">Amount</label>
-          <button
-            onClick={() => setInputMode(inputMode === "token" ? "usd" : "token")}
-            className="text-xs text-primary hover:underline"
-          >
-            {inputMode === "token" ? "Switch to USD" : "Switch to Token"}
-          </button>
+        {/* Percentage Buttons - Slider Style */}
+        <div className="flex gap-1.5">
+          {[1, 25, 50, 100].map((percent) => (
+            <button
+              key={percent}
+              onClick={() => handlePercentage(percent)}
+              className="flex-1 py-1.5 text-[10px] font-medium bg-secondary/50 rounded hover:bg-secondary transition-colors text-muted-foreground hover:text-foreground"
+            >
+              {percent}%
+            </button>
+          ))}
         </div>
-        <Input
-          type="number"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          placeholder={inputMode === "token" ? "0.00000000" : "0.00"}
-          className="bg-secondary border-border"
-          step={inputMode === "token" ? "0.00000001" : "0.01"}
-        />
-        <div className="text-xs text-muted-foreground mt-1">
-          {inputMode === "token" ? (
-            <>
-              ≈ ${((parseFloat(amount) || 0) * parseFloat(token?.current_price || "0")).toFixed(2)} USD
-            </>
+
+        {/* Available Balance */}
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-muted-foreground">Available</span>
+          <span className="font-medium tabular-nums text-foreground">
+            {side === "buy" 
+              ? `${formatNumber(balance, 2)} USDT`
+              : `${holding ? formatNumber(parseFloat(String(holding.amount)), 8) : "0"} ${token?.symbol}`
+            }
+          </span>
+        </div>
+
+        {/* Submit Button */}
+        <Button
+          onClick={handleTrade}
+          disabled={isLoading || canSell || !amount}
+          className={`w-full h-11 text-sm font-semibold ${
+            side === "buy" 
+              ? "bg-success hover:bg-success/90" 
+              : "bg-danger hover:bg-danger/90"
+          } text-white`}
+        >
+          {isLoading ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : canSell ? (
+            "Insufficient Balance"
           ) : (
-            <>
-              ≈ {((parseFloat(amount) || 0) / parseFloat(token?.current_price || "1")).toFixed(8)} {token?.symbol}
-            </>
+            `${side === "buy" ? "Buy" : "Sell"} ${token?.symbol || "Token"}`
           )}
-        </div>
+        </Button>
       </div>
-
-      <div className="flex gap-2 mb-4">
-        {[1, 25, 50, 100].map((percent) => (
-          <button
-            key={percent}
-            onClick={() => handlePercentage(percent)}
-            className="flex-1 py-1 text-xs bg-secondary rounded hover:bg-secondary/80 transition-colors"
-          >
-            {percent}%
-          </button>
-        ))}
-      </div>
-
-      <div className="text-xs text-muted-foreground mb-4">
-        {side === "buy" ? (
-          <span>Available: ${balance.toFixed(2)}</span>
-        ) : (
-          <span>Available: {holding ? parseFloat(String(holding.amount)).toFixed(8) : "0.00000000"} {token?.symbol}</span>
-        )}
-      </div>
-
-      <Button
-        onClick={handleTrade}
-        disabled={isLoading || canSell || !amount}
-        className={`w-full ${
-          side === "buy" ? "bg-success hover:bg-success/90" : "bg-danger hover:bg-danger/90"
-        } text-white font-medium`}
-      >
-        {isLoading ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
-        ) : canSell ? (
-          "No tokens to sell"
-        ) : (
-          `${side === "buy" ? "Buy" : "Sell"} ${token?.symbol}`
-        )}
-      </Button>
     </div>
   );
 };
