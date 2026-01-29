@@ -18,51 +18,74 @@ export type ChartLayout = {
   width: number;
   height: number;
   chartHeight: number;
+  // Left Y-axis area
+  axisLeft: number;
+  axisWidth: number;
+  // Candle plot area
   plotLeft: number;
   plotRight: number;
   plotWidth: number;
+  // Slots
   totalSlots: number;
-  padSlots: number;
+  leftPadSlots: number;  // free space on left (for scrolling into history)
+  rightPadSlots: number; // free space on right (for analysis)
   candleSlots: number;
+  candlePlotLeft: number;
   candlePlotRight: number;
   step: number; // px per slot
 };
 
-const getTargetAxisWidthPx = (isMobile: boolean) => (isMobile ? 64 : 92);
+const getAxisWidthPx = (isMobile: boolean) => (isMobile ? 52 : 72);
 
-// Keep the “right free space” roughly constant in pixels (like TradingView),
-// so price labels can live there without creating a separate overlay layer.
+// TradingView-style layout:
+// - Y-axis price labels on LEFT
+// - Candles in the middle
+// - Free space on RIGHT for analysis
 export const getLayout = (
   rect: { width: number; height: number },
   zoom: number,
   isMobile: boolean
 ): ChartLayout => {
-  const plotLeft = 10;
+  const axisWidth = getAxisWidthPx(isMobile);
+  const axisLeft = 0;
+  
+  // Plot area starts after the left axis
+  const plotLeft = axisWidth;
   const plotRight = rect.width;
   const plotWidth = Math.max(1, plotRight - plotLeft);
 
   const totalSlots = getVisibleCandleCount(zoom, isMobile);
   const step = plotWidth / totalSlots;
 
-  const targetAxisPx = getTargetAxisWidthPx(isMobile);
-  const minPadSlots = isMobile ? 8 : 6;
-  const maxPadSlots = Math.max(minPadSlots, Math.floor(totalSlots * 0.35));
-  const padSlots = clamp(Math.round(targetAxisPx / Math.max(1e-6, step)), minPadSlots, maxPadSlots);
-  const candleSlots = Math.max(1, totalSlots - padSlots);
+  // Right padding for analysis (like TradingView "future space")
+  const targetRightPadPx = isMobile ? 40 : 60;
+  const minRightPadSlots = isMobile ? 3 : 4;
+  const maxRightPadSlots = Math.max(minRightPadSlots, Math.floor(totalSlots * 0.2));
+  const rightPadSlots = clamp(Math.round(targetRightPadPx / Math.max(1e-6, step)), minRightPadSlots, maxRightPadSlots);
+  
+  // Left padding (minimal, just for edge scrolling)
+  const leftPadSlots = 0;
+  
+  const candleSlots = Math.max(1, totalSlots - rightPadSlots - leftPadSlots);
 
-  const candlePlotRight = plotLeft + candleSlots * step;
+  const candlePlotLeft = plotLeft + leftPadSlots * step;
+  const candlePlotRight = plotLeft + (leftPadSlots + candleSlots) * step;
   const chartHeight = rect.height - (isMobile ? 24 : 28);
 
   return {
     width: rect.width,
     height: rect.height,
     chartHeight,
+    axisLeft,
+    axisWidth,
     plotLeft,
     plotRight,
     plotWidth,
     totalSlots,
-    padSlots,
+    leftPadSlots,
+    rightPadSlots,
     candleSlots,
+    candlePlotLeft,
     candlePlotRight,
     step,
   };

@@ -356,7 +356,7 @@ export const TradingChart = memo(({
 
     const layout = getLayout({ width, height }, zoomRef.current, isMobile);
 
-    // Clamp to avoid zoom/pan “auto-jump”
+    // Clamp to avoid zoom/pan "auto-jump"
     const maxOffset = getMaxOffset(candles.length);
     const clampedOffset = clamp(scrollOffsetRef.current, 0, maxOffset);
     scrollOffsetRef.current = clampedOffset;
@@ -384,19 +384,37 @@ export const TradingChart = memo(({
     const candleWidth = Math.max(0.8, step - candleGap);
     const lineMode = candleWidth < (isMobile ? 1.2 : 1.4);
 
-    // Clip ONLY candle area (right side stays as “free space”, not a layer)
+    // Draw LEFT Y-axis price labels first (before clipping)
+    ctx.fillStyle = "hsla(0, 0%, 100%, 0.55)";
+    ctx.font = isMobile ? "8px monospace" : "10px monospace";
+    ctx.textAlign = "right";
+    for (let i = 0; i <= 4; i++) {
+      const y = (layout.chartHeight / 4) * i;
+      const price = maxPrice + padding - ((priceRange + padding * 2) / 4) * i;
+      ctx.fillText(formatPrice(price), layout.axisWidth - 4, y + 3);
+    }
+
+    // Separator line between left axis and candle plot
+    ctx.strokeStyle = "hsla(0, 0%, 100%, 0.10)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(layout.plotLeft - 0.5, 0);
+    ctx.lineTo(layout.plotLeft - 0.5, layout.chartHeight);
+    ctx.stroke();
+
+    // Clip candle area only (left axis excluded, right free space excluded)
     ctx.save();
     ctx.beginPath();
-    ctx.rect(layout.plotLeft, 0, layout.candlePlotRight - layout.plotLeft, layout.chartHeight);
+    ctx.rect(layout.candlePlotLeft, 0, layout.candlePlotRight - layout.candlePlotLeft, layout.chartHeight);
     ctx.clip();
 
-    // Grid (aligned with right price scale ticks)
+    // Grid lines (inside candle area)
     ctx.strokeStyle = "hsla(0, 0%, 100%, 0.06)";
     ctx.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
       const y = (layout.chartHeight / 4) * i;
       ctx.beginPath();
-      ctx.moveTo(layout.plotLeft, y);
+      ctx.moveTo(layout.candlePlotLeft, y);
       ctx.lineTo(layout.candlePlotRight, y);
       ctx.stroke();
     }
@@ -413,10 +431,9 @@ export const TradingChart = memo(({
         const candleIndex = sliceStart + i;
         const slotPos = candleIndex - leftIndexFloat;
 
-        // Keep only visible candle slots
         if (slotPos < -1 || slotPos > layout.candleSlots + 1) continue;
 
-        const xCenter = layout.plotLeft + slotPos * step + step / 2;
+        const xCenter = layout.candlePlotLeft + slotPos * step + step / 2;
         const y =
           layout.chartHeight -
           ((candle.close_price - minPrice + padding) / (priceRange + padding * 2)) *
@@ -439,121 +456,115 @@ export const TradingChart = memo(({
 
         if (slotPos < -1 || slotPos > layout.candleSlots + 1) continue;
 
-        const x = layout.plotLeft + slotPos * step + (step - candleWidth) / 2;
-      const openY =
-        layout.chartHeight -
-        ((candle.open_price - minPrice + padding) / (priceRange + padding * 2)) *
-          layout.chartHeight;
-      const closeY =
-        layout.chartHeight -
-        ((candle.close_price - minPrice + padding) / (priceRange + padding * 2)) *
-          layout.chartHeight;
-      const highY =
-        layout.chartHeight -
-        ((candle.high_price - minPrice + padding) / (priceRange + padding * 2)) *
-          layout.chartHeight;
-      const lowY =
-        layout.chartHeight -
-        ((candle.low_price - minPrice + padding) / (priceRange + padding * 2)) *
-          layout.chartHeight;
-      const isGreen = candle.close_price >= candle.open_price;
-      ctx.fillStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
-      ctx.strokeStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
+        const x = layout.candlePlotLeft + slotPos * step + (step - candleWidth) / 2;
+        const openY =
+          layout.chartHeight -
+          ((candle.open_price - minPrice + padding) / (priceRange + padding * 2)) *
+            layout.chartHeight;
+        const closeY =
+          layout.chartHeight -
+          ((candle.close_price - minPrice + padding) / (priceRange + padding * 2)) *
+            layout.chartHeight;
+        const highY =
+          layout.chartHeight -
+          ((candle.high_price - minPrice + padding) / (priceRange + padding * 2)) *
+            layout.chartHeight;
+        const lowY =
+          layout.chartHeight -
+          ((candle.low_price - minPrice + padding) / (priceRange + padding * 2)) *
+            layout.chartHeight;
+        const isGreen = candle.close_price >= candle.open_price;
+        ctx.fillStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
+        ctx.strokeStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
 
-      // Wick
-      ctx.beginPath();
-      ctx.moveTo(x + candleWidth / 2, highY);
-      ctx.lineTo(x + candleWidth / 2, lowY);
-      ctx.lineWidth = 1;
-      ctx.stroke();
+        // Wick
+        ctx.beginPath();
+        ctx.moveTo(x + candleWidth / 2, highY);
+        ctx.lineTo(x + candleWidth / 2, lowY);
+        ctx.lineWidth = 1;
+        ctx.stroke();
 
-      // Body
-      const bodyTop = Math.min(openY, closeY);
-      const bodyHeight = Math.abs(closeY - openY) || 1;
-      ctx.fillRect(x, bodyTop, candleWidth, bodyHeight);
+        // Body
+        const bodyTop = Math.min(openY, closeY);
+        const bodyHeight = Math.abs(closeY - openY) || 1;
+        ctx.fillRect(x, bodyTop, candleWidth, bodyHeight);
 
-      // Pattern markers
-      if (!isMobile) {
-        const pattern = patternsByIndex.get(candleIndex);
-        if (pattern) {
-          const markerY = highY - 15;
-          ctx.beginPath();
-          ctx.arc(x + candleWidth / 2, markerY, 4, 0, Math.PI * 2);
-          ctx.fillStyle = pattern.type.includes('bullish') || pattern.type === 'hammer' ? 'hsl(142, 76%, 50%)' : pattern.type.includes('bearish') ? 'hsl(0, 84%, 60%)' : 'hsl(45, 90%, 50%)';
-          ctx.fill();
-          ctx.font = "bold 8px sans-serif";
-          ctx.fillStyle = "rgba(255,255,255,0.8)";
-          ctx.textAlign = "center";
-          const shortLabel = pattern.type === 'doji' ? 'D' : pattern.type === 'hammer' ? 'H' : pattern.type === 'engulfing_bullish' ? '↑' : '↓';
-          ctx.fillText(shortLabel, x + candleWidth / 2, markerY + 3);
-          ctx.textAlign = "left";
+        // Pattern markers
+        if (!isMobile) {
+          const pattern = patternsByIndex.get(candleIndex);
+          if (pattern) {
+            const markerY = highY - 15;
+            ctx.beginPath();
+            ctx.arc(x + candleWidth / 2, markerY, 4, 0, Math.PI * 2);
+            ctx.fillStyle = pattern.type.includes('bullish') || pattern.type === 'hammer' ? 'hsl(142, 76%, 50%)' : pattern.type.includes('bearish') ? 'hsl(0, 84%, 60%)' : 'hsl(45, 90%, 50%)';
+            ctx.fill();
+            ctx.font = "bold 8px sans-serif";
+            ctx.fillStyle = "rgba(255,255,255,0.8)";
+            ctx.textAlign = "center";
+            const shortLabel = pattern.type === 'doji' ? 'D' : pattern.type === 'hammer' ? 'H' : pattern.type === 'engulfing_bullish' ? '↑' : '↓';
+            ctx.fillText(shortLabel, x + candleWidth / 2, markerY + 3);
+            ctx.textAlign = "left";
+          }
         }
       }
-    }
     }
 
     ctx.restore();
 
-    // Right price ticks (inside the “free space” — no extra overlay layer)
-    const axisX = layout.candlePlotRight + 8;
-    ctx.fillStyle = "hsla(0, 0%, 100%, 0.55)";
-    ctx.font = isMobile ? "8px monospace" : "10px monospace";
-    ctx.textAlign = "left";
-    for (let i = 0; i <= 4; i++) {
-      const y = (layout.chartHeight / 4) * i;
-      const price = maxPrice + padding - ((priceRange + padding * 2) / 4) * i;
-      ctx.fillText(formatPrice(price), axisX, y + 3);
-    }
-
-    // Current price line + RIGHT Y-AXIS PRICE LABEL
+    // Current price line + LEFT Y-AXIS PRICE LABEL
     if (candles.length > 0) {
       const lastCandle = candles[candles.length - 1];
       const priceY =
         layout.chartHeight -
         ((lastCandle.close_price - minPrice + padding) / (priceRange + padding * 2)) *
           layout.chartHeight;
+      
+      // Dashed price line across candle area
       ctx.strokeStyle = "hsla(0, 0%, 100%, 0.30)";
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(layout.plotLeft, priceY);
+      ctx.moveTo(layout.candlePlotLeft, priceY);
       ctx.lineTo(layout.candlePlotRight, priceY);
       ctx.stroke();
       ctx.setLineDash([]);
+      
+      // Current price label on LEFT axis
       const isUp = lastCandle.close_price >= lastCandle.open_price;
       const labelBgColor = isUp ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
       const priceText = formatPrice(lastCandle.close_price);
-      const labelWidth = isMobile ? 50 : 70;
+      const labelWidth = isMobile ? 50 : 68;
       const labelHeight = isMobile ? 18 : 24;
-      const labelX = axisX;
+      const labelX = 2;
       const labelY = Math.max(
         5,
         Math.min(layout.chartHeight - labelHeight - 20, priceY - labelHeight / 2)
       );
-       ctx.fillStyle = labelBgColor;
-       ctx.beginPath();
-       // Mobile blank-screen fix: some browsers don't support CanvasRenderingContext2D.roundRect
-       const r = 3;
-       const anyCtx = ctx as any;
-       if (typeof anyCtx.roundRect === "function") {
-         anyCtx.roundRect(labelX, labelY, labelWidth, labelHeight, r);
-       } else {
-         const x = labelX;
-         const y = labelY;
-         const w = labelWidth;
-         const h = labelHeight;
-         ctx.moveTo(x + r, y);
-         ctx.lineTo(x + w - r, y);
-         ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-         ctx.lineTo(x + w, y + h - r);
-         ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-         ctx.lineTo(x + r, y + h);
-         ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-         ctx.lineTo(x, y + r);
-         ctx.quadraticCurveTo(x, y, x + r, y);
-         ctx.closePath();
-       }
-       ctx.fill();
+      
+      ctx.fillStyle = labelBgColor;
+      ctx.beginPath();
+      const r = 3;
+      const anyCtx = ctx as any;
+      if (typeof anyCtx.roundRect === "function") {
+        anyCtx.roundRect(labelX, labelY, labelWidth, labelHeight, r);
+      } else {
+        const lx = labelX;
+        const ly = labelY;
+        const w = labelWidth;
+        const h = labelHeight;
+        ctx.moveTo(lx + r, ly);
+        ctx.lineTo(lx + w - r, ly);
+        ctx.quadraticCurveTo(lx + w, ly, lx + w, ly + r);
+        ctx.lineTo(lx + w, ly + h - r);
+        ctx.quadraticCurveTo(lx + w, ly + h, lx + w - r, ly + h);
+        ctx.lineTo(lx + r, ly + h);
+        ctx.quadraticCurveTo(lx, ly + h, lx, ly + h - r);
+        ctx.lineTo(lx, ly + r);
+        ctx.quadraticCurveTo(lx, ly, lx + r, ly);
+        ctx.closePath();
+      }
+      ctx.fill();
+      
       ctx.fillStyle = "hsla(0, 0%, 100%, 1)";
       ctx.font = isMobile ? "bold 9px monospace" : "bold 11px monospace";
       ctx.textAlign = "center";
@@ -618,13 +629,18 @@ export const TradingChart = memo(({
     const newLayout = getLayout({ width: rect.width, height: rect.height }, params.newZoom, isMobile);
 
     // If user zooms inside the right “free space”, anchor to the last candle slot.
-    const isOnAxis = x >= oldLayout.candlePlotRight;
-    const oldAnchorSlot = isOnAxis
+    const isOnRightPad = x >= oldLayout.candlePlotRight;
+    const isOnLeftAxis = x < oldLayout.candlePlotLeft;
+    const oldAnchorSlot = isOnRightPad
       ? oldLayout.candleSlots - 1
-      : clamp(Math.floor((x - oldLayout.plotLeft) / oldLayout.step), 0, oldLayout.candleSlots - 1);
-    const newAnchorSlot = isOnAxis
+      : isOnLeftAxis
+        ? 0
+        : clamp(Math.floor((x - oldLayout.candlePlotLeft) / oldLayout.step), 0, oldLayout.candleSlots - 1);
+    const newAnchorSlot = isOnRightPad
       ? newLayout.candleSlots - 1
-      : clamp(Math.floor((x - newLayout.plotLeft) / newLayout.step), 0, newLayout.candleSlots - 1);
+      : isOnLeftAxis
+        ? 0
+        : clamp(Math.floor((x - newLayout.candlePlotLeft) / newLayout.step), 0, newLayout.candleSlots - 1);
 
     const oldRightIndex = Math.max(0, (candles.length - 1) - params.oldOffset);
     const anchorIndex = oldRightIndex - (oldLayout.candleSlots - 1 - oldAnchorSlot);
