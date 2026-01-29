@@ -17,7 +17,7 @@ interface OrderBookProps {
   userId: string;
 }
 
-const THROTTLE_MS = 500; // Throttle UI updates to 500ms
+const THROTTLE_MS = 200; // Faster updates for better responsiveness
 
 const OrderBookComponent = ({
   token,
@@ -28,12 +28,14 @@ const OrderBookComponent = ({
   const [priceChange, setPriceChange] = useState<"up" | "down" | null>(null);
   const [userOrders, setUserOrders] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
-  const [showTotal, setShowTotal] = useState(false); // Toggle between Amount/Total
+  const [showTotal, setShowTotal] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const lastPriceRef = useRef<number>(0);
   const priceGlowRef = useRef<HTMLDivElement>(null);
   const lastUpdateRef = useRef<number>(0);
   const pendingUpdateRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
+  const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const updatePriceWithAnimation = useCallback((newPrice: number) => {
     if (newPrice <= 0) return;
@@ -116,7 +118,14 @@ const OrderBookComponent = ({
     // Reset state when token changes
     setOrders([]);
     setIsLoading(true);
+    setConnectionStatus('connecting');
     lastUpdateRef.current = 0;
+    
+    // Clear any pending retry
+    if (retryTimeoutRef.current) {
+      clearTimeout(retryTimeoutRef.current);
+      retryTimeoutRef.current = null;
+    }
     
     // Initial load
     loadOrders();
@@ -134,52 +143,102 @@ const OrderBookComponent = ({
     };
     fetchPrice();
 
-    // Single realtime channel for all updates
+    // Create channel with unique name and proper config
+    const channelName = `orderbook-${token.id}-${Date.now()}`;
     const channel = supabase
-      .channel(`orderbook:${token.id}`)
-      // Listen to token price changes (SINGLE SOURCE OF TRUTH)
+      .channel(channelName, {
+        config: {
+          broadcast: { self: false },
+        }
+      })
+      // Listen to token price changes
       .on("postgres_changes", {
         event: "UPDATE",
         schema: "public",
         table: "tokens",
         filter: `id=eq.${token.id}`
       }, (payload) => {
+        console.log('[OrderBook] Token price update:', payload.new);
         const newPrice = parseFloat(String(payload.new.current_price || 0));
         if (newPrice > 0) {
           updatePriceWithAnimation(newPrice);
         }
       })
-      // Fallback: trade stream also updates the displayed market price
-      // (wash trades don't touch orders, so this keeps the middle price live)
+      // Listen to trades for price updates
       .on("postgres_changes", {
         event: "INSERT",
         schema: "public",
         table: "trades",
         filter: `token_id=eq.${token.id}`
       }, (payload) => {
+        console.log('[OrderBook] Trade update:', payload.new);
         const tradePrice = parseFloat(String((payload as any).new?.price || 0));
         if (tradePrice > 0) {
           updatePriceWithAnimation(tradePrice);
         }
+        // Also refresh orders on new trade
+        loadOrders();
       })
-      // Listen to order changes (INSERT, UPDATE, DELETE)
+      // Listen to order INSERT
       .on("postgres_changes", {
-        event: "*",
+        event: "INSERT",
         schema: "public",
         table: "orders",
         filter: `token_id=eq.${token.id}`
-      }, () => {
-        // Throttled refresh on any order change
+      }, (payload) => {
+        console.log('[OrderBook] Order INSERT:', payload.new);
         loadOrders();
       })
-      .subscribe();
+      // Listen to order UPDATE
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "orders",
+        filter: `token_id=eq.${token.id}`
+      }, (payload) => {
+        console.log('[OrderBook] Order UPDATE:', payload.new);
+        loadOrders();
+      })
+      // Listen to order DELETE
+      .on("postgres_changes", {
+        event: "DELETE",
+        schema: "public",
+        table: "orders",
+        filter: `token_id=eq.${token.id}`
+      }, (payload) => {
+        console.log('[OrderBook] Order DELETE:', payload.old);
+        loadOrders();
+      })
+      .subscribe((status, err) => {
+        console.log('[OrderBook] Subscription status:', status, err);
+        
+        if (status === 'SUBSCRIBED') {
+          setConnectionStatus('connected');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setConnectionStatus('disconnected');
+          // Auto-retry after 3 seconds
+          retryTimeoutRef.current = setTimeout(() => {
+            console.log('[OrderBook] Retrying subscription...');
+            channel.subscribe();
+          }, 3000);
+        } else if (status === 'CLOSED') {
+          setConnectionStatus('disconnected');
+        }
+      });
 
-    // Fallback polling every 10s (reduced from 5s for cost optimization)
-    const interval = setInterval(loadOrders, 10000);
+    // Faster fallback polling every 3 seconds
+    const interval = setInterval(() => {
+      if (!isPausedRef.current) {
+        loadOrders();
+      }
+    }, 3000);
 
     return () => {
       clearInterval(interval);
-      supabase.removeChannel(channel);
+      if (retryTimeoutRef.current) {
+        clearTimeout(retryTimeoutRef.current);
+      }
+      channel.unsubscribe();
     };
   }, [token?.id, loadOrders, updatePriceWithAnimation]);
 
