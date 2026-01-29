@@ -209,19 +209,13 @@ const OrderBookComponent = ({
         }
       });
 
-    // Conditional polling - slower when realtime is connected
-    let pollingInterval: NodeJS.Timeout;
-    
-    const startPolling = () => {
-      pollingInterval = setInterval(() => {
-        if (!isPausedRef.current) {
-          // Use faster polling when disconnected
-          loadOrders();
-        }
-      }, connectionStatus === 'connected' ? POLLING_INTERVAL_CONNECTED : POLLING_INTERVAL_DISCONNECTED);
-    };
-    
-    startPolling();
+    // Fixed polling interval - use connected interval when realtime works
+    // This runs regardless and acts as fallback
+    const pollingInterval = setInterval(() => {
+      if (!isPausedRef.current) {
+        loadOrders();
+      }
+    }, POLLING_INTERVAL_CONNECTED);
 
     return () => {
       clearInterval(pollingInterval);
@@ -230,7 +224,7 @@ const OrderBookComponent = ({
       }
       channel.unsubscribe();
     };
-  }, [token?.id, loadOrders, updatePriceWithAnimation, connectionStatus]);
+  }, [token?.id, loadOrders, updatePriceWithAnimation]); // REMOVED connectionStatus to prevent infinite loop
 
   // Group orders by price level - limit to 10 rows each side
   const groupedOrders = useMemo(() => {
