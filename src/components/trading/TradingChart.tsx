@@ -68,30 +68,21 @@ const CANDLES_PER_LOAD = 500;
 
 // Base visible candle count based on zoom level
 const getVisibleCandleCount = (zoom: number, isMobile: boolean) => {
-  // This is the TOTAL slot count (candles + small future padding)
-  // Higher number = denser / less blank gaps.
-  const baseVisibleCandles = isMobile ? 44 : 72;
-  const maxVisibleCandles = 260;
-  const minVisibleCandles = isMobile ? 16 : 22;
+  // Optimized for dense candle display without blank gaps
+  const baseVisibleCandles = isMobile ? 60 : 100;
+  const maxVisibleCandles = 300;
+  const minVisibleCandles = isMobile ? 20 : 30;
   return Math.max(
     minVisibleCandles,
     Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom))
   );
 };
 
-// Right padding - empty "future" space for analysis
-// Keep this small to avoid "blank blank" areas.
-const getRightPaddingBars = (isMobile: boolean) => (isMobile ? 4 : 6);
+// Right padding - minimal future space for analysis (TradingView style)
+const getRightPaddingBars = (isMobile: boolean) => (isMobile ? 3 : 5);
 
-// Scroll offset works like TradingView:
-// offset = 0 => latest candle at right edge (with future padding)
-// offset > 0 => viewing older history (scrolled left)
-const getMaxOffset = (candleCount: number, _zoom: number, _isMobile: boolean) => {
-  // IMPORTANT: keep max scroll independent of zoom.
-  // This prevents "zoom out করলে auto left/right scroll" feeling.
-  // User can always scroll until the very first loaded candle.
-  return Math.max(0, candleCount - 1);
-};
+// Scroll offset: 0 = latest candle at right, positive = older history
+const getMaxOffset = (candleCount: number) => Math.max(0, candleCount - 1);
 
 export const TradingChart = memo(({
   token,
@@ -371,7 +362,7 @@ export const TradingChart = memo(({
     // TradingView-style viewport calculation:
     // scrollOffset=0 => latest candle is right-aligned (with small future padding)
     // scrollOffset>0 => user scrolled left to older history
-    const maxOffset = getMaxOffset(candles.length, zoom, isMobile);
+    const maxOffset = getMaxOffset(candles.length);
     const clampedOffset = Math.max(0, Math.min(maxOffset, scrollOffset));
 
     const rightCandleIndex = Math.max(0, candles.length - 1 - Math.round(clampedOffset));
@@ -515,7 +506,7 @@ export const TradingChart = memo(({
 
   // Clamp scrollOffset when zoom/candle count changes (prevents zoom-out auto scroll)
   useEffect(() => {
-    const maxOffset = getMaxOffset(candles.length, zoom, isMobile);
+    const maxOffset = getMaxOffset(candles.length);
     setScrollOffset(prev => Math.min(prev, maxOffset));
   }, [candles.length, zoom, isMobile]);
 
@@ -526,7 +517,7 @@ export const TradingChart = memo(({
       return;
     }
     
-    const maxOffset = getMaxOffset(candles.length, zoom, isMobile);
+    const maxOffset = getMaxOffset(candles.length);
     
     setScrollOffset(prev => {
       const newOffset = prev + velocityX.current;
@@ -571,7 +562,7 @@ export const TradingChart = memo(({
     lastX.current = e.clientX;
     lastMoveTime.current = now;
     
-    const maxOffset = getMaxOffset(candles.length, zoom, isMobile);
+    const maxOffset = getMaxOffset(candles.length);
     
     // TradingView behavior: drag LEFT (negative dx) = increase offset (older candles)
     // drag RIGHT (positive dx) = decrease offset (newer candles)
@@ -652,7 +643,7 @@ export const TradingChart = memo(({
       lastX.current = e.touches[0].clientX;
       lastMoveTime.current = now;
       
-      const maxOffset = getMaxOffset(candles.length, zoom, isMobile);
+      const maxOffset = getMaxOffset(candles.length);
       
       // Same as mouse - drag LEFT = older, drag RIGHT = newer
       const sensitivity = 4;
