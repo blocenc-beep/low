@@ -47,98 +47,127 @@ Deno.serve(async (req) => {
     console.log(`[CoinFlip] Action: ${action}, User: ${user.id}, Side: ${side}`);
 
     if (action === 'get_status') {
-      // Get current active game - include 'playing' status
-      const { data: activeGame } = await supabase
-        .from('coin_flip_games')
+      // IMPORTANT: Always return the game the user is actually in (prevents UI showing a newer unrelated game)
+      const { data: pendingEntry } = await supabase
+        .from('coin_flip_entries')
         .select('*')
-        .in('status', ['waiting', 'matching', 'playing'])
+        .eq('user_id', user.id)
+        .eq('status', 'pending')
         .order('created_at', { ascending: false })
         .limit(1)
-        .single();
+        .maybeSingle();
 
-      // Get user's entry if exists
-      let userEntry = null;
-      if (activeGame) {
-        const { data: entry } = await supabase
-          .from('coin_flip_entries')
+      let game: any = null;
+      let userEntry: any = null;
+
+      if (pendingEntry?.game_id) {
+        userEntry = pendingEntry;
+        const { data: userGame } = await supabase
+          .from('coin_flip_games')
           .select('*')
-          .eq('game_id', activeGame.id)
-          .eq('user_id', user.id)
-          .eq('status', 'pending')
-          .single();
-        userEntry = entry;
+          .eq('id', pendingEntry.game_id)
+          .maybeSingle();
+        game = userGame;
       }
 
-      // Get player count
+      // Fallback: show latest active game if user isn't in a game
+      if (!game) {
+        const { data: activeGame } = await supabase
+          .from('coin_flip_games')
+          .select('*')
+          .in('status', ['waiting', 'matching', 'playing'])
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        game = activeGame;
+
+        if (game) {
+          const { data: entry } = await supabase
+            .from('coin_flip_entries')
+            .select('*')
+            .eq('game_id', game.id)
+            .eq('user_id', user.id)
+            .eq('status', 'pending')
+            .maybeSingle();
+          userEntry = entry;
+        }
+      }
+
+      // Get player count for this game
       let playerCount = 0;
-      if (activeGame) {
+      if (game) {
         const { count } = await supabase
           .from('coin_flip_entries')
           .select('*', { count: 'exact', head: true })
-          .eq('game_id', activeGame.id)
+          .eq('game_id', game.id)
           .eq('status', 'pending');
         playerCount = count || 0;
       }
 
       // Handle expired matching deadline - refund all players
-      if (activeGame && activeGame.status === 'waiting' && activeGame.matching_deadline) {
-        const deadline = new Date(activeGame.matching_deadline).getTime();
+      if (game && game.status === 'waiting' && game.matching_deadline) {
+        const deadline = new Date(game.matching_deadline).getTime();
         const now = Date.now();
         if (now > deadline && playerCount < 3) {
-          console.log(`[CoinFlip] Game ${activeGame.id} expired, refunding players`);
-          
-          // Refund all players
+          console.log(`[CoinFlip] Game ${game.id} expired, refunding players`);
+
           const { data: entries } = await supabase
             .from('coin_flip_entries')
             .select('*')
-            .eq('game_id', activeGame.id)
+            .eq('game_id', game.id)
             .eq('status', 'pending');
-          
+
           for (const entry of entries || []) {
             const { data: profile } = await supabase
               .from('profiles')
               .select('balance')
               .eq('id', entry.user_id)
               .single();
-            
+
             await supabase
               .from('profiles')
               .update({ balance: (profile?.balance || 0) + entry.entry_fee })
               .eq('id', entry.user_id);
-            
+
             await supabase
               .from('coin_flip_entries')
               .update({ status: 'cancelled' })
               .eq('id', entry.id);
           }
-          
-          // Mark game as cancelled
+
           await supabase
             .from('coin_flip_games')
             .update({ status: 'cancelled' })
-            .eq('id', activeGame.id);
-          
-          return new Response(JSON.stringify({
-            success: true,
-            game: null,
-            userEntry: null,
-            playerCount: 0,
-            cancelled: true,
-            message: 'Game cancelled - not enough players. Refund issued.',
-          }), {
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
+            .eq('id', game.id);
+
+          return new Response(
+            JSON.stringify({
+              success: true,
+              game: null,
+              userEntry: null,
+              playerCount: 0,
+              cancelled: true,
+              message: 'Game cancelled - not enough players. Refund issued.',
+            }),
+            {
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            }
+          );
         }
       }
 
-      return new Response(JSON.stringify({
-        success: true,
-        game: activeGame,
-        userEntry,
-        playerCount,
-      }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({
+          success: true,
+          game,
+          userEntry,
+          playerCount,
+        }),
+        {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        }
+      );
     }
 
     if (action === 'change_side') {
