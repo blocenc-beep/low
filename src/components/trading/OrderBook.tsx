@@ -16,8 +16,8 @@ interface OrderBookProps {
   userId: string;
 }
 
-// Realtime-first with smart debounce
-const DEBOUNCE_MS = 400;
+// THROTTLE (not debounce) - executes first, ignores rest within window
+const THROTTLE_MS = 300;
 const FALLBACK_POLL_INTERVAL = 60000;
 
 const OrderBookComponent = ({
@@ -33,7 +33,7 @@ const OrderBookComponent = ({
   
   const lastPriceRef = useRef<number>(0);
   const tokenIdRef = useRef<string | null>(null);
-  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastFetchTimeRef = useRef<number>(0);
   const isFetchingRef = useRef(false);
   const mountedRef = useRef(true);
 
@@ -48,11 +48,17 @@ const OrderBookComponent = ({
   }, []);
 
   // Optimized fetch - minimal columns, proper typing
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (force = false) => {
     const currentTokenId = tokenIdRef.current;
-    if (!currentTokenId || isFetchingRef.current || !mountedRef.current) return;
+    if (!currentTokenId || !mountedRef.current) return;
+    
+    // THROTTLE: Skip if fetched recently (unless forced)
+    const now = Date.now();
+    if (!force && isFetchingRef.current) return;
+    if (!force && now - lastFetchTimeRef.current < THROTTLE_MS) return;
     
     isFetchingRef.current = true;
+    lastFetchTimeRef.current = now;
 
     try {
       const { data, error } = await supabase
@@ -68,11 +74,12 @@ const OrderBookComponent = ({
         return;
       }
 
+      // Only update if still same token
       if (!mountedRef.current || tokenIdRef.current !== currentTokenId) return;
 
       if (data && data.length > 0) {
         const mappedOrders: Order[] = data
-          .filter(o => o.side === 'buy' || o.side === 'sell') // Ensure valid side
+          .filter(o => o.side === 'buy' || o.side === 'sell')
           .map(o => ({
             id: o.id,
             price: parseFloat(String(o.price || "0")),
@@ -99,32 +106,25 @@ const OrderBookComponent = ({
     }
   }, [userId]);
 
-  // Debounced fetch for realtime events
-  const debouncedFetch = useCallback(() => {
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-    debounceTimerRef.current = setTimeout(() => {
-      fetchOrders();
-    }, DEBOUNCE_MS);
-  }, [fetchOrders]);
-
-  // Main effect - Realtime subscription + initial fetch
+  // Main effect - Token change handling
   useEffect(() => {
     mountedRef.current = true;
     
     if (!token?.id) {
       setOrders([]);
       setIsLoading(false);
+      tokenIdRef.current = null;
       return;
     }
     
-    tokenIdRef.current = token.id;
+    // Clear old data BEFORE setting new token ID (prevents race conditions)
     setOrders([]);
     setIsLoading(true);
+    tokenIdRef.current = token.id;
+    lastFetchTimeRef.current = 0; // Reset throttle for new token
     
-    // IMMEDIATE initial load
-    fetchOrders();
+    // IMMEDIATE initial load (force = true bypasses throttle)
+    fetchOrders(true);
     
     // Get price from token prop
     const currentPrice = parseFloat(String(token.current_price || token.market_price || 0));
@@ -132,9 +132,9 @@ const OrderBookComponent = ({
       updatePriceWithAnimation(currentPrice);
     }
 
-    // REALTIME subscription
+    // REALTIME subscription - uses throttled fetch
     const channel = supabase
-      .channel(`orderbook-realtime-${token.id}`)
+      .channel(`orderbook-${token.id}-${Date.now()}`)
       .on(
         'postgres_changes',
         {
@@ -144,28 +144,35 @@ const OrderBookComponent = ({
           filter: `token_id=eq.${token.id}`
         },
         () => {
-          debouncedFetch();
+          // Throttled fetch - first call executes, subsequent ignored within window
+          fetchOrders();
         }
       )
       .subscribe();
 
-    // Fallback polling (1 min)
+    // Fallback polling (1 min) - only when tab visible
     const fallbackInterval = setInterval(() => {
       if (!document.hidden) {
-        fetchOrders();
+        fetchOrders(true);
       }
     }, FALLBACK_POLL_INTERVAL);
 
+    // Listen for trade-completed events for instant refresh
+    const handleTradeCompleted = (e: CustomEvent) => {
+      if (e.detail?.tokenId === token.id) {
+        fetchOrders(true);
+      }
+    };
+    window.addEventListener("trade-completed", handleTradeCompleted as EventListener);
+
     return () => {
       mountedRef.current = false;
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
       supabase.removeChannel(channel);
       clearInterval(fallbackInterval);
+      window.removeEventListener("trade-completed", handleTradeCompleted as EventListener);
       tokenIdRef.current = null;
     };
-  }, [token?.id, fetchOrders, debouncedFetch, updatePriceWithAnimation]);
+  }, [token?.id, fetchOrders, updatePriceWithAnimation]);
 
   // Update price from token prop changes
   useEffect(() => {

@@ -177,16 +177,29 @@ const Trade = () => {
       setHoldings(holdingsMap);
     }
   };
-  // OPTIMIZED: Poll user data every 2 minutes instead of realtime channels
+
+  // Listen for trade-completed events for INSTANT user data refresh
   useEffect(() => {
     if (!userId) return;
     
-    // Poll every 2 minutes - much lower data usage than realtime
+    const handleTradeCompleted = (e: CustomEvent) => {
+      if (e.detail?.userId === userId) {
+        // Immediate refresh after trade
+        loadUserData(userId);
+      }
+    };
+    
+    window.addEventListener("trade-completed", handleTradeCompleted as EventListener);
+    
+    // Fallback poll every 2 minutes
     const pollInterval = setInterval(() => {
       loadUserData(userId);
     }, 120000);
     
-    return () => clearInterval(pollInterval);
+    return () => {
+      window.removeEventListener("trade-completed", handleTradeCompleted as EventListener);
+      clearInterval(pollInterval);
+    };
   }, [userId]);
 
   // OPTIMIZED: Use realtime for active token (lower data + faster), with slow fallback poll
