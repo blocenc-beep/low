@@ -256,114 +256,31 @@ const OrderBookComponent = ({
 
   return (
     <div className="h-full flex flex-col bg-card">
-      {/* Buyer/Seller Ratio - Ultra Premium Trading Battle */}
-      <div className="px-3 py-3 border-b border-border/30 bg-gradient-to-b from-black/40 to-card/80">
-        {/* Battle Header */}
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">Bulls</span>
-          </div>
-          <span className="text-[9px] text-muted-foreground/60 font-medium">⚔️ MARKET BATTLE</span>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-rose-400">Bears</span>
-            <div className="w-2 h-2 rounded-full bg-rose-400 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.8)]" />
-          </div>
+      {/* Buyer/Seller Ratio - Clean Professional */}
+      <div className="px-3 py-2.5 border-b border-border/50">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-1.5">
+          <span className="text-[10px] font-medium text-success">
+            Buyers {buyerSellerRatio.buyPercent}%
+          </span>
+          <span className="text-[10px] text-muted-foreground">Order Book</span>
+          <span className="text-[10px] font-medium text-danger">
+            {buyerSellerRatio.sellPercent}% Sellers
+          </span>
         </div>
         
-        {/* Main Battle Bar */}
-        <div className="relative h-10 rounded-xl overflow-hidden bg-black/60 border border-white/10 shadow-inner">
-          {/* Animated background particles */}
-          <div className="absolute inset-0 opacity-30">
-            <div className="absolute left-[20%] top-1/2 w-1 h-1 bg-emerald-400 rounded-full animate-ping" />
-            <div className="absolute left-[40%] top-1/3 w-0.5 h-0.5 bg-emerald-300 rounded-full animate-pulse" />
-            <div className="absolute right-[30%] top-2/3 w-1 h-1 bg-rose-400 rounded-full animate-ping" />
-            <div className="absolute right-[15%] top-1/4 w-0.5 h-0.5 bg-rose-300 rounded-full animate-pulse" />
-          </div>
-          
-          {/* Buy Side - Emerald Power */}
+        {/* Simple Ratio Bar */}
+        <div className="relative h-2 rounded-full overflow-hidden bg-muted/30">
+          {/* Buy Side */}
           <div 
-            className="absolute left-0 top-0 h-full transition-all duration-700 ease-out"
+            className="absolute left-0 top-0 h-full bg-success transition-all duration-500 ease-out rounded-l-full"
             style={{ width: `${buyerSellerRatio.buyPercent}%` }}
-          >
-            <div className="h-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-green-400 relative overflow-hidden">
-              {/* Shine effect */}
-              <div className="absolute inset-0 bg-gradient-to-b from-white/30 via-transparent to-black/20" />
-              {/* Moving glow */}
-              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-[shimmer_2s_infinite]" 
-                   style={{ animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite' }} />
-            </div>
-            
-            {/* Buy percentage badge */}
-            <div className="absolute left-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              <span className="text-lg font-black text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)] tabular-nums">
-                {buyerSellerRatio.buyPercent}%
-              </span>
-              <span className="text-[8px] font-bold text-white/70 uppercase">buy</span>
-            </div>
-          </div>
-          
-          {/* Sell Side - Rose Power */}
+          />
+          {/* Sell Side */}
           <div 
-            className="absolute right-0 top-0 h-full transition-all duration-700 ease-out"
+            className="absolute right-0 top-0 h-full bg-danger transition-all duration-500 ease-out rounded-r-full"
             style={{ width: `${buyerSellerRatio.sellPercent}%` }}
-          >
-            <div className="h-full bg-gradient-to-l from-rose-600 via-rose-500 to-red-400 relative overflow-hidden">
-              {/* Shine effect */}
-              <div className="absolute inset-0 bg-gradient-to-b from-white/30 via-transparent to-black/20" />
-              {/* Moving glow */}
-              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent"
-                   style={{ animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite' }} />
-            </div>
-            
-            {/* Sell percentage badge */}
-            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              <span className="text-[8px] font-bold text-white/70 uppercase">sell</span>
-              <span className="text-lg font-black text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)] tabular-nums">
-                {buyerSellerRatio.sellPercent}%
-              </span>
-            </div>
-          </div>
-          
-          {/* Epic Center Clash Line */}
-          <div 
-            className="absolute top-0 h-full w-1 transition-all duration-700 ease-out z-10"
-            style={{ left: `calc(${buyerSellerRatio.buyPercent}% - 2px)` }}
-          >
-            <div className="h-full w-full bg-white shadow-[0_0_15px_rgba(255,255,255,0.9),0_0_30px_rgba(255,255,255,0.5)]" />
-            {/* Clash sparks */}
-            <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-3 h-3 bg-yellow-300 rounded-full blur-sm animate-ping opacity-60" />
-            <div className="absolute top-3/4 left-1/2 -translate-x-1/2 w-2 h-2 bg-yellow-200 rounded-full blur-sm animate-pulse" />
-          </div>
-        </div>
-        
-        {/* Power Level Indicators */}
-        <div className="flex items-center justify-between mt-2 px-1">
-          <div className="flex items-center gap-1.5">
-            {[...Array(5)].map((_, i) => (
-              <div 
-                key={i} 
-                className={`h-1 w-3 rounded-full transition-all duration-300 ${
-                  i < Math.ceil(buyerSellerRatio.buyPercent / 20) 
-                    ? 'bg-emerald-400 shadow-[0_0_4px_rgba(52,211,153,0.6)]' 
-                    : 'bg-muted/30'
-                }`} 
-              />
-            ))}
-          </div>
-          <span className="text-[8px] text-muted-foreground/50 font-medium">POWER LEVEL</span>
-          <div className="flex items-center gap-1.5">
-            {[...Array(5)].map((_, i) => (
-              <div 
-                key={i} 
-                className={`h-1 w-3 rounded-full transition-all duration-300 ${
-                  i < Math.ceil(buyerSellerRatio.sellPercent / 20) 
-                    ? 'bg-rose-400 shadow-[0_0_4px_rgba(244,63,94,0.6)]' 
-                    : 'bg-muted/30'
-                }`} 
-              />
-            ))}
-          </div>
+          />
         </div>
       </div>
 
