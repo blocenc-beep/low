@@ -1,7 +1,8 @@
 import { useEffect, useState, useMemo, useRef, memo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowUp, ArrowDown, ArrowLeftRight } from "lucide-react";
+import { ArrowUp, ArrowDown, ArrowLeftRight, Wifi, WifiOff } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
+import { debounce } from "@/lib/debounce";
 
 interface Order {
   id: number;
@@ -17,7 +18,9 @@ interface OrderBookProps {
   userId: string;
 }
 
-const THROTTLE_MS = 200; // Faster updates for better responsiveness
+const THROTTLE_MS = 300; // Debounce window for batching realtime events
+const POLLING_INTERVAL_CONNECTED = 15000; // 15s when realtime is connected
+const POLLING_INTERVAL_DISCONNECTED = 5000; // 5s fallback when disconnected
 
 const OrderBookComponent = ({
   token,
@@ -111,7 +114,7 @@ const OrderBookComponent = ({
     };
   }, [loadOrders]);
 
-  // Main subscription effect
+  // Main subscription effect with consolidated channel
   useEffect(() => {
     if (!token?.id) return;
     
@@ -143,82 +146,62 @@ const OrderBookComponent = ({
     };
     fetchPrice();
 
-    // Create channel with unique name and proper config
-    const channelName = `orderbook-${token.id}-${Date.now()}`;
+    // Debounced refresh function - multiple events will trigger only one fetch
+    const debouncedLoadOrders = debounce(() => {
+      if (!isPausedRef.current) {
+        loadOrders();
+      }
+    }, THROTTLE_MS);
+
+    // Create SINGLE consolidated channel for all realtime events
+    const channelName = `orderbook-unified-${token.id}-${Date.now()}`;
     const channel = supabase
       .channel(channelName, {
         config: {
           broadcast: { self: false },
         }
       })
-      // Listen to token price changes
+      // Token price updates
       .on("postgres_changes", {
         event: "UPDATE",
         schema: "public",
         table: "tokens",
         filter: `id=eq.${token.id}`
       }, (payload) => {
-        console.log('[OrderBook] Token price update:', payload.new);
         const newPrice = parseFloat(String(payload.new.current_price || 0));
         if (newPrice > 0) {
           updatePriceWithAnimation(newPrice);
         }
       })
-      // Listen to trades for price updates
+      // Trades - update price + trigger debounced order refresh
       .on("postgres_changes", {
         event: "INSERT",
         schema: "public",
         table: "trades",
         filter: `token_id=eq.${token.id}`
       }, (payload) => {
-        console.log('[OrderBook] Trade update:', payload.new);
         const tradePrice = parseFloat(String((payload as any).new?.price || 0));
         if (tradePrice > 0) {
           updatePriceWithAnimation(tradePrice);
         }
-        // Also refresh orders on new trade
-        loadOrders();
+        debouncedLoadOrders();
       })
-      // Listen to order INSERT
+      // Orders - all events consolidated with debounce
       .on("postgres_changes", {
-        event: "INSERT",
+        event: "*", // INSERT, UPDATE, DELETE all in one
         schema: "public",
         table: "orders",
         filter: `token_id=eq.${token.id}`
-      }, (payload) => {
-        console.log('[OrderBook] Order INSERT:', payload.new);
-        loadOrders();
-      })
-      // Listen to order UPDATE
-      .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "orders",
-        filter: `token_id=eq.${token.id}`
-      }, (payload) => {
-        console.log('[OrderBook] Order UPDATE:', payload.new);
-        loadOrders();
-      })
-      // Listen to order DELETE
-      .on("postgres_changes", {
-        event: "DELETE",
-        schema: "public",
-        table: "orders",
-        filter: `token_id=eq.${token.id}`
-      }, (payload) => {
-        console.log('[OrderBook] Order DELETE:', payload.old);
-        loadOrders();
+      }, () => {
+        debouncedLoadOrders();
       })
       .subscribe((status, err) => {
-        console.log('[OrderBook] Subscription status:', status, err);
-        
         if (status === 'SUBSCRIBED') {
           setConnectionStatus('connected');
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
           setConnectionStatus('disconnected');
           // Auto-retry after 3 seconds
           retryTimeoutRef.current = setTimeout(() => {
-            console.log('[OrderBook] Retrying subscription...');
             channel.subscribe();
           }, 3000);
         } else if (status === 'CLOSED') {
@@ -226,21 +209,28 @@ const OrderBookComponent = ({
         }
       });
 
-    // Faster fallback polling every 3 seconds
-    const interval = setInterval(() => {
-      if (!isPausedRef.current) {
-        loadOrders();
-      }
-    }, 3000);
+    // Conditional polling - slower when realtime is connected
+    let pollingInterval: NodeJS.Timeout;
+    
+    const startPolling = () => {
+      pollingInterval = setInterval(() => {
+        if (!isPausedRef.current) {
+          // Use faster polling when disconnected
+          loadOrders();
+        }
+      }, connectionStatus === 'connected' ? POLLING_INTERVAL_CONNECTED : POLLING_INTERVAL_DISCONNECTED);
+    };
+    
+    startPolling();
 
     return () => {
-      clearInterval(interval);
+      clearInterval(pollingInterval);
       if (retryTimeoutRef.current) {
         clearTimeout(retryTimeoutRef.current);
       }
       channel.unsubscribe();
     };
-  }, [token?.id, loadOrders, updatePriceWithAnimation]);
+  }, [token?.id, loadOrders, updatePriceWithAnimation, connectionStatus]);
 
   // Group orders by price level - limit to 10 rows each side
   const groupedOrders = useMemo(() => {
