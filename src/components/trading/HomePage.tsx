@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { 
-  TrendingUp, Search, Wallet, PiggyBank, DollarSign, Target, 
+  TrendingUp, Search, Wallet, PiggyBank, DollarSign, Coins, 
   Building2, Pickaxe, Gift, Ticket, Users, Rocket, LayoutGrid,
   Flame, TrendingDown, Sparkles
 } from "lucide-react";
@@ -119,7 +119,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const features1 = [
     { id: "savings", label: "Savings", icon: PiggyBank, color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
     { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-emerald-400/20" },
-    { id: "quests", label: "Quests", icon: Target, color: "text-purple-400", bgColor: "bg-purple-400/20" },
+    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-amber-400/20" },
     { id: "bank", label: "Bank", icon: Building2, color: "text-amber-500", bgColor: "bg-amber-500/20" },
     { id: "mining", label: "Mining", icon: Pickaxe, color: "text-pink-400", bgColor: "bg-pink-400/20" },
   ];
@@ -237,7 +237,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <button
                 key={feature.id}
                 onClick={() => {
-                  if (feature.id === "rain") {
+                  if (feature.id === "rain" || feature.id === "coinflip") {
                     onTabChange("earn");
                   }
                 }}
