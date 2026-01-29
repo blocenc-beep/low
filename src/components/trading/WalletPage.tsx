@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Eye, EyeOff, ChevronDown, Download, Upload, ArrowLeftRight, RefreshCw, SlidersHorizontal, MessageCircle, X } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
@@ -162,92 +162,77 @@ export const WalletPage = ({
 
   // State for 24h P/L with realtime updates
   const [pnl24h, setPnl24h] = useState(0);
-  const [lastResetTime, setLastResetTime] = useState<Date | null>(null);
+  const [nextResetTime, setNextResetTime] = useState<Date | null>(null);
 
-  // Calculate 24h P/L from trades
-  const calculate24hPnL = async () => {
-    if (!userId) return;
-    
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    
-    // Get trades in last 24 hours where user was buyer or seller
-    const { data: trades } = await supabase
-      .from("trades")
-      .select("*, tokens(*)")
-      .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`)
-      .gte("created_at", twentyFourHoursAgo)
-      .order("created_at", { ascending: false });
-
-    if (!trades || trades.length === 0) {
+  // Calculate UNREALIZED P/L from current holdings only (correct way)
+  const calculateUnrealizedPnL = useCallback(() => {
+    if (!holdings || holdings.length === 0) {
       setPnl24h(0);
       return;
     }
 
-    // Calculate realized P/L from trades
-    let realizedPnL = 0;
-    
-    trades.forEach(trade => {
-      const tradeTotal = parseFloat(String(trade.total || 0));
-      
-      if (trade.seller_id === userId) {
-        // User sold - positive P/L (received money)
-        realizedPnL += tradeTotal;
-      }
-      if (trade.buyer_id === userId) {
-        // User bought - negative P/L (spent money)
-        realizedPnL -= tradeTotal;
-      }
-    });
-
-    // Add unrealized P/L from current holdings
+    // Unrealized P/L = (Current Price - Buy Price) × Amount for all holdings
     const unrealizedPnL = holdings.reduce((sum, h) => {
       const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
       const buyPrice = parseFloat(String(h.buy_price || 0));
-      const amount = parseFloat(String(h.amount));
+      const amount = parseFloat(String(h.amount || 0));
+      
+      if (buyPrice <= 0 || amount <= 0) return sum;
+      
       return sum + (currentPrice - buyPrice) * amount;
     }, 0);
 
-    setPnl24h(realizedPnL + unrealizedPnL);
-    setLastResetTime(new Date(Date.now() - (Date.now() % (24 * 60 * 60 * 1000)))); // Midnight UTC
-  };
+    setPnl24h(unrealizedPnL);
+  }, [holdings]);
+
+  // Calculate next reset time (00:00 UTC daily)
+  useEffect(() => {
+    const now = new Date();
+    const nextMidnight = new Date(now);
+    nextMidnight.setUTCHours(24, 0, 0, 0); // Next 00:00 UTC
+    setNextResetTime(nextMidnight);
+
+    // Auto-reset at midnight UTC
+    const msUntilMidnight = nextMidnight.getTime() - now.getTime();
+    const resetTimeout = setTimeout(() => {
+      // Trigger recalculation at midnight
+      calculateUnrealizedPnL();
+      // Set next reset time
+      const newMidnight = new Date();
+      newMidnight.setUTCHours(24, 0, 0, 0);
+      setNextResetTime(newMidnight);
+    }, msUntilMidnight);
+
+    return () => clearTimeout(resetTimeout);
+  }, [calculateUnrealizedPnL]);
 
   // Initial calculation and realtime subscription
   useEffect(() => {
-    calculate24hPnL();
+    calculateUnrealizedPnL();
 
-    // Subscribe to trades for realtime updates
-    const tradesChannel = supabase
-      .channel('wallet-24h-pnl')
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'trades',
-      }, (payload: any) => {
-        if (payload.new.buyer_id === userId || payload.new.seller_id === userId) {
-          calculate24hPnL();
-        }
-      })
-      .subscribe();
-
-    // Subscribe to token price changes for unrealized P/L updates
+    // Subscribe to token price changes for realtime P/L updates
     const tokensChannel = supabase
-      .channel('wallet-token-prices')
+      .channel('wallet-pnl-prices')
       .on('postgres_changes', {
         event: 'UPDATE',
         schema: 'public',
         table: 'tokens',
       }, () => {
-        calculate24hPnL();
+        calculateUnrealizedPnL();
       })
       .subscribe();
 
     return () => {
-      tradesChannel.unsubscribe();
       tokensChannel.unsubscribe();
     };
-  }, [userId, holdings]);
+  }, [calculateUnrealizedPnL]);
 
-  // For display - use 24h P/L
+  // Recalculate when holdings change
+  useEffect(() => {
+    calculateUnrealizedPnL();
+  }, [holdings, calculateUnrealizedPnL]);
+
+  // For display - use unrealized P/L
   const totalUnrealizedPnL = pnl24h;
   const actionButtons = [{
     id: "deposit",
