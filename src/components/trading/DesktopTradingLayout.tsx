@@ -1,0 +1,289 @@
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { TradingChart } from "@/components/trading/TradingChart";
+import { OrderBook } from "@/components/trading/OrderBook";
+import { TradePanel } from "@/components/trading/TradePanel";
+import { TokenSelector } from "@/components/trading/TokenSelector";
+import { TokenInfo } from "@/components/trading/TokenInfo";
+import { TrendingUp, TrendingDown, Wallet, Send, LogOut, BarChart3, Clock, ListOrdered, History } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { formatPrice, formatNumber } from "@/lib/formatNumber";
+import { ScrollArea } from "@/components/ui/scroll-area";
+
+interface DesktopTradingLayoutProps {
+  selectedToken: any;
+  onSelectToken: (token: any) => void;
+  userId: string;
+  balance: number;
+  holding: any;
+  session: any;
+  profitLoss: { amount: number; percent: number } | null;
+  onLogout: () => void;
+  onProfileOpen: () => void;
+  onSendMoneyOpen: () => void;
+  onCreateTokenOpen: () => void;
+  onUserOrdersOpen: () => void;
+  onNavigateAuth: () => void;
+}
+
+export const DesktopTradingLayout = ({
+  selectedToken,
+  onSelectToken,
+  userId,
+  balance,
+  holding,
+  session,
+  profitLoss,
+  onLogout,
+  onProfileOpen,
+  onSendMoneyOpen,
+  onCreateTokenOpen,
+  onUserOrdersOpen,
+  onNavigateAuth,
+}: DesktopTradingLayoutProps) => {
+  const [tokens, setTokens] = useState<any[]>([]);
+  const [activeBottomTab, setActiveBottomTab] = useState("orders");
+
+  // Fetch tokens for ticker
+  useEffect(() => {
+    const loadTokens = async () => {
+      const { data } = await supabase
+        .from("tokens")
+        .select("id, symbol, name, current_price, price_change_24h, volume_24h, high_24h, low_24h")
+        .order("volume_24h", { ascending: false })
+        .limit(10);
+      if (data) setTokens(data);
+    };
+    loadTokens();
+
+    // Realtime subscription for token updates
+    const channel = supabase
+      .channel('desktop-tokens-ticker')
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'tokens',
+      }, (payload) => {
+        setTokens(prev => prev.map(t => 
+          t.id === payload.new.id ? { ...t, ...payload.new } : t
+        ));
+      })
+      .subscribe();
+
+    return () => { channel.unsubscribe(); };
+  }, []);
+
+  const stats24h = selectedToken ? {
+    change: parseFloat(selectedToken.price_change_24h || 0),
+    high: parseFloat(selectedToken.high_24h || selectedToken.current_price || 0),
+    low: parseFloat(selectedToken.low_24h || selectedToken.current_price || 0),
+    volume: parseFloat(selectedToken.volume_24h || 0),
+  } : { change: 0, high: 0, low: 0, volume: 0 };
+
+  return (
+    <div className="h-screen flex flex-col bg-background text-foreground overflow-hidden">
+      {/* Top Header */}
+      <header className="h-12 border-b border-border px-4 flex items-center justify-between shrink-0 bg-card">
+        <div className="flex items-center gap-6">
+          <h1 className="text-lg font-bold text-primary">Nexus</h1>
+          <nav className="flex items-center gap-1 text-sm">
+            <Button variant="ghost" size="sm" className="text-foreground font-medium">Exchange</Button>
+            <Button variant="ghost" size="sm" className="text-muted-foreground">Markets</Button>
+            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onCreateTokenOpen}>Create Token</Button>
+          </nav>
+        </div>
+        <div className="flex items-center gap-3">
+          {session ? (
+            <>
+              <Button variant="outline" size="sm" onClick={onSendMoneyOpen} className="gap-1.5 h-8">
+                <Send className="h-3.5 w-3.5" />
+                Send
+              </Button>
+              <div 
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-secondary/50 hover:bg-secondary cursor-pointer transition-colors"
+                onClick={onProfileOpen}
+              >
+                <Wallet className="w-4 h-4 text-primary" />
+                <span className="font-semibold text-sm">${formatNumber(balance)}</span>
+              </div>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onLogout}>
+                <LogOut className="h-4 w-4" />
+              </Button>
+            </>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={onNavigateAuth}>Log In</Button>
+              <Button variant="default" size="sm" onClick={onNavigateAuth}>Sign Up</Button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Token Info Bar */}
+      <div className="h-14 border-b border-border px-4 flex items-center gap-6 bg-card/50 shrink-0">
+        <TokenSelector selectedToken={selectedToken} onSelectToken={onSelectToken} userId={userId} />
+        
+        {selectedToken && (
+          <>
+            <div className="flex flex-col">
+              <span className={`text-xl font-bold tabular-nums ${stats24h.change >= 0 ? 'text-success' : 'text-danger'}`}>
+                ${formatPrice(parseFloat(selectedToken.current_price || 0))}
+              </span>
+              <span className={`text-xs tabular-nums ${stats24h.change >= 0 ? 'text-success' : 'text-danger'}`}>
+                {stats24h.change >= 0 ? '+' : ''}{stats24h.change.toFixed(2)}%
+              </span>
+            </div>
+            
+            <div className="h-8 w-px bg-border" />
+            
+            <div className="flex flex-col">
+              <span className="text-[10px] text-muted-foreground uppercase">24h High</span>
+              <span className="text-sm font-medium tabular-nums">${formatPrice(stats24h.high)}</span>
+            </div>
+            
+            <div className="flex flex-col">
+              <span className="text-[10px] text-muted-foreground uppercase">24h Low</span>
+              <span className="text-sm font-medium tabular-nums">${formatPrice(stats24h.low)}</span>
+            </div>
+            
+            <div className="flex flex-col">
+              <span className="text-[10px] text-muted-foreground uppercase">24h Volume (USDT)</span>
+              <span className="text-sm font-medium tabular-nums">${formatNumber(stats24h.volume)}</span>
+            </div>
+          </>
+        )}
+
+        {/* Spacer */}
+        <div className="flex-1" />
+
+        {/* P&L Display */}
+        {holding && selectedToken && profitLoss && (
+          <div className={`text-sm font-medium px-3 py-1 rounded ${profitLoss.amount >= 0 ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'}`}>
+            {profitLoss.amount >= 0 ? '+' : ''}{profitLoss.percent.toFixed(2)}% (${Math.abs(profitLoss.amount).toFixed(2)})
+          </div>
+        )}
+      </div>
+
+      {/* Token Ticker Bar */}
+      <div className="h-8 border-b border-border bg-card/30 shrink-0 overflow-x-auto scrollbar-hide">
+        <div className="flex items-center h-full px-2 gap-4 min-w-max">
+            {tokens.map((t) => {
+              const price = parseFloat(t.current_price || 0);
+              const change = parseFloat(t.price_change_24h || 0);
+              const isPositive = change >= 0;
+              
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => onSelectToken(t)}
+                  className={`flex items-center gap-2 px-2 py-0.5 rounded hover:bg-secondary/50 transition-colors whitespace-nowrap ${
+                    selectedToken?.id === t.id ? 'bg-secondary' : ''
+                  }`}
+                >
+                  <span className="text-xs font-medium">{t.symbol}/USDT</span>
+                  <span className={`text-xs tabular-nums ${isPositive ? 'text-success' : 'text-danger'}`}>
+                    ${formatPrice(price)}
+                  </span>
+                  <span className={`text-[10px] tabular-nums ${isPositive ? 'text-success' : 'text-danger'}`}>
+                    {isPositive ? '+' : ''}{change.toFixed(2)}%
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+      </div>
+
+      {/* Main Trading Area - 3 Column Layout */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Left: Chart */}
+        <div className="flex-1 flex flex-col border-r border-border min-w-0">
+          <div className="flex-1 relative">
+            <TradingChart token={selectedToken} />
+            <TokenInfo 
+              token={selectedToken} 
+              holding={holding} 
+              isOwner={selectedToken?.creator_id === userId} 
+            />
+          </div>
+          
+          {/* Bottom Tabs */}
+          <div className="h-48 border-t border-border flex flex-col">
+            <div className="h-9 border-b border-border flex items-center px-2 gap-1 shrink-0 bg-card/30">
+              {[
+                { id: 'orders', label: 'Open Orders', icon: ListOrdered },
+                { id: 'history', label: 'Trade History', icon: History },
+                { id: 'assets', label: 'Assets', icon: Wallet },
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveBottomTab(tab.id)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                    activeBottomTab === tab.id 
+                      ? 'bg-primary/10 text-primary' 
+                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+                  }`}
+                >
+                  <tab.icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              ))}
+              <div className="flex-1" />
+              {activeBottomTab === 'orders' && (
+                <Button variant="ghost" size="sm" className="text-xs h-7" onClick={onUserOrdersOpen}>
+                  View All
+                </Button>
+              )}
+            </div>
+            <div className="flex-1 overflow-auto p-2">
+              {activeBottomTab === 'orders' && (
+                <div className="text-xs text-muted-foreground text-center py-8">
+                  {session ? 'No open orders' : 'Log in to view orders'}
+                </div>
+              )}
+              {activeBottomTab === 'history' && (
+                <div className="text-xs text-muted-foreground text-center py-8">
+                  {session ? 'No trade history' : 'Log in to view history'}
+                </div>
+              )}
+              {activeBottomTab === 'assets' && (
+                <div className="text-xs text-muted-foreground text-center py-8">
+                  {session ? `Balance: $${formatNumber(balance)}` : 'Log in to view assets'}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Middle: Order Book */}
+        <div className="w-[280px] border-r border-border flex flex-col shrink-0">
+          <div className="h-9 border-b border-border flex items-center justify-between px-3 bg-card/30">
+            <span className="text-xs font-medium">Order Book</span>
+            <div className="flex items-center gap-1">
+              <button className="p-1 rounded hover:bg-secondary">
+                <BarChart3 className="w-3.5 h-3.5 text-muted-foreground" />
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 overflow-hidden">
+            <OrderBook token={selectedToken} userId={userId} />
+          </div>
+        </div>
+
+        {/* Right: Trade Panel */}
+        <div className="w-[320px] flex flex-col shrink-0">
+          <div className="h-9 border-b border-border flex items-center px-3 bg-card/30">
+            <span className="text-xs font-medium">Spot</span>
+          </div>
+          <div className="flex-1 overflow-auto">
+            <TradePanel 
+              token={selectedToken} 
+              userId={userId} 
+              balance={balance} 
+              holding={holding} 
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

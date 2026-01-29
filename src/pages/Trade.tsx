@@ -17,6 +17,7 @@ import { HomePage } from "@/components/trading/HomePage";
 import { RewardsPage } from "@/components/trading/RewardsPage";
 import { OnboardingTutorial } from "@/components/OnboardingTutorial";
 import { WalletPage } from "@/components/trading/WalletPage";
+import { DesktopTradingLayout } from "@/components/trading/DesktopTradingLayout";
 import { useTrading } from "@/hooks/useTrading";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useNavigate } from "react-router-dom";
@@ -197,37 +198,41 @@ const Trade = () => {
     amount: parseFloat(selectedToken.current_price) * currentHolding.amount - (currentHolding.buy_price || parseFloat(selectedToken.current_price)) * currentHolding.amount,
     percent: currentHolding.buy_price ? (parseFloat(selectedToken.current_price) - currentHolding.buy_price) / currentHolding.buy_price * 100 : 0
   } : null;
+  // Desktop uses new full-page layout
+  if (!isMobile) {
+    return (
+      <>
+        {showOnboarding && <OnboardingTutorial onComplete={() => setShowOnboarding(false)} />}
+        <CreateTokenModal userId={userId} open={createTokenOpen} setOpen={setCreateTokenOpen} />
+        <SendMoneyModal userId={userId} open={sendMoneyOpen} setOpen={setSendMoneyOpen} />
+        <UserOrdersModal open={userOrdersOpen} setOpen={setUserOrdersOpen} userId={userId} tokenId={selectedToken?.id || ""} />
+        <UserProfileModal open={profileOpen} setOpen={setProfileOpen} userId={userId} balance={balance} />
+        
+        <DesktopTradingLayout
+          selectedToken={selectedToken}
+          onSelectToken={handleSelectToken}
+          userId={userId}
+          balance={balance}
+          holding={currentHolding}
+          session={session}
+          profitLoss={profitLoss}
+          onLogout={handleLogout}
+          onProfileOpen={() => setProfileOpen(true)}
+          onSendMoneyOpen={() => setSendMoneyOpen(true)}
+          onCreateTokenOpen={() => setCreateTokenOpen(true)}
+          onUserOrdersOpen={() => setUserOrdersOpen(true)}
+          onNavigateAuth={() => navigate("/auth")}
+        />
+      </>
+    );
+  }
+
+  // Mobile layout
   return <div className="min-h-screen bg-background text-foreground flex flex-col">
       {/* Onboarding Tutorial */}
       {showOnboarding && <OnboardingTutorial onComplete={() => setShowOnboarding(false)} />}
 
-      {/* Desktop Header */}
-      {!isMobile && (
-      <header className="border-b border-border px-4 py-2 items-center justify-between shrink-0 flex">
-        <div className="flex items-center gap-4">
-          <h1 className="text-xl font-bold">Nexus Trade</h1>
-          <TokenSelector selectedToken={selectedToken} onSelectToken={handleSelectToken} userId={userId} />
-          {session && <Button variant="outline" size="sm" onClick={() => setSendMoneyOpen(true)} className="gap-1" aria-label="Send money">
-              <Send className="h-3 w-3" /><span className="text-xs">Send</span>
-            </Button>}
-        </div>
-        <div className="flex items-center gap-4">
-          {session ? <>
-              <div className="text-sm cursor-pointer hover:bg-secondary/50 px-3 py-1.5 rounded-lg flex items-center gap-2" onClick={() => setProfileOpen(true)} role="button" aria-label="View profile">
-                <Wallet className="w-4 h-4 text-primary" />
-                <span className="font-semibold">${formatNumber(balance)}</span>
-              </div>
-              {currentHolding && selectedToken && profitLoss && <div className={`text-xs font-medium ${profitLoss.amount >= 0 ? "text-success" : "text-danger"}`}>
-                  {profitLoss.amount >= 0 ? "+" : ""}{profitLoss.percent.toFixed(2)}% (${Math.abs(profitLoss.amount).toFixed(2)})
-                </div>}
-              <Button variant="ghost" size="sm" onClick={handleLogout} aria-label="Logout"><LogOut className="h-4 w-4" /></Button>
-            </> : <Button variant="default" size="sm" onClick={() => navigate("/auth")} aria-label="Login to trade">Login to Trade</Button>}
-        </div>
-      </header>
-      )}
-
       {/* Mobile Header with 24h Stats */}
-      {isMobile && (
       <header className="border-b border-border px-2 py-1.5 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-1">
           <h1 className="text-sm font-bold">Nexus</h1>
@@ -250,7 +255,6 @@ const Trade = () => {
         </div>
         <TokenSelector selectedToken={selectedToken} onSelectToken={handleSelectToken} userId={userId} />
       </header>
-      )}
 
       <CreateTokenModal userId={userId} open={createTokenOpen} setOpen={setCreateTokenOpen} />
       <SendMoneyModal userId={userId} open={sendMoneyOpen} setOpen={setSendMoneyOpen} />
@@ -258,26 +262,7 @@ const Trade = () => {
       <UserProfileModal open={profileOpen} setOpen={setProfileOpen} userId={userId} balance={balance} />
       <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} onLogout={handleLogout} onCreateToken={() => setCreateTokenOpen(true)} onSendMoney={() => setSendMoneyOpen(true)} onOpenProfile={() => setProfileOpen(true)} isLoggedIn={!!session} />
 
-      {/* Desktop Layout */}
-      {!isMobile && (
-      <div className="grid grid-cols-[1fr_280px] flex-1 overflow-hidden">
-        <div className="flex flex-col overflow-hidden">
-          <div className="h-[55%] border-b border-border relative trading-chart">
-            <TradingChart token={selectedToken} />
-            <TokenInfo token={selectedToken} holding={currentHolding} isOwner={selectedToken?.creator_id === userId} />
-          </div>
-          <div className="h-[45%] overflow-auto trade-panel">
-            <TradePanel token={selectedToken} userId={userId} balance={balance} holding={currentHolding} />
-          </div>
-        </div>
-        <div className="border-l border-border overflow-hidden orderbook">
-          <OrderBook token={selectedToken} userId={userId} />
-        </div>
-      </div>
-      )}
-
       {/* Mobile Layout - Tab Caching */}
-      {isMobile && (<> 
       <div className="flex-1 overflow-hidden pb-14">
         {/* Rewards Page Overlay */}
         {showRewards && (
@@ -324,7 +309,6 @@ const Trade = () => {
 
       {/* Mobile Bottom Navigation */}
       <MobileBottomNav activeTab={mobileTab} onTabChange={setMobileTab} onMenuClick={() => setMenuOpen(true)} balance={balance} />
-      </>)}
     </div>;
 };
 
