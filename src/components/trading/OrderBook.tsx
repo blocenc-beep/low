@@ -256,31 +256,66 @@ const OrderBookComponent = ({
 
   return (
     <div className="h-full flex flex-col bg-card">
-      {/* Buyer/Seller Ratio Bar - Professional Trading Style */}
-      <div className="px-3 py-2.5 border-b border-border bg-gradient-to-b from-background to-card">
-        <div className="flex items-center gap-2">
-          {/* Buy Side */}
-          <div className="flex items-center gap-1.5 min-w-[52px]">
-            <div className="w-2 h-2 rounded-sm bg-success shadow-[0_0_6px_rgba(34,197,94,0.5)]" />
-            <span className="text-xs font-bold text-success tabular-nums">{buyerSellerRatio.buyPercent}%</span>
+      {/* Buyer/Seller Ratio Bar - Premium Neon Trading Style */}
+      <div className="px-3 py-3 border-b border-border/50 bg-gradient-to-b from-background/80 to-card/60 backdrop-blur-sm">
+        <div className="flex items-center gap-3">
+          {/* Buy Side Label */}
+          <div className="flex items-center gap-1.5">
+            <div className="relative">
+              <div className="w-1.5 h-4 rounded-full bg-success/80" />
+              <div className="absolute inset-0 w-1.5 h-4 rounded-full bg-success animate-pulse opacity-50" />
+            </div>
+            <span className="text-[11px] font-bold text-success tabular-nums tracking-tight">
+              {buyerSellerRatio.buyPercent}%
+            </span>
           </div>
           
-          {/* Progress Bar */}
-          <div className="flex-1 h-1 rounded-full overflow-hidden flex bg-muted/50 shadow-inner">
-            <div 
-              className="bg-gradient-to-r from-success to-success/80 transition-all duration-700 ease-out shadow-[0_0_8px_rgba(34,197,94,0.4)]" 
-              style={{ width: `${buyerSellerRatio.buyPercent}%` }} 
-            />
-            <div 
-              className="bg-gradient-to-r from-danger/80 to-danger transition-all duration-700 ease-out shadow-[0_0_8px_rgba(239,68,68,0.4)]" 
-              style={{ width: `${buyerSellerRatio.sellPercent}%` }} 
-            />
+          {/* Progress Bar - Unique Split Design */}
+          <div className="flex-1 relative">
+            {/* Background track */}
+            <div className="h-2 rounded-full bg-muted/30 overflow-hidden relative">
+              {/* Animated gradient overlay */}
+              <div className="absolute inset-0 bg-gradient-to-r from-success/5 via-transparent to-danger/5" />
+              
+              {/* Buy bar - grows from left */}
+              <div 
+                className="absolute left-0 top-0 h-full rounded-l-full bg-gradient-to-r from-success via-success/90 to-success/70 transition-all duration-500 ease-out"
+                style={{ width: `${buyerSellerRatio.buyPercent}%` }}
+              >
+                <div className="absolute inset-0 bg-gradient-to-b from-white/20 to-transparent rounded-l-full" />
+              </div>
+              
+              {/* Sell bar - grows from right */}
+              <div 
+                className="absolute right-0 top-0 h-full rounded-r-full bg-gradient-to-l from-danger via-danger/90 to-danger/70 transition-all duration-500 ease-out"
+                style={{ width: `${buyerSellerRatio.sellPercent}%` }}
+              >
+                <div className="absolute inset-0 bg-gradient-to-b from-white/20 to-transparent rounded-r-full" />
+              </div>
+              
+              {/* Center divider glow */}
+              <div 
+                className="absolute top-0 h-full w-0.5 bg-background shadow-[0_0_8px_rgba(255,255,255,0.3)] transition-all duration-500"
+                style={{ left: `calc(${buyerSellerRatio.buyPercent}% - 1px)` }}
+              />
+            </div>
+            
+            {/* Volume indicators */}
+            <div className="flex justify-between mt-1">
+              <span className="text-[9px] text-success/60 font-medium">BUYERS</span>
+              <span className="text-[9px] text-danger/60 font-medium">SELLERS</span>
+            </div>
           </div>
           
-          {/* Sell Side */}
-          <div className="flex items-center gap-1.5 min-w-[52px] justify-end">
-            <span className="text-xs font-bold text-danger tabular-nums">{buyerSellerRatio.sellPercent}%</span>
-            <div className="w-2 h-2 rounded-sm bg-danger shadow-[0_0_6px_rgba(239,68,68,0.5)]" />
+          {/* Sell Side Label */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-bold text-danger tabular-nums tracking-tight">
+              {buyerSellerRatio.sellPercent}%
+            </span>
+            <div className="relative">
+              <div className="w-1.5 h-4 rounded-full bg-danger/80" />
+              <div className="absolute inset-0 w-1.5 h-4 rounded-full bg-danger animate-pulse opacity-50" />
+            </div>
           </div>
         </div>
       </div>
