@@ -138,17 +138,36 @@ export const MobileTradePanel = ({
   );
 
   // Handle total USD input - reverse calculate amount from USD
+  // Local state for total USD input to allow typing
+  const [totalInputValue, setTotalInputValue] = useState<string>("");
+  const [isEditingTotal, setIsEditingTotal] = useState(false);
+  
+  // Handle total USD input - reverse calculate amount from USD
   const handleTotalChange = (value: string) => {
+    // Allow typing with proper validation
+    if (!/^\d*\.?\d{0,2}$/.test(value) && value !== "") return;
+    
+    setTotalInputValue(value);
+    
     const usdValue = parseFloat(value || "0");
     const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
     
-    if (tokenPrice > 0) {
+    if (tokenPrice > 0 && usdValue > 0) {
       const tokenAmount = usdValue / tokenPrice;
       if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
       else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
       else setAmount(tokenAmount.toFixed(6));
     }
   };
+  
+  // Sync total input when not actively editing
+  useEffect(() => {
+    if (!isEditingTotal && totalUsd > 0) {
+      setTotalInputValue(totalUsd.toFixed(2));
+    } else if (!isEditingTotal && totalUsd === 0) {
+      setTotalInputValue("");
+    }
+  }, [totalUsd, isEditingTotal]);
 
   // Adjust price with smart decimals
   // No hard limits - user can set any price, but will see warning if risky
@@ -733,8 +752,10 @@ export const MobileTradePanel = ({
             <Input 
               type="text" 
               inputMode="decimal" 
-              value={totalUsd > 0 ? totalUsd.toFixed(2) : ""} 
+              value={totalInputValue} 
               onChange={e => handleTotalChange(e.target.value)} 
+              onFocus={() => setIsEditingTotal(true)}
+              onBlur={() => setIsEditingTotal(false)}
               placeholder="0.00" 
               className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 ${exceedsBalance ? "text-danger" : ""}`} 
             />
