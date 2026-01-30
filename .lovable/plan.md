@@ -1,114 +1,116 @@
 
-# Adaptive Tight Spread Market Maker Enhancement
+# Ad System Integration Setup
 
-## ✅ IMPLEMENTED
+## বর্তমান Implementation
 
-বর্তমান `smart-market-maker/index.ts` এ আপডেট করা হয়েছে:
-- Avellaneda-Stoikov spread calculation (0.02% min to 2% max)
-- 30 levels per side order book
-- Safety switch at 2% spread
+এখন যা আছে:
+- `handleWatchAd` - ক্লিক করলে সাথে সাথে 15 সেকেন্ড টাইমার শুরু হয়
+- টাইমার শেষে `handleAdComplete` কল হয় এবং progress বাড়ে
+- কোনো actual ad দেখানোর logic নেই
 
-## Proposed Improvements
-
-### 1. Price Synchronization (500ms Polling)
-
-```typescript
-const PRICE_SYNC_CONFIG = {
-  POLLING_INTERVAL_MS: 500,        // Fetch market price every 500ms
-  MAX_DEVIATION_PERCENT: 0.005,    // 0.5% max deviation from market
-  STALE_PRICE_MS: 2000,            // Price older than 2s = stale
-};
-```
-
-**Implementation:**
-- Edge function triggered every 500ms via cron or realtime
-- Store `last_synced_price` and `synced_at` timestamp per token
-- Skip trading if price data is stale (>2 seconds old)
-
----
-
-### 2. Ultra-Tight Spread Formula
+## নতুন Flow
 
 ```text
-Current Spread: 0.02% - 2% (Avellaneda-Stoikov)
-New Spread:     0.1% fixed (0.05% each side)
-
-BUY ORDER:   Market_Price × (1 - 0.001) = 0.1% below
-SELL ORDER:  Market_Price × (1 + 0.001) = 0.1% above
-
-Example: Market = $10.45
-  → Buy  @ $10.4395
-  → Sell @ $10.4605
-```
-
-**Formula update in code:**
-```typescript
-const TIGHT_SPREAD_CONFIG = {
-  HALF_SPREAD_PERCENT: 0.001,      // 0.1% each side
-  TOTAL_SPREAD_PERCENT: 0.002,     // 0.2% total spread
-};
-
-const bidPrice = midPrice * (1 - TIGHT_SPREAD_CONFIG.HALF_SPREAD_PERCENT);
-const askPrice = midPrice * (1 + TIGHT_SPREAD_CONFIG.HALF_SPREAD_PERCENT);
+┌─────────────────────────────────────────────────────────────┐
+│                   WATCH AD বাটন ক্লিক                        │
+└─────────────────────────────┬───────────────────────────────┘
+                              │
+                              ▼
+               ┌──────────────────────────────┐
+               │ 1. Ad Provider SDK কল করো    │
+               │    (আপনার কোড এখানে যাবে)     │
+               └──────────────┬───────────────┘
+                              │
+                              ▼
+               ┌──────────────────────────────┐
+               │ 2. User Ad দেখে ফিরে আসলো    │
+               │    (onAdComplete callback)   │
+               └──────────────┬───────────────┘
+                              │
+                              ▼
+               ┌──────────────────────────────┐
+               │ 3. 15 সেকেন্ড Timer শুরু      │
+               │    (Verification Period)     │
+               └──────────────┬───────────────┘
+                              │
+                              ▼
+               ┌──────────────────────────────┐
+               │ 4. Timer শেষ → Progress +1   │
+               │    10/10 হলে $8 reward       │
+               └──────────────────────────────┘
 ```
 
 ---
 
-### 3. Automatic Order Cleanup (Price Drift Guard)
+## Implementation Plan
 
-```text
-Trigger: Price moves > 0.2% from existing order prices
-Action:  Cancel ALL stale orders → Replace with new tight orders
+### Step 1: Ad State Management
 
-Example:
-  - Last order placed @ $10.45
-  - Current price = $10.48 (+0.29% move)
-  - 0.29% > 0.2% threshold → CANCEL & REPLACE
+নতুন state যোগ করবো:
+
+```typescript
+const [isShowingAd, setIsShowingAd] = useState(false); // Ad চলছে
+const [adReturned, setAdReturned] = useState(false);   // Ad থেকে ফিরেছে
 ```
 
-**Implementation:**
-```typescript
-const ORDER_CLEANUP_CONFIG = {
-  PRICE_DRIFT_THRESHOLD: 0.002,    // 0.2% drift triggers cleanup
-  CLEANUP_BATCH_SIZE: 100,         // Cancel up to 100 orders at once
-};
+---
 
-async function cleanupStaleOrders(tokenId: string, currentPrice: number) {
-  const driftThreshold = currentPrice * ORDER_CLEANUP_CONFIG.PRICE_DRIFT_THRESHOLD;
+### Step 2: handleWatchAd Update
+
+বর্তমান:
+```typescript
+const handleWatchAd = async () => {
+  // ... validation
+  setIsWatchingAd(true);
+  setAdTimerTarget(Date.now() + 15000); // সাথে সাথে timer
+};
+```
+
+নতুন:
+```typescript
+const handleWatchAd = async () => {
+  // ... validation
+  setIsShowingAd(true);
   
-  // Cancel orders where |order_price - current_price| > threshold
-  await supabase.from('orders')
-    .delete()
-    .eq('token_id', tokenId)
-    .in('user_id', VIRTUAL_BOT_IDS)
-    .or(`price.lt.${currentPrice - driftThreshold},price.gt.${currentPrice + driftThreshold}`);
-}
+  // ======= AD CODE PLACEHOLDER =======
+  // আপনার Ad SDK কোড এখানে বসবে
+  // Example:
+  // await showRewardedAd({
+  //   onComplete: () => handleAdReturned(),
+  //   onError: () => handleAdError()
+  // });
+  // ==================================
+};
 ```
 
 ---
 
-### 4. Deviation Guard (Hard Cap)
+### Step 3: Ad Return Handler
 
-```text
-Maximum Allowed Gap: 0.3% from last trade price
-
-If last_trade = $10.45:
-  - Block orders above $10.48 (+0.29%)
-  - Block orders below $10.42 (-0.29%)
-```
-
-**Implementation:**
 ```typescript
-const DEVIATION_GUARD = {
-  MAX_GAP_PERCENT: 0.003,          // 0.3% max gap from last trade
+const handleAdReturned = () => {
+  setIsShowingAd(false);
+  setAdReturned(true);
+  setIsWatchingAd(true);
+  setAdTimerTarget(Date.now() + 15000); // এখন timer শুরু
 };
 
-function isOrderWithinBounds(orderPrice: number, lastTradePrice: number): boolean {
-  const maxPrice = lastTradePrice * (1 + DEVIATION_GUARD.MAX_GAP_PERCENT);
-  const minPrice = lastTradePrice * (1 - DEVIATION_GUARD.MAX_GAP_PERCENT);
-  return orderPrice >= minPrice && orderPrice <= maxPrice;
-}
+const handleAdError = () => {
+  setIsShowingAd(false);
+  toast.error("Ad failed to load. Please try again.");
+};
 ```
+
+---
+
+### Step 4: UI States
+
+| State | Button Display |
+|-------|----------------|
+| `isShowingAd = true` | "LOADING AD..." (disabled) |
+| `isWatchingAd = true` | "15:000" countdown timer |
+| `cooldownUntil > now` | "COOLDOWN MM:SS:MMM" |
+| Default | "WATCH AD (X/10)" |
 
 ---
 
@@ -116,65 +118,36 @@ function isOrderWithinBounds(orderPrice: number, lastTradePrice: number): boolea
 
 | File | Changes |
 |------|---------|
-| `supabase/functions/smart-market-maker/index.ts` | Add tight spread config, cleanup logic, deviation guard |
-| `supabase/functions/init-trading/index.ts` | Increase call frequency to 500ms if needed |
+| `src/components/trading/EarnPage.tsx` | Add ad states, placeholder function, UI states |
 
 ---
 
-## Configuration Summary
+## Ad Code Integration Point
 
-| Parameter | Current | New |
-|-----------|---------|-----|
-| Spread | 0.02% - 2% (dynamic) | 0.2% fixed |
-| Price Sync | 60s | 500ms |
-| Order Cleanup Trigger | 50% of spread | 0.2% price drift |
-| Max Deviation | 10% (price validation) | 0.3% (hard cap) |
+পরে আপনি যখন ad provider এর কোড দিবেন, শুধু এই একটা জায়গায় বসাতে হবে:
 
----
-
-## Data Flow
-
-```text
-┌─────────────────────────────────────────────────────────────┐
-│              EVERY 500ms: PRICE SYNC TICK                   │
-└─────────────────────────────┬───────────────────────────────┘
-                              │
-                              ▼
-               ┌──────────────────────────────┐
-               │ 1. Fetch current market price │
-               │ 2. Check if stale (>2s old)   │
-               └──────────────┬───────────────┘
-                              │
-         ┌────────────────────┼────────────────────┐
-         ▼                    ▼                    ▼
-┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
-│ STALE PRICE     │  │ PRICE DRIFTED   │  │ PRICE STABLE    │
-│ Skip this tick  │  │ >0.2% from orders│ │ <0.2% drift     │
-│                 │  │ → CLEANUP & REPLACE│ │ → Do nothing  │
-└─────────────────┘  └────────┬────────┘  └─────────────────┘
-                              │
-                              ▼
-               ┌──────────────────────────────┐
-               │ 3. Place new tight orders:   │
-               │    BID = Price × 0.999       │
-               │    ASK = Price × 1.001       │
-               └──────────────────────────────┘
-                              │
-                              ▼
-               ┌──────────────────────────────┐
-               │ 4. Deviation Guard Check:    │
-               │    Block if gap > 0.3%       │
-               └──────────────────────────────┘
+```typescript
+// EarnPage.tsx - handleWatchAd function এ
+const handleWatchAd = async () => {
+  // ... validation checks
+  setIsShowingAd(true);
+  
+  // ╔════════════════════════════════════════╗
+  // ║   👇 YOUR AD CODE GOES HERE 👇         ║
+  // ╚════════════════════════════════════════╝
+  
+  // After ad completes, call:
+  // handleAdReturned();
+};
 ```
 
 ---
 
 ## Benefits
 
-| Feature | Benefit |
-|---------|---------|
-| 500ms sync | Near real-time price tracking |
-| 0.2% spread | Competitive, professional trading |
-| Auto cleanup | No stale orders cluttering book |
-| 0.3% hard cap | Prevents price gapping/manipulation |
-
+| Feature | Description |
+|---------|-------------|
+| Plug-and-play | Ad কোড বসালেই কাজ করবে |
+| 15s verification | Ad থেকে ফেরার পর timer শুরু |
+| Error handling | Ad fail হলে retry করতে পারবে |
+| Clean separation | Ad logic আলাদা, timer logic আলাদা |
