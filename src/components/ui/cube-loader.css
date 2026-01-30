@@ -1,6 +1,6 @@
 .cube-loader-container {
   --uib-size: 45px;
-  --uib-speed: 0.9s;
+  --uib-speed: 1.75s;
   display: flex;
   align-items: flex-end;
   padding-bottom: 20%;
