@@ -6,20 +6,96 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// ============== STABILITY + TRADE EXECUTION CONFIG ==============
+// ============== DYNAMIC CHART PATTERN CONFIG ==============
 const CONFIG = {
-  // Spread and price limits
-  HARD_SPREAD_CAP: 0.003,        // ±0.3% from current price for limit orders
-  AGGRESSIVE_CROSS: 0.001,       // 0.1% crossing spread for takers
+  // Price movement ranges (more volatile = harder patterns)
+  MICRO_VOLATILITY: 0.002,       // ±0.2% micro noise per order
+  TREND_VOLATILITY: 0.008,       // ±0.8% trend-based movement
+  BREAKOUT_CHANCE: 0.05,         // 5% chance of breakout move
+  BREAKOUT_MAGNITUDE: 0.025,     // 2.5% breakout move
   
-  // Trade frequencies
-  LIMIT_ORDER_CHANCE: 0.15,      // 15% chance for limit orders (liquidity)
-  AGGRESSIVE_TRADE_CHANCE: 0.08, // 8% chance for spread-crossing trades (execution)
+  // Spread and execution
+  HARD_SPREAD_CAP: 0.006,        // ±0.6% from current price for limit orders (wider)
+  AGGRESSIVE_CROSS: 0.002,       // 0.2% crossing spread for takers
   
-  // Minimum order sizes
-  MIN_ORDER_USD: 50,
-  MAX_ORDER_USD: 500,
+  // Trade frequencies - MORE ACTIVE
+  LIMIT_ORDER_CHANCE: 0.25,      // 25% chance for limit orders
+  AGGRESSIVE_TRADE_CHANCE: 0.15, // 15% chance for spread-crossing trades
+  TREND_TRADE_CHANCE: 0.10,      // 10% chance for trend-following trades
+  
+  // Order sizes (varied for OHLC formation)
+  MIN_ORDER_USD: 30,
+  AVG_ORDER_USD: 150,
+  MAX_ORDER_USD: 800,
+  WHALE_ORDER_USD: 2000,
+  WHALE_CHANCE: 0.03,            // 3% chance of whale order
+  
+  // OHLC Pattern generation
+  WICK_CHANCE: 0.40,             // 40% chance to create wicks (high/low extremes)
+  REVERSAL_CHANCE: 0.15,         // 15% chance of reversal pattern
 };
+
+// ============== CHART PATTERN TYPES ==============
+type PatternType = 'range' | 'uptrend' | 'downtrend' | 'breakout_up' | 'breakout_down' | 'reversal' | 'consolidation';
+
+class PatternGenerator {
+  private patternState: Map<string, { pattern: PatternType; duration: number; startPrice: number }> = new Map();
+  
+  getOrCreatePattern(tokenId: string, currentPrice: number): PatternType {
+    const existing = this.patternState.get(tokenId);
+    
+    // Check if pattern should change
+    if (!existing || existing.duration <= 0 || Math.random() < 0.05) {
+      const pattern = this.selectNewPattern();
+      const duration = 5 + Math.floor(Math.random() * 15); // 5-20 cycles
+      this.patternState.set(tokenId, { pattern, duration, startPrice: currentPrice });
+      return pattern;
+    }
+    
+    // Decrement duration
+    existing.duration--;
+    return existing.pattern;
+  }
+  
+  private selectNewPattern(): PatternType {
+    const roll = Math.random();
+    if (roll < 0.25) return 'range';           // 25% - sideways
+    if (roll < 0.45) return 'uptrend';         // 20% - bullish
+    if (roll < 0.65) return 'downtrend';       // 20% - bearish
+    if (roll < 0.75) return 'breakout_up';     // 10% - bullish breakout
+    if (roll < 0.85) return 'breakout_down';   // 10% - bearish breakout
+    if (roll < 0.95) return 'reversal';        // 10% - reversal pattern
+    return 'consolidation';                     // 5% - tight range
+  }
+  
+  // Get directional bias based on pattern
+  getBias(pattern: PatternType): number {
+    switch (pattern) {
+      case 'uptrend': return 0.65;           // 65% buy bias
+      case 'downtrend': return 0.35;         // 35% buy bias (65% sell)
+      case 'breakout_up': return 0.80;       // Strong buy
+      case 'breakout_down': return 0.20;     // Strong sell
+      case 'reversal': return Math.random(); // Random - will create reversal candle
+      case 'consolidation': return 0.50;     // Neutral
+      case 'range': 
+      default: return 0.50;                  // Neutral
+    }
+  }
+  
+  // Get volatility multiplier based on pattern
+  getVolatility(pattern: PatternType): number {
+    switch (pattern) {
+      case 'breakout_up':
+      case 'breakout_down': return 2.5;      // High volatility
+      case 'reversal': return 1.8;           // Medium-high
+      case 'uptrend':
+      case 'downtrend': return 1.2;          // Normal
+      case 'consolidation': return 0.5;      // Low
+      case 'range':
+      default: return 1.0;                   // Normal
+    }
+  }
+}
 
 // ============== ADAPTIVE TICK SIZE ==============
 function getAdaptiveTickSize(price: number): number {
@@ -35,15 +111,89 @@ function roundToTick(price: number, tickSize: number): number {
   return Math.round(price / tickSize) * tickSize;
 }
 
-// Human-like bot names
-const BOT_NAMES = [
-  'alex_trades', 'moonboy420', 'crypto_king', 'jessica_eth', 'whale_hunter',
-  'diamond_hands', 'lambo_soon', 'degen_master', 'btc_maxi', 'eth_believer',
-  'pump_master', 'hodl_gang', 'ape_strong', 'to_the_moon', 'buy_dip',
-  'rekt_again', 'paper_hands', 'fomo_buyer', 'chad_trader', 'wojak_sad'
+// Human-like bot names with personalities
+const BOT_PROFILES = [
+  { name: 'alex_trades', style: 'aggressive', buyBias: 0.6 },
+  { name: 'moonboy420', style: 'fomo', buyBias: 0.75 },
+  { name: 'crypto_king', style: 'whale', buyBias: 0.55 },
+  { name: 'jessica_eth', style: 'swing', buyBias: 0.5 },
+  { name: 'whale_hunter', style: 'whale', buyBias: 0.45 },
+  { name: 'diamond_hands', style: 'holder', buyBias: 0.7 },
+  { name: 'lambo_soon', style: 'fomo', buyBias: 0.8 },
+  { name: 'degen_master', style: 'aggressive', buyBias: 0.5 },
+  { name: 'btc_maxi', style: 'conservative', buyBias: 0.6 },
+  { name: 'eth_believer', style: 'holder', buyBias: 0.65 },
+  { name: 'pump_master', style: 'aggressive', buyBias: 0.7 },
+  { name: 'hodl_gang', style: 'holder', buyBias: 0.65 },
+  { name: 'ape_strong', style: 'fomo', buyBias: 0.75 },
+  { name: 'to_the_moon', style: 'fomo', buyBias: 0.8 },
+  { name: 'buy_dip', style: 'value', buyBias: 0.55 },
+  { name: 'rekt_again', style: 'panic', buyBias: 0.3 },
+  { name: 'paper_hands', style: 'panic', buyBias: 0.25 },
+  { name: 'fomo_buyer', style: 'fomo', buyBias: 0.7 },
+  { name: 'chad_trader', style: 'aggressive', buyBias: 0.55 },
+  { name: 'wojak_sad', style: 'panic', buyBias: 0.35 },
 ];
 
+// ============== ORDER GENERATION FOR OHLC PATTERNS ==============
+function generateOrdersForPattern(
+  pattern: PatternType,
+  currentPrice: number,
+  tickSize: number,
+  patternGen: PatternGenerator
+): { side: 'buy' | 'sell'; priceOffset: number; sizeMultiplier: number }[] {
+  const orders: { side: 'buy' | 'sell'; priceOffset: number; sizeMultiplier: number }[] = [];
+  const bias = patternGen.getBias(pattern);
+  const volatility = patternGen.getVolatility(pattern);
+  
+  // Generate 2-6 orders per cycle for realistic OHLC
+  const orderCount = 2 + Math.floor(Math.random() * 5);
+  
+  for (let i = 0; i < orderCount; i++) {
+    const isBuy = Math.random() < bias;
+    const side: 'buy' | 'sell' = isBuy ? 'buy' : 'sell';
+    
+    // Calculate price offset based on volatility
+    let priceOffset = (Math.random() - 0.5) * CONFIG.MICRO_VOLATILITY * volatility;
+    
+    // Add trend component
+    if (pattern === 'uptrend' || pattern === 'breakout_up') {
+      priceOffset += Math.random() * CONFIG.TREND_VOLATILITY * volatility * (isBuy ? 1 : 0.3);
+    } else if (pattern === 'downtrend' || pattern === 'breakout_down') {
+      priceOffset -= Math.random() * CONFIG.TREND_VOLATILITY * volatility * (isBuy ? 0.3 : 1);
+    }
+    
+    // Occasional wick creation (extreme price points)
+    if (Math.random() < CONFIG.WICK_CHANCE) {
+      const wickDirection = Math.random() < 0.5 ? 1 : -1;
+      priceOffset += wickDirection * Math.random() * CONFIG.HARD_SPREAD_CAP * volatility;
+    }
+    
+    // Size multiplier for varied order sizes
+    let sizeMultiplier = 0.5 + Math.random() * 1.5;
+    if (Math.random() < CONFIG.WHALE_CHANCE) {
+      sizeMultiplier = 3 + Math.random() * 5; // Whale order
+    }
+    
+    orders.push({ side, priceOffset, sizeMultiplier });
+  }
+  
+  // For reversal patterns, add opposing direction orders at the end
+  if (pattern === 'reversal' && Math.random() < CONFIG.REVERSAL_CHANCE * 3) {
+    const reversalSide: 'buy' | 'sell' = bias > 0.5 ? 'sell' : 'buy';
+    orders.push({
+      side: reversalSide,
+      priceOffset: (reversalSide === 'buy' ? -1 : 1) * CONFIG.TREND_VOLATILITY * 2,
+      sizeMultiplier: 2 + Math.random() * 3,
+    });
+  }
+  
+  return orders;
+}
+
 // ============== MAIN HANDLER ==============
+const patternGenerator = new PatternGenerator();
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -55,7 +205,7 @@ serve(async (req) => {
   );
 
   try {
-    console.log('[AI Traders] Starting trading cycle...');
+    console.log('[AI Traders] Starting dynamic trading cycle...');
 
     // Get ALL listed tokens
     const { data: tokens } = await supabaseClient
@@ -81,13 +231,12 @@ serve(async (req) => {
     let botUsers = existingBots || [];
     
     // Create bots if needed
-    const targetBots = 20;
-    if (botUsers.length < targetBots) {
+    if (botUsers.length < 20) {
       const botsToCreate = [];
-      for (let i = botUsers.length; i < targetBots; i++) {
-        const nameIndex = i % BOT_NAMES.length;
+      for (let i = botUsers.length; i < 20; i++) {
+        const profile = BOT_PROFILES[i % BOT_PROFILES.length];
         botsToCreate.push({
-          wallet_address: `bot-${BOT_NAMES[nameIndex]}`,
+          wallet_address: `bot-${profile.name}`,
           balance: 500000,
         });
       }
@@ -112,22 +261,29 @@ serve(async (req) => {
     console.log(`[AI Traders] ${botUsers.length} bots ready`);
 
     let totalOrdersCreated = 0;
-    let totalTradesExecuted = 0;
+    let totalAggressiveTrades = 0;
 
     for (const token of tokens) {
       const currentPrice = parseFloat(String(token.current_price || 0.0001));
       if (currentPrice <= 0) continue;
 
       const tickSize = getAdaptiveTickSize(currentPrice);
+      
+      // Get current pattern for this token
+      const pattern = patternGenerator.getOrCreatePattern(token.id, currentPrice);
+      const patternBias = patternGenerator.getBias(pattern);
+      const patternVolatility = patternGenerator.getVolatility(pattern);
+      
+      console.log(`[AI Traders] ${token.symbol}: Pattern=${pattern}, Bias=${patternBias.toFixed(2)}, Vol=${patternVolatility.toFixed(1)}x`);
 
-      // Clean old stale orders (older than 3 minutes)
+      // Clean old stale orders (older than 2 minutes)
       await supabaseClient
         .from('orders')
         .delete()
         .eq('token_id', token.id)
         .eq('is_bot', true)
         .eq('status', 'open')
-        .lt('created_at', new Date(Date.now() - 3 * 60 * 1000).toISOString());
+        .lt('created_at', new Date(Date.now() - 2 * 60 * 1000).toISOString());
 
       // Get current orderbook state
       const [buyRes, sellRes] = await Promise.all([
@@ -152,92 +308,98 @@ serve(async (req) => {
       const buyOrders = buyRes.data || [];
       const sellOrders = sellRes.data || [];
       
-      const bestBid = buyOrders.length > 0 ? parseFloat(String(buyOrders[0].price)) : currentPrice * 0.999;
-      const bestAsk = sellOrders.length > 0 ? parseFloat(String(sellOrders[0].price)) : currentPrice * 1.001;
+      const bestBid = buyOrders.length > 0 ? parseFloat(String(buyOrders[0].price)) : currentPrice * 0.998;
+      const bestAsk = sellOrders.length > 0 ? parseFloat(String(sellOrders[0].price)) : currentPrice * 1.002;
 
       const newOrders: any[] = [];
-      const matchedTrades: any[] = [];
-
-      // Each bot decides what to do
-      for (let botIdx = 0; botIdx < botUsers.length; botIdx++) {
-        const bot = botUsers[botIdx];
-        const roll = Math.random();
+      
+      // Generate pattern-based orders
+      const patternOrders = generateOrdersForPattern(pattern, currentPrice, tickSize, patternGenerator);
+      
+      for (const orderSpec of patternOrders) {
+        const botIndex = Math.floor(Math.random() * botUsers.length);
+        const bot = botUsers[botIndex];
         
-        // ===== AGGRESSIVE TAKER: Cross the spread to execute trade =====
-        if (roll < CONFIG.AGGRESSIVE_TRADE_CHANCE) {
-          const side: 'buy' | 'sell' = Math.random() < 0.5 ? 'buy' : 'sell';
-          const usdSize = CONFIG.MIN_ORDER_USD + Math.random() * (CONFIG.MAX_ORDER_USD - CONFIG.MIN_ORDER_USD);
+        const basePrice = currentPrice * (1 + orderSpec.priceOffset);
+        const usdSize = (CONFIG.MIN_ORDER_USD + Math.random() * (CONFIG.MAX_ORDER_USD - CONFIG.MIN_ORDER_USD)) * orderSpec.sizeMultiplier;
+        
+        // Cap USD size
+        const cappedUsd = Math.min(usdSize, CONFIG.WHALE_ORDER_USD);
+        
+        // For aggressive trades, cross the spread
+        const isAggressive = Math.random() < CONFIG.AGGRESSIVE_TRADE_CHANCE;
+        
+        let price: number;
+        if (isAggressive && orderSpec.side === 'buy' && sellOrders.length > 0) {
+          // Cross the ask
+          const targetPrice = parseFloat(String(sellOrders[0].price));
+          price = roundToTick(targetPrice * (1 + CONFIG.AGGRESSIVE_CROSS), tickSize);
+          totalAggressiveTrades++;
+        } else if (isAggressive && orderSpec.side === 'sell' && buyOrders.length > 0) {
+          // Cross the bid
+          const targetPrice = parseFloat(String(buyOrders[0].price));
+          price = roundToTick(targetPrice * (1 - CONFIG.AGGRESSIVE_CROSS), tickSize);
+          totalAggressiveTrades++;
+        } else {
+          // Limit order within spread cap
+          const maxOffset = currentPrice * CONFIG.HARD_SPREAD_CAP;
+          const offset = Math.abs(basePrice - currentPrice);
           
-          if (side === 'buy' && sellOrders.length > 0) {
-            // Buy: cross the ask (pay slightly MORE than best ask)
-            const targetAsk = sellOrders[0];
-            const targetPrice = parseFloat(String(targetAsk.price));
-            const crossPrice = roundToTick(targetPrice * (1 + CONFIG.AGGRESSIVE_CROSS), tickSize);
-            const amount = usdSize / crossPrice;
-            
-            // Place aggressive buy order that WILL match with the sell
-            newOrders.push({
-              user_id: bot.id,
-              token_id: token.id,
-              order_type: 'limit',
-              side: 'buy',
-              price: crossPrice,
-              amount,
-              filled_amount: 0,
-              is_bot: true,
-              status: 'open',
-            });
-            
-            matchedTrades.push({ type: 'aggressive_buy', price: crossPrice });
-          } else if (side === 'sell' && buyOrders.length > 0) {
-            // Sell: cross the bid (accept slightly LESS than best bid)
-            const targetBid = buyOrders[0];
-            const targetPrice = parseFloat(String(targetBid.price));
-            const crossPrice = roundToTick(targetPrice * (1 - CONFIG.AGGRESSIVE_CROSS), tickSize);
-            const amount = usdSize / crossPrice;
-            
-            // Place aggressive sell order that WILL match with the buy
-            newOrders.push({
-              user_id: bot.id,
-              token_id: token.id,
-              order_type: 'limit',
-              side: 'sell',
-              price: crossPrice,
-              amount,
-              filled_amount: 0,
-              is_bot: true,
-              status: 'open',
-            });
-            
-            matchedTrades.push({ type: 'aggressive_sell', price: crossPrice });
+          if (offset > maxOffset) {
+            price = orderSpec.side === 'buy'
+              ? roundToTick(currentPrice - Math.random() * maxOffset, tickSize)
+              : roundToTick(currentPrice + Math.random() * maxOffset, tickSize);
+          } else {
+            price = roundToTick(basePrice, tickSize);
           }
         }
-        // ===== PASSIVE MAKER: Add liquidity within spread =====
-        else if (roll < CONFIG.AGGRESSIVE_TRADE_CHANCE + CONFIG.LIMIT_ORDER_CHANCE) {
-          const side: 'buy' | 'sell' = Math.random() < 0.5 ? 'buy' : 'sell';
-          const maxOffset = currentPrice * CONFIG.HARD_SPREAD_CAP;
-          const offset = Math.random() * maxOffset * 0.8;
-          
-          const price = side === 'buy'
-            ? roundToTick(currentPrice - offset, tickSize)
-            : roundToTick(currentPrice + offset, tickSize);
-          
-          const usdSize = CONFIG.MIN_ORDER_USD + Math.random() * (CONFIG.MAX_ORDER_USD - CONFIG.MIN_ORDER_USD);
-          const amount = usdSize / price;
-          
-          newOrders.push({
-            user_id: bot.id,
-            token_id: token.id,
-            order_type: 'limit',
-            side,
-            price,
-            amount,
-            filled_amount: 0,
-            is_bot: true,
-            status: 'open',
-          });
-        }
-        // ===== IDLE: Do nothing this cycle =====
+        
+        // Ensure positive price
+        price = Math.max(tickSize, price);
+        const amount = cappedUsd / price;
+        
+        newOrders.push({
+          user_id: bot.id,
+          token_id: token.id,
+          order_type: 'limit',
+          side: orderSpec.side,
+          price,
+          amount,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        });
+      }
+      
+      // Add some random limit orders for book depth
+      const numRandomOrders = 3 + Math.floor(Math.random() * 5);
+      for (let i = 0; i < numRandomOrders; i++) {
+        const botIndex = Math.floor(Math.random() * botUsers.length);
+        const bot = botUsers[botIndex];
+        const botProfile = BOT_PROFILES.find(p => bot.wallet_address?.includes(p.name)) || BOT_PROFILES[0];
+        
+        const side: 'buy' | 'sell' = Math.random() < botProfile.buyBias ? 'buy' : 'sell';
+        const offsetRange = CONFIG.HARD_SPREAD_CAP * patternVolatility;
+        const offset = Math.random() * offsetRange * currentPrice;
+        
+        const price = side === 'buy'
+          ? roundToTick(currentPrice - offset, tickSize)
+          : roundToTick(currentPrice + offset, tickSize);
+        
+        const usdSize = CONFIG.MIN_ORDER_USD + Math.random() * (CONFIG.AVG_ORDER_USD - CONFIG.MIN_ORDER_USD);
+        const amount = usdSize / Math.max(tickSize, price);
+        
+        newOrders.push({
+          user_id: bot.id,
+          token_id: token.id,
+          order_type: 'limit',
+          side,
+          price: Math.max(tickSize, price),
+          amount,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        });
       }
 
       // Insert orders
@@ -245,21 +407,22 @@ serve(async (req) => {
         const { error } = await supabaseClient.from('orders').insert(newOrders);
         if (!error) {
           totalOrdersCreated += newOrders.length;
-          totalTradesExecuted += matchedTrades.length;
+        } else {
+          console.error(`[AI Traders] ${token.symbol} order insert error:`, error);
         }
       }
 
-      console.log(`[AI Traders] ${token.symbol}: ${newOrders.length} orders (${matchedTrades.length} aggressive)`);
+      console.log(`[AI Traders] ${token.symbol}: ${newOrders.length} orders created (${totalAggressiveTrades} aggressive)`);
     }
 
-    console.log(`[AI Traders] Cycle complete: ${totalOrdersCreated} orders, ${totalTradesExecuted} aggressive takers`);
+    console.log(`[AI Traders] Cycle complete: ${totalOrdersCreated} orders, ${totalAggressiveTrades} aggressive takers`);
 
     return new Response(JSON.stringify({ 
       success: true, 
       botsActive: botUsers.length,
       tokensProcessed: tokens.length,
       ordersCreated: totalOrdersCreated,
-      aggressiveTrades: totalTradesExecuted,
+      aggressiveTrades: totalAggressiveTrades,
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
