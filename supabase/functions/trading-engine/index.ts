@@ -78,7 +78,9 @@ class ProgressiveMatchingEngine {
     this.lastMatchPrice = currentPrice;
   }
   
-  // Progressive matching - fills through price levels gradually
+  // Progressive matching - simplified for correct limit order matching
+  // PRIMARY RULE: If buyPrice >= sellPrice, it's a VALID match
+  // Impact limits are for stats only - not for blocking limit order matches
   findMatches(): MatchResult[] {
     const matches: MatchResult[] = [];
     
@@ -90,13 +92,14 @@ class ProgressiveMatchingEngine {
       if (buyRemaining < CONFIG.MIN_MATCH_AMOUNT) continue;
       
       let remainingToBuy = buyRemaining;
-      let orderPriceImpact = 0;
       
-      // Progressive fill through price levels
+      // Match through price levels
       for (const sellOrder of sortedSells) {
         if (remainingToBuy < CONFIG.MIN_MATCH_AMOUNT) break;
         
-        // Price check - buyer must be willing to pay seller's price
+        // ====== PRIMARY CHECK ======
+        // This is THE ONLY condition for a valid limit order match:
+        // Buyer willing to pay >= Seller asking price
         if (buyOrder.price < sellOrder.price) continue;
         
         // No self-trading for real users
@@ -105,42 +108,10 @@ class ProgressiveMatchingEngine {
         const sellRemaining = this.getRemainingAmount(sellOrder);
         if (sellRemaining < CONFIG.MIN_MATCH_AMOUNT) continue;
         
-        // ====== PROGRESSIVE PRICE PROTECTION ======
-        
-        // Check if this fill would cause too large a price step
-        const priceStep = this.currentPrice > 0 
-          ? Math.abs(sellOrder.price - this.lastMatchPrice) / this.currentPrice 
-          : 0;
-        
-        if (priceStep > CONFIG.PRICE_STEP_LIMIT && matches.length > 0) {
-          // Skip this level - too big of a jump
-          console.log(`[Engine] Skipping price level ${sellOrder.price} - step too large (${(priceStep * 100).toFixed(2)}%)`);
-          continue;
-        }
-        
-        // Check cumulative impact
-        const potentialNewImpact = this.currentPrice > 0
-          ? Math.abs(sellOrder.price - this.currentPrice) / this.currentPrice
-          : 0;
-        
-        if (this.priceMovement + potentialNewImpact > CONFIG.MAX_CUMULATIVE_IMPACT) {
-          console.log(`[Engine] Cumulative impact limit reached (${(this.priceMovement * 100).toFixed(2)}%)`);
-          break; // Stop matching this order - cumulative limit reached
-        }
-        
-        // Check single order impact limit
-        const newOrderImpact = this.currentPrice > 0
-          ? Math.abs(sellOrder.price - this.currentPrice) / this.currentPrice
-          : 0;
-        
-        if (orderPriceImpact + newOrderImpact > CONFIG.MAX_SINGLE_ORDER_IMPACT) {
-          console.log(`[Engine] Single order impact limit for order ${buyOrder.id}`);
-          break; // This order has moved price enough
-        }
-        
         // ====== EXECUTE MATCH ======
+        // No impact blocking for limit orders - users agreed to these prices!
         const matchAmount = Math.min(remainingToBuy, sellRemaining);
-        const matchPrice = sellOrder.price; // Fill at the sell price (best for buyer)
+        const matchPrice = sellOrder.price; // Best execution: fill at seller's price
         
         matches.push({
           trade: {
@@ -160,11 +131,13 @@ class ProgressiveMatchingEngine {
         this.fillState.set(buyOrder.id, (this.fillState.get(buyOrder.id) || 0) + matchAmount);
         this.fillState.set(sellOrder.id, (this.fillState.get(sellOrder.id) || 0) + matchAmount);
         remainingToBuy -= matchAmount;
-        
-        // Update price movement tracking
-        orderPriceImpact += newOrderImpact;
-        this.priceMovement = Math.max(this.priceMovement, potentialNewImpact);
         this.lastMatchPrice = matchPrice;
+        
+        // Track price movement for stats only (not for blocking)
+        if (this.currentPrice > 0) {
+          const impact = Math.abs(matchPrice - this.currentPrice) / this.currentPrice;
+          this.priceMovement = Math.max(this.priceMovement, impact);
+        }
       }
     }
     
