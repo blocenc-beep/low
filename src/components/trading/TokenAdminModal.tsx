@@ -265,7 +265,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
     setLoading(true);
     loadData();
     
-    // Real-time for orders only
+    // Real-time for orders - update bot stats and activity
     const ordersChannel = supabase
       .channel(`admin-orders-${token.id}`)
       .on('postgres_changes', {
@@ -285,11 +285,37 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
             user_id: order.user_id,
             status: order.status || 'open'
           }, ...prev].slice(0, 20));
+          
+          // Update order book distribution in real-time
+          setOrderBookDistribution(prev => ({
+            ...prev,
+            openBuyOrders: order.side === 'buy' ? prev.openBuyOrders + 1 : prev.openBuyOrders,
+            openSellOrders: order.side === 'sell' ? prev.openSellOrders + 1 : prev.openSellOrders,
+          }));
+        }
+      })
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'orders',
+        filter: `token_id=eq.${token.id}`,
+      }, (payload) => {
+        const order = payload.new as any;
+        const oldOrder = payload.old as any;
+        // If order was filled/cancelled, update distribution
+        if (order && oldOrder && order.status !== oldOrder.status && VIRTUAL_BOT_IDS.includes(order.user_id)) {
+          if (order.status === 'filled' || order.status === 'cancelled') {
+            setOrderBookDistribution(prev => ({
+              ...prev,
+              openBuyOrders: order.side === 'buy' ? Math.max(0, prev.openBuyOrders - 1) : prev.openBuyOrders,
+              openSellOrders: order.side === 'sell' ? Math.max(0, prev.openSellOrders - 1) : prev.openSellOrders,
+            }));
+          }
         }
       })
       .subscribe();
     
-    // Real-time for token price
+    // Real-time for token price - updates Token Value instantly
     const tokenChannel = supabase
       .channel(`admin-token-${token.id}`)
       .on('postgres_changes', {
@@ -302,7 +328,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
       })
       .subscribe();
     
-    // Real-time for pool
+    // Real-time for pool - updates USD Balance instantly
     const poolChannel = supabase
       .channel(`admin-pool-${token.id}`)
       .on('postgres_changes', {
@@ -315,10 +341,55 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
       })
       .subscribe();
     
+    // Real-time for trades - updates Real User Trading P/L
+    const tradesChannel = supabase
+      .channel(`admin-trades-${token.id}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'trades',
+        filter: `token_id=eq.${token.id}`,
+      }, (payload) => {
+        const trade = payload.new as any;
+        if (!trade) return;
+        
+        const buyerIsBot = VIRTUAL_BOT_IDS.includes(trade.buyer_id);
+        const sellerIsBot = VIRTUAL_BOT_IDS.includes(trade.seller_id);
+        const total = parseFloat(String(trade.total || 0));
+        
+        // Only count trades between bots and real users
+        if (buyerIsBot !== sellerIsBot) {
+          setRealUserBotStats(prev => ({
+            botSoldToUsers: sellerIsBot ? prev.botSoldToUsers + total : prev.botSoldToUsers,
+            botBoughtFromUsers: buyerIsBot ? prev.botBoughtFromUsers + total : prev.botBoughtFromUsers,
+            tradesWithUsers: prev.tradesWithUsers + 1,
+          }));
+        }
+      })
+      .subscribe();
+    
+    // Real-time for user balance
+    const profileChannel = supabase
+      .channel(`admin-profile-balance`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'profiles',
+      }, async (payload) => {
+        // Check if this is the current user
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user && payload.new && (payload.new as any).id === user.id) {
+          setUserBalance(parseFloat(String((payload.new as any).balance || 0)));
+        }
+      })
+      .subscribe();
+    
     return () => {
       ordersChannel.unsubscribe();
       tokenChannel.unsubscribe();
       poolChannel.unsubscribe();
+      tradesChannel.unsubscribe();
+      profileChannel.unsubscribe();
     };
   }, [open, token?.id, loadData]);
 
