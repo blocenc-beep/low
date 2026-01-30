@@ -38,6 +38,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [activeBanner, setActiveBanner] = useState(0);
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [hasNewTokens, setHasNewTokens] = useState(false);
 
   // More features list - Coming Soon items
   const moreFeatures = [
@@ -155,6 +156,13 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         changes[token.id] = parseFloat(String(token.price_change_24h || 0));
       });
       setPriceChanges(changes);
+      
+      // Check for new tokens (created within last 24 hours)
+      const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const newTokensExist = data.some(token => 
+        token.created_at && new Date(token.created_at) > oneDayAgo
+      );
+      setHasNewTokens(newTokensExist);
     }
     setIsLoading(false);
   };
@@ -192,7 +200,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     { id: "rewards", label: "Rewards", icon: Gift, color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
     { id: "lottery", label: "Lottery", icon: Ticket, color: "text-purple-400", bgColor: "bg-purple-400/20", hot: true },
     { id: "invite", label: "Invite", icon: Users, color: "text-purple-400", bgColor: "bg-purple-400/20" },
-    { id: "launchpad", label: "Launchpad", icon: Rocket, color: "text-red-400", bgColor: "bg-red-400/20", badge: "NEW" },
+    { id: "launchpad", label: "Launchpad", icon: Rocket, color: "text-red-400", bgColor: "bg-red-400/20", badge: hasNewTokens ? "NEW" : undefined },
     { id: "more", label: "More", icon: LayoutGrid, color: "text-muted-foreground", bgColor: "bg-muted/30" },
   ];
 
