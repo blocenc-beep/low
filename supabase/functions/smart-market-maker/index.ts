@@ -175,14 +175,14 @@ const SPREAD_CONFIG = {
   HALF_SPREAD_PERCENT: 0.001,
   TOTAL_SPREAD_PERCENT: 0.002,
   PRICE_DRIFT_THRESHOLD: 0.002,
-  MAX_GAP_PERCENT: 0.003,
+  MAX_GAP_PERCENT: 0.001, // 0.1% max gap between orders (dense ladder)
   TICK_SIZE: 0.01,
-  LEVELS_PER_SIDE: 10,
-  LEVEL_INCREMENT_PERCENT: 0.0002,
+  LEVELS_PER_SIDE: 15, // More levels for denser book
+  LEVEL_INCREMENT_PERCENT: 0.0001, // 0.01% between each level
   
-  // STRICT MINIMUM ORDER SIZE - No micro orders
-  MIN_ORDER_USD: 200,
-  MAX_ORDER_PERCENT_OF_POOL: 0.15, // Max 15% of pool per order
+  // LOWERED MINIMUM ORDER SIZE - Denser orderbook
+  MIN_ORDER_USD: 50, // Was 200, now 50 for more orders
+  MAX_ORDER_PERCENT_OF_POOL: 0.10, // Max 10% of pool per order (smaller chunks)
   VOLATILITY_WINDOW_MS: 60_000,
   SAFETY_SPREAD_LIMIT: 0.02,
 };
@@ -205,7 +205,7 @@ function gaussianRandom(mean = 0, stdDev = 1): number {
 
 // ============== STRICT POOL-VALIDATED ORDER SIZER ==============
 class PoolValidatedOrderSizer {
-  static readonly ROUND_NUMBERS = [200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 5000];
+  static readonly ROUND_NUMBERS = [50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000];
   
   /**
    * CRITICAL: Generate order size that is STRICTLY validated against pool
