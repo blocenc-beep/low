@@ -461,21 +461,42 @@ class PoolValidatedOrderBook {
           continue;
         }
         
-        // Calculate price
-        const priceOffset = BalancedTradingBehavior.calculatePriceOffset(bot, side, currentPrice, spread);
-        const basePrice = side === 'buy' ? bestBid : bestAsk;
-        const orderPrice = roundToTick(basePrice + priceOffset, tickSize);
+        // ============== MARKET-CROSSING ORDERS FOR TRADES ==============
+        // Aggressive bots place orders that cross the spread to execute trades
+        const isAggressive = bot.tradingStyle === 'aggressive' || bot.name === 'FOMO Buyer' || bot.name === 'Scalper';
+        const shouldCrossMarket = isAggressive && Math.random() < 0.5; // 50% chance for aggressive bots
         
-        // Add depth for some orders
-        const depthMultiplier = 1 + Math.random() * bot.riskTolerance;
-        const finalPrice = side === 'buy' ?
-          roundToTick(orderPrice - spread * i * depthMultiplier * 0.5, tickSize) :
-          roundToTick(orderPrice + spread * i * depthMultiplier * 0.5, tickSize);
+        let finalPrice: number;
+        
+        if (shouldCrossMarket) {
+          // MARKET-CROSSING: Buy at ask, Sell at bid to guarantee execution
+          if (side === 'buy') {
+            // Buy slightly above current price to match with sells
+            const crossOffset = currentPrice * (0.001 + Math.random() * 0.003); // 0.1-0.4% above
+            finalPrice = roundToTick(currentPrice + crossOffset, tickSize);
+          } else {
+            // Sell slightly below current price to match with buys
+            const crossOffset = currentPrice * (0.001 + Math.random() * 0.003); // 0.1-0.4% below
+            finalPrice = roundToTick(currentPrice - crossOffset, tickSize);
+          }
+          console.log(`[MM] ${bot.name} placing MARKET-CROSSING ${side} at $${finalPrice.toFixed(4)}`);
+        } else {
+          // Regular limit order with spread
+          const priceOffset = BalancedTradingBehavior.calculatePriceOffset(bot, side, currentPrice, spread);
+          const basePrice = side === 'buy' ? bestBid : bestAsk;
+          const orderPrice = roundToTick(basePrice + priceOffset, tickSize);
+          
+          // Add depth for some orders
+          const depthMultiplier = 1 + Math.random() * bot.riskTolerance;
+          finalPrice = side === 'buy' ?
+            roundToTick(orderPrice - spread * i * depthMultiplier * 0.5, tickSize) :
+            roundToTick(orderPrice + spread * i * depthMultiplier * 0.5, tickSize);
+        }
         
         const order = {
           user_id: bot.id,
           side,
-          order_type: 'limit',
+          order_type: shouldCrossMarket ? 'market' : 'limit',
           price: finalPrice,
           amount: orderResult.tokenAmount,
           filled_amount: 0,
