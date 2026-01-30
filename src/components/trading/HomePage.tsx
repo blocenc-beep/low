@@ -391,44 +391,54 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             })}
           </div>
 
-          {/* Horizontal Token Cards - Enhanced depth */}
-          <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-3">
-            {isLoading ? (
-              [1, 2, 3].map(i => (
-                <div key={i} className="min-w-[130px] bg-card rounded-xl p-3 animate-pulse border border-border shadow-sm">
-                  <div className="h-4 bg-muted rounded w-12 mb-2" />
-                  <div className="h-5 bg-muted rounded w-16 mb-1" />
-                  <div className="h-3 bg-muted rounded w-10" />
-                </div>
-              ))
-            ) : (
-              filteredTokens.slice(0, 4).map((token) => {
-                const price = parseFloat(token.current_price || token.market_price || 0);
-                const change = parseFloat(token.price_change_24h || 0);
-                const isPositive = change >= 0;
+          {/* Horizontal Token Cards - Swipeable */}
+          <div className="relative">
+            <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-3 snap-x snap-mandatory">
+              {isLoading ? (
+                [1, 2, 3].map(i => (
+                  <div key={i} className="min-w-[130px] flex-shrink-0 bg-card rounded-xl p-3 animate-pulse border border-border shadow-sm snap-start">
+                    <div className="h-4 bg-muted rounded w-12 mb-2" />
+                    <div className="h-5 bg-muted rounded w-16 mb-1" />
+                    <div className="h-3 bg-muted rounded w-10" />
+                  </div>
+                ))
+              ) : (
+                filteredTokens.map((token) => {
+                  const price = parseFloat(token.current_price || token.market_price || 0);
+                  const change = parseFloat(token.price_change_24h || 0);
+                  const isPositive = change >= 0;
 
-                return (
-                  <button 
-                    key={token.id}
-                    onClick={() => handleTradeClick(token)}
-                    className="min-w-[130px] bg-gradient-to-br from-card to-card/80 rounded-xl p-3 border border-border/60 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all duration-200 group"
-                  >
-                    <div className="flex items-center gap-2 mb-2">
-                      <div className={`w-7 h-7 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-xs font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm`}>
-                        {token.symbol.slice(0, 2)}
+                  return (
+                    <button 
+                      key={token.id}
+                      onClick={() => handleTradeClick(token)}
+                      className="min-w-[130px] flex-shrink-0 bg-gradient-to-br from-card to-card/80 rounded-xl p-3 border border-border/60 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all duration-200 group snap-start"
+                    >
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className={`w-7 h-7 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-xs font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm`}>
+                          {token.symbol.slice(0, 2)}
+                        </div>
+                        <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{token.symbol}</span>
                       </div>
-                      <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{token.symbol}</span>
-                    </div>
-                    <div className="text-base font-bold text-foreground">
-                      ${formatPrice(price)}
-                    </div>
-                    <div className={`text-xs flex items-center gap-0.5 ${isPositive ? "text-success" : "text-danger"}`}>
-                      {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                      {isPositive ? "+" : ""}{change.toFixed(2)}%
-                    </div>
-                  </button>
-                );
-              })
+                      <div className="text-base font-bold text-foreground tabular-nums">
+                        ${formatPrice(price)}
+                      </div>
+                      <div className={`text-xs flex items-center gap-0.5 tabular-nums ${isPositive ? "text-success" : "text-danger"}`}>
+                        {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                        {isPositive ? "+" : ""}{change.toFixed(2)}%
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+            {/* Scroll indicator dots */}
+            {!isLoading && filteredTokens.length > 3 && (
+              <div className="flex justify-center gap-1 mt-2">
+                <div className="w-6 h-1 bg-primary/60 rounded-full" />
+                <div className="w-1.5 h-1 bg-muted-foreground/30 rounded-full" />
+                <div className="w-1.5 h-1 bg-muted-foreground/30 rounded-full" />
+              </div>
             )}
           </div>
 
