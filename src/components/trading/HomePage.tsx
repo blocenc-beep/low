@@ -211,9 +211,11 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         <div className="flex items-center justify-between px-4 py-3">
           <button 
             onClick={() => setShowProfileModal(true)}
-            className="w-9 h-9 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/30 flex items-center justify-center shadow-sm hover:shadow-md hover:border-primary/50 transition-all"
+            className="group relative w-10 h-10 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 flex items-center justify-center hover:bg-card hover:border-border hover:shadow-lg hover:shadow-black/10 transition-all duration-200"
           >
-            <User className="w-4 h-4 text-primary" />
+            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary/30 to-primary/50 border border-primary/40 flex items-center justify-center group-hover:scale-105 transition-transform">
+              <User className="w-3.5 h-3.5 text-primary" />
+            </div>
           </button>
           
           <div className="flex-1 mx-3">
