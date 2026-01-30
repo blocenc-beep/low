@@ -764,6 +764,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     {/* Invite Sheet */}
     <Sheet open={showInviteSheet} onOpenChange={setShowInviteSheet}>
       <SheetContent side="bottom" className="h-auto max-h-[85vh] rounded-t-[2.5rem] px-0 pt-0 pb-8 bg-background border-t border-border/30">
+        <SheetTitle className="sr-only">Invite Friends</SheetTitle>
         {/* Handle bar */}
         <div className="flex justify-center pt-4 pb-2">
           <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30" />

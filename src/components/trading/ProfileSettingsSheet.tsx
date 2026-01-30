@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/formatNumber";
 import { 
@@ -83,6 +83,7 @@ export const ProfileSettingsSheet = ({
         side="bottom" 
         className="h-[92vh] rounded-t-[2.5rem] px-0 pt-0 pb-10 bg-background border-t border-border/30 overflow-y-auto"
       >
+        <SheetTitle className="sr-only">Profile Settings</SheetTitle>
         {/* Handle bar */}
         <div className="flex justify-center pt-4 pb-2 sticky top-0 bg-background/95 backdrop-blur-xl z-10">
           <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30" />
