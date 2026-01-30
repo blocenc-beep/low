@@ -6,107 +6,56 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// ============== TRADER PERSONALITIES ==============
+// ============== STABILITY CONFIG ==============
+// AI Traders should NOT move price significantly - they add liquidity only
+const STABILITY_CONFIG = {
+  // Maximum price impact from AI trader orders
+  MAX_PRICE_IMPACT: 0.002, // 0.2% max deviation from current price
+  
+  // Hard spread cap for limit orders
+  HARD_SPREAD_CAP: 0.003, // ±0.3% from current price
+  
+  // Reduced trade frequency to prevent spam
+  BASE_TRADE_FREQUENCY: 0.2, // 20% base chance to trade
+};
+
+// ============== TRADER PERSONALITIES (Simplified) ==============
 interface TraderPersonality {
   name: string;
-  type: 'whale' | 'scalper' | 'swing' | 'hodler' | 'fomo' | 'panic_seller' | 'smart_money' | 'retail';
-  riskTolerance: number; // 0-1
-  patience: number; // 0-1 (how long they wait before acting)
-  fearGreedSensitivity: number; // 0-1 (how much emotions affect them)
-  preferredOrderType: 'market' | 'limit' | 'mixed';
-  tradeFrequency: number; // trades per cycle likelihood
-  positionSizing: { min: number; max: number }; // USD
-  spreadTolerance: number; // how far from current price they'll place limits
+  type: string;
+  tradeFrequency: number;
+  positionSizing: { min: number; max: number };
+  preferMarket: boolean; // true = market orders, false = limit orders
 }
 
 const TRADER_TYPES: Record<string, TraderPersonality> = {
   whale: {
     name: 'Institutional Whale',
     type: 'whale',
-    riskTolerance: 0.7,
-    patience: 0.9,
-    fearGreedSensitivity: 0.2,
-    preferredOrderType: 'limit',
-    tradeFrequency: 0.3,
-    positionSizing: { min: 500, max: 5000 },
-    spreadTolerance: 0.02,
+    tradeFrequency: 0.1,
+    positionSizing: { min: 200, max: 1000 },
+    preferMarket: false, // Whales use limits to avoid slippage
   },
   scalper: {
     name: 'Day Scalper',
     type: 'scalper',
-    riskTolerance: 0.5,
-    patience: 0.1,
-    fearGreedSensitivity: 0.4,
-    preferredOrderType: 'market',
-    tradeFrequency: 0.8,
-    positionSizing: { min: 10, max: 100 },
-    spreadTolerance: 0.005,
+    tradeFrequency: 0.4,
+    positionSizing: { min: 30, max: 150 },
+    preferMarket: false, // Scalpers place tight limits
   },
   swing: {
     name: 'Swing Trader',
     type: 'swing',
-    riskTolerance: 0.6,
-    patience: 0.7,
-    fearGreedSensitivity: 0.5,
-    preferredOrderType: 'limit',
-    tradeFrequency: 0.4,
-    positionSizing: { min: 50, max: 500 },
-    spreadTolerance: 0.015,
-  },
-  hodler: {
-    name: 'Long Term Holder',
-    type: 'hodler',
-    riskTolerance: 0.8,
-    patience: 1.0,
-    fearGreedSensitivity: 0.1,
-    preferredOrderType: 'limit',
-    tradeFrequency: 0.1,
-    positionSizing: { min: 100, max: 1000 },
-    spreadTolerance: 0.03,
-  },
-  fomo: {
-    name: 'FOMO Buyer',
-    type: 'fomo',
-    riskTolerance: 0.3,
-    patience: 0.05,
-    fearGreedSensitivity: 0.95,
-    preferredOrderType: 'market',
-    tradeFrequency: 0.6,
-    positionSizing: { min: 20, max: 200 },
-    spreadTolerance: 0.001,
-  },
-  panic_seller: {
-    name: 'Panic Seller',
-    type: 'panic_seller',
-    riskTolerance: 0.2,
-    patience: 0.05,
-    fearGreedSensitivity: 0.9,
-    preferredOrderType: 'market',
-    tradeFrequency: 0.5,
-    positionSizing: { min: 30, max: 300 },
-    spreadTolerance: 0.001,
-  },
-  smart_money: {
-    name: 'Smart Money',
-    type: 'smart_money',
-    riskTolerance: 0.65,
-    patience: 0.85,
-    fearGreedSensitivity: 0.15,
-    preferredOrderType: 'limit',
-    tradeFrequency: 0.35,
-    positionSizing: { min: 200, max: 2000 },
-    spreadTolerance: 0.025,
+    tradeFrequency: 0.15,
+    positionSizing: { min: 100, max: 500 },
+    preferMarket: false,
   },
   retail: {
     name: 'Retail Trader',
     type: 'retail',
-    riskTolerance: 0.4,
-    patience: 0.3,
-    fearGreedSensitivity: 0.7,
-    preferredOrderType: 'mixed',
-    tradeFrequency: 0.5,
-    positionSizing: { min: 10, max: 100 },
-    spreadTolerance: 0.01,
+    tradeFrequency: 0.25,
+    positionSizing: { min: 20, max: 100 },
+    preferMarket: true, // Retail uses market orders
   },
 };
 
@@ -124,266 +73,27 @@ const BOT_NAMES = [
   'lisa_moon', 'chris_pump', 'anna_degen', 'tom_whale', 'kate_diamond'
 ];
 
-// ============== MARKET SENTIMENT ==============
-interface MarketSentiment {
-  fearGreedIndex: number; // 0 (extreme fear) to 100 (extreme greed)
-  trend: 'bullish' | 'bearish' | 'sideways';
-  momentum: number; // -1 to 1
-  volatility: number; // 0 to 1
-  volume24hChange: number; // percentage change
+// ============== ADAPTIVE TICK SIZE ==============
+function getAdaptiveTickSize(price: number): number {
+  if (price >= 10000) return 0.01;
+  if (price >= 1000) return 0.001;
+  if (price >= 100) return 0.0001;
+  if (price >= 10) return 0.00001;
+  if (price >= 1) return 0.000001;
+  return 0.00000001;
 }
 
-function calculateMarketSentiment(
-  recentPrices: number[],
-  currentPrice: number,
-  volume24h: number,
-  prevVolume24h: number
-): MarketSentiment {
-  if (recentPrices.length < 3) {
-    return {
-      fearGreedIndex: 50,
-      trend: 'sideways',
-      momentum: 0,
-      volatility: 0.5,
-      volume24hChange: 0,
-    };
-  }
-  
-  // Calculate momentum
-  const recentAvg = recentPrices.slice(-5).reduce((a, b) => a + b, 0) / Math.min(5, recentPrices.length);
-  const olderPrices = recentPrices.slice(-15, -5);
-  const olderAvg = olderPrices.length > 0 
-    ? olderPrices.reduce((a, b) => a + b, 0) / olderPrices.length 
-    : recentAvg;
-  
-  const momentum = Math.max(-1, Math.min(1, ((recentAvg - olderAvg) / olderAvg) * 15));
-  
-  // Calculate volatility
-  const priceChanges = recentPrices.slice(1).map((p, i) => Math.abs(p - recentPrices[i]) / recentPrices[i]);
-  const volatility = priceChanges.length > 0 
-    ? Math.min(1, priceChanges.reduce((a, b) => a + b, 0) / priceChanges.length * 50)
-    : 0.3;
-  
-  // Trend detection
-  let trend: 'bullish' | 'bearish' | 'sideways' = 'sideways';
-  if (momentum > 0.3) trend = 'bullish';
-  else if (momentum < -0.3) trend = 'bearish';
-  
-  // Fear/Greed based on momentum, volatility, and volume
-  const volumeChange = prevVolume24h > 0 ? ((volume24h - prevVolume24h) / prevVolume24h) * 100 : 0;
-  
-  let fearGreedIndex = 50;
-  fearGreedIndex += momentum * 30; // Momentum contribution
-  fearGreedIndex += (trend === 'bullish' ? 10 : trend === 'bearish' ? -10 : 0);
-  fearGreedIndex += Math.min(15, volumeChange / 5); // Volume spike = greed
-  fearGreedIndex -= volatility * 20; // High volatility = fear
-  
-  fearGreedIndex = Math.max(0, Math.min(100, fearGreedIndex));
-  
-  return {
-    fearGreedIndex,
-    trend,
-    momentum,
-    volatility,
-    volume24hChange: volumeChange,
-  };
+function roundToTick(price: number, tickSize: number): number {
+  return Math.round(price / tickSize) * tickSize;
 }
 
-// ============== HUMAN-LIKE ORDER TIMING ==============
-function shouldTraderActNow(personality: TraderPersonality, sentiment: MarketSentiment): boolean {
-  // Base probability from trade frequency
-  let probability = personality.tradeFrequency;
-  
-  // Adjust based on personality and sentiment
-  const emotionalFactor = personality.fearGreedSensitivity;
-  
-  // FOMO buyers more active in greed
-  if (personality.type === 'fomo' && sentiment.fearGreedIndex > 70) {
-    probability *= 1.5;
-  }
-  
-  // Panic sellers more active in fear
-  if (personality.type === 'panic_seller' && sentiment.fearGreedIndex < 30) {
-    probability *= 1.5;
-  }
-  
-  // Smart money buys fear, sells greed
-  if (personality.type === 'smart_money') {
-    if (sentiment.fearGreedIndex < 25) probability *= 1.3; // Buy opportunity
-    if (sentiment.fearGreedIndex > 75) probability *= 1.3; // Sell opportunity
-  }
-  
-  // Scalpers love volatility
-  if (personality.type === 'scalper') {
-    probability *= (0.5 + sentiment.volatility);
-  }
-  
-  // HODLers rarely trade
-  if (personality.type === 'hodler' && sentiment.trend === 'sideways') {
-    probability *= 0.3;
-  }
-  
-  // Patient traders wait for good entries
-  if (personality.patience > 0.7 && sentiment.volatility > 0.7) {
-    probability *= 0.7; // Wait for calmer markets
-  }
-  
-  return Math.random() < probability;
-}
-
-// ============== DECIDE BUY/SELL ==============
-function decideBuySell(personality: TraderPersonality, sentiment: MarketSentiment): 'buy' | 'sell' {
-  let buyProbability = 0.5;
-  
-  // Base on trend
-  if (sentiment.trend === 'bullish') buyProbability += 0.15;
-  if (sentiment.trend === 'bearish') buyProbability -= 0.15;
-  
-  // Personality specific
-  switch (personality.type) {
-    case 'fomo':
-      // FOMO buys when greedy, panic sells when fearful
-      if (sentiment.fearGreedIndex > 60) buyProbability += 0.3;
-      else if (sentiment.fearGreedIndex < 40) buyProbability -= 0.3;
-      break;
-      
-    case 'panic_seller':
-      // Panic sellers sell in fear, rarely buy
-      if (sentiment.fearGreedIndex < 40) buyProbability -= 0.4;
-      break;
-      
-    case 'smart_money':
-      // Contrarian - buy fear, sell greed
-      if (sentiment.fearGreedIndex < 30) buyProbability += 0.3;
-      if (sentiment.fearGreedIndex > 70) buyProbability -= 0.3;
-      break;
-      
-    case 'hodler':
-      // HODLers mostly buy
-      buyProbability += 0.25;
-      break;
-      
-    case 'scalper':
-      // Scalpers follow short-term momentum
-      buyProbability += sentiment.momentum * 0.3;
-      break;
-      
-    case 'swing':
-      // Swing traders look for reversals
-      if (sentiment.momentum < -0.5 && sentiment.fearGreedIndex < 40) buyProbability += 0.2;
-      if (sentiment.momentum > 0.5 && sentiment.fearGreedIndex > 60) buyProbability -= 0.2;
-      break;
-      
-    default:
-      // Retail follows the crowd
-      buyProbability += sentiment.momentum * 0.2;
-  }
-  
-  // Add some randomness for natural behavior
-  buyProbability += (Math.random() - 0.5) * 0.2;
-  
-  return Math.random() < buyProbability ? 'buy' : 'sell';
-}
-
-// ============== CALCULATE ORDER PRICE ==============
-function calculateOrderPrice(
-  personality: TraderPersonality,
-  side: 'buy' | 'sell',
-  currentPrice: number,
-  sentiment: MarketSentiment
-): { price: number; orderType: 'market' | 'limit' } {
-  // Decide order type
-  let orderType: 'market' | 'limit';
-  if (personality.preferredOrderType === 'mixed') {
-    orderType = Math.random() < 0.5 ? 'market' : 'limit';
-  } else {
-    orderType = personality.preferredOrderType;
-  }
-  
-  // Impatient traders or FOMO/panic use market orders
-  if (personality.patience < 0.2) orderType = 'market';
-  if (personality.type === 'fomo' && sentiment.fearGreedIndex > 70) orderType = 'market';
-  if (personality.type === 'panic_seller' && sentiment.fearGreedIndex < 30) orderType = 'market';
-  
-  if (orderType === 'market') {
-    // Slight slippage simulation
-    const slippage = (Math.random() * 0.002) * (side === 'buy' ? 1 : -1);
-    return { price: currentPrice * (1 + slippage), orderType: 'market' };
-  }
-  
-  // Limit order pricing
-  const baseSpread = personality.spreadTolerance;
-  const volatilityAdjust = sentiment.volatility * 0.01;
-  
-  // Patient traders place orders further from price
-  const patienceFactor = personality.patience * 0.5 + 0.5;
-  
-  const spread = (baseSpread + volatilityAdjust) * patienceFactor;
-  
-  // Add natural variance
-  const variance = (Math.random() - 0.5) * spread * 0.5;
-  
-  const price = side === 'buy'
-    ? currentPrice * (1 - spread + variance)
-    : currentPrice * (1 + spread + variance);
-  
-  return { price, orderType: 'limit' };
-}
-
-// ============== CALCULATE POSITION SIZE ==============
-function calculatePositionSize(
-  personality: TraderPersonality,
-  sentiment: MarketSentiment
-): number {
-  const { min, max } = personality.positionSizing;
-  
-  // Base size
-  let size = min + Math.random() * (max - min);
-  
-  // Emotional adjustment
-  if (personality.fearGreedSensitivity > 0.5) {
-    if (sentiment.fearGreedIndex > 70) {
-      // Greedy traders size up
-      size *= 1 + (sentiment.fearGreedIndex - 70) / 100;
-    } else if (sentiment.fearGreedIndex < 30) {
-      // Fearful traders size down
-      size *= 0.5 + sentiment.fearGreedIndex / 60;
-    }
-  }
-  
-  // High volatility = smaller positions for risk-averse
-  if (personality.riskTolerance < 0.5 && sentiment.volatility > 0.6) {
-    size *= 0.7;
-  }
-  
-  // Smart money sizes up on good opportunities
-  if (personality.type === 'smart_money') {
-    if (sentiment.fearGreedIndex < 25 || sentiment.fearGreedIndex > 75) {
-      size *= 1.3;
-    }
-  }
-  
-  return size;
-}
-
-// ============== ASSIGN PERSONALITY TO BOT ==============
+// ============== ASSIGN PERSONALITY ==============
 function assignPersonality(botIndex: number): TraderPersonality {
   const types = Object.keys(TRADER_TYPES);
-  
-  // Distribution: more retail/small traders, fewer whales
-  const weights = {
-    retail: 30,
-    scalper: 20,
-    swing: 15,
-    fomo: 12,
-    panic_seller: 8,
-    smart_money: 8,
-    hodler: 5,
-    whale: 2,
-  };
-  
+  // Weight distribution: more retail/scalpers, fewer whales
+  const weights = { retail: 40, scalper: 30, swing: 20, whale: 10 };
   const totalWeight = Object.values(weights).reduce((a, b) => a + b, 0);
-  const hash = (botIndex * 2654435761) % totalWeight; // Deterministic but spread out
+  const hash = (botIndex * 2654435761) % totalWeight;
   
   let cumulative = 0;
   for (const [type, weight] of Object.entries(weights)) {
@@ -392,10 +102,30 @@ function assignPersonality(botIndex: number): TraderPersonality {
       return TRADER_TYPES[type];
     }
   }
-  
   return TRADER_TYPES.retail;
 }
 
+// ============== CALCULATE TIGHT LIMIT PRICE ==============
+function calculateLimitPrice(
+  currentPrice: number,
+  side: 'buy' | 'sell',
+  personality: TraderPersonality
+): number {
+  const tickSize = getAdaptiveTickSize(currentPrice);
+  const spreadCap = STABILITY_CONFIG.HARD_SPREAD_CAP;
+  
+  // Random offset within spread cap
+  const maxOffset = currentPrice * spreadCap;
+  const offset = Math.random() * maxOffset * 0.8; // Use 80% of cap for safety
+  
+  const price = side === 'buy'
+    ? currentPrice - offset
+    : currentPrice + offset;
+  
+  return roundToTick(price, tickSize);
+}
+
+// ============== MAIN HANDLER ==============
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -407,7 +137,7 @@ serve(async (req) => {
   );
 
   try {
-    console.log('[AI Traders] Starting human-like trading cycle...');
+    console.log('[AI Traders] Starting stable trading cycle...');
 
     // Get ALL listed tokens
     const { data: tokens } = await supabaseClient
@@ -423,17 +153,17 @@ serve(async (req) => {
 
     console.log(`[AI Traders] Found ${tokens.length} tokens`);
 
-    // Get or create bot users
+    // Get or create bot users (fewer bots for stability)
     const { data: existingBots } = await supabaseClient
       .from('users')
       .select('id, wallet_address, balance')
       .like('wallet_address', 'bot-%')
-      .limit(50);
+      .limit(20); // Reduced from 50
 
     let botUsers = existingBots || [];
     
     // Create bots if needed
-    const targetBots = 50;
+    const targetBots = 20;
     if (botUsers.length < targetBots) {
       const botsToCreate = [];
       for (let i = botUsers.length; i < targetBots; i++) {
@@ -443,7 +173,7 @@ serve(async (req) => {
         
         botsToCreate.push({
           wallet_address: `bot-${botName}`,
-          balance: 1000000,
+          balance: 500000, // Reduced balance
         });
       }
       
@@ -454,7 +184,7 @@ serve(async (req) => {
           .from('users')
           .select('id, wallet_address, balance')
           .like('wallet_address', 'bot-%')
-          .limit(50);
+          .limit(20);
         botUsers = newBots || [];
       }
     }
@@ -467,7 +197,6 @@ serve(async (req) => {
 
     console.log(`[AI Traders] ${botUsers.length} bots ready`);
 
-    let totalTradesCreated = 0;
     let totalOrdersCreated = 0;
 
     for (const token of tokens) {
@@ -475,92 +204,49 @@ serve(async (req) => {
       
       if (currentPrice <= 0) continue;
 
-      // Get recent trades for sentiment analysis
-      const { data: recentTrades } = await supabaseClient
-        .from('trades')
-        .select('price, created_at')
-        .eq('token_id', token.id)
-        .order('created_at', { ascending: false })
-        .limit(30);
-      
-      const recentPrices = recentTrades?.map(t => parseFloat(String(t.price))) || [currentPrice];
-      const volume24h = parseFloat(String(token.volume_24h || 0));
-      
-      // Calculate market sentiment
-      const sentiment = calculateMarketSentiment(
-        recentPrices,
-        currentPrice,
-        volume24h,
-        volume24h * 0.9 // Estimate previous volume
-      );
-      
-      console.log(`[AI Traders] ${token.symbol}: FGI=${sentiment.fearGreedIndex.toFixed(0)}, Trend=${sentiment.trend}, Mom=${sentiment.momentum.toFixed(2)}`);
-
-      // Clear old stale orders
+      // Clean old stale orders (older than 2 minutes)
       await supabaseClient
         .from('orders')
         .delete()
         .eq('token_id', token.id)
         .eq('is_bot', true)
         .eq('status', 'open')
-        .lt('created_at', new Date(Date.now() - 3 * 60 * 1000).toISOString());
+        .lt('created_at', new Date(Date.now() - 2 * 60 * 1000).toISOString());
 
       const newOrders: any[] = [];
-      const newTrades: any[] = [];
-      let lastTradePrice = currentPrice;
 
-      // Each bot decides whether to trade
+      // Each bot decides whether to place a limit order (NO market orders/trades)
       for (let botIdx = 0; botIdx < botUsers.length; botIdx++) {
         const bot = botUsers[botIdx];
         const personality = assignPersonality(botIdx);
         
-        // Should this trader act now?
-        if (!shouldTraderActNow(personality, sentiment)) continue;
+        // Reduced trade frequency
+        const shouldTrade = Math.random() < (personality.tradeFrequency * STABILITY_CONFIG.BASE_TRADE_FREQUENCY);
+        if (!shouldTrade) continue;
         
-        // Decide buy or sell
-        const side = decideBuySell(personality, sentiment);
+        // Decide buy or sell (balanced)
+        const side: 'buy' | 'sell' = Math.random() < 0.5 ? 'buy' : 'sell';
         
-        // Calculate price and order type
-        const { price, orderType } = calculateOrderPrice(personality, side, lastTradePrice, sentiment);
+        // Calculate tight limit price
+        const price = calculateLimitPrice(currentPrice, side, personality);
         
-        // Calculate size
-        const usdSize = calculatePositionSize(personality, sentiment);
+        // Random size within personality range
+        const { min, max } = personality.positionSizing;
+        const usdSize = min + Math.random() * (max - min);
         const amount = usdSize / price;
         
-        if (orderType === 'limit') {
-          // Place limit order
-          newOrders.push({
-            user_id: bot.id,
-            token_id: token.id,
-            order_type: 'limit',
-            side,
-            price,
-            amount,
-            filled_amount: 0,
-            is_bot: true,
-            status: 'open',
-          });
-        } else {
-          // Market order = immediate trade
-          // Find a counterparty
-          const counterpartyIdx = (botIdx + 1 + Math.floor(Math.random() * (botUsers.length - 1))) % botUsers.length;
-          const counterparty = botUsers[counterpartyIdx];
-          
-          if (counterparty.id !== bot.id) {
-            const tradePrice = price;
-            
-            newTrades.push({
-              token_id: token.id,
-              buyer_id: side === 'buy' ? bot.id : counterparty.id,
-              seller_id: side === 'sell' ? bot.id : counterparty.id,
-              price: tradePrice,
-              amount,
-              total: tradePrice * amount,
-            });
-            
-            lastTradePrice = tradePrice;
-          }
-        }
+        // Create LIMIT order only (no market orders that move price)
+        newOrders.push({
+          user_id: bot.id,
+          token_id: token.id,
+          order_type: 'limit',
+          side,
+          price,
+          amount,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        });
       }
 
       // Insert orders
@@ -571,99 +257,18 @@ serve(async (req) => {
         }
       }
 
-      // Insert trades
-      if (newTrades.length > 0) {
-        const { error } = await supabaseClient.from('trades').insert(newTrades);
-        if (!error) {
-          totalTradesCreated += newTrades.length;
-          
-          const volume = newTrades.reduce((sum, t) => sum + t.total, 0);
-          
-          await supabaseClient.from('tokens').update({
-            current_price: lastTradePrice,
-            market_price: lastTradePrice,
-            market_cap: lastTradePrice * parseFloat(String(token.total_supply)),
-            volume_24h: volume24h + volume,
-          }).eq('id', token.id);
-        }
-      }
-
-      // Order matching - human-like execution
-      const { data: matchableBuys } = await supabaseClient
-        .from('orders')
-        .select('*')
-        .eq('token_id', token.id)
-        .eq('side', 'buy')
-        .eq('status', 'open')
-        .gte('price', lastTradePrice * 0.998)
-        .order('price', { ascending: false })
-        .limit(5);
-
-      const { data: matchableSells } = await supabaseClient
-        .from('orders')
-        .select('*')
-        .eq('token_id', token.id)
-        .eq('side', 'sell')
-        .eq('status', 'open')
-        .lte('price', lastTradePrice * 1.002)
-        .order('price', { ascending: true })
-        .limit(5);
-
-      if (matchableBuys?.length && matchableSells?.length) {
-        const matchCount = Math.min(matchableBuys.length, matchableSells.length, 3);
-        
-        for (let i = 0; i < matchCount; i++) {
-          const buyOrder = matchableBuys[i];
-          const sellOrder = matchableSells[i];
-          
-          if (buyOrder.user_id === sellOrder.user_id) continue;
-          if (parseFloat(buyOrder.price) < parseFloat(sellOrder.price)) continue;
-          
-          const matchPrice = (parseFloat(buyOrder.price) + parseFloat(sellOrder.price)) / 2;
-          const matchAmount = Math.min(
-            parseFloat(buyOrder.amount) - parseFloat(buyOrder.filled_amount || 0),
-            parseFloat(sellOrder.amount) - parseFloat(sellOrder.filled_amount || 0)
-          );
-          
-          if (matchAmount < 0.1) continue;
-          
-          await supabaseClient.from('trades').insert({
-            token_id: token.id,
-            buyer_id: buyOrder.user_id,
-            seller_id: sellOrder.user_id,
-            price: matchPrice,
-            amount: matchAmount,
-            total: matchPrice * matchAmount,
-          });
-          
-          const newBuyFilled = parseFloat(buyOrder.filled_amount || 0) + matchAmount;
-          const newSellFilled = parseFloat(sellOrder.filled_amount || 0) + matchAmount;
-          
-          await supabaseClient.from('orders').update({
-            filled_amount: newBuyFilled,
-            status: newBuyFilled >= parseFloat(buyOrder.amount) ? 'filled' : 'partial',
-          }).eq('id', buyOrder.id);
-          
-          await supabaseClient.from('orders').update({
-            filled_amount: newSellFilled,
-            status: newSellFilled >= parseFloat(sellOrder.amount) ? 'filled' : 'partial',
-          }).eq('id', sellOrder.id);
-          
-          totalTradesCreated++;
-          lastTradePrice = matchPrice;
-        }
-      }
-
-      console.log(`[AI Traders] ${token.symbol}: ${newTrades.length} trades, ${newOrders.length} orders`);
+      console.log(`[AI Traders] ${token.symbol}: ${newOrders.length} limit orders placed`);
     }
 
-    console.log(`[AI Traders] Cycle complete: ${totalTradesCreated} trades, ${totalOrdersCreated} orders`);
+    // NOTE: We no longer do order matching here - that's handled by trading-engine
+    // AI Traders only ADD liquidity, they don't execute trades that move price
+
+    console.log(`[AI Traders] Cycle complete: ${totalOrdersCreated} orders`);
 
     return new Response(JSON.stringify({ 
       success: true, 
       botsActive: botUsers.length,
       tokensProcessed: tokens.length,
-      tradesCreated: totalTradesCreated,
       ordersCreated: totalOrdersCreated,
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
