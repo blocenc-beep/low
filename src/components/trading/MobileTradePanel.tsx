@@ -599,7 +599,7 @@ export const MobileTradePanel = ({
                     setPrice(val);
                   }
                 }} 
-                className={`w-full h-10 text-center font-mono text-base bg-secondary/50 border-0 rounded-lg ${isPriceRisky ? "text-danger border-danger" : ""}`} 
+                className={`w-full h-12 text-center font-mono text-lg bg-secondary/50 border-0 rounded-lg ${isPriceRisky ? "text-danger border-danger" : ""}`} 
               />
             </div>
 
