@@ -376,11 +376,20 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   const currentPoolUSD = pool?.usdt_balance || 0;
   const totalPoolValue = currentPoolUSD + currentTokenValue;
   
-  // Growth calculation
-  const growthAmount = totalPoolValue - initialUsdtLiquidity;
-  const growthPercent = initialUsdtLiquidity > 0 ? (growthAmount / initialUsdtLiquidity) * 100 : 0;
+  // Pool Growth calculation - EXCLUDE manual deposits/withdrawals
+  // Only count growth from trading, not from owner adding/removing funds
+  const totalDeposited = pool?.total_deposited || initialUsdtLiquidity;
+  const totalWithdrawn = pool?.total_withdrawn || 0;
+  const netOwnerContribution = totalDeposited - totalWithdrawn; // Net amount owner put in
   
-  // Real user trading P/L
+  // Growth = Current pool value - Net owner contribution
+  // This way, if owner deposits $100, it doesn't count as "growth"
+  const tradingGrowthAmount = totalPoolValue - netOwnerContribution;
+  const tradingGrowthPercent = netOwnerContribution > 0 ? (tradingGrowthAmount / netOwnerContribution) * 100 : 0;
+  
+  // Real user trading P/L - This is the actual bot profit from trading with real users
+  // Bot sells to users = Bot earns USD (profit)
+  // Bot buys from users = Bot spends USD (cost)
   const realUserTradingPL = realUserBotStats.botSoldToUsers - realUserBotStats.botBoughtFromUsers;
   const realUserPLPercent = realUserBotStats.botBoughtFromUsers > 0 
     ? (realUserTradingPL / realUserBotStats.botBoughtFromUsers) * 100 
@@ -390,8 +399,6 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   const totalOpenOrders = orderBookDistribution.openBuyOrders + orderBookDistribution.openSellOrders;
   const buyOrderPercent = totalOpenOrders > 0 ? (orderBookDistribution.openBuyOrders / totalOpenOrders) * 100 : 50;
   const sellOrderPercent = totalOpenOrders > 0 ? (orderBookDistribution.openSellOrders / totalOpenOrders) * 100 : 50;
-  const totalOpenVolume = orderBookDistribution.buyVolume + orderBookDistribution.sellVolume;
-  const buyVolumePercent = totalOpenVolume > 0 ? (orderBookDistribution.buyVolume / totalOpenVolume) * 100 : 50;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -484,23 +491,23 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                         </div>
                       </div>
                       
-                      {/* Growth/Loss Indicator */}
-                      <div className={`rounded-lg p-3 ${growthPercent >= 0 ? 'bg-success/10 border border-success/20' : 'bg-danger/10 border border-danger/20'}`}>
+                      {/* Growth/Loss Indicator - Based on trading only, not deposits */}
+                      <div className={`rounded-lg p-3 ${tradingGrowthPercent >= 0 ? 'bg-success/10 border border-success/20' : 'bg-danger/10 border border-danger/20'}`}>
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
-                            {growthPercent >= 0 ? (
+                            {tradingGrowthPercent >= 0 ? (
                               <TrendingUp className="w-5 h-5 text-success" />
                             ) : (
                               <TrendingDown className="w-5 h-5 text-danger" />
                             )}
-                            <span className="text-sm font-medium">Pool Growth</span>
+                            <span className="text-sm font-medium">Trading P/L</span>
                           </div>
                           <div className="text-right">
-                            <p className={`text-lg font-bold tabular-nums ${growthPercent >= 0 ? 'text-success' : 'text-danger'}`}>
-                              {growthPercent >= 0 ? '+' : ''}{growthPercent.toFixed(2)}%
+                            <p className={`text-lg font-bold tabular-nums ${tradingGrowthPercent >= 0 ? 'text-success' : 'text-danger'}`}>
+                              {tradingGrowthPercent >= 0 ? '+' : ''}{tradingGrowthPercent.toFixed(2)}%
                             </p>
                             <p className="text-[10px] text-muted-foreground">
-                              {growthAmount >= 0 ? '+' : ''}${formatNumber(growthAmount)} from initial
+                              {tradingGrowthAmount >= 0 ? '+' : ''}${formatNumber(tradingGrowthAmount)} from trading
                             </p>
                           </div>
                         </div>
@@ -561,15 +568,6 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                         </div>
                       </div>
                       
-                      {/* Volume Distribution */}
-                      <div>
-                        <div className="flex justify-between text-xs mb-1.5">
-                          <span className="text-success">${formatNumber(orderBookDistribution.buyVolume)}</span>
-                          <span className="text-danger">${formatNumber(orderBookDistribution.sellVolume)}</span>
-                        </div>
-                        <Progress value={buyVolumePercent} className="h-2" />
-                        <p className="text-center text-[10px] text-muted-foreground mt-1">Volume</p>
-                      </div>
                     </div>
 
                     {/* Deposit/Withdraw */}
