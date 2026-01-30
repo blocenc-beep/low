@@ -84,6 +84,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   // Pool actions
   const [depositAmount, setDepositAmount] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [depositTokenAmount, setDepositTokenAmount] = useState("");
 
   // Initial allocation from token
   const initialUsdtLiquidity = parseFloat(String(token?.bot_initial_liquidity_usdt || 0));
@@ -539,7 +540,89 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                       </div>
                     </div>
 
-                    {/* Bot Order Distribution */}
+                    {/* Deposit/Withdraw - Now includes Token deposit */}
+                    <div className="bg-secondary/30 rounded-xl p-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-sm font-medium">Manage Pool</span>
+                        <span className="text-xs text-muted-foreground">Wallet: ${formatNumber(userBalance)}</span>
+                      </div>
+                      
+                      {/* USD Deposit/Withdraw */}
+                      <div className="grid grid-cols-2 gap-3 mb-3">
+                        <div>
+                          <Label className="text-xs text-success mb-1.5 block">Deposit USD</Label>
+                          <div className="flex gap-2">
+                            <Input
+                              type="number"
+                              placeholder="0.00"
+                              value={depositAmount}
+                              onChange={(e) => setDepositAmount(e.target.value)}
+                              className="flex-1 h-9 bg-background/50 border-success/30 text-sm"
+                            />
+                            <Button onClick={handleDeposit} size="sm" className="h-9 bg-success hover:bg-success/80 px-3">
+                              <Plus className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        <div>
+                          <Label className="text-xs text-danger mb-1.5 block">Withdraw USD</Label>
+                          <div className="flex gap-2">
+                            <Input
+                              type="number"
+                              placeholder="0.00"
+                              value={withdrawAmount}
+                              onChange={(e) => setWithdrawAmount(e.target.value)}
+                              className="flex-1 h-9 bg-background/50 border-danger/30 text-sm"
+                            />
+                            <Button onClick={handleWithdraw} size="sm" variant="destructive" className="h-9 px-3">
+                              <Minus className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {/* Token Deposit */}
+                      <div className="border-t border-border/50 pt-3">
+                        <Label className="text-xs text-blue-400 mb-1.5 block">Add Tokens to Pool</Label>
+                        <div className="flex gap-2">
+                          <Input
+                            type="number"
+                            placeholder={`0.00 ${token?.symbol || ''}`}
+                            value={depositTokenAmount}
+                            onChange={(e) => setDepositTokenAmount(e.target.value)}
+                            className="flex-1 h-9 bg-background/50 border-blue-500/30 text-sm"
+                          />
+                          <Button 
+                            onClick={async () => {
+                              const amount = parseFloat(depositTokenAmount);
+                              if (!amount || amount <= 0) {
+                                toast({ title: "Invalid token amount", variant: "destructive" });
+                                return;
+                              }
+                              try {
+                                const { data, error } = await supabase.functions.invoke("token-admin", {
+                                  body: { action: "deposit_tokens", token_id: token.id, amount }
+                                });
+                                if (error) throw error;
+                                if (data?.error) throw new Error(data.error);
+                                toast({ title: `Added ${amount} ${token?.symbol} to pool` });
+                                setDepositTokenAmount("");
+                                loadData();
+                              } catch (error: any) {
+                                toast({ title: error.message || "Failed to add tokens", variant: "destructive" });
+                              }
+                            }} 
+                            size="sm" 
+                            className="h-9 bg-blue-500 hover:bg-blue-600 px-3"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </Button>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-1">Transfer tokens from your holdings to the bot pool</p>
+                      </div>
+                    </div>
+
+                    {/* Bot Order Distribution - Moved below Manage Pool */}
                     <div className="bg-secondary/20 rounded-xl p-4">
                       <div className="flex items-center gap-2 mb-3">
                         <PieChart className="w-4 h-4 text-primary" />
@@ -547,7 +630,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                       </div>
                       
                       {/* Order Count Distribution */}
-                      <div className="mb-4">
+                      <div>
                         <div className="flex justify-between text-xs mb-1.5">
                           <span className="text-success">Buy: {orderBookDistribution.openBuyOrders}</span>
                           <span className="text-danger">Sell: {orderBookDistribution.openSellOrders}</span>
@@ -565,47 +648,6 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                         <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
                           <span>{buyOrderPercent.toFixed(1)}% Buy</span>
                           <span>{sellOrderPercent.toFixed(1)}% Sell</span>
-                        </div>
-                      </div>
-                      
-                    </div>
-
-                    {/* Deposit/Withdraw */}
-                    <div className="bg-secondary/30 rounded-xl p-4">
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-sm font-medium">Manage Pool</span>
-                        <span className="text-xs text-muted-foreground">Wallet: ${formatNumber(userBalance)}</span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <Label className="text-xs text-success mb-1.5 block">Deposit</Label>
-                          <div className="flex gap-2">
-                            <Input
-                              type="number"
-                              placeholder="0.00"
-                              value={depositAmount}
-                              onChange={(e) => setDepositAmount(e.target.value)}
-                              className="flex-1 h-9 bg-background/50 border-success/30 text-sm"
-                            />
-                            <Button onClick={handleDeposit} size="sm" className="h-9 bg-success hover:bg-success/80 px-3">
-                              <Plus className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </div>
-                        <div>
-                          <Label className="text-xs text-danger mb-1.5 block">Withdraw</Label>
-                          <div className="flex gap-2">
-                            <Input
-                              type="number"
-                              placeholder="0.00"
-                              value={withdrawAmount}
-                              onChange={(e) => setWithdrawAmount(e.target.value)}
-                              className="flex-1 h-9 bg-background/50 border-danger/30 text-sm"
-                            />
-                            <Button onClick={handleWithdraw} size="sm" variant="destructive" className="h-9 px-3">
-                              <Minus className="w-4 h-4" />
-                            </Button>
-                          </div>
                         </div>
                       </div>
                     </div>

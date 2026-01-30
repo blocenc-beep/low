@@ -191,6 +191,78 @@ serve(async (req) => {
         });
       }
 
+      case 'deposit_tokens': {
+        // Owner deposits tokens from their holdings to the bot pool
+        if (!amount || amount <= 0) {
+          return new Response(JSON.stringify({ error: 'Invalid token amount' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        // Check user's token holdings
+        const { data: holding } = await supabase
+          .from('holdings')
+          .select('amount')
+          .eq('user_id', userId)
+          .eq('token_id', token_id)
+          .single();
+
+        if (!holding || holding.amount < amount) {
+          return new Response(JSON.stringify({ error: 'Insufficient token balance' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        // Deduct tokens from user holdings
+        const newAmount = holding.amount - amount;
+        if (newAmount < 0.00001) {
+          await supabase
+            .from('holdings')
+            .delete()
+            .eq('user_id', userId)
+            .eq('token_id', token_id);
+        } else {
+          await supabase
+            .from('holdings')
+            .update({ amount: newAmount })
+            .eq('user_id', userId)
+            .eq('token_id', token_id);
+        }
+
+        // Update token's bot_token_allocation_percent 
+        // This increases the pool's token allocation
+        const currentPercent = tokenData.bot_token_allocation_percent || 0;
+        const additionalPercent = (amount / tokenData.total_supply) * 100;
+        const newPercent = currentPercent + additionalPercent;
+
+        await supabase
+          .from('tokens')
+          .update({ bot_token_allocation_percent: newPercent })
+          .eq('id', token_id);
+
+        // Log transaction
+        await supabase
+          .from('bot_pool_transactions')
+          .insert({
+            pool_id: pool.id,
+            transaction_type: 'token_deposit',
+            amount: amount,
+            description: `Deposited ${amount} ${tokenData.symbol} tokens by owner`
+          });
+
+        console.log(`[Token Admin] Deposited ${amount} tokens to pool ${pool.id}`);
+
+        return new Response(JSON.stringify({ 
+          success: true, 
+          tokens_deposited: amount,
+          new_allocation_percent: newPercent 
+        }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
       case 'add_bots': {
         const botCount = Math.min(Math.max(count || 1, 1), 10); // 1-10 bots
 
