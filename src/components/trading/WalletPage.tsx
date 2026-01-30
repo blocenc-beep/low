@@ -160,20 +160,61 @@ export const WalletPage = ({
   const btcEquivalent = totalAssetsUSD / 100000;
   const holdingsValue = holdings.reduce((sum, h) => sum + parseFloat(String(h.amount)) * parseFloat(String(h.tokens?.current_price || 0)), 0);
 
-  // State for 24h P/L with realtime updates
+  // State for 24h P/L with realtime updates - CLIENT-SIDE calculation for performance
   const [pnl24h, setPnl24h] = useState(0);
-  const [nextResetTime, setNextResetTime] = useState<Date | null>(null);
+  const [tokenPrices, setTokenPrices] = useState<Record<string, number>>({});
 
-  // Calculate UNREALIZED P/L from current holdings only (correct way)
-  const calculateUnrealizedPnL = useCallback(() => {
+  // Load initial token prices and subscribe to realtime updates
+  useEffect(() => {
+    const loadTokenPrices = async () => {
+      const { data } = await supabase
+        .from('tokens')
+        .select('id, current_price');
+      
+      if (data) {
+        const priceMap: Record<string, number> = {};
+        data.forEach(t => {
+          priceMap[t.id] = parseFloat(String(t.current_price || 0));
+        });
+        setTokenPrices(priceMap);
+      }
+    };
+
+    loadTokenPrices();
+
+    // Realtime subscription for price updates - CLIENT-SIDE updates, no server refetch
+    const priceChannel = supabase
+      .channel('wallet-pnl-realtime')
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'tokens',
+      }, (payload) => {
+        // Direct client-side update from payload - NO server refetch
+        const { id, current_price } = payload.new as { id: string; current_price: number };
+        setTokenPrices(prev => ({
+          ...prev,
+          [id]: parseFloat(String(current_price || 0))
+        }));
+      })
+      .subscribe();
+
+    return () => {
+      priceChannel.unsubscribe();
+    };
+  }, []);
+
+  // Calculate P/L whenever holdings or prices change - PURE CLIENT-SIDE
+  useEffect(() => {
     if (!holdings || holdings.length === 0) {
       setPnl24h(0);
       return;
     }
 
-    // Unrealized P/L = (Current Price - Buy Price) × Amount for all holdings
     const unrealizedPnL = holdings.reduce((sum, h) => {
-      const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
+      const tokenId = h.token_id;
+      // Use realtime price from state, fallback to cached holdings price
+      const currentPrice = tokenPrices[tokenId] ?? parseFloat(String(h.tokens?.current_price || 0));
       const buyPrice = parseFloat(String(h.buy_price || 0));
       const amount = parseFloat(String(h.amount || 0));
       
@@ -183,54 +224,7 @@ export const WalletPage = ({
     }, 0);
 
     setPnl24h(unrealizedPnL);
-  }, [holdings]);
-
-  // Calculate next reset time (00:00 UTC daily)
-  useEffect(() => {
-    const now = new Date();
-    const nextMidnight = new Date(now);
-    nextMidnight.setUTCHours(24, 0, 0, 0); // Next 00:00 UTC
-    setNextResetTime(nextMidnight);
-
-    // Auto-reset at midnight UTC
-    const msUntilMidnight = nextMidnight.getTime() - now.getTime();
-    const resetTimeout = setTimeout(() => {
-      // Trigger recalculation at midnight
-      calculateUnrealizedPnL();
-      // Set next reset time
-      const newMidnight = new Date();
-      newMidnight.setUTCHours(24, 0, 0, 0);
-      setNextResetTime(newMidnight);
-    }, msUntilMidnight);
-
-    return () => clearTimeout(resetTimeout);
-  }, [calculateUnrealizedPnL]);
-
-  // Initial calculation and realtime subscription
-  useEffect(() => {
-    calculateUnrealizedPnL();
-
-    // Subscribe to token price changes for realtime P/L updates
-    const tokensChannel = supabase
-      .channel('wallet-pnl-prices')
-      .on('postgres_changes', {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'tokens',
-      }, () => {
-        calculateUnrealizedPnL();
-      })
-      .subscribe();
-
-    return () => {
-      tokensChannel.unsubscribe();
-    };
-  }, [calculateUnrealizedPnL]);
-
-  // Recalculate when holdings change
-  useEffect(() => {
-    calculateUnrealizedPnL();
-  }, [holdings, calculateUnrealizedPnL]);
+  }, [holdings, tokenPrices]);
 
   // For display - use unrealized P/L
   const totalUnrealizedPnL = pnl24h;
