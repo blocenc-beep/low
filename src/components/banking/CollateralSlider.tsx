@@ -1,4 +1,4 @@
-import { Lock, Unlock, AlertTriangle } from "lucide-react";
+import { Lock, Unlock, AlertTriangle, Wallet } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { formatNumber } from "@/lib/formatNumber";
 
@@ -16,25 +16,21 @@ export const CollateralSlider = ({
   ltvRatio = 0.75,
 }: CollateralSliderProps) => {
   const availableLoan = collateralAmount * ltvRatio;
-  const percentage = maxBalance > 0 ? (collateralAmount / maxBalance) * 100 : 0;
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="p-2 rounded-lg bg-indigo-500/20">
-            <Lock className="w-4 h-4 text-indigo-400" />
-          </div>
-          <span className="font-semibold text-foreground">Collateral (জামানত)</span>
-        </div>
-        <span className="text-sm text-muted-foreground">
-          Balance: ${formatNumber(maxBalance)}
+      {/* Balance Info */}
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-muted-foreground flex items-center gap-1.5">
+          <Wallet className="w-3.5 h-3.5" />
+          আপনার ব্যালেন্স
         </span>
+        <span className="font-bold">${formatNumber(maxBalance)}</span>
       </div>
 
-      {/* Slider */}
-      <div className="space-y-3">
+      {/* Slider with Label */}
+      <div className="space-y-2">
+        <label className="text-sm font-medium text-foreground">কত রাখবেন জামানত হিসেবে?</label>
         <Slider
           value={[collateralAmount]}
           onValueChange={([value]) => setCollateralAmount(value)}
@@ -51,38 +47,37 @@ export const CollateralSlider = ({
         </div>
       </div>
 
-      {/* Collateral Stats Card */}
+      {/* Result Card - Simple */}
       <div className="p-4 rounded-xl bg-gradient-to-br from-indigo-500/10 to-purple-500/10 border border-indigo-500/30 space-y-3">
         <div className="flex justify-between items-center">
           <span className="text-muted-foreground flex items-center gap-2">
             <Lock className="w-3.5 h-3.5" />
-            Collateral Locked
+            জামানত
           </span>
           <span className="font-bold text-lg">${formatNumber(collateralAmount)}</span>
-        </div>
-        
-        <div className="flex justify-between items-center">
-          <span className="text-muted-foreground">LTV Ratio</span>
-          <span className="font-semibold text-indigo-400">{ltvRatio * 100}%</span>
         </div>
         
         <div className="h-px bg-border/50" />
         
         <div className="flex justify-between items-center">
-          <span className="font-medium flex items-center gap-2">
-            <Unlock className="w-3.5 h-3.5 text-emerald-400" />
-            Available Loan
+          <span className="font-medium flex items-center gap-2 text-emerald-400">
+            <Unlock className="w-3.5 h-3.5" />
+            আপনি ধার নিতে পারবেন
           </span>
           <span className="text-2xl font-bold text-emerald-400">${formatNumber(availableLoan)}</span>
         </div>
+        
+        <p className="text-xs text-muted-foreground text-center">
+          ({(ltvRatio * 100).toFixed(0)}% of জামানত)
+        </p>
       </div>
 
-      {/* Warning */}
+      {/* Warning - Simpler */}
       {collateralAmount > 0 && (
         <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
           <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <p className="text-xs text-muted-foreground">
-            <span className="text-amber-400 font-semibold">Warning:</span> If you fail to repay the loan by the due date, your collateral of ${formatNumber(collateralAmount)} will be automatically liquidated.
+            <span className="text-amber-400 font-semibold">সতর্ক:</span> সময়মতো ফেরত না দিলে আপনার জামানত কেটে নেওয়া হবে।
           </p>
         </div>
       )}
