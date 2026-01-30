@@ -1,11 +1,14 @@
 import { useState, useEffect, useCallback } from "react";
-import { ArrowLeft, Landmark, PiggyBank, TrendingUp, AlertCircle, Loader2, Percent, Clock, DollarSign, Activity, ChevronRight } from "lucide-react";
+import { 
+  ArrowLeft, Landmark, TrendingUp, AlertCircle, Loader2, Percent, 
+  Clock, DollarSign, Wallet, Shield, Zap, ChevronDown, ChevronUp,
+  CreditCard, BadgeCheck, Info, ArrowUpRight, ArrowDownRight
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
@@ -20,17 +23,6 @@ interface Loan {
   total_repayment: number;
   status: string;
   created_at: string;
-}
-
-interface SavingsDeposit {
-  id: string;
-  amount: number;
-  duration_days: number;
-  interest_rate: number;
-  expected_profit: number;
-  start_date: string;
-  end_date: string;
-  status: string;
 }
 
 interface SavingsPool {
@@ -50,35 +42,23 @@ interface BankPageProps {
 }
 
 const LOAN_DURATION_OPTIONS = [
-  { days: 7, label: "7 Days" },
-  { days: 14, label: "14 Days" },
-  { days: 30, label: "30 Days" },
-];
-
-const SAVINGS_DURATION_OPTIONS = [
-  { days: 7, label: "7 Days", bonus: 0 },
-  { days: 30, label: "30 Days", bonus: 0.01 },
-  { days: 90, label: "90 Days", bonus: 0.02 },
+  { days: 7, label: "7D", multiplier: 1 },
+  { days: 14, label: "14D", multiplier: 1.05 },
+  { days: 30, label: "30D", multiplier: 1.1 },
 ];
 
 export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageProps) => {
-  const [activeTab, setActiveTab] = useState("overview");
   const [loanAmount, setLoanAmount] = useState("");
-  const [savingsAmount, setSavingsAmount] = useState("");
   const [selectedLoanDuration, setSelectedLoanDuration] = useState(7);
-  const [selectedSavingsDuration, setSelectedSavingsDuration] = useState(30);
   const [isBorrowing, setIsBorrowing] = useState(false);
-  const [isDepositing, setIsDepositing] = useState(false);
   const [isRepaying, setIsRepaying] = useState(false);
-  const [isWithdrawing, setIsWithdrawing] = useState(false);
   const [loans, setLoans] = useState<Loan[]>([]);
-  const [deposits, setDeposits] = useState<SavingsDeposit[]>([]);
   const [pool, setPool] = useState<SavingsPool | null>(null);
   const [userTotalDeposits, setUserTotalDeposits] = useState(0);
+  const [showActiveLoans, setShowActiveLoans] = useState(true);
 
   // Load all data
   const loadData = useCallback(async () => {
-    // Load pool info
     const { data: poolData } = await supabase
       .from("savings_pool")
       .select("*")
@@ -91,7 +71,6 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
 
     if (!userId) return;
 
-    // Load user's active loans
     const { data: loansData } = await supabase
       .from("loans")
       .select("*")
@@ -103,16 +82,13 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
       setLoans(loansData as Loan[]);
     }
 
-    // Load user's active deposits
     const { data: depositsData } = await supabase
       .from("savings_deposits")
-      .select("*")
+      .select("amount")
       .eq("user_id", userId)
-      .eq("status", "active")
-      .order("created_at", { ascending: false });
+      .eq("status", "active");
 
     if (depositsData) {
-      setDeposits(depositsData as SavingsDeposit[]);
       const total = depositsData.reduce((sum, d) => sum + (d.amount || 0), 0);
       setUserTotalDeposits(total);
     }
@@ -121,7 +97,6 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
   useEffect(() => {
     loadData();
 
-    // Realtime subscriptions
     const channel = supabase
       .channel(`bank-page-${userId || 'anonymous'}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "savings_pool" }, loadData)
@@ -134,24 +109,21 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
     };
   }, [userId, loadData]);
 
-  // Calculate pool metrics - Central Bank Balance
-  const totalPoolDeposits = pool?.total_deposits || 0;  // bankBalance from Savings
+  // Pool metrics
+  const totalPoolDeposits = pool?.total_deposits || 0;
   const totalPoolLoans = pool?.total_loans || 0;
-  const bankBalance = totalPoolDeposits - totalPoolLoans;  // Available for loans
-  const loanCapacity = totalPoolDeposits;  // 100% of deposits can be loaned out
+  const bankBalance = totalPoolDeposits - totalPoolLoans;
   const utilizationRate = totalPoolDeposits > 0 ? (totalPoolLoans / totalPoolDeposits) * 100 : 0;
   const isPoolEmpty = bankBalance <= 0;
 
-  // User eligibility - must have savings to borrow
-  const maxBorrowAmount = Math.min(userTotalDeposits * 0.5, bankBalance);  // Can't borrow more than pool has
+  // User eligibility
+  const maxBorrowAmount = Math.min(userTotalDeposits * 0.5, bankBalance);
   const currentLoansTotal = loans.reduce((sum, l) => sum + l.amount, 0);
   const remainingBorrowLimit = Math.max(0, maxBorrowAmount - currentLoansTotal);
   const isEligible = userTotalDeposits > 0;
 
-  // Interest rates from pool (5% savings, 10% loan)
-  const savingsRate = pool?.saving_interest_rate || 0.05;  // 5% User Interest
-  const loanRate = pool?.loan_interest_rate || 0.10;  // 10% Loan Interest
-  const platformSpread = loanRate - savingsRate;  // 5% Profit
+  // Interest rates
+  const loanRate = pool?.loan_interest_rate || 0.10;
 
   // Calculate loan details
   const calculateLoanDetails = (amount: number, days: number) => {
@@ -159,79 +131,12 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
     const dailyInterest = amount * dailyRate;
     const totalInterest = dailyInterest * days;
     const totalRepayment = amount + totalInterest;
-    return { dailyInterest, totalRepayment };
-  };
-
-  // Calculate savings profit
-  const calculateSavingsProfit = (amount: number, days: number) => {
-    const durationBonus = SAVINGS_DURATION_OPTIONS.find(d => d.days === days)?.bonus || 0;
-    const effectiveRate = savingsRate + durationBonus;
-    const periodRate = (effectiveRate * days) / 365;
-    return amount * periodRate;
+    return { dailyInterest, totalRepayment, totalInterest };
   };
 
   const loanDetails = loanAmount
     ? calculateLoanDetails(parseFloat(loanAmount) || 0, selectedLoanDuration)
-    : { dailyInterest: 0, totalRepayment: 0 };
-
-  const expectedSavingsProfit = savingsAmount
-    ? calculateSavingsProfit(parseFloat(savingsAmount) || 0, selectedSavingsDuration)
-    : 0;
-
-  const effectiveSavingsAPY = (savingsRate + (SAVINGS_DURATION_OPTIONS.find(d => d.days === selectedSavingsDuration)?.bonus || 0)) * 100;
-
-  // Handle deposit
-  const handleDeposit = async () => {
-    if (!userId || !savingsAmount || parseFloat(savingsAmount) <= 0) {
-      toast.error("Please enter a valid amount");
-      return;
-    }
-
-    const depositAmount = parseFloat(savingsAmount);
-    if (depositAmount > balance) {
-      toast.error("Insufficient balance");
-      return;
-    }
-
-    setIsDepositing(true);
-    try {
-      const endDate = new Date();
-      endDate.setDate(endDate.getDate() + selectedSavingsDuration);
-
-      const effectiveRate = savingsRate + (SAVINGS_DURATION_OPTIONS.find(d => d.days === selectedSavingsDuration)?.bonus || 0);
-      const profit = calculateSavingsProfit(depositAmount, selectedSavingsDuration);
-
-      // Deduct from user balance
-      await supabase.from("profiles").update({ balance: balance - depositAmount }).eq("id", userId);
-
-      // Create deposit record
-      await supabase.from("savings_deposits").insert({
-        user_id: userId,
-        amount: depositAmount,
-        duration_days: selectedSavingsDuration,
-        interest_rate: effectiveRate,
-        expected_profit: profit,
-        end_date: endDate.toISOString(),
-      });
-
-      // Update pool
-      if (pool) {
-        await supabase.from("savings_pool").update({
-          total_deposits: totalPoolDeposits + depositAmount,
-          updated_at: new Date().toISOString()
-        }).eq("id", pool.id as any);
-      }
-
-      toast.success(`Deposited $${formatNumber(depositAmount)}!`);
-      setSavingsAmount("");
-      onBalanceUpdate?.();
-      loadData();
-    } catch (error: any) {
-      toast.error(error.message || "Failed to deposit");
-    } finally {
-      setIsDepositing(false);
-    }
-  };
+    : { dailyInterest: 0, totalRepayment: 0, totalInterest: 0 };
 
   // Handle borrow
   const handleBorrow = async () => {
@@ -264,10 +169,8 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
 
       const { dailyInterest, totalRepayment } = calculateLoanDetails(amount, selectedLoanDuration);
 
-      // Add to user balance
       await supabase.from("profiles").update({ balance: balance + amount }).eq("id", userId);
 
-      // Create loan
       await supabase.from("loans").insert({
         user_id: userId,
         amount: amount,
@@ -278,7 +181,6 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
         total_repayment: totalRepayment,
       });
 
-      // Update pool
       if (pool) {
         await supabase.from("savings_pool").update({
           total_loans: totalPoolLoans + amount,
@@ -286,7 +188,7 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
         }).eq("id", pool.id as any);
       }
 
-      toast.success(`Borrowed $${formatNumber(amount)}!`);
+      toast.success(`Successfully borrowed $${formatNumber(amount)}!`);
       setLoanAmount("");
       onBalanceUpdate?.();
       loadData();
@@ -330,50 +232,10 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
     }
   };
 
-  // Handle withdraw savings
-  const handleWithdraw = async (deposit: SavingsDeposit) => {
-    const now = new Date();
-    const endDate = new Date(deposit.end_date);
-    const isEarly = now < endDate;
-    const penalty = isEarly ? deposit.expected_profit * 0.5 : 0;
-    const payout = isEarly ? deposit.amount - penalty : deposit.amount + deposit.expected_profit;
-
-    setIsWithdrawing(true);
-    try {
-      await supabase.from("profiles").update({ balance: balance + payout }).eq("id", userId);
-      await supabase.from("savings_deposits").update({ status: isEarly ? "withdrawn" : "completed" }).eq("id", deposit.id);
-
-      if (pool) {
-        await supabase.from("savings_pool").update({
-          total_deposits: Math.max(0, totalPoolDeposits - deposit.amount),
-          updated_at: new Date().toISOString()
-        }).eq("id", pool.id as any);
-      }
-
-      if (isEarly) {
-        toast.warning(`Withdrawn with $${formatNumber(penalty)} penalty`);
-      } else {
-        toast.success(`Withdrawn $${formatNumber(payout)} (includes $${formatNumber(deposit.expected_profit)} profit)!`);
-      }
-      onBalanceUpdate?.();
-      loadData();
-    } catch (error: any) {
-      toast.error(error.message || "Failed to withdraw");
-    } finally {
-      setIsWithdrawing(false);
-    }
-  };
-
-  // Helper functions
+  // Helpers
   const getDaysRemaining = (endDate: string) => {
     const end = new Date(endDate).getTime();
     return Math.max(0, Math.ceil((end - Date.now()) / (1000 * 60 * 60 * 24)));
-  };
-
-  const getDepositProgress = (deposit: SavingsDeposit) => {
-    const start = new Date(deposit.start_date).getTime();
-    const end = new Date(deposit.end_date).getTime();
-    return Math.min(100, Math.max(0, ((Date.now() - start) / (end - start)) * 100));
   };
 
   const getCurrentOwed = (loan: Loan) => {
@@ -383,445 +245,390 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
   };
 
   const totalOwed = loans.reduce((sum, l) => sum + getCurrentOwed(l), 0);
-  const totalSavingsValue = deposits.reduce((sum, d) => sum + d.amount, 0);
-  const totalExpectedProfit = deposits.reduce((sum, d) => sum + d.expected_profit, 0);
+
+  // Quick amount buttons
+  const quickAmounts = [25, 50, 100, 250];
 
   return (
-    <div className="flex flex-col h-full bg-background">
-      {/* Header */}
-      <div className="flex items-center gap-3 p-4 border-b border-border/50">
-        <Button variant="ghost" size="icon" onClick={onBack}>
-          <ArrowLeft className="w-5 h-5" />
-        </Button>
-        <div className="flex-1">
-          <h1 className="text-lg font-bold">Bank</h1>
-          <p className="text-xs text-muted-foreground">Savings & Loans</p>
-        </div>
-        <div className="text-right">
-          <div className="text-xs text-muted-foreground">Balance</div>
-          <div className="text-sm font-bold text-primary">${formatNumber(balance)}</div>
-        </div>
-      </div>
-
-      {/* Pool Overview Cards */}
-      <div className="p-4 space-y-3">
-        {/* Main Stats */}
-        <div className="grid grid-cols-2 gap-3">
-          <Card className="bg-gradient-to-br from-emerald-500/10 to-green-600/5 border-emerald-500/20">
-            <CardContent className="p-3">
-              <div className="flex items-center gap-2 mb-1">
-                <PiggyBank className="w-4 h-4 text-emerald-400" />
-                <span className="text-xs text-muted-foreground">Pool Deposits</span>
+    <div className="flex flex-col h-full bg-gradient-to-b from-background via-background to-blue-950/20">
+      {/* Premium Header */}
+      <div className="relative overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-r from-blue-600/20 via-indigo-600/10 to-purple-600/20" />
+        <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full blur-3xl" />
+        <div className="absolute bottom-0 left-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl" />
+        
+        <div className="relative flex items-center gap-3 p-4 pb-5">
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            onClick={onBack}
+            className="rounded-full bg-white/5 backdrop-blur-sm hover:bg-white/10"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+          <div className="flex-1">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600">
+                <Landmark className="w-4 h-4 text-white" />
               </div>
-              <div className="text-xl font-bold text-emerald-400">${formatNumber(totalPoolDeposits)}</div>
-            </CardContent>
-          </Card>
-          <Card className="bg-gradient-to-br from-blue-500/10 to-indigo-600/5 border-blue-500/20">
-            <CardContent className="p-3">
-              <div className="flex items-center gap-2 mb-1">
-                <Landmark className="w-4 h-4 text-blue-400" />
-                <span className="text-xs text-muted-foreground">Available Loans</span>
-              </div>
-              <div className={`text-xl font-bold ${isPoolEmpty ? "text-red-400" : "text-blue-400"}`}>
-                ${formatNumber(Math.max(0, bankBalance))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Utilization Bar */}
-        <Card className="bg-card/50 border-border/50">
-          <CardContent className="p-3">
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-xs text-muted-foreground">Pool Utilization</span>
-              <span className={`text-xs font-medium ${utilizationRate > 80 ? "text-amber-400" : "text-emerald-400"}`}>
-                {utilizationRate.toFixed(1)}%
-              </span>
+              <h1 className="text-xl font-bold tracking-tight">Bank</h1>
             </div>
-            <Progress value={utilizationRate} className="h-2" />
-            <div className="flex justify-between mt-1 text-[10px] text-muted-foreground">
-              <span>Loaned: ${formatNumber(totalPoolLoans)}</span>
-              <span>Capacity: ${formatNumber(loanCapacity)}</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Interest Rate Cards */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="bg-emerald-500/10 rounded-lg p-2 border border-emerald-500/20 text-center">
-            <div className="text-[10px] text-muted-foreground">Savings APY</div>
-            <div className="text-lg font-bold text-emerald-400">{(savingsRate * 100).toFixed(0)}%</div>
+            <p className="text-xs text-muted-foreground mt-0.5">Instant loans backed by your savings</p>
           </div>
-          <div className="bg-blue-500/10 rounded-lg p-2 border border-blue-500/20 text-center">
-            <div className="text-[10px] text-muted-foreground">Loan APR</div>
-            <div className="text-lg font-bold text-blue-400">{(loanRate * 100).toFixed(0)}%</div>
-          </div>
-          <div className="bg-purple-500/10 rounded-lg p-2 border border-purple-500/20 text-center">
-            <div className="text-[10px] text-muted-foreground">Spread</div>
-            <div className="text-lg font-bold text-purple-400">{(platformSpread * 100).toFixed(0)}%</div>
+          <div className="text-right bg-white/5 backdrop-blur-sm rounded-xl px-3 py-2">
+            <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Balance</div>
+            <div className="text-base font-bold tabular-nums">${formatNumber(balance)}</div>
           </div>
         </div>
       </div>
 
-      {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
-        <TabsList className="mx-4 grid grid-cols-3 h-10">
-          <TabsTrigger value="overview" className="text-xs">Overview</TabsTrigger>
-          <TabsTrigger value="savings" className="text-xs">Savings</TabsTrigger>
-          <TabsTrigger value="loan" className="text-xs" disabled={isPoolEmpty && !loans.length}>
-            Loan {isPoolEmpty && !loans.length && "🔒"}
-          </TabsTrigger>
-        </TabsList>
-
-        <ScrollArea className="flex-1 px-4 pb-4">
-          {/* Overview Tab */}
-          <TabsContent value="overview" className="mt-4 space-y-4">
-            {/* Your Position Summary */}
-            <Card className="bg-card/50 border-border/50">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm">Your Position</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Total Savings</span>
-                  <span className="text-sm font-bold text-emerald-400">${formatNumber(totalSavingsValue)}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Expected Profit</span>
-                  <span className="text-sm font-bold text-emerald-400">+${formatNumber(totalExpectedProfit)}</span>
-                </div>
-                <div className="border-t border-border/30 pt-2" />
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Total Loans</span>
-                  <span className="text-sm font-bold text-blue-400">${formatNumber(currentLoansTotal)}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Total Owed</span>
-                  <span className="text-sm font-bold text-red-400">${formatNumber(totalOwed)}</span>
-                </div>
-                <div className="border-t border-border/30 pt-2" />
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Borrow Limit</span>
-                  <span className="text-sm font-bold">${formatNumber(remainingBorrowLimit)}</span>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Quick Actions */}
-            <div className="grid grid-cols-2 gap-3">
-              <Button
-                onClick={() => setActiveTab("savings")}
-                className="h-auto py-4 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30"
-                variant="ghost"
-              >
-                <div className="text-center">
-                  <PiggyBank className="w-6 h-6 mx-auto mb-1 text-emerald-400" />
-                  <div className="text-sm font-medium">Deposit</div>
-                  <div className="text-xs text-emerald-400">Earn {(savingsRate * 100).toFixed(0)}% APY</div>
-                </div>
-              </Button>
-              <Button
-                onClick={() => setActiveTab("loan")}
-                className={`h-auto py-4 ${isPoolEmpty ? "opacity-50" : "bg-blue-500/10 hover:bg-blue-500/20"} border border-blue-500/30`}
-                variant="ghost"
-                disabled={isPoolEmpty && !loans.length}
-              >
-                <div className="text-center">
-                  <Landmark className="w-6 h-6 mx-auto mb-1 text-blue-400" />
-                  <div className="text-sm font-medium">Borrow</div>
-                  <div className="text-xs text-blue-400">{isPoolEmpty ? "Pool Empty" : `${(loanRate * 100).toFixed(0)}% APR`}</div>
-                </div>
-              </Button>
-            </div>
-          </TabsContent>
-
-          {/* Savings Tab */}
-          <TabsContent value="savings" className="mt-4 space-y-4">
-            {/* Deposit Form */}
-            <Card className="bg-gradient-to-br from-emerald-500/10 to-green-600/5 border-emerald-500/20">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <PiggyBank className="w-4 h-4 text-emerald-400" />
-                  New Deposit
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {/* Duration */}
-                <div className="grid grid-cols-3 gap-2">
-                  {SAVINGS_DURATION_OPTIONS.map((option) => (
-                    <Button
-                      key={option.days}
-                      variant={selectedSavingsDuration === option.days ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => setSelectedSavingsDuration(option.days)}
-                      className={`text-xs ${selectedSavingsDuration === option.days ? "bg-emerald-500 hover:bg-emerald-600" : ""}`}
-                    >
-                      {option.label}
-                      {option.bonus > 0 && <span className="ml-1 text-[10px] text-emerald-300">+{option.bonus * 100}%</span>}
-                    </Button>
-                  ))}
-                </div>
-
-                {/* Amount */}
-                <div className="space-y-1">
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>Amount</span>
-                    <span>Balance: ${formatNumber(balance)}</span>
+      <ScrollArea className="flex-1">
+        <div className="p-4 space-y-4 pb-8">
+          
+          {/* Pool Status Card */}
+          <Card className="border-0 bg-gradient-to-br from-slate-800/50 to-slate-900/50 backdrop-blur-xl shadow-2xl shadow-black/20 overflow-hidden">
+            <CardContent className="p-0">
+              {/* Pool Header */}
+              <div className="p-4 border-b border-white/5">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Liquidity Pool</span>
                   </div>
-                  <Input
-                    type="number"
-                    placeholder="Enter amount..."
-                    value={savingsAmount}
-                    onChange={(e) => setSavingsAmount(e.target.value)}
-                    className="bg-background/50"
+                  <div className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                    utilizationRate > 80 ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400"
+                  }`}>
+                    {utilizationRate.toFixed(0)}% Used
+                  </div>
+                </div>
+                
+                {/* Progress Bar */}
+                <div className="relative h-3 bg-slate-700/50 rounded-full overflow-hidden">
+                  <div 
+                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500 rounded-full transition-all duration-500"
+                    style={{ width: `${utilizationRate}%` }}
                   />
+                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent" />
                 </div>
-
-                {/* Details */}
-                <div className="bg-background/50 rounded-lg p-3 space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-muted-foreground">APY Rate</span>
-                    <span className="text-emerald-400 font-medium">{effectiveSavingsAPY.toFixed(1)}%</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Expected Profit</span>
-                    <span className="text-emerald-400 font-bold">+${formatNumber(expectedSavingsProfit)}</span>
-                  </div>
+                
+                <div className="flex justify-between mt-2 text-[11px]">
+                  <span className="text-muted-foreground">
+                    <span className="text-blue-400 font-semibold">${formatNumber(totalPoolLoans)}</span> borrowed
+                  </span>
+                  <span className="text-muted-foreground">
+                    <span className="text-emerald-400 font-semibold">${formatNumber(bankBalance)}</span> available
+                  </span>
                 </div>
+              </div>
+              
+              {/* Stats Grid */}
+              <div className="grid grid-cols-3 divide-x divide-white/5">
+                <div className="p-3 text-center">
+                  <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Total Pool</div>
+                  <div className="text-lg font-bold text-white tabular-nums">${formatNumber(totalPoolDeposits)}</div>
+                </div>
+                <div className="p-3 text-center">
+                  <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">APR</div>
+                  <div className="text-lg font-bold text-blue-400 tabular-nums">{(loanRate * 100).toFixed(0)}%</div>
+                </div>
+                <div className="p-3 text-center">
+                  <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Your Limit</div>
+                  <div className="text-lg font-bold text-purple-400 tabular-nums">${formatNumber(remainingBorrowLimit)}</div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
-                <Button
-                  onClick={handleDeposit}
-                  disabled={!userId || isDepositing || !savingsAmount || parseFloat(savingsAmount) <= 0}
-                  className="w-full bg-emerald-500 hover:bg-emerald-600"
-                >
-                  {isDepositing ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <TrendingUp className="w-4 h-4 mr-2" />}
-                  Deposit & Earn
+          {/* Eligibility Notice */}
+          {!isEligible && (
+            <Card className="border-amber-500/30 bg-gradient-to-r from-amber-500/10 to-orange-500/5">
+              <CardContent className="p-3 flex items-center gap-3">
+                <div className="p-2 rounded-full bg-amber-500/20">
+                  <Info className="w-4 h-4 text-amber-400" />
+                </div>
+                <div className="flex-1">
+                  <div className="text-sm font-medium text-amber-400">Deposit Required</div>
+                  <div className="text-xs text-muted-foreground">Add savings first to unlock borrowing</div>
+                </div>
+                <Button size="sm" variant="outline" className="border-amber-500/30 text-amber-400 hover:bg-amber-500/10">
+                  Save Now
                 </Button>
               </CardContent>
             </Card>
+          )}
 
-            {/* Active Deposits */}
-            {deposits.length > 0 && (
-              <Card className="bg-card/50 border-border/50">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm flex items-center justify-between">
-                    <span className="flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-emerald-400" />
-                      Your Savings ({deposits.length})
-                    </span>
-                    <span className="text-xs text-emerald-400">+${formatNumber(totalExpectedProfit)} expected</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {deposits.map((deposit) => {
-                    const progress = getDepositProgress(deposit);
-                    const daysLeft = getDaysRemaining(deposit.end_date);
-                    const isMatured = daysLeft === 0;
+          {/* Pool Empty Notice */}
+          {isPoolEmpty && isEligible && (
+            <Card className="border-red-500/30 bg-gradient-to-r from-red-500/10 to-rose-500/5">
+              <CardContent className="p-3 flex items-center gap-3">
+                <div className="p-2 rounded-full bg-red-500/20">
+                  <AlertCircle className="w-4 h-4 text-red-400" />
+                </div>
+                <div className="flex-1">
+                  <div className="text-sm font-medium text-red-400">Pool Empty</div>
+                  <div className="text-xs text-muted-foreground">No funds available for lending</div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
-                    return (
-                      <div
-                        key={deposit.id}
-                        className={`p-3 rounded-lg border ${isMatured ? "bg-emerald-500/10 border-emerald-500/30" : "bg-background/50 border-border/50"}`}
-                      >
-                        <div className="flex justify-between items-center mb-2">
-                          <div>
-                            <span className="text-sm font-medium">${formatNumber(deposit.amount)}</span>
-                            <span className="text-xs text-muted-foreground ml-2">{deposit.duration_days}d</span>
-                          </div>
-                          <span className="text-xs text-emerald-400">+${formatNumber(deposit.expected_profit)}</span>
-                        </div>
-                        <Progress value={progress} className="h-1.5 mb-2" />
-                        <div className="flex justify-between items-center">
-                          <span className="text-xs text-muted-foreground">
-                            {isMatured ? "Matured!" : `${daysLeft} days left`}
-                          </span>
-                          <Button
-                            size="sm"
-                            variant={isMatured ? "default" : "outline"}
-                            onClick={() => handleWithdraw(deposit)}
-                            disabled={isWithdrawing}
-                            className={`text-xs h-7 ${isMatured ? "bg-emerald-500 hover:bg-emerald-600" : ""}`}
-                          >
-                            {isWithdrawing ? <Loader2 className="w-3 h-3 animate-spin" /> : "Withdraw"}
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </CardContent>
-              </Card>
-            )}
-          </TabsContent>
-
-          {/* Loan Tab */}
-          <TabsContent value="loan" className="mt-4 space-y-4">
-            {/* Eligibility Notice */}
-            {!isEligible && (
-              <Card className="bg-amber-500/10 border-amber-500/30">
-                <CardContent className="p-3">
-                  <div className="flex items-center gap-2 text-amber-400 text-sm">
-                    <AlertCircle className="w-4 h-4" />
-                    <span>Deposit savings first to become eligible for loans</span>
+          {/* Borrow Form */}
+          <Card className={`border-0 bg-gradient-to-br from-blue-900/30 via-indigo-900/20 to-purple-900/30 backdrop-blur-xl shadow-xl overflow-hidden ${(!isEligible || isPoolEmpty) ? "opacity-50 pointer-events-none" : ""}`}>
+            <CardContent className="p-4 space-y-4">
+              {/* Header */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20">
+                    <Zap className="w-5 h-5 text-blue-400" />
                   </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Pool Empty Notice */}
-            {isPoolEmpty && (
-              <Card className="bg-red-500/10 border-red-500/30">
-                <CardContent className="p-3">
-                  <div className="flex items-center gap-2 text-red-400 text-sm">
-                    <AlertCircle className="w-4 h-4" />
-                    <span>Loan pool is empty. No loans available.</span>
+                  <div>
+                    <div className="font-semibold">Instant Loan</div>
+                    <div className="text-[10px] text-muted-foreground">Borrow against your savings</div>
                   </div>
-                </CardContent>
-              </Card>
-            )}
+                </div>
+                <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/10">
+                  <BadgeCheck className="w-3 h-3 text-emerald-400" />
+                  <span className="text-[10px] text-emerald-400 font-medium">Instant</span>
+                </div>
+              </div>
 
-            {/* Borrow Form */}
-            <Card className={`bg-gradient-to-br from-blue-500/10 to-indigo-600/5 border-blue-500/20 ${isPoolEmpty ? "opacity-50" : ""}`}>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Landmark className="w-4 h-4 text-blue-400" />
-                  Borrow Funds
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {/* Duration */}
+              {/* Duration Selection */}
+              <div>
+                <div className="text-xs text-muted-foreground mb-2">Loan Duration</div>
                 <div className="grid grid-cols-3 gap-2">
                   {LOAN_DURATION_OPTIONS.map((option) => (
-                    <Button
+                    <button
                       key={option.days}
-                      variant={selectedLoanDuration === option.days ? "default" : "outline"}
-                      size="sm"
                       onClick={() => setSelectedLoanDuration(option.days)}
-                      className={`text-xs ${selectedLoanDuration === option.days ? "bg-blue-500 hover:bg-blue-600" : ""}`}
-                      disabled={!isEligible || isPoolEmpty}
+                      className={`relative p-3 rounded-xl text-center transition-all duration-200 ${
+                        selectedLoanDuration === option.days
+                          ? "bg-gradient-to-br from-blue-500/30 to-indigo-500/30 border border-blue-500/50 shadow-lg shadow-blue-500/20"
+                          : "bg-white/5 border border-white/10 hover:bg-white/10"
+                      }`}
                     >
-                      {option.label}
-                    </Button>
+                      <div className={`text-lg font-bold ${selectedLoanDuration === option.days ? "text-blue-400" : ""}`}>
+                        {option.label}
+                      </div>
+                      {option.multiplier > 1 && (
+                        <div className="text-[9px] text-muted-foreground">+{((option.multiplier - 1) * 100).toFixed(0)}% APR</div>
+                      )}
+                      {selectedLoanDuration === option.days && (
+                        <div className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-blue-500 flex items-center justify-center">
+                          <BadgeCheck className="w-2 h-2 text-white" />
+                        </div>
+                      )}
+                    </button>
                   ))}
                 </div>
+              </div>
 
-                {/* Amount */}
-                <div className="space-y-1">
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>Amount</span>
-                    <span>Limit: ${formatNumber(remainingBorrowLimit)}</span>
-                  </div>
+              {/* Amount Input */}
+              <div>
+                <div className="flex justify-between text-xs mb-2">
+                  <span className="text-muted-foreground">Borrow Amount</span>
+                  <span className="text-muted-foreground">Max: <span className="text-blue-400 font-medium">${formatNumber(remainingBorrowLimit)}</span></span>
+                </div>
+                <div className="relative">
+                  <div className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-muted-foreground">$</div>
                   <Input
                     type="number"
-                    placeholder="Enter amount..."
+                    placeholder="0.00"
                     value={loanAmount}
                     onChange={(e) => setLoanAmount(e.target.value)}
-                    className="bg-background/50"
-                    disabled={!isEligible || isPoolEmpty}
+                    className="pl-10 pr-4 h-14 text-2xl font-bold bg-white/5 border-white/10 rounded-xl focus:border-blue-500/50 focus:ring-blue-500/20 tabular-nums"
                   />
                 </div>
+                
+                {/* Quick Amount Buttons */}
+                <div className="flex gap-2 mt-2">
+                  {quickAmounts.map((amt) => (
+                    <button
+                      key={amt}
+                      onClick={() => setLoanAmount(Math.min(amt, remainingBorrowLimit).toString())}
+                      className="flex-1 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium transition-colors"
+                    >
+                      ${amt}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => setLoanAmount(remainingBorrowLimit.toString())}
+                    className="flex-1 py-1.5 rounded-lg bg-blue-500/20 hover:bg-blue-500/30 text-xs font-medium text-blue-400 transition-colors"
+                  >
+                    MAX
+                  </button>
+                </div>
+              </div>
 
-                {/* Details */}
-                <div className="bg-background/50 rounded-lg p-3 space-y-2">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-muted-foreground">APR Rate</span>
-                    <span className="text-blue-400 font-medium">{(loanRate * 100).toFixed(0)}%</span>
-                  </div>
-                  <div className="flex justify-between text-sm border-t border-border/30 pt-2">
-                    <span className="text-muted-foreground flex items-center gap-1">
+              {/* Loan Summary */}
+              {parseFloat(loanAmount) > 0 && (
+                <div className="bg-white/5 rounded-xl p-3 space-y-2.5 border border-white/5">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-muted-foreground flex items-center gap-1.5">
                       <Percent className="w-3 h-3" /> Daily Interest
                     </span>
-                    <span className="text-blue-400 font-bold">${formatNumber(loanDetails.dailyInterest)}/day</span>
-                  </div>
-                  <div className="flex justify-between text-sm border-t border-border/30 pt-2">
-                    <span className="text-muted-foreground flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> Repayment Date
-                    </span>
-                    <span className="text-blue-400 font-bold">
-                      {new Date(Date.now() + selectedLoanDuration * 24 * 60 * 60 * 1000).toLocaleDateString()}
+                    <span className="text-sm font-semibold text-blue-400 tabular-nums">
+                      ${formatNumber(loanDetails.dailyInterest)}/day
                     </span>
                   </div>
-                  <div className="flex justify-between text-sm border-t border-border/30 pt-2">
-                    <span className="text-muted-foreground">Total Repayment</span>
-                    <span className="text-blue-400 font-bold">${formatNumber(loanDetails.totalRepayment)}</span>
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+                      <Clock className="w-3 h-3" /> Repay By
+                    </span>
+                    <span className="text-sm font-semibold tabular-nums">
+                      {new Date(Date.now() + selectedLoanDuration * 24 * 60 * 60 * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center pt-2 border-t border-white/10">
+                    <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+                      <DollarSign className="w-3 h-3" /> Total Repayment
+                    </span>
+                    <span className="text-base font-bold text-white tabular-nums">
+                      ${formatNumber(loanDetails.totalRepayment)}
+                    </span>
                   </div>
                 </div>
+              )}
 
-                <Button
-                  onClick={handleBorrow}
-                  disabled={!userId || isBorrowing || !loanAmount || parseFloat(loanAmount) <= 0 || !isEligible || isPoolEmpty}
-                  className="w-full bg-blue-500 hover:bg-blue-600"
-                >
-                  {isBorrowing ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Landmark className="w-4 h-4 mr-2" />}
-                  Borrow Now
-                </Button>
-              </CardContent>
-            </Card>
+              {/* Borrow Button */}
+              <Button
+                onClick={handleBorrow}
+                disabled={!userId || isBorrowing || !loanAmount || parseFloat(loanAmount) <= 0 || !isEligible || isPoolEmpty}
+                className="w-full h-12 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:via-indigo-500 hover:to-purple-500 border-0 rounded-xl font-semibold text-base shadow-lg shadow-blue-500/25 transition-all duration-200"
+              >
+                {isBorrowing ? (
+                  <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                ) : (
+                  <Zap className="w-5 h-5 mr-2" />
+                )}
+                {isBorrowing ? "Processing..." : `Borrow $${formatNumber(parseFloat(loanAmount) || 0)}`}
+              </Button>
 
-            {/* Active Loans */}
-            {loans.length > 0 && (
-              <Card className="bg-card/50 border-border/50">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm flex items-center justify-between">
-                    <span className="flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-blue-400" />
-                      Active Loans ({loans.length})
-                    </span>
-                    <span className="text-xs text-red-400">${formatNumber(totalOwed)} owed</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
+              {/* Security Note */}
+              <div className="flex items-center justify-center gap-2 text-[10px] text-muted-foreground">
+                <Shield className="w-3 h-3" />
+                <span>Secured by your savings • Instant approval</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Active Loans Section */}
+          {loans.length > 0 && (
+            <Card className="border-0 bg-gradient-to-br from-slate-800/40 to-slate-900/40 backdrop-blur-xl overflow-hidden">
+              <button
+                onClick={() => setShowActiveLoans(!showActiveLoans)}
+                className="w-full p-4 flex items-center justify-between hover:bg-white/5 transition-colors"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-xl bg-red-500/20">
+                    <CreditCard className="w-4 h-4 text-red-400" />
+                  </div>
+                  <div className="text-left">
+                    <div className="font-semibold flex items-center gap-2">
+                      Active Loans
+                      <span className="px-1.5 py-0.5 rounded-full bg-red-500/20 text-[10px] text-red-400 font-bold">
+                        {loans.length}
+                      </span>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      Total owed: <span className="text-red-400 font-semibold">${formatNumber(totalOwed)}</span>
+                    </div>
+                  </div>
+                </div>
+                {showActiveLoans ? (
+                  <ChevronUp className="w-5 h-5 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="w-5 h-5 text-muted-foreground" />
+                )}
+              </button>
+
+              {showActiveLoans && (
+                <div className="px-4 pb-4 space-y-3">
                   {loans.map((loan) => {
                     const daysLeft = getDaysRemaining(loan.repayment_date);
                     const currentOwed = getCurrentOwed(loan);
                     const isOverdue = daysLeft === 0;
+                    const progress = ((loan.duration_days - daysLeft) / loan.duration_days) * 100;
 
                     return (
                       <div
                         key={loan.id}
-                        className={`p-3 rounded-lg border ${isOverdue ? "bg-red-500/10 border-red-500/30" : "bg-background/50 border-border/50"}`}
+                        className={`p-3 rounded-xl border transition-all ${
+                          isOverdue 
+                            ? "bg-red-500/10 border-red-500/30" 
+                            : "bg-white/5 border-white/10"
+                        }`}
                       >
-                        <div className="flex justify-between items-center mb-2">
+                        <div className="flex justify-between items-start mb-2">
                           <div>
-                            <span className="text-sm font-medium">${formatNumber(loan.amount)}</span>
-                            <span className="text-xs text-muted-foreground ml-2">{loan.duration_days}d</span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold tabular-nums">${formatNumber(loan.amount)}</span>
+                              <span className="px-1.5 py-0.5 rounded text-[10px] bg-blue-500/20 text-blue-400">
+                                {loan.duration_days}D
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-muted-foreground mt-0.5">
+                              ${formatNumber(loan.daily_interest)}/day interest
+                            </div>
                           </div>
-                          <span className="text-xs text-red-400">${formatNumber(currentOwed)} due</span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 mb-2 text-xs">
-                          <div className="bg-background/30 rounded p-1.5">
-                            <span className="text-muted-foreground">Daily:</span>
-                            <span className="text-blue-400 ml-1">${formatNumber(loan.daily_interest)}</span>
-                          </div>
-                          <div className="bg-background/30 rounded p-1.5">
-                            <span className="text-muted-foreground">Due:</span>
-                            <span className={`ml-1 ${isOverdue ? "text-red-400" : ""}`}>
-                              {new Date(loan.repayment_date).toLocaleDateString()}
-                            </span>
+                          <div className="text-right">
+                            <div className={`font-bold tabular-nums ${isOverdue ? "text-red-400" : "text-amber-400"}`}>
+                              ${formatNumber(currentOwed)}
+                            </div>
+                            <div className={`text-[10px] ${isOverdue ? "text-red-400" : "text-muted-foreground"}`}>
+                              {isOverdue ? "⚠️ Overdue" : `${daysLeft}d left`}
+                            </div>
                           </div>
                         </div>
-                        <div className="flex justify-between items-center">
-                          <span className={`text-xs ${isOverdue ? "text-red-400" : "text-muted-foreground"}`}>
-                            {isOverdue ? "Overdue!" : `${daysLeft} days left`}
-                          </span>
-                          <Button
-                            size="sm"
-                            variant={isOverdue ? "destructive" : "outline"}
-                            onClick={() => handleRepay(loan)}
-                            disabled={isRepaying || currentOwed > balance}
-                            className="text-xs h-7"
-                          >
-                            {isRepaying ? <Loader2 className="w-3 h-3 animate-spin" /> : `Repay $${formatNumber(currentOwed)}`}
-                          </Button>
-                        </div>
+
+                        <Progress value={progress} className="h-1.5 mb-3" />
+
+                        <Button
+                          size="sm"
+                          onClick={() => handleRepay(loan)}
+                          disabled={isRepaying || currentOwed > balance}
+                          className={`w-full h-9 rounded-lg font-medium ${
+                            isOverdue
+                              ? "bg-red-500 hover:bg-red-600"
+                              : "bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-600 hover:to-green-600"
+                          }`}
+                        >
+                          {isRepaying ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <>
+                              <ArrowUpRight className="w-4 h-4 mr-1" />
+                              Repay ${formatNumber(currentOwed)}
+                            </>
+                          )}
+                        </Button>
                       </div>
                     );
                   })}
-                </CardContent>
-              </Card>
-            )}
-          </TabsContent>
-        </ScrollArea>
-      </Tabs>
+                </div>
+              )}
+            </Card>
+          )}
+
+          {/* Features Grid */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="bg-white/5 rounded-xl p-3 text-center">
+              <Zap className="w-5 h-5 mx-auto text-yellow-400 mb-1" />
+              <div className="text-[10px] font-medium">Instant</div>
+              <div className="text-[9px] text-muted-foreground">Approval</div>
+            </div>
+            <div className="bg-white/5 rounded-xl p-3 text-center">
+              <Shield className="w-5 h-5 mx-auto text-blue-400 mb-1" />
+              <div className="text-[10px] font-medium">Secured</div>
+              <div className="text-[9px] text-muted-foreground">By Savings</div>
+            </div>
+            <div className="bg-white/5 rounded-xl p-3 text-center">
+              <Percent className="w-5 h-5 mx-auto text-emerald-400 mb-1" />
+              <div className="text-[10px] font-medium">{(loanRate * 100).toFixed(0)}%</div>
+              <div className="text-[9px] text-muted-foreground">APR Only</div>
+            </div>
+          </div>
+        </div>
+      </ScrollArea>
     </div>
   );
 };
