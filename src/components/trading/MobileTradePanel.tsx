@@ -34,6 +34,9 @@ export const MobileTradePanel = ({
   const [slPrice, setSlPrice] = useState("");
   const [tpEnabled, setTpEnabled] = useState(false);
   const [slEnabled, setSlEnabled] = useState(false);
+  
+  // Track which TP/SL input is active for OrderBook price click
+  const [activeTPSLInput, setActiveTPSLInput] = useState<'tp' | 'sl' | null>(null);
 
   // Set initial price from market
   useEffect(() => {
@@ -47,22 +50,40 @@ export const MobileTradePanel = ({
     }
   }, [token?.current_price]);
 
-  // Listen for orderbook price clicks
+  // Helper function for smart price formatting
+  const formatPriceByRange = (priceValue: number): string => {
+    if (priceValue > 1000) return priceValue.toFixed(2);
+    else if (priceValue >= 1) return priceValue.toFixed(4);
+    else if (priceValue >= 0.1) return priceValue.toFixed(6);
+    else return priceValue.toFixed(8);
+  };
+
+  // Listen for orderbook price clicks - routes to TP/SL if active
   useEffect(() => {
     const handlePriceClick = (e: any) => {
       const clickedPrice = e.detail;
-      // Smart decimal formatting based on price range
-      if (clickedPrice > 1000) setPrice(clickedPrice.toFixed(2));
-      else if (clickedPrice >= 1) setPrice(clickedPrice.toFixed(4));
-      else if (clickedPrice >= 0.1) setPrice(clickedPrice.toFixed(6));
-      else setPrice(clickedPrice.toFixed(8));
-      if (orderType === "market") {
-        setOrderType("limit");
+      const formatted = formatPriceByRange(clickedPrice);
+      
+      // Check if TP or SL input is active
+      if (activeTPSLInput === 'tp' && orderType === 'tp_sl') {
+        setTpPrice(formatted);
+        setTpEnabled(true); // Auto-enable when price is set
+        setActiveTPSLInput(null); // Clear active state
+      } else if (activeTPSLInput === 'sl' && orderType === 'tp_sl') {
+        setSlPrice(formatted);
+        setSlEnabled(true); // Auto-enable when price is set
+        setActiveTPSLInput(null); // Clear active state
+      } else {
+        // Default behavior - set main price
+        setPrice(formatted);
+        if (orderType === "market") {
+          setOrderType("limit");
+        }
       }
     };
     window.addEventListener("orderbook-price-click", handlePriceClick);
     return () => window.removeEventListener("orderbook-price-click", handlePriceClick);
-  }, [orderType]);
+  }, [orderType, activeTPSLInput]);
 
   // Calculate amount from slider - use local holding prop (no DB calls!)
   const handleSliderChange = (value: number[]) => {
@@ -599,9 +620,11 @@ export const MobileTradePanel = ({
                     const val = e.target.value;
                     if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setTpPrice(val);
                   }}
+                  onFocus={() => setActiveTPSLInput('tp')}
+                  onClick={() => setActiveTPSLInput('tp')}
                   disabled={!tpEnabled}
                   placeholder="0.00"
-                  className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 disabled:opacity-40 ${tpEnabled ? 'text-success' : ''}`}
+                  className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 disabled:opacity-40 ${tpEnabled ? 'text-success' : ''} ${activeTPSLInput === 'tp' ? 'ring-2 ring-success rounded' : ''}`}
                 />
                 <button 
                   onClick={() => {
@@ -668,9 +691,11 @@ export const MobileTradePanel = ({
                     const val = e.target.value;
                     if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setSlPrice(val);
                   }}
+                  onFocus={() => setActiveTPSLInput('sl')}
+                  onClick={() => setActiveTPSLInput('sl')}
                   disabled={!slEnabled}
                   placeholder="0.00"
-                  className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 disabled:opacity-40 ${slEnabled ? 'text-danger' : ''}`}
+                  className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 disabled:opacity-40 ${slEnabled ? 'text-danger' : ''} ${activeTPSLInput === 'sl' ? 'ring-2 ring-danger rounded' : ''}`}
                 />
                 <button 
                   onClick={() => {
