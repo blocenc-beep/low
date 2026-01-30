@@ -604,20 +604,12 @@ export const MobileTradePanel = ({
             </div>
 
             {/* TP & SL Side by Side */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               {/* Take Profit */}
-              <div className="bg-secondary/30 rounded-lg p-2">
-                <div className="flex items-center justify-between mb-1">
-                  <div className="flex items-center gap-1">
-                    <div className="w-1.5 h-1.5 rounded-full bg-success"></div>
-                    <span className="text-[10px] text-muted-foreground">TP</span>
-                  </div>
-                  <button
-                    onClick={() => setTpEnabled(!tpEnabled)}
-                    className={`w-7 h-4 rounded-full transition-colors flex items-center ${tpEnabled ? 'bg-success' : 'bg-muted'}`}
-                  >
-                    <div className={`w-2.5 h-2.5 rounded-full bg-white shadow-sm transition-transform ${tpEnabled ? 'translate-x-[14px]' : 'translate-x-0.5'}`}></div>
-                  </button>
+              <div className="bg-success/10 border border-success/30 rounded-lg p-2.5">
+                <div className="flex items-center gap-1.5 mb-2">
+                  <div className="w-2 h-2 rounded-full bg-success"></div>
+                  <span className="text-xs font-medium text-success">Take Profit</span>
                 </div>
                 <Input 
                   type="text" 
@@ -629,42 +621,31 @@ export const MobileTradePanel = ({
                   }}
                   onFocus={() => setActiveTPSLInput('tp')}
                   onClick={() => setActiveTPSLInput('tp')}
-                  disabled={!tpEnabled}
                   placeholder="0.00"
-                  className={`w-full h-8 text-center font-mono text-sm bg-secondary/50 border-0 rounded disabled:opacity-40 ${tpEnabled ? 'text-success' : ''} ${activeTPSLInput === 'tp' ? 'ring-2 ring-success' : ''}`}
+                  className={`w-full h-10 text-center font-mono text-base bg-background/80 border-success/30 rounded-lg text-success ${activeTPSLInput === 'tp' ? 'ring-2 ring-success border-success' : ''}`}
                 />
-                {tpEnabled && (
-                  <div className="flex gap-0.5 mt-1">
-                    {[2, 5, 10].map(pct => (
-                      <button
-                        key={pct}
-                        onClick={() => {
-                          const mp = parseFloat(token?.current_price || "0");
-                          const newTp = side === "buy" ? mp * (1 + pct/100) : mp * (1 - pct/100);
-                          setTpPrice(newTp > 1000 ? newTp.toFixed(2) : newTp.toFixed(6));
-                        }}
-                        className="flex-1 py-1 text-[10px] bg-success/15 hover:bg-success/25 rounded text-success font-medium transition-colors"
-                      >
-                        {side === "buy" ? '+' : '-'}{pct}%
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <div className="flex gap-1 mt-2">
+                  {[2, 5, 10].map(pct => (
+                    <button
+                      key={pct}
+                      onClick={() => {
+                        const mp = parseFloat(token?.current_price || "0");
+                        const newTp = side === "buy" ? mp * (1 + pct/100) : mp * (1 - pct/100);
+                        setTpPrice(newTp > 1000 ? newTp.toFixed(2) : newTp.toFixed(6));
+                      }}
+                      className="flex-1 py-1.5 text-xs bg-success/20 hover:bg-success/30 rounded text-success font-medium transition-colors"
+                    >
+                      {side === "buy" ? '+' : '-'}{pct}%
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Stop Loss */}
-              <div className="bg-secondary/30 rounded-lg p-2">
-                <div className="flex items-center justify-between mb-1">
-                  <div className="flex items-center gap-1">
-                    <div className="w-1.5 h-1.5 rounded-full bg-danger"></div>
-                    <span className="text-[10px] text-muted-foreground">SL</span>
-                  </div>
-                  <button
-                    onClick={() => setSlEnabled(!slEnabled)}
-                    className={`w-7 h-4 rounded-full transition-colors flex items-center ${slEnabled ? 'bg-danger' : 'bg-muted'}`}
-                  >
-                    <div className={`w-2.5 h-2.5 rounded-full bg-white shadow-sm transition-transform ${slEnabled ? 'translate-x-[14px]' : 'translate-x-0.5'}`}></div>
-                  </button>
+              <div className="bg-danger/10 border border-danger/30 rounded-lg p-2.5">
+                <div className="flex items-center gap-1.5 mb-2">
+                  <div className="w-2 h-2 rounded-full bg-danger"></div>
+                  <span className="text-xs font-medium text-danger">Stop Loss</span>
                 </div>
                 <Input 
                   type="text" 
@@ -676,27 +657,24 @@ export const MobileTradePanel = ({
                   }}
                   onFocus={() => setActiveTPSLInput('sl')}
                   onClick={() => setActiveTPSLInput('sl')}
-                  disabled={!slEnabled}
                   placeholder="0.00"
-                  className={`w-full h-8 text-center font-mono text-sm bg-secondary/50 border-0 rounded disabled:opacity-40 ${slEnabled ? 'text-danger' : ''} ${activeTPSLInput === 'sl' ? 'ring-2 ring-danger' : ''}`}
+                  className={`w-full h-10 text-center font-mono text-base bg-background/80 border-danger/30 rounded-lg text-danger ${activeTPSLInput === 'sl' ? 'ring-2 ring-danger border-danger' : ''}`}
                 />
-                {slEnabled && (
-                  <div className="flex gap-0.5 mt-1">
-                    {[2, 5, 10].map(pct => (
-                      <button
-                        key={pct}
-                        onClick={() => {
-                          const mp = parseFloat(token?.current_price || "0");
-                          const newSl = side === "buy" ? mp * (1 - pct/100) : mp * (1 + pct/100);
-                          setSlPrice(newSl > 1000 ? newSl.toFixed(2) : newSl.toFixed(6));
-                        }}
-                        className="flex-1 py-1 text-[10px] bg-danger/15 hover:bg-danger/25 rounded text-danger font-medium transition-colors"
-                      >
-                        {side === "buy" ? '-' : '+'}{pct}%
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <div className="flex gap-1 mt-2">
+                  {[2, 5, 10].map(pct => (
+                    <button
+                      key={pct}
+                      onClick={() => {
+                        const mp = parseFloat(token?.current_price || "0");
+                        const newSl = side === "buy" ? mp * (1 - pct/100) : mp * (1 + pct/100);
+                        setSlPrice(newSl > 1000 ? newSl.toFixed(2) : newSl.toFixed(6));
+                      }}
+                      className="flex-1 py-1.5 text-xs bg-danger/20 hover:bg-danger/30 rounded text-danger font-medium transition-colors"
+                    >
+                      {side === "buy" ? '-' : '+'}{pct}%
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
