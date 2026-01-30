@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, memo, useRef } from "react";
-import { Ticket, Gift, Clock, Play, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, TrendingUp, TrendingDown, Users, Check, Coins, Twitter, Send, AlertCircle, Loader2, DollarSign } from "lucide-react";
+import { Ticket, Gift, Clock, Play, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, TrendingUp, TrendingDown, Users, Check, Coins, Twitter, Send, AlertCircle, Loader2, DollarSign, Wallet, Landmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -9,6 +9,8 @@ import { formatNumber } from "@/lib/formatNumber";
 import { debounce } from "@/lib/debounce";
 import { PrecisionTimer } from "./PrecisionTimer";
 import { useAdWatchProgress } from "@/hooks/useAdWatchProgress";
+import { SavingsSection } from "./SavingsSection";
+import { BankLoanSection } from "./BankLoanSection";
 interface LotteryRound {
   id: string;
   round_number: number;
@@ -1347,6 +1349,47 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
         </DialogContent>
       </Dialog>
 
+      {/* ==================== SAVINGS & BANK SECTION ==================== */}
+      <div id="savings-section" className="mb-4">
+        <div className="flex gap-2 mb-3">
+          <Button
+            variant="outline"
+            size="sm"
+            className="flex-1 bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20"
+            onClick={() => document.getElementById('savings-content')?.scrollIntoView({ behavior: 'smooth' })}
+          >
+            <Wallet className="w-4 h-4 mr-1.5 text-emerald-400" />
+            <span className="text-emerald-400">Savings</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="flex-1 bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20"
+            onClick={() => document.getElementById('bank-content')?.scrollIntoView({ behavior: 'smooth' })}
+          >
+            <Landmark className="w-4 h-4 mr-1.5 text-blue-400" />
+            <span className="text-blue-400">Bank</span>
+          </Button>
+        </div>
+
+        {/* Savings Content */}
+        <div id="savings-content" className="mb-4">
+          <SavingsSection 
+            userId={userId} 
+            balance={userBalance} 
+            onBalanceUpdate={() => userId && loadUserBalance(userId)} 
+          />
+        </div>
+
+        {/* Bank/Loan Content */}
+        <div id="bank-content">
+          <BankLoanSection 
+            userId={userId} 
+            balance={userBalance} 
+            onBalanceUpdate={() => userId && loadUserBalance(userId)} 
+          />
+        </div>
+      </div>
 
       {/* Lottery Card - FIRST */}
       <div id="lottery-section" className="bg-gradient-to-r from-purple-500/20 to-pink-500/20 rounded-xl p-4 border border-purple-500/30 mb-4">
