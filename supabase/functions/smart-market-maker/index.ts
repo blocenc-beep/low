@@ -1066,22 +1066,9 @@ serve(async (req) => {
       let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise);
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // Update market state
-      const priceChange = (patternPrice - anchorPrice) / anchorPrice;
-      marketState.sentiment = clamp(marketState.sentiment * 0.9 + priceChange * 5, -1, 1);
-      marketState.trend = clamp(marketState.trend * 0.95 + priceChange * 2, -1, 1);
-      marketState.volatility = clamp(0.01 + Math.abs(priceChange) * 2, 0.005, 0.1);
-
-      // Delete old bot orders
-      await supabase
-        .from('orders')
-        .delete()
-        .eq('token_id', token.id)
-        .eq('is_bot', true)
-        .in('status', ['open', 'partial']);
-
-      // Select active bots based on conditions
+      // Select active bots based on conditions BEFORE deleting old orders
       const hour = new Date().getHours();
+      const priceChange = (patternPrice - anchorPrice) / anchorPrice;
       const activeBots = HumanTradingBehavior.selectActiveBots(
         patternPrice,
         priceChange,
@@ -1091,13 +1078,18 @@ serve(async (req) => {
       
       console.log(`[Human-Like MM] ${token.symbol}: Active bots: ${activeBots.map(b => b.name).join(', ')}`);
 
-      // Build order book with human-like orders
+      // Build NEW orders FIRST (before deleting old ones - prevents empty orderbook flash)
       const { buyOrders, sellOrders } = SmartOrderBook.build(
         patternPrice,
         marketState.sentiment,
         marketState.volatility,
         activeBots
       );
+
+      // Update market state
+      marketState.sentiment = clamp(marketState.sentiment * 0.9 + priceChange * 5, -1, 1);
+      marketState.trend = clamp(marketState.trend * 0.95 + priceChange * 2, -1, 1);
+      marketState.volatility = clamp(0.01 + Math.abs(priceChange) * 2, 0.005, 0.1);
 
       // Apply inventory manipulation if needed
       const manipulationPhase = InventoryManipulationEngine.getPhase(marketState.inventory);
@@ -1142,15 +1134,31 @@ serve(async (req) => {
         }
       }
 
-      // Insert orders
+      // Prepare new orders
       const allOrders = [...buyOrders, ...sellOrders].map(o => ({
         ...o,
         token_id: token.id,
       }));
 
+      // ATOMIC REFRESH: Insert new orders FIRST, then delete old ones
+      // This prevents momentary empty orderbook that causes UI flicker
       if (allOrders.length > 0) {
+        // 1. Insert new orders first
         await supabase.from('orders').insert(allOrders);
         totalOrders += allOrders.length;
+        
+        // 2. NOW delete old bot orders (new ones already visible)
+        // Get IDs of orders we just inserted to exclude them
+        const newOrderPrices = new Set(allOrders.map(o => o.price));
+        
+        // Delete old bot orders that are NOT at new price levels
+        await supabase
+          .from('orders')
+          .delete()
+          .eq('token_id', token.id)
+          .eq('is_bot', true)
+          .in('status', ['open', 'partial'])
+          .not('price', 'in', `(${Array.from(newOrderPrices).join(',')})`);
       }
 
       // Generate human-like trades

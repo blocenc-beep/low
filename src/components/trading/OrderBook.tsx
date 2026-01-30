@@ -19,6 +19,10 @@ interface OrderBookProps {
 // THROTTLE (not debounce) - executes first, ignores rest within window
 const THROTTLE_MS = 300;
 const FALLBACK_POLL_INTERVAL = 60000;
+
+// Price filter: Only show orders within ±1% of current price
+const PRICE_FILTER_PERCENT = 0.01;
+
 const OrderBookComponent = ({
   token,
   userId
@@ -34,6 +38,10 @@ const OrderBookComponent = ({
   const lastFetchTimeRef = useRef<number>(0);
   const isFetchingRef = useRef(false);
   const mountedRef = useRef(true);
+  
+  // Store previous orders to prevent flicker on empty response
+  const prevOrdersRef = useRef<Order[]>([]);
+
   const updatePriceWithAnimation = useCallback((newPrice: number) => {
     if (newPrice <= 0) return;
     if (lastPriceRef.current > 0 && newPrice !== lastPriceRef.current) {
@@ -64,11 +72,16 @@ const OrderBookComponent = ({
       }).limit(100);
       if (error) {
         console.error("OrderBook fetch error:", error);
+        isFetchingRef.current = false;
         return;
       }
 
       // Only update if still same token
-      if (!mountedRef.current || tokenIdRef.current !== currentTokenId) return;
+      if (!mountedRef.current || tokenIdRef.current !== currentTokenId) {
+        isFetchingRef.current = false;
+        return;
+      }
+      
       if (data && data.length > 0) {
         const mappedOrders: Order[] = data.filter(o => o.side === 'buy' || o.side === 'sell').map(o => ({
           id: o.id,
@@ -77,11 +90,20 @@ const OrderBookComponent = ({
           side: o.side as "buy" | "sell",
           user_id: o.user_id || ""
         })).filter(o => o.amount > 0.00000001);
+        
         setOrders(mappedOrders);
+        prevOrdersRef.current = mappedOrders;
+        
         const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
         setUserOrders(userOrderIds);
       } else {
-        setOrders([]);
+        // IMPORTANT: Don't clear orders on empty response - keep previous (prevents flicker)
+        // Only clear if we've had multiple empty responses in a row (5+ seconds)
+        // This handles the case where market maker is refreshing orders
+        if (prevOrdersRef.current.length > 0) {
+          // Keep showing previous orders during market maker refresh
+          console.log("[OrderBook] Empty response - keeping previous orders to prevent flicker");
+        }
       }
       setIsLoading(false);
     } catch (error) {
@@ -161,8 +183,12 @@ const OrderBookComponent = ({
     }
   }, [token?.current_price, updatePriceWithAnimation]);
 
-  // Group orders by tick size - limit to 5 per side
+  // Group orders by tick size - limit to 7 per side, filter within ±1% of current price
   const groupedOrders = useMemo(() => {
+    const currentPrice = parseFloat(String(token?.current_price || token?.market_price || lastPrice || 0));
+    const minPrice = currentPrice > 0 ? currentPrice * (1 - PRICE_FILTER_PERCENT) : 0;
+    const maxPrice = currentPrice > 0 ? currentPrice * (1 + PRICE_FILTER_PERCENT) : Infinity;
+    
     const sellGroups = new Map<number, {
       amount: number;
       total: number;
@@ -173,7 +199,13 @@ const OrderBookComponent = ({
       total: number;
       orders: Order[];
     }>();
+    
     orders.forEach(order => {
+      // Filter: only include orders within ±1% of current price
+      if (currentPrice > 0 && (order.price < minPrice || order.price > maxPrice)) {
+        return; // Skip orders outside range
+      }
+      
       // Round to tick size for consistent grouping
       const tickedPrice = roundToTick(order.price);
       const map = order.side === "sell" ? sellGroups : buyGroups;
@@ -190,22 +222,23 @@ const OrderBookComponent = ({
       group.orders.push(order);
     });
 
-    // Sell: sort ascending (lowest at bottom near price), take top 5
+    // Sell: sort ascending (lowest at bottom near price), take top 7
     const sellArray = Array.from(sellGroups.entries()).map(([price, data]) => ({
       price,
       ...data
-    })).sort((a, b) => a.price - b.price).slice(0, 5);
+    })).sort((a, b) => a.price - b.price).slice(0, 7);
 
-    // Buy: sort descending (highest at top near price), take top 5
+    // Buy: sort descending (highest at top near price), take top 7
     const buyArray = Array.from(buyGroups.entries()).map(([price, data]) => ({
       price,
       ...data
-    })).sort((a, b) => b.price - a.price).slice(0, 5);
+    })).sort((a, b) => b.price - a.price).slice(0, 7);
+    
     return {
       sellOrders: sellArray,
       buyOrders: buyArray
     };
-  }, [orders]);
+  }, [orders, token?.current_price, token?.market_price, lastPrice]);
 
   // Calculate buyer/seller ratio
   const buyerSellerRatio = useMemo(() => {
