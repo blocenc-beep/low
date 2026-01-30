@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   TrendingUp, Search, PiggyBank, DollarSign, Coins, 
@@ -26,6 +27,7 @@ interface HomePageProps {
 }
 
 export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick, onBankingClick, onLogout }: HomePageProps) => {
+  const navigate = useNavigate();
   const [tokens, setTokens] = useState<any[]>([]);
   const [priceChanges, setPriceChanges] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -126,15 +128,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
       if (!document.hidden) loadTokens();
     }, 120000);
 
-    const bannerInterval = setInterval(() => {
-      setActiveBanner(prev => (prev + 1) % 4);
-    }, 5000);
-
     return () => {
       channel.unsubscribe();
       if (refetchTimeout) clearTimeout(refetchTimeout);
       clearInterval(pollInterval);
-      clearInterval(bannerInterval);
     };
   }, []);
 
@@ -350,7 +347,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           
           {!userId ? (
             <button 
-              onClick={() => window.location.href = '/auth'}
+              onClick={() => navigate('/auth')}
               className="bg-primary text-primary-foreground px-4 py-2 rounded-full text-xs font-semibold shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/30 transition-shadow"
             >
               Login
@@ -474,7 +471,9 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     onEarnSectionNavigate("rain");
                   } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
                     onEarnSectionNavigate("coinflip");
-                  } else if (feature.id === "rain" || feature.id === "coinflip") {
+                  } else if (feature.id === "lottery" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("lottery");
+                  } else if (feature.id === "rain" || feature.id === "coinflip" || feature.id === "lottery") {
                     onTabChange("earn");
                   }
                 }}
