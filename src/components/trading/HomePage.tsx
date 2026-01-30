@@ -11,7 +11,7 @@ import {
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { UserProfileModal } from "./UserProfileModal";
+import { ProfileSettingsSheet } from "./ProfileSettingsSheet";
 
 interface HomePageProps {
   onSelectToken: (token: any) => void;
@@ -21,9 +21,10 @@ interface HomePageProps {
   onEarnSectionNavigate?: (section: string) => void;
   onWalletClick?: () => void;
   onBankingClick?: (section: "savings" | "credit") => void;
+  onLogout?: () => void;
 }
 
-export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick, onBankingClick }: HomePageProps) => {
+export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick, onBankingClick, onLogout }: HomePageProps) => {
   const [tokens, setTokens] = useState<any[]>([]);
   const [priceChanges, setPriceChanges] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -568,11 +569,12 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
     {/* Profile Modal */}
     {userId && (
-      <UserProfileModal
+      <ProfileSettingsSheet
         open={showProfileModal}
         setOpen={setShowProfileModal}
         userId={userId}
         balance={userBalance}
+        onLogout={onLogout || (() => {})}
       />
     )}
     </>
