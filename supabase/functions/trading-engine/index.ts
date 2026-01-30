@@ -20,24 +20,22 @@ const VIRTUAL_BOT_IDS = new Set([
   '00000000-0001-0000-0000-000000000010',
 ]);
 
-// ============== FLASH CRASH PREVENTION CONSTANTS ==============
-// Synced with src/lib/priceValidation.ts for consistent protection
-const PRICE_SAFETY = {
-  // Price band deviation limit - reject orders beyond this from market
-  MAX_PRICE_DEVIATION: 0.10, // 10% max deviation from last traded price
-  
-  // Maximum slippage for any single match - prevents flash crashes
-  MAX_SLIPPAGE: 0.05, // 5% max price impact per order
-  
-  // Minimum price to prevent $0 or negative orders
+// ============== OPTIMIZED CONFIGURATION ==============
+const CONFIG = {
+  // Price safety
+  MAX_PRICE_DEVIATION: 0.10,
+  MAX_SLIPPAGE: 0.05,
   MIN_PRICE: 0.00000001,
+  GAP_THRESHOLD: 0.02,
   
-  // Gap detection - if spread > this, order book needs filling
-  GAP_THRESHOLD: 0.02, // 2% gap triggers warning
+  // Performance tuning
+  BATCH_SIZE: 25,              // Process matches in batches
+  MAX_ORDERS_PER_SIDE: 75,     // Reduced from 100 for faster processing
+  MIN_MATCH_AMOUNT: 0.00000001,
+  
+  // Parallel execution
+  PARALLEL_TOKEN_LIMIT: 3,     // Process 3 tokens simultaneously
 };
-
-// ============== MARKET ORDER SIMULATION ==============
-// Simulates aggressive orders eating into the book
 
 interface MatchResult {
   trade: {
@@ -49,22 +47,407 @@ interface MatchResult {
   };
   buyOrderId: number;
   sellOrderId: number;
-  buyFullyFilled: boolean;
-  sellFullyFilled: boolean;
+  buyerIsBot: boolean;
+  sellerIsBot: boolean;
 }
 
+interface OrderData {
+  id: number;
+  price: number;
+  amount: number;
+  filled_amount: number;
+  user_id: string;
+}
+
+// ============== OPTIMIZED MATCHING ENGINE ==============
+class MatchingEngine {
+  private fillState = new Map<number, number>();
+  
+  constructor(
+    private buyOrders: OrderData[],
+    private sellOrders: OrderData[],
+    private currentPrice: number
+  ) {}
+  
+  // Main matching loop - O(n) complexity with early exits
+  findMatches(): MatchResult[] {
+    const matches: MatchResult[] = [];
+    
+    for (const buyOrder of this.buyOrders) {
+      const buyRemaining = this.getRemainingAmount(buyOrder);
+      if (buyRemaining < CONFIG.MIN_MATCH_AMOUNT) continue;
+      
+      // Skip orders too far from market
+      if (this.isOutOfBounds(buyOrder.price)) continue;
+      
+      let remainingToBuy = buyRemaining;
+      
+      for (const sellOrder of this.sellOrders) {
+        if (remainingToBuy < CONFIG.MIN_MATCH_AMOUNT) break;
+        
+        // Price check - buyers must pay >= seller's ask
+        if (buyOrder.price < sellOrder.price) continue;
+        
+        // Skip out of bounds
+        if (this.isOutOfBounds(sellOrder.price)) continue;
+        
+        // No self-trading for real users
+        if (this.isSelfTrade(buyOrder.user_id, sellOrder.user_id)) continue;
+        
+        const sellRemaining = this.getRemainingAmount(sellOrder);
+        if (sellRemaining < CONFIG.MIN_MATCH_AMOUNT) continue;
+        
+        // Slippage check
+        if (this.wouldCauseSlippage(sellOrder.price)) continue;
+        
+        // Execute match
+        const matchAmount = Math.min(remainingToBuy, sellRemaining);
+        const matchPrice = sellOrder.price; // Best execution for buyer
+        
+        matches.push({
+          trade: {
+            buyer_id: buyOrder.user_id,
+            seller_id: sellOrder.user_id,
+            price: matchPrice,
+            amount: matchAmount,
+            total: matchPrice * matchAmount,
+          },
+          buyOrderId: buyOrder.id,
+          sellOrderId: sellOrder.id,
+          buyerIsBot: VIRTUAL_BOT_IDS.has(buyOrder.user_id),
+          sellerIsBot: VIRTUAL_BOT_IDS.has(sellOrder.user_id),
+        });
+        
+        // Update tracking
+        this.fillState.set(buyOrder.id, (this.fillState.get(buyOrder.id) || 0) + matchAmount);
+        this.fillState.set(sellOrder.id, (this.fillState.get(sellOrder.id) || 0) + matchAmount);
+        remainingToBuy -= matchAmount;
+      }
+    }
+    
+    return matches;
+  }
+  
+  private getRemainingAmount(order: OrderData): number {
+    const additionalFill = this.fillState.get(order.id) || 0;
+    return order.amount - order.filled_amount - additionalFill;
+  }
+  
+  private isOutOfBounds(price: number): boolean {
+    if (this.currentPrice <= 0) return false;
+    const deviation = Math.abs(price - this.currentPrice) / this.currentPrice;
+    return deviation > CONFIG.MAX_PRICE_DEVIATION;
+  }
+  
+  private isSelfTrade(buyerId: string, sellerId: string): boolean {
+    return buyerId === sellerId && !VIRTUAL_BOT_IDS.has(buyerId);
+  }
+  
+  private wouldCauseSlippage(price: number): boolean {
+    if (this.currentPrice <= 0) return false;
+    const impact = Math.abs(price - this.currentPrice) / this.currentPrice;
+    return impact > CONFIG.MAX_SLIPPAGE;
+  }
+}
+
+// ============== BATCH SETTLEMENT ENGINE ==============
+class SettlementEngine {
+  private balanceUpdates = new Map<string, number>();
+  private holdingUpdates = new Map<string, { tokenId: string; amount: number; price: number }>();
+  
+  constructor(
+    private supabase: any,
+    private tokenId: string
+  ) {}
+  
+  // Queue balance and holding changes
+  queueSettlement(match: MatchResult) {
+    const { trade, buyerIsBot, sellerIsBot } = match;
+    
+    // Seller receives USD
+    if (!sellerIsBot) {
+      const current = this.balanceUpdates.get(trade.seller_id) || 0;
+      this.balanceUpdates.set(trade.seller_id, current + trade.total);
+      
+      // Queue holding reduction
+      const holdingKey = `${trade.seller_id}:sell`;
+      const existing = this.holdingUpdates.get(holdingKey) || { tokenId: this.tokenId, amount: 0, price: 0 };
+      existing.amount -= trade.amount;
+      this.holdingUpdates.set(holdingKey, existing);
+    }
+    
+    // Buyer receives tokens (balance already deducted on order placement)
+    if (!buyerIsBot) {
+      const holdingKey = `${trade.buyer_id}:buy`;
+      const existing = this.holdingUpdates.get(holdingKey) || { tokenId: this.tokenId, amount: 0, price: 0 };
+      existing.amount += trade.amount;
+      existing.price = trade.price; // Use latest price for avg calculation
+      this.holdingUpdates.set(holdingKey, existing);
+    }
+  }
+  
+  // Execute all settlements in parallel batches
+  async executeSettlements(): Promise<void> {
+    const promises: Promise<any>[] = [];
+    
+    // Process balance updates
+    for (const [userId, amount] of this.balanceUpdates) {
+      if (amount === 0) continue;
+      promises.push(this.updateBalance(userId, amount));
+    }
+    
+    // Process holding updates
+    for (const [key, update] of this.holdingUpdates) {
+      if (update.amount === 0) continue;
+      const [userId, type] = key.split(':');
+      if (type === 'sell') {
+        promises.push(this.reduceHolding(userId, update.amount));
+      } else {
+        promises.push(this.addHolding(userId, update.amount, update.price));
+      }
+    }
+    
+    // Execute in parallel batches
+    const batchSize = 10;
+    for (let i = 0; i < promises.length; i += batchSize) {
+      const batch = promises.slice(i, i + batchSize);
+      await Promise.all(batch);
+    }
+  }
+  
+  private async updateBalance(userId: string, amount: number) {
+    const { data: profile } = await this.supabase
+      .from('profiles')
+      .select('balance')
+      .eq('id', userId)
+      .single();
+    
+    if (profile) {
+      await this.supabase
+        .from('profiles')
+        .update({ balance: parseFloat(String(profile.balance || 0)) + amount })
+        .eq('id', userId);
+    }
+  }
+  
+  private async reduceHolding(userId: string, amount: number) {
+    const { data: holding } = await this.supabase
+      .from('holdings')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('token_id', this.tokenId)
+      .maybeSingle();
+    
+    if (holding) {
+      const newAmount = parseFloat(String(holding.amount)) + amount; // amount is negative
+      if (newAmount > 0.00000001) {
+        await this.supabase.from('holdings').update({ amount: newAmount }).eq('id', holding.id);
+      } else {
+        await this.supabase.from('holdings').delete().eq('id', holding.id);
+      }
+    }
+  }
+  
+  private async addHolding(userId: string, amount: number, price: number) {
+    const { data: holding } = await this.supabase
+      .from('holdings')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('token_id', this.tokenId)
+      .maybeSingle();
+    
+    if (holding) {
+      const currentAmount = parseFloat(String(holding.amount));
+      const currentBuyPrice = parseFloat(String(holding.buy_price || price));
+      const newAvgPrice = (currentAmount * currentBuyPrice + amount * price) / (currentAmount + amount);
+      
+      await this.supabase
+        .from('holdings')
+        .update({ amount: currentAmount + amount, buy_price: newAvgPrice })
+        .eq('id', holding.id);
+    } else {
+      await this.supabase.from('holdings').insert({
+        user_id: userId,
+        token_id: this.tokenId,
+        amount,
+        buy_price: price,
+      });
+    }
+  }
+}
+
+// ============== TOKEN PROCESSOR ==============
+async function processToken(supabase: any, token: any): Promise<number> {
+  console.log(`[Engine] Processing ${token.symbol}`);
+  
+  // Fetch orders in parallel
+  const [buyResult, sellResult] = await Promise.all([
+    supabase
+      .from('orders')
+      .select('id, price, amount, filled_amount, user_id')
+      .eq('token_id', token.id)
+      .eq('side', 'buy')
+      .in('status', ['open', 'partial'])
+      .order('price', { ascending: false })
+      .order('created_at', { ascending: true })
+      .limit(CONFIG.MAX_ORDERS_PER_SIDE),
+    supabase
+      .from('orders')
+      .select('id, price, amount, filled_amount, user_id')
+      .eq('token_id', token.id)
+      .eq('side', 'sell')
+      .in('status', ['open', 'partial'])
+      .order('price', { ascending: true })
+      .order('created_at', { ascending: true })
+      .limit(CONFIG.MAX_ORDERS_PER_SIDE),
+  ]);
+  
+  const buyOrders = (buyResult.data || []).map((o: any) => ({
+    id: o.id,
+    price: parseFloat(String(o.price || 0)),
+    amount: parseFloat(String(o.amount)),
+    filled_amount: parseFloat(String(o.filled_amount || 0)),
+    user_id: o.user_id || '',
+  }));
+  
+  const sellOrders = (sellResult.data || []).map((o: any) => ({
+    id: o.id,
+    price: parseFloat(String(o.price || 0)),
+    amount: parseFloat(String(o.amount)),
+    filled_amount: parseFloat(String(o.filled_amount || 0)),
+    user_id: o.user_id || '',
+  }));
+  
+  if (!buyOrders.length || !sellOrders.length) {
+    console.log(`[Engine] ${token.symbol}: No matching opportunities`);
+    return 0;
+  }
+  
+  // Run matching engine
+  const currentPrice = parseFloat(String(token.current_price || 0));
+  const engine = new MatchingEngine(buyOrders, sellOrders, currentPrice);
+  const matches = engine.findMatches();
+  
+  if (matches.length === 0) {
+    console.log(`[Engine] ${token.symbol}: No matches found`);
+    return 0;
+  }
+  
+  console.log(`[Engine] ${token.symbol}: Found ${matches.length} matches`);
+  
+  // Initialize settlement engine
+  const settlement = new SettlementEngine(supabase, token.id);
+  
+  // Process matches in batches
+  const trades: any[] = [];
+  const orderUpdates: { id: number; filled: number; amount: number }[] = [];
+  let lastTradePrice = currentPrice;
+  let totalVolume = 0;
+  
+  // Track cumulative fills
+  const cumulativeFills = new Map<number, number>();
+  
+  for (const match of matches) {
+    // Queue for settlement
+    settlement.queueSettlement(match);
+    
+    // Record trade (skip bot-to-bot)
+    if (!match.buyerIsBot || !match.sellerIsBot) {
+      trades.push({
+        token_id: token.id,
+        buyer_id: match.trade.buyer_id,
+        seller_id: match.trade.seller_id,
+        price: match.trade.price,
+        amount: match.trade.amount,
+        total: match.trade.total,
+      });
+    }
+    
+    // Track order fills
+    const buyPrev = cumulativeFills.get(match.buyOrderId) || 0;
+    cumulativeFills.set(match.buyOrderId, buyPrev + match.trade.amount);
+    
+    const sellPrev = cumulativeFills.get(match.sellOrderId) || 0;
+    cumulativeFills.set(match.sellOrderId, sellPrev + match.trade.amount);
+    
+    lastTradePrice = match.trade.price;
+    totalVolume += match.trade.total;
+  }
+  
+  // Batch insert trades
+  if (trades.length > 0) {
+    for (let i = 0; i < trades.length; i += CONFIG.BATCH_SIZE) {
+      const batch = trades.slice(i, i + CONFIG.BATCH_SIZE);
+      await supabase.from('trades').insert(batch);
+    }
+  }
+  
+  // Update orders with cumulative fills
+  const orderFillPromises: Promise<any>[] = [];
+  for (const [orderId, fillAmount] of cumulativeFills) {
+    const originalOrder = [...buyOrders, ...sellOrders].find(o => o.id === orderId);
+    if (!originalOrder) continue;
+    
+    const newFilled = originalOrder.filled_amount + fillAmount;
+    const status = newFilled >= originalOrder.amount - 0.00000001 ? 'filled' : 'partial';
+    
+    orderFillPromises.push(
+      supabase
+        .from('orders')
+        .update({ filled_amount: newFilled, status })
+        .eq('id', orderId)
+    );
+  }
+  
+  // Execute order updates in parallel
+  await Promise.all(orderFillPromises);
+  
+  // Execute settlements
+  await settlement.executeSettlements();
+  
+  // Update token price and stats
+  const marketCap = lastTradePrice * parseFloat(String(token.total_supply || 0));
+  const currentHigh = parseFloat(String(token.high_24h || 0));
+  const currentLow = parseFloat(String(token.low_24h || 0));
+  const openPrice = parseFloat(String(token.open_24h || lastTradePrice));
+  const priceChange = openPrice > 0 ? ((lastTradePrice - openPrice) / openPrice) * 100 : 0;
+  
+  await supabase
+    .from('tokens')
+    .update({
+      current_price: lastTradePrice,
+      market_price: lastTradePrice,
+      market_cap: marketCap,
+      volume_24h: parseFloat(String(token.volume_24h || 0)) + totalVolume,
+      high_24h: currentHigh > 0 ? Math.max(currentHigh, lastTradePrice) : lastTradePrice,
+      low_24h: currentLow > 0 ? Math.min(currentLow, lastTradePrice) : lastTradePrice,
+      price_change_24h: priceChange,
+    })
+    .eq('id', token.id);
+  
+  console.log(`[Engine] ${token.symbol}: Executed ${matches.length} matches, last price $${lastTradePrice.toFixed(6)}`);
+  
+  return matches.length;
+}
+
+// ============== MAIN HANDLER ==============
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const startTime = Date.now();
+  
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
   );
 
   try {
-    const { data: tokens } = await supabase.from('tokens').select('*').eq('status', 'listed');
+    const { data: tokens } = await supabase
+      .from('tokens')
+      .select('*')
+      .eq('status', 'listed');
     
     if (!tokens || tokens.length === 0) {
       return new Response(JSON.stringify({ message: 'No tokens' }), {
@@ -72,317 +455,33 @@ serve(async (req) => {
       });
     }
 
+    // Process tokens in parallel batches
     let totalMatches = 0;
-
-    for (const token of tokens) {
-      console.log(`[Trade Engine v2] Processing ${token.symbol}`);
-      
-      // === GET ORDERS ===
-      // Buy orders: highest price first (best bids)
-      const { data: buyOrders } = await supabase
-        .from('orders')
-        .select('*')
-        .eq('token_id', token.id)
-        .eq('side', 'buy')
-        .in('status', ['open', 'partial'])
-        .order('price', { ascending: false })
-        .order('created_at', { ascending: true })
-        .limit(100);
-
-      // Sell orders: lowest price first (best asks)
-      const { data: sellOrders } = await supabase
-        .from('orders')
-        .select('*')
-        .eq('token_id', token.id)
-        .eq('side', 'sell')
-        .in('status', ['open', 'partial'])
-        .order('price', { ascending: true })
-        .order('created_at', { ascending: true })
-        .limit(100);
-
-      if (!buyOrders?.length || !sellOrders?.length) {
-        console.log(`[Trade Engine v2] ${token.symbol}: No matching opportunities (buy=${buyOrders?.length || 0}, sell=${sellOrders?.length || 0})`);
-        continue;
-      }
-
-      // === GAP DETECTION ===
-      const bestBid = parseFloat(String(buyOrders[0]?.price || 0));
-      const bestAsk = parseFloat(String(sellOrders[0]?.price || 0));
-      const spread = bestAsk > 0 && bestBid > 0 ? (bestAsk - bestBid) / bestBid : 0;
-      
-      if (spread > PRICE_SAFETY.GAP_THRESHOLD) {
-        console.log(`[Trade Engine v2] ${token.symbol}: Wide spread detected (${(spread * 100).toFixed(2)}%) - market maker should fill gap`);
-      }
-
-      // Track fill states
-      const fillState = new Map<number, number>();
-      const matches: MatchResult[] = [];
-      
-      // Get current market price for flash crash prevention
-      const currentMarketPrice = parseFloat(String(token.current_price || 0));
-      const maxAllowedDeviation = currentMarketPrice * PRICE_SAFETY.MAX_PRICE_DEVIATION;
-      const minAllowedPrice = currentMarketPrice * (1 - PRICE_SAFETY.MAX_SLIPPAGE);
-      const maxAllowedPrice = currentMarketPrice * (1 + PRICE_SAFETY.MAX_SLIPPAGE);
-
-      // === PRICE-TIME PRIORITY MATCHING WITH FLASH CRASH PREVENTION ===
-      for (const buyOrder of buyOrders) {
-        const buyPrice = parseFloat(String(buyOrder.price));
-        const buyFilled = parseFloat(String(buyOrder.filled_amount || 0));
-        const additionalFill = fillState.get(buyOrder.id) || 0;
-        let buyRemaining = parseFloat(String(buyOrder.amount)) - buyFilled - additionalFill;
-        
-        if (buyRemaining < 0.00000001) continue;
-
-        // === FLASH CRASH PREVENTION: Skip orders too far from market ===
-        if (currentMarketPrice > 0) {
-          const buyDeviation = Math.abs(buyPrice - currentMarketPrice) / currentMarketPrice;
-          if (buyDeviation > PRICE_SAFETY.MAX_PRICE_DEVIATION) {
-            console.log(`[Trade Engine] Skipping buy order - ${(buyDeviation * 100).toFixed(1)}% from market`);
-            continue;
-          }
-        }
-
-        for (const sellOrder of sellOrders) {
-          if (buyRemaining < 0.00000001) break;
-          
-          const sellPrice = parseFloat(String(sellOrder.price));
-          
-          // === FLASH CRASH PREVENTION: Skip sell orders too far from market ===
-          if (currentMarketPrice > 0) {
-            const sellDeviation = Math.abs(sellPrice - currentMarketPrice) / currentMarketPrice;
-            if (sellDeviation > PRICE_SAFETY.MAX_PRICE_DEVIATION) {
-              console.log(`[Trade Engine] Skipping sell order - ${(sellDeviation * 100).toFixed(1)}% from market`);
-              continue;
-            }
-          }
-          
-          // Only match if buyer's limit >= seller's limit
-          if (buyPrice < sellPrice) continue;
-          
-          // No self-trading for real users
-          if (buyOrder.user_id === sellOrder.user_id && 
-              !VIRTUAL_BOT_IDS.has(buyOrder.user_id)) continue;
-
-          const sellFilled = parseFloat(String(sellOrder.filled_amount || 0));
-          const sellAdditionalFill = fillState.get(sellOrder.id) || 0;
-          let sellRemaining = parseFloat(String(sellOrder.amount)) - sellFilled - sellAdditionalFill;
-          
-          if (sellRemaining < 0.00000001) continue;
-
-          // === BEST EXECUTION RULE ===
-          // Execute at the BEST available price for the taker
-          // For a buy order matching a sell: use the LOWER price (seller's ask)
-          // This gives price improvement to the buyer
-          const matchPrice = sellPrice;
-          
-          // === SLIPPAGE CHECK: Don't let single match move price >5% ===
-          if (currentMarketPrice > 0) {
-            const priceImpact = Math.abs(matchPrice - currentMarketPrice) / currentMarketPrice;
-            if (priceImpact > PRICE_SAFETY.MAX_SLIPPAGE) {
-              console.log(`[Trade Engine] Stopping - would cause ${(priceImpact * 100).toFixed(1)}% price impact`);
-              break; // Stop matching this order
-            }
-          }
-          
-          const matchAmount = Math.min(buyRemaining, sellRemaining);
-
-          if (matchAmount < 0.00000001) continue;
-
-          // Record match
-          matches.push({
-            trade: {
-              buyer_id: buyOrder.user_id,
-              seller_id: sellOrder.user_id,
-              price: matchPrice,
-              amount: matchAmount,
-              total: matchPrice * matchAmount,
-            },
-            buyOrderId: buyOrder.id,
-            sellOrderId: sellOrder.id,
-            buyFullyFilled: (buyFilled + additionalFill + matchAmount) >= parseFloat(String(buyOrder.amount)) - 0.00000001,
-            sellFullyFilled: (sellFilled + sellAdditionalFill + matchAmount) >= parseFloat(String(sellOrder.amount)) - 0.00000001,
-          });
-
-          // Update fill tracking
-          fillState.set(buyOrder.id, (fillState.get(buyOrder.id) || 0) + matchAmount);
-          fillState.set(sellOrder.id, (fillState.get(sellOrder.id) || 0) + matchAmount);
-          buyRemaining -= matchAmount;
-        }
-      }
-
-      // === EXECUTE MATCHES ===
-      let lastTradePrice = parseFloat(String(token.current_price || 0));
-
-      for (const match of matches) {
-        // Check if both parties are bots
-        const buyerIsBot = VIRTUAL_BOT_IDS.has(match.trade.buyer_id || '');
-        const sellerIsBot = VIRTUAL_BOT_IDS.has(match.trade.seller_id || '');
-        
-        // Only log trades involving at least one real user
-        if (!buyerIsBot || !sellerIsBot) {
-          const { error: tradeError } = await supabase.from('trades').insert({
-            token_id: token.id,
-            ...match.trade,
-          });
-
-          if (tradeError) {
-            console.error('[Trade Engine v2] Trade error:', tradeError);
-          }
-        }
-        // Note: Bot-to-bot trades are skipped from logging but price still updates
-
-        totalMatches++;
-        lastTradePrice = match.trade.price;
-
-        // Update buy order
-        const buyFillAmount = fillState.get(match.buyOrderId) || 0;
-        const { data: buyOrderData } = await supabase
-          .from('orders')
-          .select('filled_amount, amount')
-          .eq('id', match.buyOrderId)
-          .single();
-        
-        if (buyOrderData) {
-          const newFilled = parseFloat(String(buyOrderData.filled_amount || 0)) + match.trade.amount;
-          await supabase
-            .from('orders')
-            .update({
-              filled_amount: newFilled,
-              status: newFilled >= parseFloat(String(buyOrderData.amount)) - 0.00000001 ? 'filled' : 'partial',
-            })
-            .eq('id', match.buyOrderId);
-        }
-
-        // Update sell order
-        const { data: sellOrderData } = await supabase
-          .from('orders')
-          .select('filled_amount, amount')
-          .eq('id', match.sellOrderId)
-          .single();
-        
-        if (sellOrderData) {
-          const newFilled = parseFloat(String(sellOrderData.filled_amount || 0)) + match.trade.amount;
-          await supabase
-            .from('orders')
-            .update({
-              filled_amount: newFilled,
-              status: newFilled >= parseFloat(String(sellOrderData.amount)) - 0.00000001 ? 'filled' : 'partial',
-            })
-            .eq('id', match.sellOrderId);
-        }
-
-        // === SETTLE REAL USERS ===
-        // (buyerIsBot and sellerIsBot already defined above)
-
-        // Seller receives USD
-        if (!sellerIsBot && match.trade.seller_id) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('balance')
-            .eq('id', match.trade.seller_id)
-            .maybeSingle();
-          
-          if (profile) {
-            await supabase
-              .from('profiles')
-              .update({ balance: parseFloat(String(profile.balance || 0)) + match.trade.total })
-              .eq('id', match.trade.seller_id);
-          }
-
-          // Reduce holdings
-          const { data: holding } = await supabase
-            .from('holdings')
-            .select('*')
-            .eq('user_id', match.trade.seller_id)
-            .eq('token_id', token.id)
-            .maybeSingle();
-          
-          if (holding) {
-            const newAmount = parseFloat(String(holding.amount)) - match.trade.amount;
-            if (newAmount > 0.00000001) {
-              await supabase.from('holdings').update({ amount: newAmount }).eq('id', holding.id);
-            } else {
-              await supabase.from('holdings').delete().eq('id', holding.id);
-            }
-          }
-        }
-
-        // Buyer receives tokens
-        if (!buyerIsBot && match.trade.buyer_id) {
-          const { data: holding } = await supabase
-            .from('holdings')
-            .select('*')
-            .eq('user_id', match.trade.buyer_id)
-            .eq('token_id', token.id)
-            .maybeSingle();
-
-          const currentAmount = holding ? parseFloat(String(holding.amount)) : 0;
-          const currentBuyPrice = holding?.buy_price ? parseFloat(String(holding.buy_price)) : match.trade.price;
-          const newAvgPrice = currentAmount > 0
-            ? ((currentAmount * currentBuyPrice) + (match.trade.amount * match.trade.price)) / (currentAmount + match.trade.amount)
-            : match.trade.price;
-
-          if (holding) {
-            await supabase
-              .from('holdings')
-              .update({ 
-                amount: currentAmount + match.trade.amount,
-                buy_price: newAvgPrice,
-              })
-              .eq('id', holding.id);
-          } else {
-            await supabase.from('holdings').insert({
-              user_id: match.trade.buyer_id,
-              token_id: token.id,
-              amount: match.trade.amount,
-              buy_price: match.trade.price,
-            });
-          }
-        }
-      }
-
-      // === UPDATE TOKEN PRICE + 24H STATS ===
-      if (matches.length > 0) {
-        const totalVolume = matches.reduce((sum, m) => sum + m.trade.total, 0);
-        const marketCap = lastTradePrice * parseFloat(String(token.total_supply || 0));
-        
-        // Update 24h high/low based on trade prices
-        const currentHigh = parseFloat(String(token.high_24h || 0));
-        const currentLow = parseFloat(String(token.low_24h || 0));
-        
-        // Calculate new high (max of current high and last trade price)
-        const newHigh = currentHigh > 0 ? Math.max(currentHigh, lastTradePrice) : lastTradePrice;
-        // Calculate new low (min of current low and last trade price, but only if low > 0)
-        const newLow = currentLow > 0 ? Math.min(currentLow, lastTradePrice) : lastTradePrice;
-        
-        // FIX: Calculate 24h price change percentage based on open_24h (midnight price)
-        // Not from low - this gives accurate "change since start of day" calculation
-        const openPrice24h = parseFloat(String(token.open_24h || token.current_price || lastTradePrice));
-        const priceChange24h = openPrice24h > 0 ? ((lastTradePrice - openPrice24h) / openPrice24h) * 100 : 0;
-        
-        await supabase
-          .from('tokens')
-          .update({
-            current_price: lastTradePrice,
-            market_price: lastTradePrice,
-            market_cap: marketCap,
-            volume_24h: parseFloat(String(token.volume_24h || 0)) + totalVolume,
-            high_24h: newHigh,
-            low_24h: newLow,
-            price_change_24h: priceChange24h,
-          })
-          .eq('id', token.id);
-      }
-
-      console.log(`[Trade Engine v2] ${token.symbol}: ${matches.length} matches executed`);
+    
+    for (let i = 0; i < tokens.length; i += CONFIG.PARALLEL_TOKEN_LIMIT) {
+      const batch = tokens.slice(i, i + CONFIG.PARALLEL_TOKEN_LIMIT);
+      const results = await Promise.all(
+        batch.map(token => processToken(supabase, token).catch(err => {
+          console.error(`[Engine] Error processing ${token.symbol}:`, err);
+          return 0;
+        }))
+      );
+      totalMatches += results.reduce((sum, r) => sum + r, 0);
     }
 
-    return new Response(JSON.stringify({ success: true, matches: totalMatches }), {
+    const duration = Date.now() - startTime;
+    console.log(`[Engine] Complete: ${totalMatches} matches in ${duration}ms`);
+
+    return new Response(JSON.stringify({ 
+      success: true, 
+      matches: totalMatches,
+      duration_ms: duration,
+    }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
     
   } catch (error) {
-    console.error('[Trade Engine v2] Error:', error);
+    console.error('[Engine] Error:', error);
     return new Response(JSON.stringify({ error: String(error) }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500,
