@@ -176,6 +176,7 @@ const SPREAD_CONFIG = {
   TOTAL_SPREAD_PERCENT: 0.002,
   PRICE_DRIFT_THRESHOLD: 0.002,
   MAX_GAP_PERCENT: 0.001, // 0.1% max gap between orders (dense ladder)
+  // Default tick size; actual tick is chosen dynamically per token price
   TICK_SIZE: 0.01,
   LEVELS_PER_SIDE: 15, // More levels for denser book
   LEVEL_INCREMENT_PERCENT: 0.0001, // 0.01% between each level
@@ -190,6 +191,17 @@ const SPREAD_CONFIG = {
 // Utility functions
 function roundToTick(value: number, tickSize: number): number {
   return Math.round(value / tickSize) * tickSize;
+}
+
+function getTickSize(price: number): number {
+  if (price <= 0) return SPREAD_CONFIG.TICK_SIZE;
+  if (price < 0.1) return 0.0001;
+  if (price < 1) return 0.001;
+  if (price < 10) return 0.005;
+  if (price < 100) return 0.01;
+  if (price < 1000) return 0.1;
+  if (price < 10000) return 1;
+  return 10;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -413,7 +425,7 @@ class PoolValidatedOrderBook {
     let cumulativeBuyUsed = 0;
     let cumulativeSellUsed = 0;
     
-    const tickSize = SPREAD_CONFIG.TICK_SIZE;
+    const tickSize = getTickSize(currentPrice);
     const spread = currentPrice * SPREAD_CONFIG.TOTAL_SPREAD_PERCENT;
     const bestBid = roundToTick(currentPrice - spread / 2, tickSize);
     const bestAsk = roundToTick(currentPrice + spread / 2, tickSize);
@@ -472,11 +484,11 @@ class PoolValidatedOrderBook {
           // MARKET-CROSSING: Buy at ask, Sell at bid to guarantee execution
           if (side === 'buy') {
             // Buy slightly above current price to match with sells
-            const crossOffset = currentPrice * (0.001 + Math.random() * 0.003); // 0.1-0.4% above
+            const crossOffset = currentPrice * (0.0005 + Math.random() * 0.0015); // 0.05-0.20% above
             finalPrice = roundToTick(currentPrice + crossOffset, tickSize);
           } else {
             // Sell slightly below current price to match with buys
-            const crossOffset = currentPrice * (0.001 + Math.random() * 0.003); // 0.1-0.4% below
+            const crossOffset = currentPrice * (0.0005 + Math.random() * 0.0015); // 0.05-0.20% below
             finalPrice = roundToTick(currentPrice - crossOffset, tickSize);
           }
           console.log(`[MM] ${bot.name} placing MARKET-CROSSING ${side} at $${finalPrice.toFixed(4)}`);
@@ -513,6 +525,120 @@ class PoolValidatedOrderBook {
           cumulativeSellUsed += orderResult.usdSize;
           sellCount++;
         }
+      }
+    }
+
+    // ============== DENSE LADDER WITHIN ±1% (matches UI filter) ==============
+    // The UI shows only ±1% around market price. If we don't intentionally place levels
+    // inside that band, users will see large gaps like 10.91 -> 10.82.
+    const maxVisibleRangePercent = 0.01;
+    const stepPercent = Math.max(tickSize / currentPrice, 0.0005); // at least ~0.05%
+    const maxLevelsByRange = Math.floor(maxVisibleRangePercent / stepPercent);
+    const targetLevels = clamp(
+      Math.min(SPREAD_CONFIG.LEVELS_PER_SIDE, maxLevelsByRange),
+      8,
+      20
+    );
+
+    const buyPriceSet = new Set<number>(buyOrders.map(o => o.price));
+    const sellPriceSet = new Set<number>(sellOrders.map(o => o.price));
+
+    const pickLadderUsd = (remaining: number) => {
+      if (remaining < SPREAD_CONFIG.MIN_ORDER_USD) return 0;
+      const raw = SPREAD_CONFIG.MIN_ORDER_USD * (0.9 + Math.random() * 2.2); // ~45-155 when min=50
+      const capped = Math.min(raw, remaining * 0.06);
+      return capped >= SPREAD_CONFIG.MIN_ORDER_USD ? capped : 0;
+    };
+
+    const pickBotId = () => {
+      const b = activeBots[Math.floor(Math.random() * activeBots.length)];
+      return b?.id || VIRTUAL_BOT_IDS[9];
+    };
+
+    for (let lvl = 1; lvl <= targetLevels; lvl++) {
+      // Buy ladder
+      const buyPrice = roundToTick(currentPrice * (1 - stepPercent * lvl), tickSize);
+      if (buyPrice > 0 && buyPrice >= currentPrice * (1 - maxVisibleRangePercent) && !buyPriceSet.has(buyPrice)) {
+        const remainingBuy = poolUsdtBalance - cumulativeBuyUsed;
+        const usdSize = pickLadderUsd(remainingBuy);
+        if (usdSize > 0) {
+          buyOrders.push({
+            user_id: pickBotId(),
+            side: 'buy',
+            order_type: 'limit',
+            price: buyPrice,
+            amount: usdSize / buyPrice,
+            filled_amount: 0,
+            is_bot: true,
+            status: 'open',
+          });
+          cumulativeBuyUsed += usdSize;
+          buyPriceSet.add(buyPrice);
+        }
+      }
+
+      // Sell ladder
+      const sellPrice = roundToTick(currentPrice * (1 + stepPercent * lvl), tickSize);
+      if (sellPrice > 0 && sellPrice <= currentPrice * (1 + maxVisibleRangePercent) && !sellPriceSet.has(sellPrice)) {
+        const remainingSell = poolTokenValue - cumulativeSellUsed;
+        const usdSize = pickLadderUsd(remainingSell);
+        if (usdSize > 0) {
+          sellOrders.push({
+            user_id: pickBotId(),
+            side: 'sell',
+            order_type: 'limit',
+            price: sellPrice,
+            amount: usdSize / sellPrice,
+            filled_amount: 0,
+            is_bot: true,
+            status: 'open',
+          });
+          cumulativeSellUsed += usdSize;
+          sellPriceSet.add(sellPrice);
+        }
+      }
+    }
+
+    // ============== GUARANTEE AT LEAST ONE MATCHABLE PAIR ==============
+    // To keep the chart alive, place one small crossing pair near the mid.
+    // (Engine fills at sell price; we ensure buy >= sell)
+    const remainingBuy = poolUsdtBalance - cumulativeBuyUsed;
+    const remainingSell = poolTokenValue - cumulativeSellUsed;
+    if (remainingBuy >= SPREAD_CONFIG.MIN_ORDER_USD && remainingSell >= SPREAD_CONFIG.MIN_ORDER_USD) {
+      const buyP = roundToTick(currentPrice * (1 + stepPercent), tickSize);
+      const sellP = roundToTick(currentPrice * (1 - stepPercent), tickSize);
+
+      // Only add if not already present
+      if (!buyPriceSet.has(buyP)) {
+        const usdSize = SPREAD_CONFIG.MIN_ORDER_USD;
+        buyOrders.push({
+          user_id: VIRTUAL_BOT_IDS[1],
+          side: 'buy',
+          order_type: 'limit',
+          price: buyP,
+          amount: usdSize / buyP,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        });
+        cumulativeBuyUsed += usdSize;
+        buyPriceSet.add(buyP);
+      }
+
+      if (!sellPriceSet.has(sellP)) {
+        const usdSize = SPREAD_CONFIG.MIN_ORDER_USD;
+        sellOrders.push({
+          user_id: VIRTUAL_BOT_IDS[2],
+          side: 'sell',
+          order_type: 'limit',
+          price: sellP,
+          amount: usdSize / sellP,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        });
+        cumulativeSellUsed += usdSize;
+        sellPriceSet.add(sellP);
       }
     }
     
@@ -564,7 +690,7 @@ class PoolValidatedOrderBook {
         user_id: VIRTUAL_BOT_IDS[0],
         side: 'sell',
         order_type: 'limit',
-        price: roundToTick(level, SPREAD_CONFIG.TICK_SIZE),
+        price: roundToTick(level, tickSize),
         amount: orderSize / level,
         filled_amount: 0,
         is_bot: true,
@@ -861,9 +987,10 @@ serve(async (req) => {
       
       console.log(`[Pool-Based MM] ${token.symbol}: Active bots: ${activeBots.map(b => b.name).join(', ')}`);
 
-      // Build POOL-VALIDATED order book
+      // Build POOL-VALIDATED order book around LAST TRADED PRICE (keeps the visible book tight)
+      // Pattern affects sentiment/trend, which biases which side gets more aggressive orders.
       const { buyOrders, sellOrders } = PoolValidatedOrderBook.build(
-        patternPrice,
+        lastTradedPrice,
         marketState.sentiment,
         marketState.volatility,
         activeBots,
@@ -882,53 +1009,23 @@ serve(async (req) => {
         totalOrders += allOrders.length;
       }
 
-      // Generate POOL-VALIDATED trades
-      const trades = PoolValidatedTradeGenerator.generateTrades(
-        lastTradedPrice,
-        patternPrice,
-        activeBots,
-        marketState.sentiment,
-        marketState.volatility,
-        poolUsdtBalance,
-        poolTokenValue
-      );
-
-      if (trades.length > 0) {
-        const lastTradePrice = trades[trades.length - 1].price;
-        
-        // Update token price (don't save bot-only trades to reduce DB load)
-        await supabase
-          .from('tokens')
-          .update({
-            current_price: lastTradePrice,
-            market_price: lastTradePrice,
-            algorithm_config: {
-              ...tokenConfig,
-              market_state: marketState,
-              last_updated: new Date().toISOString(),
-            },
-          })
-          .eq('id', token.id);
-
-        totalTrades += trades.length;
-      } else {
-        // Just save state
-        await supabase
-          .from('tokens')
-          .update({
-            algorithm_config: {
-              ...tokenConfig,
-              market_state: marketState,
-              last_updated: new Date().toISOString(),
-            },
-          })
-          .eq('id', token.id);
-      }
+      // IMPORTANT: Do NOT move token price here.
+      // Price movement must come from the matching engine so trades are recorded and candles can be derived.
+      await supabase
+        .from('tokens')
+        .update({
+          algorithm_config: {
+            ...tokenConfig,
+            market_state: marketState,
+            last_updated: new Date().toISOString(),
+          },
+        })
+        .eq('id', token.id);
 
       results.push({
         symbol: token.symbol,
         orders: allOrders.length,
-        trades: trades.length,
+        trades: 0,
         activeBots: activeBots.length,
         pattern: marketState.patternState?.currentPattern,
         newPrice: patternPrice,

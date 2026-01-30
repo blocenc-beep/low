@@ -6,6 +6,27 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function roundToTick(value: number, tickSize: number): number {
+  if (!isFinite(value) || value <= 0) return tickSize;
+  return Math.round(value / tickSize) * tickSize;
+}
+
+// Simple tick sizing to keep prices on clean steps and avoid “weird decimals” gaps
+function getTickSize(price: number): number {
+  if (price <= 0) return 0.01;
+  if (price < 0.1) return 0.0001;
+  if (price < 1) return 0.001;
+  if (price < 10) return 0.005;
+  if (price < 100) return 0.01;
+  if (price < 1000) return 0.1;
+  if (price < 10000) return 1;
+  return 10;
+}
+
 // ============== POOL-LIMITED TRADER PERSONALITIES ==============
 interface TraderPersonality {
   name: string;
@@ -277,6 +298,13 @@ function calculateOrderPrice(
   currentPrice: number,
   sentiment: MarketSentiment
 ): number {
+  const tickSize = getTickSize(currentPrice);
+
+  // Keep bot orders close enough to avoid big visible gaps in the top-of-book UI (±~0.7%)
+  const maxDeviation = Math.min(personality.spreadTolerance, 0.007);
+  const lowerBound = currentPrice * (1 - maxDeviation);
+  const upperBound = currentPrice * (1 + maxDeviation);
+
   // ============== MARKET-CROSSING FOR AGGRESSIVE TRADERS ==============
   // Some traders place orders that cross the spread to execute immediately
   const isAggressive = personality.type === 'fomo' || personality.type === 'panic_seller' || personality.type === 'scalper';
@@ -286,30 +314,38 @@ function calculateOrderPrice(
     // Cross the spread to guarantee execution
     if (side === 'buy') {
       // Buy slightly above current to match with sells
-      const crossOffset = currentPrice * (0.001 + Math.random() * 0.003); // 0.1-0.4% above
-      console.log(`[AI] ${personality.name} placing MARKET-CROSSING buy at $${(currentPrice + crossOffset).toFixed(4)}`);
-      return currentPrice + crossOffset;
+      const crossOffset = currentPrice * (0.0005 + Math.random() * 0.0015); // 0.05-0.20% above
+      const raw = currentPrice + crossOffset;
+      const clamped = clamp(raw, lowerBound, upperBound);
+      const rounded = roundToTick(clamped, tickSize);
+      console.log(`[AI] ${personality.name} placing MARKET-CROSSING buy at $${rounded.toFixed(4)}`);
+      return rounded;
     } else {
       // Sell slightly below current to match with buys
-      const crossOffset = currentPrice * (0.001 + Math.random() * 0.003); // 0.1-0.4% below
-      console.log(`[AI] ${personality.name} placing MARKET-CROSSING sell at $${(currentPrice - crossOffset).toFixed(4)}`);
-      return currentPrice - crossOffset;
+      const crossOffset = currentPrice * (0.0005 + Math.random() * 0.0015); // 0.05-0.20% below
+      const raw = currentPrice - crossOffset;
+      const clamped = clamp(raw, lowerBound, upperBound);
+      const rounded = roundToTick(clamped, tickSize);
+      console.log(`[AI] ${personality.name} placing MARKET-CROSSING sell at $${rounded.toFixed(4)}`);
+      return rounded;
     }
   }
   
   // Regular limit orders with spread
-  const baseSpread = personality.spreadTolerance;
+  const baseSpread = Math.min(personality.spreadTolerance, 0.007);
   const volatilityAdjust = sentiment.volatility * 0.005;
   const patienceFactor = personality.patience * 0.5 + 0.5;
   
   const spread = (baseSpread + volatilityAdjust) * patienceFactor;
   const variance = (Math.random() - 0.5) * spread * 0.4;
   
-  const price = side === 'buy'
+  const rawPrice = side === 'buy'
     ? currentPrice * (1 - spread + variance)
     : currentPrice * (1 + spread + variance);
-  
-  return price;
+
+  const clamped = clamp(rawPrice, lowerBound, upperBound);
+  const rounded = roundToTick(clamped, tickSize);
+  return Math.max(tickSize, rounded);
 }
 
 function calculatePoolLimitedPositionSize(
@@ -509,7 +545,7 @@ serve(async (req) => {
         .delete()
         .eq('token_id', token.id)
         .eq('is_bot', true)
-        .eq('status', 'open')
+        .in('status', ['open', 'partial'])
         .lt('created_at', new Date(Date.now() - 3 * 60 * 1000).toISOString());
 
       const newOrders: any[] = [];
@@ -548,7 +584,7 @@ serve(async (req) => {
         
         if (usdSize < MIN_ORDER_USD) continue;
         
-        // Calculate price (always limit orders)
+        // Calculate a clean, tick-rounded price (prevents huge visible gaps)
         const price = calculateOrderPrice(personality, side, currentPrice, sentiment);
         const amount = usdSize / price;
         
