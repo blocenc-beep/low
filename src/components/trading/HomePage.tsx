@@ -404,7 +404,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             ) : (
               filteredTokens.slice(0, 4).map((token) => {
                 const price = parseFloat(token.current_price || token.market_price || 0);
-                const change = priceChanges[token.id] ?? parseFloat(token.price_change_24h || 0);
+                const change = parseFloat(token.price_change_24h || 0);
                 const isPositive = change >= 0;
 
                 return (
@@ -445,7 +445,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             <div className="space-y-0.5">
               {filteredTokens.map((token) => {
                 const price = parseFloat(token.current_price || token.market_price || 0);
-                const change = priceChanges[token.id] ?? parseFloat(token.price_change_24h || 0);
+                const change = parseFloat(token.price_change_24h || 0);
                 const volume = parseFloat(token.volume_24h || 0);
                 const isPositive = change >= 0;
 
