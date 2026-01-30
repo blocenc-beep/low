@@ -21,11 +21,12 @@ const VIRTUAL_BOT_IDS = new Set([
 ]);
 
 // ============== PROGRESSIVE PRICE DISCOVERY CONFIG ==============
+// ULTRA-TIGHT LIMITS for realistic market stability
 const CONFIG = {
-  // Price safety - ANTI-MANIPULATION
-  MAX_SINGLE_ORDER_IMPACT: 0.02,   // Max 2% price impact per single order
-  MAX_CUMULATIVE_IMPACT: 0.05,     // Max 5% cumulative impact per cycle
-  PRICE_STEP_LIMIT: 0.005,         // Max 0.5% price step between fills
+  // Price safety - ANTI-MANIPULATION (TIGHTENED 5-10x)
+  MAX_SINGLE_ORDER_IMPACT: 0.003,  // Max 0.3% price impact per single order (was 2%)
+  MAX_CUMULATIVE_IMPACT: 0.01,     // Max 1% cumulative impact per cycle (was 5%)
+  PRICE_STEP_LIMIT: 0.001,         // Max 0.1% price step between fills (was 0.5%)
   MIN_PRICE: 0.00000001,
   
   // Progressive fill settings
