@@ -304,9 +304,12 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
     }
   }, [scrollToSection]);
 
+  // Store previous round ID to detect round changes
+  const prevRoundIdRef = useRef<string | null>(null);
+
   // Load lottery data with aggregated ticket counts from lottery_entries (optimized)
   const loadLotteryData = useCallback(async () => {
-    // Get active round
+    // Get active round (order by round_number DESC to get the latest)
     const {
       data: round
     } = await supabase.from('lottery_rounds').select('*').eq('status', 'active').order('round_number', {
@@ -314,6 +317,18 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
     }).limit(1).maybeSingle();
     
     if (round) {
+      // CRITICAL: Detect round change and reset state immediately
+      const isNewRound = prevRoundIdRef.current !== null && prevRoundIdRef.current !== round.id;
+      
+      if (isNewRound) {
+        console.log('[Lottery] New round detected! Resetting ticket state...');
+        // Reset all ticket-related state immediately before setting new round
+        setTotalTickets(0);
+        setUserTickets(0);
+        setTicketHolders([]);
+      }
+      
+      prevRoundIdRef.current = round.id;
       setCurrentRound(round as LotteryRound);
 
       // Get pre-aggregated entries from lottery_entries (1 row per user per round)
@@ -341,6 +356,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
           setUserTickets(userHolder?.ticket_count || 0);
         }
       } else {
+        // No entries for this round yet
         setTotalTickets(0);
         setUserTickets(0);
         setTicketHolders([]);
@@ -436,8 +452,15 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
     
     // CONSOLIDATED channel for lottery + rewards (uses lottery_entries instead of lottery_tickets)
     const lotteryChannel = supabase.channel('earn-lottery-unified')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_rounds' }, () => {
-        debouncedLotteryLoad();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_rounds' }, (payload) => {
+        // CRITICAL: For round changes (INSERT or status change), skip debounce for immediate update
+        if (payload.eventType === 'INSERT' || 
+            (payload.eventType === 'UPDATE' && (payload.new as any)?.status === 'active')) {
+          console.log('[Lottery] Round change detected, immediate reload');
+          loadLotteryData(); // No debounce for critical round changes
+        } else {
+          debouncedLotteryLoad();
+        }
         if (userId) checkUnclaimedPrize(userId);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_entries' }, (payload) => {
