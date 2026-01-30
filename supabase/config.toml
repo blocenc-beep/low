@@ -1,1 +1,4 @@
 project_id = "stfifivvilqgthwfecdi"
+
+[functions.auto-liquidation]
+verify_jwt = false

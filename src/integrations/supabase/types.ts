@@ -421,6 +421,47 @@ export type Database = {
         }
         Relationships: []
       }
+      collateral_locks: {
+        Row: {
+          amount: number
+          created_at: string | null
+          id: string
+          loan_id: string | null
+          locked_at: string | null
+          release_date: string | null
+          status: string | null
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string | null
+          id?: string
+          loan_id?: string | null
+          locked_at?: string | null
+          release_date?: string | null
+          status?: string | null
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string | null
+          id?: string
+          loan_id?: string | null
+          locked_at?: string | null
+          release_date?: string | null
+          status?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "collateral_locks_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       holdings: {
         Row: {
           amount: number
@@ -462,6 +503,8 @@ export type Database = {
       loans: {
         Row: {
           amount: number
+          collateral_amount: number | null
+          collateral_status: string | null
           created_at: string
           daily_interest: number
           duration_days: number
@@ -474,6 +517,8 @@ export type Database = {
         }
         Insert: {
           amount: number
+          collateral_amount?: number | null
+          collateral_status?: string | null
           created_at?: string
           daily_interest?: number
           duration_days?: number
@@ -486,6 +531,8 @@ export type Database = {
         }
         Update: {
           amount?: number
+          collateral_amount?: number | null
+          collateral_status?: string | null
           created_at?: string
           daily_interest?: number
           duration_days?: number
@@ -824,6 +871,8 @@ export type Database = {
           start_date: string
           status: string
           user_id: string
+          withdrawal_penalty: number | null
+          withdrawn_early: boolean | null
         }
         Insert: {
           amount: number
@@ -836,6 +885,8 @@ export type Database = {
           start_date?: string
           status?: string
           user_id: string
+          withdrawal_penalty?: number | null
+          withdrawn_early?: boolean | null
         }
         Update: {
           amount?: number
@@ -848,6 +899,8 @@ export type Database = {
           start_date?: string
           status?: string
           user_id?: string
+          withdrawal_penalty?: number | null
+          withdrawn_early?: boolean | null
         }
         Relationships: []
       }
