@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/formatNumber";
 import { Maximize2 } from "lucide-react";
 import { clamp, getLayout, getVisibleCandleCount } from "@/components/trading/chart/layout";
+import { CubeLoader } from "@/components/ui/cube-loader";
 
 // Helper to calculate max scroll offset based on visible slots (accounts for virtual right padding)
 const getMaxOffset = (candleCount: number, layout: { candleSlots: number; rightPadSlots: number }) => {
@@ -910,11 +911,11 @@ export const TradingChart = memo(({
         onResetZoom={resetZoom}
       />
 
-      {/* Chart - with proper flex sizing */}
       <div className="flex-1 min-h-0 relative">
+        {/* Cube Loader Overlay for loading or token change */}
         {isLoading && candles.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/50 z-10">
-            <div className="text-muted-foreground text-sm">Loading...</div>
+          <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">
+            <CubeLoader size={50} />
           </div>
         )}
         <canvas

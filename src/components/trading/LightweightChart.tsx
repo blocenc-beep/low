@@ -3,6 +3,7 @@ import { createChart, IChartApi, ISeriesApi, CandlestickData, Time, CandlestickS
 import { supabase } from "@/integrations/supabase/client";
 import { cacheCandles, getCachedCandles } from "@/lib/indexedDB";
 import { debounce } from "@/lib/debounce";
+import { CubeLoader } from "@/components/ui/cube-loader";
 
 const POLLING_INTERVAL_CONNECTED = 30000; // 30s when realtime connected
 const POLLING_INTERVAL_DISCONNECTED = 10000; // 10s fallback
@@ -38,6 +39,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const [timeframe, setTimeframe] = useState('1m');
   const [isLoading, setIsLoading] = useState(true);
+  const [isTimeframeChanging, setIsTimeframeChanging] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [currentPrice, setCurrentPrice] = useState(0);
   const isPausedRef = useRef(false);
@@ -308,13 +310,21 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     };
   }, [loadCandles]);
 
-  // Reload on timeframe change
+  // Reload on timeframe change - show loader
+  const handleTimeframeChange = useCallback((newTf: string) => {
+    if (newTf === timeframe) return;
+    setIsTimeframeChanging(true);
+    candlesRef.current = []; // Clear current candles
+    setTimeframe(newTf);
+  }, [timeframe]);
+
   useEffect(() => {
-    if (token?.id) {
-      candlesRef.current = []; // Clear current candles
-      loadCandles();
+    if (token?.id && isTimeframeChanging) {
+      loadCandles().then(() => {
+        setIsTimeframeChanging(false);
+      });
     }
-  }, [timeframe, loadCandles, token?.id]);
+  }, [timeframe, loadCandles, token?.id, isTimeframeChanging]);
 
   // Initial load and realtime subscriptions - CONSOLIDATED into single channel
   useEffect(() => {
@@ -385,18 +395,19 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   }, [token?.id, loadCandles, updateLiveCandle, handleNewCandle, handleCandleUpdate]);
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full flex flex-col relative">
       {/* Timeframe buttons */}
       <div className="flex items-center gap-1 p-1 border-b border-border/30">
         {TIMEFRAMES.map(tf => (
           <button
             key={tf}
-            onClick={() => setTimeframe(tf)}
+            onClick={() => handleTimeframeChange(tf)}
+            disabled={isTimeframeChanging}
             className={`px-2 py-0.5 text-[10px] rounded transition-colors ${
               timeframe === tf 
                 ? 'bg-primary text-primary-foreground' 
                 : 'text-muted-foreground hover:bg-accent/20'
-            }`}
+            } ${isTimeframeChanging ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
             {tf}
           </button>
@@ -411,15 +422,17 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
             ⏱ {formatCountdown(countdown)}
           </span>
         </div>
-        {isLoading && (
-          <span className="text-[10px] text-muted-foreground animate-pulse">
-            Loading...
-          </span>
-        )}
       </div>
       
       {/* Chart container */}
       <div ref={containerRef} className="flex-1 min-h-0" />
+
+      {/* Cube Loader Overlay for timeframe change or initial load */}
+      {(isTimeframeChanging || (isLoading && candlesRef.current.length === 0)) && (
+        <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">
+          <CubeLoader size={50} />
+        </div>
+      )}
     </div>
   );
 });
