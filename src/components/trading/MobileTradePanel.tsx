@@ -604,10 +604,10 @@ export const MobileTradePanel = ({
             </div>
 
             {/* TP & SL Side by Side */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               {/* Take Profit */}
-              <div className="bg-secondary/30 rounded-lg p-2">
-                <div className="text-sm font-medium text-success mb-1.5 px-1">Take Profit</div>
+              <div className="bg-secondary/30 rounded-lg p-3">
+                <div className="text-xs font-medium text-success mb-2">Take Profit</div>
                 <Input 
                   type="text" 
                   inputMode="decimal"
@@ -619,9 +619,9 @@ export const MobileTradePanel = ({
                   onFocus={() => setActiveTPSLInput('tp')}
                   onClick={() => setActiveTPSLInput('tp')}
                   placeholder="0.00"
-                  className={`w-full h-12 text-center font-mono text-lg bg-secondary/50 border-0 rounded-lg text-success ${activeTPSLInput === 'tp' ? 'ring-2 ring-success' : ''}`}
+                  className={`w-full h-10 text-center font-mono text-base bg-secondary/50 border-0 rounded-lg text-success ${activeTPSLInput === 'tp' ? 'ring-2 ring-success' : ''}`}
                 />
-                <div className="flex gap-1 mt-2">
+                <div className="flex gap-1.5 mt-2">
                   {[2, 5, 10].map(pct => (
                     <button
                       key={pct}
@@ -639,8 +639,8 @@ export const MobileTradePanel = ({
               </div>
 
               {/* Stop Loss */}
-              <div className="bg-secondary/30 rounded-lg p-2">
-                <div className="text-sm font-medium text-danger mb-1.5 px-1">Stop Loss</div>
+              <div className="bg-secondary/30 rounded-lg p-3">
+                <div className="text-xs font-medium text-danger mb-2">Stop Loss</div>
                 <Input 
                   type="text" 
                   inputMode="decimal"
@@ -652,9 +652,9 @@ export const MobileTradePanel = ({
                   onFocus={() => setActiveTPSLInput('sl')}
                   onClick={() => setActiveTPSLInput('sl')}
                   placeholder="0.00"
-                  className={`w-full h-12 text-center font-mono text-lg bg-secondary/50 border-0 rounded-lg text-danger ${activeTPSLInput === 'sl' ? 'ring-2 ring-danger' : ''}`}
+                  className={`w-full h-10 text-center font-mono text-base bg-secondary/50 border-0 rounded-lg text-danger ${activeTPSLInput === 'sl' ? 'ring-2 ring-danger' : ''}`}
                 />
-                <div className="flex gap-1 mt-2">
+                <div className="flex gap-1.5 mt-2">
                   {[2, 5, 10].map(pct => (
                     <button
                       key={pct}
