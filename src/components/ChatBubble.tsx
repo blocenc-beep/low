@@ -105,7 +105,20 @@ export const ChatBubble = memo(() => {
         schema: 'public',
         table: 'chat_messages'
       }, (payload) => {
-        setMessages(prev => [...prev, payload.new as ChatMessage]);
+        const newMsg = payload.new as ChatMessage;
+        // Avoid duplicates - check if message already exists (including optimistic ones)
+        setMessages(prev => {
+          const exists = prev.some(m => m.id === newMsg.id || 
+            (m.sender_id === newMsg.sender_id && m.message === newMsg.message && m.id.startsWith('temp-')));
+          if (exists) {
+            // Replace temp message with real one
+            return prev.map(m => 
+              (m.id.startsWith('temp-') && m.sender_id === newMsg.sender_id && m.message === newMsg.message) 
+                ? newMsg : m
+            );
+          }
+          return [...prev, newMsg];
+        });
         scrollToBottom();
       })
       .subscribe();
@@ -159,6 +172,22 @@ export const ChatBubble = memo(() => {
     }
 
     setSending(true);
+    const messageText = newMessage.trim();
+    
+    // Optimistic update - show message immediately
+    const optimisticMessage: ChatMessage = {
+      id: `temp-${Date.now()}`,
+      sender_id: userId,
+      message: messageText,
+      gift_amount: 0,
+      gift_recipient_id: null,
+      created_at: new Date().toISOString()
+    };
+    
+    setMessages(prev => [...prev, optimisticMessage]);
+    setNewMessage("");
+    setTimeout(scrollToBottom, 50);
+    
     try {
       // Deduct $1 fee
       const newBalance = userBalance - 1;
@@ -166,16 +195,26 @@ export const ChatBubble = memo(() => {
       setUserBalance(newBalance);
 
       // Send message
-      await supabase.from('chat_messages').insert({
+      const { data, error } = await supabase.from('chat_messages').insert({
         sender_id: userId,
-        message: newMessage.trim(),
+        message: messageText,
         gift_amount: 0,
         gift_recipient_id: null
-      });
+      }).select().single();
 
-      setNewMessage("");
+      if (error) throw error;
+      
+      // Replace optimistic message with real one
+      if (data) {
+        setMessages(prev => prev.map(msg => 
+          msg.id === optimisticMessage.id ? (data as ChatMessage) : msg
+        ));
+      }
+
       toast.success("Message sent! (-$1)");
     } catch (error) {
+      // Remove optimistic message on error
+      setMessages(prev => prev.filter(msg => msg.id !== optimisticMessage.id));
       toast.error("Failed to send message");
     }
     setSending(false);
