@@ -1,220 +1,322 @@
 
-# Order Matchmaking Bug Fix
+# Lottery Ticket Optimization: একটি Row Per User Per Round
 
 ## সমস্যা চিহ্নিত
 
-Logs থেকে দেখা যাচ্ছে:
-```
-[Engine] Cumulative impact limit reached (0.00%)
-[Engine] FGD: No matches found
-```
+### বর্তমান সমস্যা:
 
-### মূল Bug:
-`ProgressiveMatchingEngine` এ **cumulative impact calculation** ভুলভাবে কাজ করছে। যখন `currentPrice = 0` বা calculation শুরু হয়, তখন `potentialNewImpact` সবসময় `MAX_CUMULATIVE_IMPACT` এর বেশি হয়ে যাচ্ছে এবং matching block হচ্ছে।
+| সমস্যা | বর্তমান অবস্থা | প্রভাব |
+|--------|---------------|--------|
+| **Row Explosion** | 1000 ticket = 1000 rows | Database bloated |
+| **Realtime Overhead** | প্রতি ticket এ INSERT event | Server load বেশি |
+| **Query Performance** | সব tickets fetch করে client-side aggregate | Slow & wasteful |
+| **Scalability** | 10K users × 100 tickets = 1M rows/round | Not sustainable |
 
 ### ডাটাবেস থেকে প্রমাণ:
-
-| Token | Highest Buy | Lowest Sell | Status |
-|-------|-------------|-------------|--------|
-| BTC | $84,186 | $83,941 | **SHOULD MATCH!** |
-| FGD | $14.32 | $14.30 | **SHOULD MATCH!** |
-
-এই orders গুলো overlap করছে (buy price > sell price), তাই match হওয়া উচিত!
+```
+lottery_tickets table: 101 rows for 101 tickets (same user)
+SELECT COUNT(*) → 101 (should be 1 row!)
+```
 
 ---
 
-## Root Cause Analysis
+## সমাধান: Aggregated Ticket Entries
 
-`trading-engine/index.ts` এ Line 122-129:
+### নতুন Database Schema
 
-```typescript
-// Check cumulative impact
-const potentialNewImpact = this.currentPrice > 0
-  ? Math.abs(sellOrder.price - this.currentPrice) / this.currentPrice
-  : 0;
+বর্তমান `lottery_tickets` table পরিবর্তন করে নতুন `lottery_entries` table তৈরি করব:
 
-if (this.priceMovement + potentialNewImpact > CONFIG.MAX_CUMULATIVE_IMPACT) {
-  console.log(`[Engine] Cumulative impact limit reached...`);
-  break; // ❌ এখানে matching stop হচ্ছে!
-}
+```text
+lottery_entries (নতুন)
+┌────────────────────────────────────────────────────────┐
+│ id: uuid (PK)                                          │
+│ round_id: uuid (FK → lottery_rounds)                   │
+│ user_id: uuid (FK → profiles)                          │
+│ ticket_count: integer (1 থেকে শুরু, increment হবে)     │
+│ total_paid: numeric (মোট খরচ)                          │
+│ created_at: timestamp                                  │
+│ updated_at: timestamp                                  │
+│ UNIQUE(round_id, user_id) ← একই user+round = একটি row │
+└────────────────────────────────────────────────────────┘
 ```
 
-### সমস্যা ১: Impact Calculation এ ভুল
-- যখন `sellOrder.price` আর `currentPrice` এর মধ্যে difference 1% এর বেশি, তখন সব order reject হচ্ছে
-- কিন্তু যদি `buyOrder.price >= sellOrder.price` হয়, তাহলে এটা **valid match** - price impact irrelevant
+### Data Flow (নতুন):
 
-### সমস্যা ২: Wrong Reference Price
-- `currentPrice` হলো token এর last traded price
-- কিন্তু matching এ check করা উচিত **buyer willing to pay >= seller asking price**
-- Impact check শুধু market order এ relevant, limit order match এ না
+```text
+User buys 5 tickets (first time):
+  → INSERT lottery_entries (ticket_count: 5)
 
-### সমস্যা ৩: First Match Problem
-- `this.priceMovement = 0` থেকে শুরু হয়
-- প্রথম match এ যদি `potentialNewImpact > 0.01` (1%), তাহলে কোনো match হয় না
-- এটাই "Cumulative impact limit reached (0.00%)" message এর কারণ
+User buys 50 more tickets:
+  → UPDATE lottery_entries SET ticket_count = ticket_count + 50
+  → Result: 1 row with ticket_count: 55
+
+User buys 100 more:
+  → UPDATE lottery_entries SET ticket_count = ticket_count + 100
+  → Result: 1 row with ticket_count: 155 ✓
+```
 
 ---
 
-## সমাধান
+## Implementation Plan
 
-### 1. Fix Matching Logic - Price Check Should Be Primary
+### Phase 1: Database Migration
 
-```typescript
-// CORRECT: If buyer pays >= seller asks, it's a valid match
-// Price impact limits should only apply to HOW MUCH can fill, not WHETHER to match
-if (buyOrder.price >= sellOrder.price) {
-  // This is a valid match - proceed
-  const matchAmount = Math.min(buyRemaining, sellRemaining);
-  // ...
-}
+```sql
+-- নতুন aggregated table তৈরি
+CREATE TABLE public.lottery_entries (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  round_id uuid REFERENCES public.lottery_rounds(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL,
+  ticket_count integer NOT NULL DEFAULT 1,
+  total_paid numeric NOT NULL DEFAULT 0,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  UNIQUE(round_id, user_id)
+);
+
+-- RLS policies
+ALTER TABLE public.lottery_entries ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view all entries" 
+  ON public.lottery_entries FOR SELECT USING (true);
+
+CREATE POLICY "Users can insert their own entries" 
+  ON public.lottery_entries FOR INSERT 
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can update their own entries" 
+  ON public.lottery_entries FOR UPDATE 
+  USING (auth.uid() = user_id);
+
+-- Realtime enable
+ALTER PUBLICATION supabase_realtime ADD TABLE public.lottery_entries;
+
+-- Index for fast lookups
+CREATE INDEX idx_lottery_entries_round ON public.lottery_entries(round_id);
+CREATE INDEX idx_lottery_entries_user ON public.lottery_entries(user_id);
 ```
 
-### 2. Impact Check Should Limit Quantity, Not Block Match
+### Phase 2: Frontend Changes (EarnPage.tsx)
+
+#### 2.1 - Update handleBuyTickets function:
 
 ```typescript
-// Impact check should reduce match size, not block completely
-if (impactTooHigh) {
-  // Reduce match amount, don't skip entirely
-  matchAmount = Math.min(matchAmount, calculateMaxSafeAmount());
-}
+// বর্তমান (Line 1195-1203) - 1000 tickets = 1000 INSERTs ❌
+const ticketsToInsert = Array.from({length: ticketAmount}, (_, i) => ({...}));
+await supabase.from('lottery_tickets').insert(ticketsToInsert);
+
+// নতুন - UPSERT with ON CONFLICT ✓
+await supabase
+  .from('lottery_entries')
+  .upsert({
+    round_id: currentRound.id,
+    user_id: session.user.id,
+    ticket_count: ticketAmount,
+    total_paid: totalCost,
+  }, {
+    onConflict: 'round_id,user_id',
+    // Increment existing values
+  })
+  .select();
+
+// অথবা direct SQL call with increment:
+await supabase.rpc('buy_lottery_tickets', {
+  p_round_id: currentRound.id,
+  p_user_id: session.user.id,
+  p_ticket_count: ticketAmount,
+  p_amount_paid: totalCost
+});
 ```
 
-### 3. Remove Cumulative Impact for Limit Order Matching
+#### 2.2 - Create RPC function for atomic upsert:
 
-Limit orders এর জন্য:
-- User already agreed to buy at X price
-- User already agreed to sell at Y price
-- If X >= Y, it's a valid trade regardless of "market impact"
-
-Impact limits শুধু **market orders** এ applicable হওয়া উচিত।
-
----
-
-## Implementation Changes
-
-### File: `supabase/functions/trading-engine/index.ts`
-
-#### Change 1: Fix findMatches() Method (Line 82-172)
-
-```typescript
-// Progressive matching - simplified and correct
-findMatches(): MatchResult[] {
-  const matches: MatchResult[] = [];
+```sql
+CREATE OR REPLACE FUNCTION buy_lottery_tickets(
+  p_round_id uuid,
+  p_user_id uuid,
+  p_ticket_count integer,
+  p_amount_paid numeric
+) RETURNS json AS $$
+DECLARE
+  v_result json;
+BEGIN
+  -- Upsert entry (insert or increment)
+  INSERT INTO lottery_entries (round_id, user_id, ticket_count, total_paid, updated_at)
+  VALUES (p_round_id, p_user_id, p_ticket_count, p_amount_paid, now())
+  ON CONFLICT (round_id, user_id) DO UPDATE
+  SET 
+    ticket_count = lottery_entries.ticket_count + p_ticket_count,
+    total_paid = lottery_entries.total_paid + p_amount_paid,
+    updated_at = now()
+  RETURNING json_build_object(
+    'ticket_count', ticket_count,
+    'total_paid', total_paid
+  ) INTO v_result;
   
-  // Sort sell orders by price (lowest first) - best prices first
-  const sortedSells = [...this.sellOrders].sort((a, b) => a.price - b.price);
+  RETURN v_result;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+```
+
+#### 2.3 - Update loadLotteryData function:
+
+```typescript
+// বর্তমান (Line 320-337) - সব tickets fetch করে aggregate ❌
+const { data: ticketData } = await supabase
+  .from('lottery_tickets')
+  .select('user_id, ticket_number')
+  .eq('round_id', round.id);
+
+// নতুন - Direct aggregated data ✓
+const { data: entries } = await supabase
+  .from('lottery_entries')
+  .select('user_id, ticket_count')
+  .eq('round_id', round.id);
+
+if (entries) {
+  const holders: TicketHolder[] = entries
+    .map(e => ({ user_id: e.user_id, ticket_count: e.ticket_count }))
+    .sort((a, b) => b.ticket_count - a.ticket_count);
   
-  for (const buyOrder of this.buyOrders) {
-    const buyRemaining = this.getRemainingAmount(buyOrder);
-    if (buyRemaining < CONFIG.MIN_MATCH_AMOUNT) continue;
-    
-    let remainingToBuy = buyRemaining;
-    
-    for (const sellOrder of sortedSells) {
-      if (remainingToBuy < CONFIG.MIN_MATCH_AMOUNT) break;
-      
-      // PRIMARY CHECK: Buyer willing to pay >= Seller asking
-      // This is the ONLY condition needed for a valid limit order match
-      if (buyOrder.price < sellOrder.price) continue;
-      
-      // No self-trading for real users
-      if (this.isSelfTrade(buyOrder.user_id, sellOrder.user_id)) continue;
-      
-      const sellRemaining = this.getRemainingAmount(sellOrder);
-      if (sellRemaining < CONFIG.MIN_MATCH_AMOUNT) continue;
-      
-      // EXECUTE MATCH - no impact blocking for limit orders
-      const matchAmount = Math.min(remainingToBuy, sellRemaining);
-      const matchPrice = sellOrder.price; // Best execution: fill at seller's price
-      
-      matches.push({
-        trade: {
-          buyer_id: buyOrder.user_id,
-          seller_id: sellOrder.user_id,
-          price: matchPrice,
-          amount: matchAmount,
-          total: matchPrice * matchAmount,
-        },
-        buyOrderId: buyOrder.id,
-        sellOrderId: sellOrder.id,
-        buyerIsBot: VIRTUAL_BOT_IDS.has(buyOrder.user_id),
-        sellerIsBot: VIRTUAL_BOT_IDS.has(sellOrder.user_id),
-      });
-      
-      // Update tracking
-      this.fillState.set(buyOrder.id, (this.fillState.get(buyOrder.id) || 0) + matchAmount);
-      this.fillState.set(sellOrder.id, (this.fillState.get(sellOrder.id) || 0) + matchAmount);
-      remainingToBuy -= matchAmount;
-      this.lastMatchPrice = matchPrice;
-      
-      // Track price movement for stats only (not for blocking)
-      if (this.currentPrice > 0) {
-        this.priceMovement = Math.abs(matchPrice - this.currentPrice) / this.currentPrice;
+  setTicketHolders(holders);
+  setTotalTickets(entries.reduce((sum, e) => sum + e.ticket_count, 0));
+  
+  const userEntry = entries.find(e => e.user_id === session?.user?.id);
+  setUserTickets(userEntry?.ticket_count || 0);
+}
+```
+
+### Phase 3: Update lottery-draw Edge Function
+
+```typescript
+// বর্তমান (lottery-draw/index.ts Line 310-325)
+const { data: tickets } = await supabaseClient
+  .from('lottery_tickets')
+  .select('user_id, id')
+  .eq('round_id', activeRound.id);
+
+// নতুন - Direct from aggregated entries
+const { data: entries } = await supabaseClient
+  .from('lottery_entries')
+  .select('user_id, ticket_count')
+  .eq('round_id', activeRound.id);
+
+// Build userTicketCounts from entries directly
+const userTicketCounts: Record<string, { count: number; tickets: string[] }> = {};
+entries?.forEach(entry => {
+  userTicketCounts[entry.user_id] = { 
+    count: entry.ticket_count, 
+    tickets: [] // Not needed anymore
+  };
+});
+
+// Cleanup - delete entries instead of tickets
+await supabaseClient
+  .from('lottery_entries')
+  .delete()
+  .eq('round_id', activeRound.id);
+```
+
+### Phase 4: Realtime Optimization
+
+```typescript
+// বর্তমান (Line 446-455)
+.on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_tickets' }, debouncedLotteryLoad)
+
+// নতুন - lottery_entries table
+.on('postgres_changes', { 
+  event: '*', 
+  schema: 'public', 
+  table: 'lottery_entries' 
+}, (payload) => {
+  // Direct update from payload - no refetch needed!
+  if (payload.new?.round_id === currentRound?.id) {
+    // Update local state directly
+    setTicketHolders(prev => {
+      const updated = [...prev];
+      const idx = updated.findIndex(h => h.user_id === payload.new.user_id);
+      if (idx >= 0) {
+        updated[idx].ticket_count = payload.new.ticket_count;
+      } else {
+        updated.push({ 
+          user_id: payload.new.user_id, 
+          ticket_count: payload.new.ticket_count 
+        });
       }
-    }
+      return updated.sort((a, b) => b.ticket_count - a.ticket_count);
+    });
+    
+    // Recalculate totals from local state
+    setTotalTickets(prev => {
+      const diff = payload.new.ticket_count - (payload.old?.ticket_count || 0);
+      return prev + diff;
+    });
   }
-  
-  return matches;
-}
-```
-
-#### Change 2: Simplify CONFIG - Remove Over-restrictive Limits
-
-```typescript
-const CONFIG = {
-  // Keep safety limits but not for blocking matches
-  MIN_PRICE: 0.00000001,
-  MIN_MATCH_AMOUNT: 0.00000001,
-  
-  // Performance tuning
-  BATCH_SIZE: 25,
-  MAX_ORDERS_PER_SIDE: 100,
-  
-  // Parallel execution
-  PARALLEL_TOKEN_LIMIT: 3,
-  
-  // Remove these or make them warnings-only:
-  // MAX_SINGLE_ORDER_IMPACT - not needed for limit orders
-  // MAX_CUMULATIVE_IMPACT - not needed for limit orders
-  // PRICE_STEP_LIMIT - not needed for limit orders
-};
+})
 ```
 
 ---
 
-## Additional Fix: Order Status Query
+## Migration Strategy
 
-OrderBook component এ `status` filter check করা দরকার:
+### Step 1: Create New Table + Function (Database Migration)
+### Step 2: Update Frontend Code (EarnPage.tsx)
+### Step 3: Update Edge Function (lottery-draw/index.ts)
+### Step 4: Data Migration (Optional - if keeping old data)
 
-```typescript
-// Current: .in("status", ["open", "partial"])
-// Add 'partial' status orders are being fetched correctly
+```sql
+-- Migrate existing lottery_tickets to lottery_entries
+INSERT INTO lottery_entries (round_id, user_id, ticket_count, total_paid)
+SELECT 
+  round_id, 
+  user_id, 
+  COUNT(*) as ticket_count,
+  COUNT(*) * 2 as total_paid -- assuming $2 per ticket
+FROM lottery_tickets
+GROUP BY round_id, user_id
+ON CONFLICT (round_id, user_id) DO NOTHING;
+```
+
+### Step 5: Drop Old Table (After verification)
+
+```sql
+DROP TABLE IF EXISTS lottery_tickets;
 ```
 
 ---
 
-## Expected Results After Fix
+## Expected Results
 
-| Before | After |
-|--------|-------|
-| "Cumulative impact limit reached (0.00%)" | Orders matched correctly |
-| Overlapping orders not matching | `buyPrice >= sellPrice` = match |
-| Engine blocking valid trades | Engine executes all valid matches |
-| BTC/FGD orders stuck | Orders fill as expected |
+| Metric | আগে | পরে |
+|--------|-----|------|
+| **Rows per 1000 tickets** | 1000 | 1 |
+| **Realtime events** | 1000 INSERTs | 1 INSERT + UPDATEs |
+| **Query time** | Fetch all → aggregate | Direct read |
+| **Database size** | 100KB+ per round | <1KB per round |
+| **Client CPU** | High (aggregation) | Minimal |
 
 ---
 
-## Summary
+## Files to Modify
+
+| File | পরিবর্তন |
+|------|---------|
+| **Database** | Create `lottery_entries` table, RPC function, RLS policies |
+| `src/components/trading/EarnPage.tsx` | Update `handleBuyTickets`, `loadLotteryData`, realtime subscription |
+| `supabase/functions/lottery-draw/index.ts` | Read from `lottery_entries`, cleanup entries |
+
+---
+
+## Technical Summary
 
 ### মূল সমস্যা:
-Trading engine এ **cumulative price impact** check অপ্রয়োজনীয়ভাবে limit order matching block করছে।
+প্রতিটি ticket এর জন্য আলাদা row create হচ্ছে যার ফলে:
+- 1000 tickets = 1000 database rows
+- 1000 realtime INSERT events
+- Client-side aggregation প্রয়োজন
 
 ### সমাধান:
-- Limit orders এর জন্য শুধু `buyPrice >= sellPrice` check করো
-- Price impact limits শুধু market orders এ apply করো
-- Cumulative impact tracking রাখো শুধু logging/stats এর জন্য, blocking এর জন্য না
-
-### Files to Modify:
-| File | Change |
-|------|--------|
-| `supabase/functions/trading-engine/index.ts` | Fix matching logic, remove blocking impact checks |
+- নতুন `lottery_entries` table যেখানে `(round_id, user_id)` UNIQUE
+- UPSERT pattern: প্রথমবার INSERT, পরে UPDATE with increment
+- Realtime payload থেকে direct state update
+- Zero client-side aggregation
