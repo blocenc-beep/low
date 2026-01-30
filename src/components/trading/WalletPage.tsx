@@ -396,6 +396,11 @@ export const WalletPage = ({
                               <span className="text-sm font-medium text-foreground">{h.tokens?.symbol}</span>
                               <p className="text-xs text-muted-foreground">
                                 {showBalance ? formatNumber(amount, 4) : "****"} tokens
+                                {buyPrice > 0 && (
+                                  <span className="ml-1.5 text-muted-foreground/70">
+                                    @ ${formatNumber(buyPrice, buyPrice < 1 ? 4 : 2)}
+                                  </span>
+                                )}
                               </p>
                             </div>
                           </div>
