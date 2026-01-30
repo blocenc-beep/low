@@ -249,62 +249,75 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
           <X className="w-5 h-5" />
         </button>
 
-        {/* Header */}
-        <div className="p-6 pb-4 bg-gradient-to-b from-primary/10 to-transparent">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="p-3 rounded-full bg-primary/20">
-              <Wallet className="w-6 h-6 text-primary" />
+        {/* Header - Premium Gradient with Glow */}
+        <div className="relative p-6 pb-4 overflow-hidden">
+          {/* Gradient Background */}
+          <div className="absolute inset-0 bg-gradient-to-br from-primary/15 via-primary/5 to-transparent" />
+          {/* Radial Glow Effect */}
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,hsl(var(--primary)/0.2),transparent_70%)]" />
+          
+          <div className="relative flex items-center gap-4 mb-5">
+            {/* Avatar with Glow Ring */}
+            <div className="relative">
+              <div className="absolute inset-0 rounded-full bg-primary/20 blur-xl scale-150" />
+              <div className="relative w-16 h-16 rounded-full bg-gradient-to-br from-primary/30 to-primary/50 border-2 border-primary/50 flex items-center justify-center shadow-lg shadow-primary/20">
+                <Wallet className="w-7 h-7 text-primary" />
+              </div>
             </div>
+            
+            {/* Info */}
             <div>
               <h2 className="text-2xl font-bold">My Portfolio</h2>
               <p className="text-sm text-muted-foreground">Real-time updates</p>
             </div>
           </div>
 
-          {/* Summary Cards */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="bg-secondary/50 rounded-xl p-4 backdrop-blur">
+          {/* Summary Cards - Glass Effect */}
+          <div className="relative grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 p-4 shadow-lg shadow-black/5">
               <div className="text-xs text-muted-foreground mb-1">Cash Balance</div>
-              <div className="text-xl font-bold text-primary">${formatNumber(balance)}</div>
+              <div className="text-xl font-bold text-primary tabular-nums">${formatNumber(balance)}</div>
             </div>
-            <div className="bg-secondary/50 rounded-xl p-4 backdrop-blur">
+            <div className="rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 p-4 shadow-lg shadow-black/5">
               <div className="text-xs text-muted-foreground mb-1">Portfolio Value</div>
-              <div className="text-xl font-bold">${formatNumber(portfolioValue)}</div>
+              <div className="text-xl font-bold tabular-nums">${formatNumber(portfolioValue)}</div>
             </div>
-            <div className="bg-secondary/50 rounded-xl p-4 backdrop-blur">
+            <div className="rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 p-4 shadow-lg shadow-black/5">
               <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
                 <PieChart className="w-3 h-3" />
                 Unrealized P/L
               </div>
-              <div className={`text-xl font-bold ${totalUnrealizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
+              <div className={`text-xl font-bold tabular-nums ${totalUnrealizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
                 {totalUnrealizedPnL >= 0 ? '+' : ''}${formatNumber(totalUnrealizedPnL)}
               </div>
             </div>
-            <div className="bg-secondary/50 rounded-xl p-4 backdrop-blur">
+            <div className="rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 p-4 shadow-lg shadow-black/5">
               <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
                 <BarChart3 className="w-3 h-3" />
                 Total Trades
               </div>
-              <div className="text-xl font-bold">{stats.totalTrades}</div>
+              <div className="text-xl font-bold tabular-nums">{stats.totalTrades}</div>
             </div>
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1 px-6 border-b border-border overflow-x-auto">
-          {tabs.map(tab => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-4 py-3 text-sm font-medium transition-colors whitespace-nowrap ${
-                activeTab === tab 
-                  ? 'text-primary border-b-2 border-primary' 
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {tab === 'pnl' ? 'P&L' : tab.charAt(0).toUpperCase() + tab.slice(1)}
-            </button>
-          ))}
+        {/* Tabs - Pill Style */}
+        <div className="flex gap-1 px-6 py-3 overflow-x-auto">
+          <div className="flex bg-secondary/50 rounded-lg p-1">
+            {tabs.map(tab => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={`px-4 py-2 text-sm font-medium rounded-md transition-all whitespace-nowrap ${
+                  activeTab === tab 
+                    ? 'bg-primary text-primary-foreground shadow-sm' 
+                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+                }`}
+              >
+                {tab === 'pnl' ? 'P&L' : tab.charAt(0).toUpperCase() + tab.slice(1)}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Content */}
@@ -335,7 +348,7 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
                       const pnlUsd = (currentPrice - buyPrice) * amount;
                       
                       return (
-                        <div key={h.id} className="flex items-center justify-between p-4 bg-secondary/30 rounded-xl hover:bg-secondary/50 transition-colors">
+                        <div key={h.id} className="flex items-center justify-between p-4 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 shadow-md hover:shadow-lg hover:border-primary/30 transition-all">
                           <div>
                             <div className="font-semibold text-lg">{h.tokens?.symbol}</div>
                             <div className="text-sm text-muted-foreground">{formatNumber(amount)} tokens</div>
@@ -416,7 +429,7 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
                   const pnlUsd = (currentPrice - buyPrice) * amount;
                   
                   return (
-                    <div key={h.id} className="flex items-center justify-between p-4 bg-secondary/30 rounded-xl">
+                    <div key={h.id} className="flex items-center justify-between p-4 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 shadow-md hover:shadow-lg hover:border-primary/30 transition-all">
                       <div>
                         <div className="font-semibold">{h.tokens?.symbol}</div>
                         <div className="text-sm text-muted-foreground">
