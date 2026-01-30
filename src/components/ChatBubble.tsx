@@ -465,44 +465,18 @@ export const ChatBubble = memo(() => {
           left: `${position.left}px`, 
           bottom: `${position.bottom}px`,
         }}
-        className={`fixed z-50 w-14 h-14 rounded-2xl flex items-center justify-center touch-none select-none transition-all duration-300 group
-          ${isDragging 
-            ? 'scale-110 shadow-2xl cursor-grabbing' 
-            : 'hover:scale-105 cursor-pointer'
-          }
+        className={`fixed z-50 w-11 h-11 rounded-xl flex items-center justify-center touch-none select-none
+          bg-card border border-border/50 shadow-md
+          ${isDragging ? 'scale-105 cursor-grabbing' : 'cursor-pointer active:scale-95'}
         `}
       >
-        {/* Premium gradient background */}
-        <div className={`absolute inset-0 rounded-2xl transition-all duration-300 ${
-          isDragging 
-            ? 'bg-gradient-to-br from-primary via-primary to-primary/90 shadow-xl shadow-primary/50' 
-            : 'bg-gradient-to-br from-card via-card/95 to-card/90 border border-border/60 shadow-lg shadow-black/20 group-hover:border-primary/40 group-hover:shadow-xl group-hover:shadow-primary/20'
-        }`} />
+        <MessageCircle className="w-5 h-5 text-primary" />
         
-        {/* Glass overlay */}
-        <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-white/10 via-transparent to-transparent opacity-60" />
-        
-        {/* Icon container */}
-        <div className={`relative z-10 w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-300 ${
-          isDragging 
-            ? 'bg-white/20' 
-            : 'bg-primary/15 group-hover:bg-primary/25 group-hover:scale-110'
-        }`}>
-          <MessageCircle className={`w-5 h-5 transition-colors duration-200 ${
-            isDragging ? 'text-primary-foreground' : 'text-primary'
-          }`} />
-        </div>
-        
-        {/* Message count badge */}
+        {/* Simple badge */}
         {messages.length > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1.5 bg-gradient-to-br from-red-500 to-red-600 rounded-full text-[10px] flex items-center justify-center text-white font-bold shadow-lg shadow-red-500/40 border-2 border-background tabular-nums">
+          <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 bg-red-500 rounded-full text-[9px] flex items-center justify-center text-white font-semibold">
             {Math.min(messages.length, 99)}
           </span>
-        )}
-        
-        {/* Subtle pulse ring - only when not dragging */}
-        {!isDragging && (
-          <span className="absolute inset-0 rounded-2xl border-2 border-primary/20 animate-ping opacity-20" style={{ animationDuration: '3s' }} />
         )}
       </button>
     );
