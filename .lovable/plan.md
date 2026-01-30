@@ -1,322 +1,255 @@
 
-# Lottery Ticket Optimization: একটি Row Per User Per Round
+# Banking UI/UX Redesign: Professional & Minimal
 
-## সমস্যা চিহ্নিত
+## Current Issues Identified
 
-### বর্তমান সমস্যা:
-
-| সমস্যা | বর্তমান অবস্থা | প্রভাব |
-|--------|---------------|--------|
-| **Row Explosion** | 1000 ticket = 1000 rows | Database bloated |
-| **Realtime Overhead** | প্রতি ticket এ INSERT event | Server load বেশি |
-| **Query Performance** | সব tickets fetch করে client-side aggregate | Slow & wasteful |
-| **Scalability** | 10K users × 100 tickets = 1M rows/round | Not sustainable |
-
-### ডাটাবেস থেকে প্রমাণ:
-```
-lottery_tickets table: 101 rows for 101 tickets (same user)
-SELECT COUNT(*) → 101 (should be 1 row!)
-```
+| Problem | Current State | Solution |
+|---------|---------------|----------|
+| **Mixed Language** | Bangla labels everywhere | Convert to clean English |
+| **Emoji Clutter** | 💎💰🔐💵⚠️ etc. everywhere | Remove emojis, use icons only |
+| **Redundant Elements** | Multiple info cards, help texts | Keep only essential elements |
+| **Generic Styling** | Similar gradient patterns | Distinct visual identity per section |
+| **Information Overload** | Too many labels and explanations | Minimalist, scannable layout |
+| **Credit Score Display** | Takes up too much space | Compact inline display |
 
 ---
 
-## সমাধান: Aggregated Ticket Entries
+## New Design Philosophy
 
-### নতুন Database Schema
+**Principles:**
+- **Clean**: No emojis, minimal text
+- **Professional**: Fintech-grade UI, subtle gradients
+- **Scannable**: Numbers first, labels second
+- **Distinct**: Savings = Green, Credit = Blue/Purple
 
-বর্তমান `lottery_tickets` table পরিবর্তন করে নতুন `lottery_entries` table তৈরি করব:
+---
+
+## Savings Section - New Design
 
 ```text
-lottery_entries (নতুন)
-┌────────────────────────────────────────────────────────┐
-│ id: uuid (PK)                                          │
-│ round_id: uuid (FK → lottery_rounds)                   │
-│ user_id: uuid (FK → profiles)                          │
-│ ticket_count: integer (1 থেকে শুরু, increment হবে)     │
-│ total_paid: numeric (মোট খরচ)                          │
-│ created_at: timestamp                                  │
-│ updated_at: timestamp                                  │
-│ UNIQUE(round_id, user_id) ← একই user+round = একটি row │
-└────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│  SAVINGS                                     [Balance: $XX] │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │  TOTAL SAVINGS                                      │   │
+│  │                                                     │   │
+│  │  $12,450.00                                        │   │
+│  │  +$245.30 earned  ·  5% APY                        │   │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                             │
+│  DEPOSIT                                                    │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │  Amount     [$________1000________] [MAX]           │   │
+│  │                                                     │   │
+│  │  Duration   [7 Days] [30 Days] [90 Days]           │   │
+│  │               5%      5.5%       6%                │   │
+│  │                                                     │   │
+│  │  ─────────────────────────────────────────         │   │
+│  │  Deposit:        $1,000.00                         │   │
+│  │  Earnings:       +$4.52                            │   │
+│  │  Total:          $1,004.52                         │   │
+│  │  Maturity:       Mar 1, 2026                       │   │
+│  │                                                     │   │
+│  │  [         DEPOSIT         ]                        │   │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                             │
+│  ACTIVE DEPOSITS (2)                                        │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │  $3,000  ·  30d  ·  +$45 profit  ·  15d left       │   │
+│  │  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░ 60%                         │   │
+│  │  [Withdraw Early -2%]                               │   │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
 ```
 
-### Data Flow (নতুন):
+---
+
+## Credit Section - New Design
 
 ```text
-User buys 5 tickets (first time):
-  → INSERT lottery_entries (ticket_count: 5)
-
-User buys 50 more tickets:
-  → UPDATE lottery_entries SET ticket_count = ticket_count + 50
-  → Result: 1 row with ticket_count: 55
-
-User buys 100 more:
-  → UPDATE lottery_entries SET ticket_count = ticket_count + 100
-  → Result: 1 row with ticket_count: 155 ✓
+┌─────────────────────────────────────────────────────────────┐
+│  CREDIT                                      [Balance: $XX] │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  Credit Score: 750 EXCELLENT  ═══════════●══                │
+│                                                             │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │  COLLATERAL                                         │   │
+│  │  Available: $12,500                                 │   │
+│  │                                                     │   │
+│  │  ├─────────────●───────────────────────────┤       │   │
+│  │  $0           $5,000                    $12,500    │   │
+│  │                                                     │   │
+│  │  Collateral: $5,000                                │   │
+│  │  Borrow Limit: $3,750 (75% LTV)                    │   │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                             │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │  BORROW                                             │   │
+│  │                                                     │   │
+│  │  Amount     [$________3000________] [MAX]           │   │
+│  │                                                     │   │
+│  │  Term       [7 Days] [30 Days] [90 Days]           │   │
+│  │                                                     │   │
+│  │  ─────────────────────────────────────────         │   │
+│  │  Loan Amount:    $3,000.00                         │   │
+│  │  Interest:       +$29.59 (12% APR)                 │   │
+│  │  Total Due:      $3,029.59                         │   │
+│  │  Due Date:       Mar 1, 2026                       │   │
+│  │                                                     │   │
+│  │  ⚠ Late repayment forfeits $5,000 collateral      │   │
+│  │                                                     │   │
+│  │  [         BORROW         ]                         │   │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                             │
+│  ACTIVE LOANS (1)                                           │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │  $2,000 borrowed  ·  $2,667 collateral locked      │   │
+│  │  Due: $2,050  ·  14d 5h remaining                  │   │
+│  │  [Repay $2,050]                                     │   │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Implementation Plan
+## Key Changes Summary
 
-### Phase 1: Database Migration
+### 1. Language: Bangla → English
 
-```sql
--- নতুন aggregated table তৈরি
-CREATE TABLE public.lottery_entries (
-  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
-  round_id uuid REFERENCES public.lottery_rounds(id) ON DELETE CASCADE,
-  user_id uuid NOT NULL,
-  ticket_count integer NOT NULL DEFAULT 1,
-  total_paid numeric NOT NULL DEFAULT 0,
-  created_at timestamp with time zone DEFAULT now(),
-  updated_at timestamp with time zone DEFAULT now(),
-  UNIQUE(round_id, user_id)
-);
+| Current (Bangla) | New (English) |
+|------------------|---------------|
+| নেক্সাস ব্যাংক | Nexus Bank |
+| সেভিংস | Savings |
+| ব্যাংক/ধার | Credit |
+| জমা করুন | Deposit |
+| আপনার সেভিংস | Total Savings |
+| জামানত | Collateral |
+| ধার | Borrow / Loan |
+| ফেরত দিতে হবে | Total Due |
+| বাকি সময় | Time Remaining |
+| তুলে নিন | Withdraw |
 
--- RLS policies
-ALTER TABLE public.lottery_entries ENABLE ROW LEVEL SECURITY;
+### 2. Remove Emojis
 
-CREATE POLICY "Users can view all entries" 
-  ON public.lottery_entries FOR SELECT USING (true);
+| Remove | Replace With |
+|--------|--------------|
+| 💎💰🔐💵⚠️ | Clean icons only |
+| 💚 জমা করুন | "Deposit" |
+| 🔵 ধার নিন | "Borrow" |
+| ℹ️ সাহায্য | Remove help section |
 
-CREATE POLICY "Users can insert their own entries" 
-  ON public.lottery_entries FOR INSERT 
-  WITH CHECK (auth.uid() = user_id);
+### 3. Remove Unnecessary Elements
 
-CREATE POLICY "Users can update their own entries" 
-  ON public.lottery_entries FOR UPDATE 
-  USING (auth.uid() = user_id);
+- Help text sections at bottom (remove completely)
+- Duplicate balance displays
+- Step numbers (১, ২) - not needed
+- "How it works" explanations
+- Sparkles icons on duration buttons
 
--- Realtime enable
-ALTER PUBLICATION supabase_realtime ADD TABLE public.lottery_entries;
+### 4. Compact Credit Score
 
--- Index for fast lookups
-CREATE INDEX idx_lottery_entries_round ON public.lottery_entries(round_id);
-CREATE INDEX idx_lottery_entries_user ON public.lottery_entries(user_id);
+Current: Full gauge meter taking ~120px height
+New: Inline horizontal bar with score number
+
+```text
+Credit Score: 750 EXCELLENT  ═══════════●══
 ```
 
-### Phase 2: Frontend Changes (EarnPage.tsx)
+### 5. Simplified Duration Selection
 
-#### 2.1 - Update handleBuyTickets function:
+Current: Cards with Bangla labels + bonus badges
+New: Clean segmented control with APY shown
 
-```typescript
-// বর্তমান (Line 1195-1203) - 1000 tickets = 1000 INSERTs ❌
-const ticketsToInsert = Array.from({length: ticketAmount}, (_, i) => ({...}));
-await supabase.from('lottery_tickets').insert(ticketsToInsert);
-
-// নতুন - UPSERT with ON CONFLICT ✓
-await supabase
-  .from('lottery_entries')
-  .upsert({
-    round_id: currentRound.id,
-    user_id: session.user.id,
-    ticket_count: ticketAmount,
-    total_paid: totalCost,
-  }, {
-    onConflict: 'round_id,user_id',
-    // Increment existing values
-  })
-  .select();
-
-// অথবা direct SQL call with increment:
-await supabase.rpc('buy_lottery_tickets', {
-  p_round_id: currentRound.id,
-  p_user_id: session.user.id,
-  p_ticket_count: ticketAmount,
-  p_amount_paid: totalCost
-});
+```text
+[  7d  ] [  30d  ] [  90d  ]
+  5%       5.5%      6%
 ```
-
-#### 2.2 - Create RPC function for atomic upsert:
-
-```sql
-CREATE OR REPLACE FUNCTION buy_lottery_tickets(
-  p_round_id uuid,
-  p_user_id uuid,
-  p_ticket_count integer,
-  p_amount_paid numeric
-) RETURNS json AS $$
-DECLARE
-  v_result json;
-BEGIN
-  -- Upsert entry (insert or increment)
-  INSERT INTO lottery_entries (round_id, user_id, ticket_count, total_paid, updated_at)
-  VALUES (p_round_id, p_user_id, p_ticket_count, p_amount_paid, now())
-  ON CONFLICT (round_id, user_id) DO UPDATE
-  SET 
-    ticket_count = lottery_entries.ticket_count + p_ticket_count,
-    total_paid = lottery_entries.total_paid + p_amount_paid,
-    updated_at = now()
-  RETURNING json_build_object(
-    'ticket_count', ticket_count,
-    'total_paid', total_paid
-  ) INTO v_result;
-  
-  RETURN v_result;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-```
-
-#### 2.3 - Update loadLotteryData function:
-
-```typescript
-// বর্তমান (Line 320-337) - সব tickets fetch করে aggregate ❌
-const { data: ticketData } = await supabase
-  .from('lottery_tickets')
-  .select('user_id, ticket_number')
-  .eq('round_id', round.id);
-
-// নতুন - Direct aggregated data ✓
-const { data: entries } = await supabase
-  .from('lottery_entries')
-  .select('user_id, ticket_count')
-  .eq('round_id', round.id);
-
-if (entries) {
-  const holders: TicketHolder[] = entries
-    .map(e => ({ user_id: e.user_id, ticket_count: e.ticket_count }))
-    .sort((a, b) => b.ticket_count - a.ticket_count);
-  
-  setTicketHolders(holders);
-  setTotalTickets(entries.reduce((sum, e) => sum + e.ticket_count, 0));
-  
-  const userEntry = entries.find(e => e.user_id === session?.user?.id);
-  setUserTickets(userEntry?.ticket_count || 0);
-}
-```
-
-### Phase 3: Update lottery-draw Edge Function
-
-```typescript
-// বর্তমান (lottery-draw/index.ts Line 310-325)
-const { data: tickets } = await supabaseClient
-  .from('lottery_tickets')
-  .select('user_id, id')
-  .eq('round_id', activeRound.id);
-
-// নতুন - Direct from aggregated entries
-const { data: entries } = await supabaseClient
-  .from('lottery_entries')
-  .select('user_id, ticket_count')
-  .eq('round_id', activeRound.id);
-
-// Build userTicketCounts from entries directly
-const userTicketCounts: Record<string, { count: number; tickets: string[] }> = {};
-entries?.forEach(entry => {
-  userTicketCounts[entry.user_id] = { 
-    count: entry.ticket_count, 
-    tickets: [] // Not needed anymore
-  };
-});
-
-// Cleanup - delete entries instead of tickets
-await supabaseClient
-  .from('lottery_entries')
-  .delete()
-  .eq('round_id', activeRound.id);
-```
-
-### Phase 4: Realtime Optimization
-
-```typescript
-// বর্তমান (Line 446-455)
-.on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_tickets' }, debouncedLotteryLoad)
-
-// নতুন - lottery_entries table
-.on('postgres_changes', { 
-  event: '*', 
-  schema: 'public', 
-  table: 'lottery_entries' 
-}, (payload) => {
-  // Direct update from payload - no refetch needed!
-  if (payload.new?.round_id === currentRound?.id) {
-    // Update local state directly
-    setTicketHolders(prev => {
-      const updated = [...prev];
-      const idx = updated.findIndex(h => h.user_id === payload.new.user_id);
-      if (idx >= 0) {
-        updated[idx].ticket_count = payload.new.ticket_count;
-      } else {
-        updated.push({ 
-          user_id: payload.new.user_id, 
-          ticket_count: payload.new.ticket_count 
-        });
-      }
-      return updated.sort((a, b) => b.ticket_count - a.ticket_count);
-    });
-    
-    // Recalculate totals from local state
-    setTotalTickets(prev => {
-      const diff = payload.new.ticket_count - (payload.old?.ticket_count || 0);
-      return prev + diff;
-    });
-  }
-})
-```
-
----
-
-## Migration Strategy
-
-### Step 1: Create New Table + Function (Database Migration)
-### Step 2: Update Frontend Code (EarnPage.tsx)
-### Step 3: Update Edge Function (lottery-draw/index.ts)
-### Step 4: Data Migration (Optional - if keeping old data)
-
-```sql
--- Migrate existing lottery_tickets to lottery_entries
-INSERT INTO lottery_entries (round_id, user_id, ticket_count, total_paid)
-SELECT 
-  round_id, 
-  user_id, 
-  COUNT(*) as ticket_count,
-  COUNT(*) * 2 as total_paid -- assuming $2 per ticket
-FROM lottery_tickets
-GROUP BY round_id, user_id
-ON CONFLICT (round_id, user_id) DO NOTHING;
-```
-
-### Step 5: Drop Old Table (After verification)
-
-```sql
-DROP TABLE IF EXISTS lottery_tickets;
-```
-
----
-
-## Expected Results
-
-| Metric | আগে | পরে |
-|--------|-----|------|
-| **Rows per 1000 tickets** | 1000 | 1 |
-| **Realtime events** | 1000 INSERTs | 1 INSERT + UPDATEs |
-| **Query time** | Fetch all → aggregate | Direct read |
-| **Database size** | 100KB+ per round | <1KB per round |
-| **Client CPU** | High (aggregation) | Minimal |
 
 ---
 
 ## Files to Modify
 
-| File | পরিবর্তন |
+| File | Changes |
 |------|---------|
-| **Database** | Create `lottery_entries` table, RPC function, RLS policies |
-| `src/components/trading/EarnPage.tsx` | Update `handleBuyTickets`, `loadLotteryData`, realtime subscription |
-| `supabase/functions/lottery-draw/index.ts` | Read from `lottery_entries`, cleanup entries |
+| `BankingDashboard.tsx` | Header: "Nexus Bank", Tab labels to English |
+| `SavingsSanctuary.tsx` | All labels to English, remove emojis, remove help section |
+| `CreditLine.tsx` | All labels to English, remove step numbers, compact layout |
+| `GrowthCalculator.tsx` | English labels, remove emojis, cleaner projection |
+| `CollateralSlider.tsx` | English labels, remove Bangla scale |
+| `CreditScoreMeter.tsx` | Keep as is (already English) |
 
 ---
 
-## Technical Summary
+## Detailed Component Changes
 
-### মূল সমস্যা:
-প্রতিটি ticket এর জন্য আলাদা row create হচ্ছে যার ফলে:
-- 1000 tickets = 1000 database rows
-- 1000 realtime INSERT events
-- Client-side aggregation প্রয়োজন
+### BankingDashboard.tsx
+- Header: "Nexus Bank" (remove Bangla)
+- Tabs: "Savings" and "Credit" (not "ব্যাংক/ধার")
+- Toast messages to English
 
-### সমাধান:
-- নতুন `lottery_entries` table যেখানে `(round_id, user_id)` UNIQUE
-- UPSERT pattern: প্রথমবার INSERT, পরে UPDATE with increment
-- Realtime payload থেকে direct state update
-- Zero client-side aggregation
+### SavingsSanctuary.tsx
+- "YOUR SAVINGS" header
+- Balance card: Remove "💎", "🔒 সুরক্ষিত"
+- Deposit section: "DEPOSIT" header
+- Remove GrowthCalculator Bangla labels
+- Active deposits: "ACTIVE DEPOSITS" header
+- Withdraw button: "Withdraw Early -2%"
+- Remove bottom help text completely
+
+### CreditLine.tsx
+- Remove step indicators (১, ২)
+- "COLLATERAL" section header
+- "BORROW" section header
+- All labels in English
+- Warning: Single line, no emoji
+- Repay button: "Repay $X"
+- Remove stats summary and help text
+
+### GrowthCalculator.tsx
+- "Amount" label
+- "Duration" label
+- Duration buttons: "7d", "30d", "90d" with APY
+- Projection: "Deposit", "Earnings", "Total", "Maturity"
+- Button: "Deposit"
+
+### CollateralSlider.tsx
+- "Available Balance" label
+- "Set Collateral" label
+- Scale in USD only
+- Result: "Collateral", "Borrow Limit"
+- Warning: "Late repayment forfeits collateral"
+
+---
+
+## Visual Style Updates
+
+### Color Scheme (Keep Existing)
+- Savings: Emerald/Green gradients
+- Credit: Indigo/Purple gradients
+
+### Typography
+- Section headers: text-sm uppercase font-semibold
+- Values: text-2xl/3xl font-bold
+- Labels: text-muted-foreground
+
+### Spacing
+- Consistent p-4/p-5 padding
+- space-y-4 between sections
+- Reduced overall density
+
+---
+
+## Expected Results
+
+| Aspect | Before | After |
+|--------|--------|-------|
+| Language | Bangla mixed | Clean English |
+| Emojis | Everywhere | None |
+| Clutter | High | Minimal |
+| Professionalism | Casual | Fintech-grade |
+| Scannability | Low | High |
+| Help texts | Multiple | Zero |
