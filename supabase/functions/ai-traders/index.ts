@@ -277,7 +277,27 @@ function calculateOrderPrice(
   currentPrice: number,
   sentiment: MarketSentiment
 ): number {
-  // Always use limit orders
+  // ============== MARKET-CROSSING FOR AGGRESSIVE TRADERS ==============
+  // Some traders place orders that cross the spread to execute immediately
+  const isAggressive = personality.type === 'fomo' || personality.type === 'panic_seller' || personality.type === 'scalper';
+  const shouldCrossMarket = isAggressive && Math.random() < 0.5; // 50% chance for aggressive types
+  
+  if (shouldCrossMarket) {
+    // Cross the spread to guarantee execution
+    if (side === 'buy') {
+      // Buy slightly above current to match with sells
+      const crossOffset = currentPrice * (0.001 + Math.random() * 0.003); // 0.1-0.4% above
+      console.log(`[AI] ${personality.name} placing MARKET-CROSSING buy at $${(currentPrice + crossOffset).toFixed(4)}`);
+      return currentPrice + crossOffset;
+    } else {
+      // Sell slightly below current to match with buys
+      const crossOffset = currentPrice * (0.001 + Math.random() * 0.003); // 0.1-0.4% below
+      console.log(`[AI] ${personality.name} placing MARKET-CROSSING sell at $${(currentPrice - crossOffset).toFixed(4)}`);
+      return currentPrice - crossOffset;
+    }
+  }
+  
+  // Regular limit orders with spread
   const baseSpread = personality.spreadTolerance;
   const volatilityAdjust = sentiment.volatility * 0.005;
   const patienceFactor = personality.patience * 0.5 + 0.5;
