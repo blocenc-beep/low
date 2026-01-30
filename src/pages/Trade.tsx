@@ -19,6 +19,7 @@ import { RewardsPage } from "@/components/trading/RewardsPage";
 import { OnboardingTutorial } from "@/components/OnboardingTutorial";
 import { WalletPage } from "@/components/trading/WalletPage";
 import { DesktopTradingLayout } from "@/components/trading/DesktopTradingLayout";
+import { BankingDashboard } from "@/components/trading/BankingDashboard";
 import { useTrading } from "@/hooks/useTrading";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useClientStats } from "@/hooks/useClientStats";
@@ -44,6 +45,7 @@ const Trade = () => {
   const [mobileTab, setMobileTab] = useState("home");
   const [earnScrollTo, setEarnScrollTo] = useState<string | null>(null);
   const [showRewards, setShowRewards] = useState(false);
+  const [showBanking, setShowBanking] = useState(false);
   // stats24h removed - now using client-side calculation from chart candles
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
@@ -303,6 +305,12 @@ const Trade = () => {
             <RewardsPage onBack={() => setShowRewards(false)} />
           </div>
         )}
+        {/* Banking Dashboard Overlay */}
+        {showBanking && (
+          <div className="absolute inset-0 z-50 bg-background">
+            <BankingDashboard onBack={() => setShowBanking(false)} userId={userId} />
+          </div>
+        )}
         {/* Home Tab */}
         <div className={`h-full ${mobileTab === "home" ? "block" : "hidden"}`}>
           <HomePage 
@@ -321,6 +329,7 @@ const Trade = () => {
               setMobileTab("earn");
             }}
             onWalletClick={() => setProfileOpen(true)}
+            onBankingClick={() => setShowBanking(true)}
           />
         </div>
         {/* Exchange Tab */}
