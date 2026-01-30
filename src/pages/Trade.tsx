@@ -290,6 +290,7 @@ const Trade = () => {
               setEarnScrollTo(section);
               setMobileTab("earn");
             }}
+            onWalletClick={() => setProfileOpen(true)}
           />
         </div>
         {/* Exchange Tab */}
