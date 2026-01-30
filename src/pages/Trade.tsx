@@ -102,12 +102,12 @@ const Trade = () => {
     };
   }, [selectedToken?.id]);
 
-  // 24h stats now calculated client-side from chart candles
-  // Use clientStats from useClientStats hook - falls back to current price if not loaded
+  // 24h stats from database (tokens table) - always 1D timeframe regardless of chart selection
+  // This ensures header stats remain consistent when user changes chart timeframe
   const stats24h = {
-    change: clientStats.isLoaded ? clientStats.change : 0,
-    high: clientStats.isLoaded ? clientStats.high : parseFloat(selectedToken?.current_price || 0),
-    low: clientStats.isLoaded ? clientStats.low : parseFloat(selectedToken?.current_price || 0),
+    change: parseFloat(selectedToken?.price_change_24h || 0),
+    high: parseFloat(selectedToken?.high_24h || selectedToken?.current_price || 0),
+    low: parseFloat(selectedToken?.low_24h || selectedToken?.current_price || 0),
   };
   useEffect(() => {
     supabase.auth.getSession().then(({
