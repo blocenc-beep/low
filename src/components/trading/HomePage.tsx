@@ -100,8 +100,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     }, 120000);
 
     const bannerInterval = setInterval(() => {
-      setActiveBanner(prev => (prev + 1) % 3);
-    }, 4000);
+      setActiveBanner(prev => (prev + 1) % 4);
+    }, 5000);
 
     return () => {
       channel.unsubscribe();
@@ -206,9 +206,50 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   ];
 
   const banners = [
-    { title: "Lottery", subtitle: "Buy tickets & win the jackpot", reward: "$10,000+", type: "Lucky Draw" },
-    { title: "Staking", subtitle: "Earn passive income", reward: "Up to 25% APY", type: "Earn" },
-    { title: "Trading", subtitle: "Zero fees this week", reward: "0% Fee", type: "Promo" },
+    { 
+      id: "lottery",
+      title: "Win $10,000+ Jackpot!", 
+      subtitle: "Buy lottery tickets now", 
+      badge: "LIVE",
+      gradient: "from-purple-600 via-violet-600 to-purple-700",
+      icon: Ticket,
+      iconBg: "bg-purple-400/30",
+      accent: "text-purple-200",
+      cta: "Play Now"
+    },
+    { 
+      id: "rain",
+      title: "Watch & Earn $8", 
+      subtitle: "Complete 10 ads to earn", 
+      badge: "FREE",
+      gradient: "from-emerald-600 via-green-600 to-emerald-700",
+      icon: DollarSign,
+      iconBg: "bg-emerald-400/30",
+      accent: "text-emerald-200",
+      cta: "Start Earning"
+    },
+    { 
+      id: "coinflip",
+      title: "50/50 Coin Flip", 
+      subtitle: "Double your money instantly", 
+      badge: "HOT",
+      gradient: "from-amber-600 via-orange-600 to-amber-700",
+      icon: Coins,
+      iconBg: "bg-amber-400/30",
+      accent: "text-amber-200",
+      cta: "Flip Now"
+    },
+    { 
+      id: "savings",
+      title: "25% APY Savings", 
+      subtitle: "Lock funds & earn daily", 
+      badge: "SAFE",
+      gradient: "from-cyan-600 via-teal-600 to-cyan-700",
+      icon: PiggyBank,
+      iconBg: "bg-cyan-400/30",
+      accent: "text-cyan-200",
+      cta: "Deposit Now"
+    },
   ];
 
   const filteredTokens = getFilteredTokens();
@@ -283,39 +324,69 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           </div>
         </div>
 
-        {/* Lottery Banner Carousel - Enhanced glow */}
+        {/* Promotional Ads Carousel */}
         <div className="mx-4 mt-4">
-          <div className="relative overflow-hidden rounded-xl shadow-lg shadow-emerald-900/20">
-            {banners.map((banner, index) => (
-              <div 
-                key={index}
-                className={`${activeBanner === index ? "block" : "hidden"} bg-gradient-to-r from-emerald-900/60 via-emerald-800/40 to-card/90 border border-emerald-600/20 p-4 relative min-h-[80px] backdrop-blur-sm`}
-              >
-                <div className="absolute right-4 top-1/2 -translate-y-1/2 opacity-20">
-                  <Ticket className="w-16 h-16 text-emerald-400 drop-shadow-lg" />
-                </div>
-                <div className="relative z-10">
-                  <div className="flex items-center gap-1.5 mb-1">
-                    <span className="text-[10px] text-emerald-400 font-semibold tracking-wide">▶ {banner.type}</span>
+          <div className="relative overflow-hidden rounded-2xl shadow-xl">
+            {banners.map((banner, index) => {
+              const BannerIcon = banner.icon;
+              return (
+                <button 
+                  key={banner.id}
+                  onClick={() => {
+                    if (banner.id === "lottery" && onEarnSectionNavigate) {
+                      onEarnSectionNavigate("lottery");
+                    } else if (banner.id === "rain" && onEarnSectionNavigate) {
+                      onEarnSectionNavigate("rain");
+                    } else if (banner.id === "coinflip" && onEarnSectionNavigate) {
+                      onEarnSectionNavigate("coinflip");
+                    } else if (banner.id === "savings" && onBankingClick) {
+                      onBankingClick("savings");
+                    }
+                  }}
+                  className={`${activeBanner === index ? "flex" : "hidden"} w-full bg-gradient-to-r ${banner.gradient} p-4 relative min-h-[100px] items-center justify-between text-left active:scale-[0.99] transition-transform`}
+                >
+                  {/* Background Pattern */}
+                  <div className="absolute inset-0 opacity-10">
+                    <div className="absolute top-0 right-0 w-40 h-40 bg-white rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
+                    <div className="absolute bottom-0 left-0 w-32 h-32 bg-white rounded-full blur-3xl translate-y-1/2 -translate-x-1/2" />
                   </div>
-                  <h3 className="text-base font-bold text-foreground drop-shadow-sm">{banner.title}</h3>
-                  <p className="text-xs text-muted-foreground">
-                    {banner.subtitle}<span className="text-primary font-semibold drop-shadow-sm">{banner.reward}</span>
-                  </p>
-                </div>
-              </div>
-            ))}
+                  
+                  {/* Content */}
+                  <div className="relative z-10 flex-1">
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <span className={`px-2 py-0.5 text-[9px] font-bold bg-white/20 backdrop-blur-sm rounded-full text-white uppercase tracking-wider`}>
+                        {banner.badge}
+                      </span>
+                    </div>
+                    <h3 className="text-lg font-bold text-white drop-shadow-md leading-tight">{banner.title}</h3>
+                    <p className={`text-xs ${banner.accent} mt-0.5`}>{banner.subtitle}</p>
+                    <div className="mt-2.5">
+                      <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-white/20 backdrop-blur-sm rounded-full text-white text-[11px] font-semibold hover:bg-white/30 transition-colors">
+                        {banner.cta}
+                        <Zap className="w-3 h-3" />
+                      </span>
+                    </div>
+                  </div>
+                  
+                  {/* Icon */}
+                  <div className={`relative z-10 w-16 h-16 ${banner.iconBg} rounded-2xl flex items-center justify-center backdrop-blur-sm mr-2`}>
+                    <BannerIcon className="w-8 h-8 text-white drop-shadow-lg" />
+                  </div>
+                </button>
+              );
+            })}
           </div>
-          {/* Dots - Enhanced visibility */}
-          <div className="flex justify-center gap-1.5 mt-2.5">
-            {banners.map((_, index) => (
+          
+          {/* Dots */}
+          <div className="flex justify-center gap-2 mt-3">
+            {banners.map((banner, index) => (
               <button
-                key={index}
+                key={banner.id}
                 onClick={() => setActiveBanner(index)}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
+                className={`h-2 rounded-full transition-all duration-300 ${
                   activeBanner === index 
-                    ? "bg-primary w-4 shadow-sm shadow-primary/50" 
-                    : "bg-muted-foreground/30 w-1.5 hover:bg-muted-foreground/50"
+                    ? "bg-primary w-6 shadow-md shadow-primary/50" 
+                    : "bg-muted-foreground/30 w-2 hover:bg-muted-foreground/50"
                 }`}
               />
             ))}
