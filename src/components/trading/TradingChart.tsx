@@ -92,6 +92,10 @@ export const TradingChart = memo(({
   const [currentPrice, setCurrentPrice] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [candleOffset, setCandleOffset] = useState(0);
+  
+  // Crosshair state
+  const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
+  const crosshairRef = useRef<{ x: number; y: number } | null>(null);
 
   // Interaction refs
   const isDragging = useRef(false);
@@ -606,6 +610,95 @@ export const TradingChart = memo(({
       ctx.fillText(candleCountdown, labelX + labelWidth / 2, labelY + labelHeight + (isMobile ? 8 : 10));
       ctx.textAlign = "left";
     }
+
+    // Draw crosshair if active and not dragging
+    const ch = crosshairRef.current;
+    if (ch && !isDragging.current) {
+      const { x, y } = ch;
+      
+      // Only draw if cursor is within chart area
+      if (x >= layout.candlePlotLeft && x <= layout.plotRight && y >= 0 && y <= layout.chartHeight) {
+        // Crosshair lines - dashed style
+        ctx.strokeStyle = "hsla(0, 0%, 100%, 0.35)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        
+        // Horizontal line
+        ctx.beginPath();
+        ctx.moveTo(layout.candlePlotLeft, y);
+        ctx.lineTo(layout.plotRight, y);
+        ctx.stroke();
+        
+        // Vertical line
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, layout.chartHeight);
+        ctx.stroke();
+        
+        ctx.setLineDash([]);
+        
+        // Price label on left axis
+        const crosshairPrice = maxPrice + padding - (y / layout.chartHeight) * (priceRange + padding * 2);
+        const priceLabelHeight = isMobile ? 14 : 18;
+        const priceLabelY = Math.max(2, Math.min(layout.chartHeight - priceLabelHeight - 2, y - priceLabelHeight / 2));
+        
+        ctx.fillStyle = "hsla(0, 0%, 30%, 0.9)";
+        ctx.fillRect(0, priceLabelY, layout.axisWidth - 2, priceLabelHeight);
+        ctx.fillStyle = "hsla(0, 0%, 100%, 0.95)";
+        ctx.font = isMobile ? "bold 8px monospace" : "bold 9px monospace";
+        ctx.textAlign = "right";
+        ctx.fillText(formatPrice(crosshairPrice), layout.axisWidth - 5, priceLabelY + (isMobile ? 10 : 13));
+        ctx.textAlign = "left";
+        
+        // Find which candle the cursor is on and show OHLC
+        const slotPos = (x - layout.candlePlotLeft) / step;
+        const candleIndex = Math.floor(leftCandleIndexFloat + slotPos);
+        
+        if (candleIndex >= 0 && candleIndex < candles.length) {
+          const hoveredCandle = candles[candleIndex];
+          
+          // OHLC tooltip box at top-left of chart area
+          const tooltipX = layout.candlePlotLeft + 8;
+          const tooltipY = 8;
+          const lineHeight = isMobile ? 11 : 14;
+          
+          ctx.fillStyle = "hsla(0, 0%, 10%, 0.85)";
+          ctx.beginPath();
+          const tooltipW = isMobile ? 130 : 160;
+          const tooltipH = lineHeight * 4 + 10;
+          ctx.roundRect ? ctx.roundRect(tooltipX, tooltipY, tooltipW, tooltipH, 4) : ctx.fillRect(tooltipX, tooltipY, tooltipW, tooltipH);
+          ctx.fill();
+          
+          ctx.font = isMobile ? "9px monospace" : "10px monospace";
+          
+          const isUp = hoveredCandle.close_price >= hoveredCandle.open_price;
+          
+          // O
+          ctx.fillStyle = "hsla(0, 0%, 60%, 1)";
+          ctx.fillText("O", tooltipX + 6, tooltipY + lineHeight);
+          ctx.fillStyle = isUp ? "hsl(142, 76%, 50%)" : "hsl(0, 84%, 60%)";
+          ctx.fillText(formatPrice(hoveredCandle.open_price), tooltipX + 22, tooltipY + lineHeight);
+          
+          // H
+          ctx.fillStyle = "hsla(0, 0%, 60%, 1)";
+          ctx.fillText("H", tooltipX + 6, tooltipY + lineHeight * 2);
+          ctx.fillStyle = "hsl(142, 76%, 50%)";
+          ctx.fillText(formatPrice(hoveredCandle.high_price), tooltipX + 22, tooltipY + lineHeight * 2);
+          
+          // L
+          ctx.fillStyle = "hsla(0, 0%, 60%, 1)";
+          ctx.fillText("L", tooltipX + 6, tooltipY + lineHeight * 3);
+          ctx.fillStyle = "hsl(0, 84%, 60%)";
+          ctx.fillText(formatPrice(hoveredCandle.low_price), tooltipX + 22, tooltipY + lineHeight * 3);
+          
+          // C
+          ctx.fillStyle = "hsla(0, 0%, 60%, 1)";
+          ctx.fillText("C", tooltipX + 6, tooltipY + lineHeight * 4);
+          ctx.fillStyle = isUp ? "hsl(142, 76%, 50%)" : "hsl(0, 84%, 60%)";
+          ctx.fillText(formatPrice(hoveredCandle.close_price), tooltipX + 22, tooltipY + lineHeight * 4);
+        }
+      }
+    }
   }, [candles, patternsByIndex, candleCountdown, isMobile]);
 
   const scheduleDraw = useCallback(() => {
@@ -730,14 +823,29 @@ export const TradingChart = memo(({
   }, []);
   
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    
+    // Always update crosshair position
+    if (rect) {
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      crosshairRef.current = { x, y };
+      
+      if (!isDragging.current) {
+        scheduleDraw();
+      }
+    }
+    
     if (!isDragging.current) return;
+    
+    // Hide crosshair while dragging
+    crosshairRef.current = null;
     
     const dx = e.clientX - lastX.current;
     const now = Date.now();
     const dt = now - lastMoveTime.current;
 
-    const canvas = canvasRef.current;
-    const rect = canvas?.getBoundingClientRect();
     const step = rect ? getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile).step : (isMobile ? 6 : 8);
     const offsetChange = dx / Math.max(1, step);
 
@@ -766,6 +874,19 @@ export const TradingChart = memo(({
     scrollOffsetRef.current = nextOffset;
     scheduleDraw();
   }, [candles.length, isLoading, loadMoreCandles, isMobile, scheduleDraw]);
+  
+  // Mouse leave - hide crosshair
+  const handleMouseLeave = useCallback(() => {
+    crosshairRef.current = null;
+    if (!isDragging.current) {
+      scheduleDraw();
+    }
+    isDragging.current = false;
+    // Start momentum scrolling
+    if (Math.abs(velocityX.current) > 0.5) {
+      animateMomentum();
+    }
+  }, [animateMomentum, scheduleDraw]);
   
   const handleMouseUp = useCallback(() => {
     isDragging.current = false;
@@ -921,11 +1042,12 @@ export const TradingChart = memo(({
         <canvas
           ref={canvasRef}
           className="absolute inset-0 w-full h-full touch-none"
+          style={{ cursor: 'crosshair' }}
           onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
+          onMouseLeave={handleMouseLeave}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
