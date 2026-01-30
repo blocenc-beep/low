@@ -94,7 +94,13 @@ const Trade = () => {
         table: 'tokens',
         filter: `id=eq.${selectedToken.id}`,
       }, (payload) => {
-        // Update selectedToken with new price AND 24h stats data
+        // Update selectedToken with new price AND 24h stats data (REAL-TIME!)
+        console.log('[Trade] Token update received:', payload.new.symbol, {
+          price: payload.new.current_price,
+          change: payload.new.price_change_24h,
+          high: payload.new.high_24h,
+          low: payload.new.low_24h
+        });
         setSelectedToken((prev: any) => prev ? { 
           ...prev, 
           current_price: payload.new.current_price,
@@ -103,6 +109,7 @@ const Trade = () => {
           price_change_24h: payload.new.price_change_24h,
           high_24h: payload.new.high_24h,
           low_24h: payload.new.low_24h,
+          open_24h: payload.new.open_24h,
         } : prev);
       })
       .subscribe();
