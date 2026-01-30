@@ -329,6 +329,21 @@ export const TradingChart = memo(({
     };
   }, [token?.id, timeframe, loadCandles]);
 
+  // Broadcast candle data to other components for client-side 24h stats calculation
+  // This eliminates the need for separate DB subscriptions for high_24h, low_24h, price_change_24h
+  useEffect(() => {
+    if (candles.length > 0 && token?.id && currentPrice > 0) {
+      window.dispatchEvent(new CustomEvent('candles-loaded', {
+        detail: {
+          tokenId: token.id,
+          candles,
+          currentPrice,
+          timeframe
+        }
+      }));
+    }
+  }, [candles, currentPrice, token?.id, timeframe]);
+
   // Load more candles when scrolling left
   const loadMoreCandles = useCallback(() => {
     if (isLoading || !tokenIdRef.current) return;
