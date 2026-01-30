@@ -98,7 +98,7 @@ export const SavingsVault = ({
             <div className="h-4 w-px bg-emerald-500/30" />
             <div className="flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="font-semibold text-emerald-400">{currentAPY}% APY</span>
+              <span className="font-semibold text-emerald-400 tabular-nums">{totalAPY}% APY</span>
             </div>
           </div>
         </div>
