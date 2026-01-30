@@ -142,17 +142,32 @@ serve(async (req) => {
           });
         }
 
-        // Find or create a waiting game
-        let { data: game } = await supabase
+        // MULTI-ROOM LOGIC: Find the oldest waiting game with available slots
+        const { data: waitingGames } = await supabase
           .from('card_war_games')
           .select('*')
           .eq('status', 'waiting')
-          .order('created_at', { ascending: true })
-          .limit(1)
-          .single();
+          .order('created_at', { ascending: true }); // FIFO: Fill oldest rooms first
 
+        let game = null;
+
+        // Find a room with available slots (less than MAX_PLAYERS)
+        for (const waitingGame of waitingGames || []) {
+          const { count } = await supabase
+            .from('card_war_entries')
+            .select('*', { count: 'exact', head: true })
+            .eq('game_id', waitingGame.id)
+            .eq('status', 'joined');
+
+          if ((count || 0) < MAX_PLAYERS) {
+            game = waitingGame;
+            console.log(`[Card War] Found available room ${waitingGame.id} with ${count} players`);
+            break;
+          }
+        }
+
+        // If no available room, create a new one
         if (!game) {
-          // Create new game
           const deadline = new Date(Date.now() + MATCHING_TIMEOUT_SECONDS * 1000).toISOString();
           const { data: newGame, error: createError } = await supabase
             .from('card_war_games')
@@ -161,12 +176,15 @@ serve(async (req) => {
               entry_fee: ENTRY_FEE,
               total_pot: 0,
               game_deadline: deadline,
+              min_players: MIN_PLAYERS,
+              max_players: MAX_PLAYERS,
             })
             .select()
             .single();
 
           if (createError) throw createError;
           game = newGame;
+          console.log(`[Card War] Created new room ${game.id}`);
         }
 
         // Deduct entry fee
