@@ -144,26 +144,29 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     handleResize();
     window.addEventListener('resize', handleResize);
 
-    // Click handler to lock/unlock crosshair
-    const handleChartClick = () => {
-      setIsCrosshairLocked(prev => {
-        const newLocked = !prev;
-        if (newLocked) {
-          // Lock crosshair - set mode to Magnet
-          chart.applyOptions({
-            crosshair: { mode: 0 } // Normal mode - stays on click
-          });
-        } else {
-          // Unlock - back to normal tracking
-          chart.applyOptions({
-            crosshair: { mode: 1 } // Magnet mode
-          });
-        }
-        return newLocked;
-      });
+    // Click handler to lock/unlock crosshair - use container click
+    const handleChartClick = (e: MouseEvent) => {
+      // Only trigger if clicking on chart area (not on controls)
+      if (e.target === containerRef.current || containerRef.current?.contains(e.target as Node)) {
+        setIsCrosshairLocked(prev => {
+          const newLocked = !prev;
+          if (newLocked) {
+            // Lock crosshair - set mode to Normal (stays in place)
+            chart.applyOptions({
+              crosshair: { mode: 0 }
+            });
+          } else {
+            // Unlock - back to Magnet mode (follows cursor)
+            chart.applyOptions({
+              crosshair: { mode: 1 }
+            });
+          }
+          return newLocked;
+        });
+      }
     };
 
-    chart.subscribeClick(handleChartClick);
+    containerRef.current?.addEventListener('click', handleChartClick);
 
     // Crosshair move handler to show OHLC
     const handleCrosshairMove = (param: any) => {
@@ -184,9 +187,10 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
 
     chart.subscribeCrosshairMove(handleCrosshairMove);
 
+    const container = containerRef.current;
     return () => {
       window.removeEventListener('resize', handleResize);
-      chart.unsubscribeClick(handleChartClick);
+      container?.removeEventListener('click', handleChartClick);
       chart.unsubscribeCrosshairMove(handleCrosshairMove);
       chart.remove();
       chartRef.current = null;
