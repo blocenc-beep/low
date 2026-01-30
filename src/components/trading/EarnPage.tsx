@@ -1109,20 +1109,20 @@ const EarnPageComponent = () => {
           <div className="flex items-center justify-between">
             {/* Left - Label */}
             <div className="flex items-center gap-2">
-              <Timer className="w-4 h-4 text-muted-foreground" />
+              <Timer className="w-5 h-5 text-purple-400" />
               <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Next Draw</span>
             </div>
             
             {/* Right - Timer Display */}
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               {(countdown || "00:00:00").split(":").map((unit, i) => (
                 <div key={i} className="flex items-center">
-                  <div className="bg-muted/50 rounded px-2 py-1">
-                    <span className="text-lg font-mono font-bold text-foreground tabular-nums">
+                  <div className="bg-purple-500/15 rounded-lg px-3 py-2 border border-purple-500/20">
+                    <span className="text-2xl font-mono font-bold text-purple-400 tabular-nums">
                       {unit}
                     </span>
                   </div>
-                  {i < 2 && <span className="text-muted-foreground font-medium mx-0.5">:</span>}
+                  {i < 2 && <span className="text-purple-400/60 font-bold mx-1 text-xl">:</span>}
                 </div>
               ))}
             </div>
