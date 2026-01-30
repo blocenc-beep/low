@@ -261,7 +261,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
             .getPublicUrl(fileName);
           
           logoUrl = urlData.publicUrl;
-        } catch (logoError: any) {
+        } catch (logoError) {
           console.error('Logo upload error:', logoError);
           toast.error('Failed to upload logo, continuing without it');
         }
@@ -333,8 +333,9 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
       setOwnerReservePercent("0");
       setBotPercent("0");
       removeLogo();
-    } catch (error: any) {
-      toast.error(error.message);
+    } catch (error) {
+      const appError = error as { message?: string };
+      toast.error(appError.message || "Failed to create token");
     } finally {
       setLoading(false);
     }

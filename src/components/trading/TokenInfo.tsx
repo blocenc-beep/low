@@ -10,17 +10,20 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { TokenAdminModal } from "./TokenAdminModal";
+import type { TokenListItem, ProcessedHolding, AppError } from "@/types/trading";
+
+interface TokenInfoProps {
+  token: TokenListItem | null;
+  holding?: ProcessedHolding;
+  isOwner?: boolean;
+}
 
 export const TokenInfo = ({ 
   token: initialToken, 
   holding, 
   isOwner 
-}: { 
-  token: any; 
-  holding?: any; 
-  isOwner?: boolean;
-}) => {
-  const [token, setToken] = useState(initialToken);
+}: TokenInfoProps) => {
+  const [token, setToken] = useState<TokenListItem | null>(initialToken);
   const [liquidity, setLiquidity] = useState(0);
   const [showOwnerPanel, setShowOwnerPanel] = useState(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -72,7 +75,7 @@ export const TokenInfo = ({
         table: "tokens",
         filter: `id=eq.${initialToken.id}`,
       }, (payload) => {
-        setToken(payload.new);
+        setToken(payload.new as TokenListItem);
       })
       .on("postgres_changes", {
         event: "*",
@@ -97,15 +100,15 @@ export const TokenInfo = ({
 
     const amount = parseFloat(sellAmount);
     const price = parseFloat(sellPrice);
-    const currentHolding = holding ? parseFloat(holding.amount || 0) : 0;
+    const currentHoldingAmount = holding ? parseFloat(String(holding.amount || 0)) : 0;
 
     if (amount <= 0 || price <= 0) {
       toast.error("Invalid values");
       return;
     }
 
-    if (amount > currentHolding) {
-      toast.error(`Only ${currentHolding.toFixed(4)} tokens available`);
+    if (amount > currentHoldingAmount) {
+      toast.error(`Only ${currentHoldingAmount.toFixed(4)} tokens available`);
       return;
     }
 
@@ -130,8 +133,9 @@ export const TokenInfo = ({
       setSellAmount("");
       setSellPrice("");
       setShowOwnerPanel(false);
-    } catch (error: any) {
-      toast.error(error.message);
+    } catch (error) {
+      const appError = error as AppError;
+      toast.error(appError.message || "Failed to place order");
     } finally {
       setLoading(false);
     }
@@ -149,7 +153,7 @@ export const TokenInfo = ({
     return value.toFixed(2);
   };
 
-  const currentHolding = holding ? parseFloat(holding.amount || 0) : 0;
+  const currentHoldingDisplay = holding ? parseFloat(String(holding.amount || 0)) : 0;
 
   return (
     <div className="absolute top-2 right-2 flex items-center gap-1">
@@ -174,7 +178,7 @@ export const TokenInfo = ({
         />
       )}
 
-      {isOwner && currentHolding > 0 && (
+      {isOwner && currentHoldingDisplay > 0 && (
         <Popover open={showOwnerPanel} onOpenChange={setShowOwnerPanel}>
           <PopoverTrigger asChild>
             <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full bg-primary/20 hover:bg-primary/30">
@@ -189,7 +193,7 @@ export const TokenInfo = ({
               </div>
               <div className="text-sm">
                 <span className="text-muted-foreground">Holdings: </span>
-                <span className="font-semibold">{currentHolding.toFixed(4)} {token.symbol}</span>
+                <span className="font-semibold">{currentHoldingDisplay.toFixed(4)} {token.symbol}</span>
               </div>
               <div className="space-y-2">
                 <Input type="number" placeholder="Amount" value={sellAmount} onChange={(e) => setSellAmount(e.target.value)} className="h-8 text-sm" />

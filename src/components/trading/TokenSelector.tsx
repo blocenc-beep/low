@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import type { TokenListItem } from "@/types/trading";
 
 const formatNumber = (num: string | number) => {
   const value = typeof num === "string" ? parseFloat(num) : num;
@@ -29,8 +30,14 @@ const formatPrice = (price: number) => {
 
 type FilterTab = "hot" | "new" | "gainers" | "losers" | "volume";
 
-export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => {
-  const [tokens, setTokens] = useState<any[]>([]);
+interface TokenSelectorProps {
+  selectedToken: TokenListItem | null;
+  onSelectToken: (token: TokenListItem | null) => void;
+  userId: string;
+}
+
+export const TokenSelector = ({ selectedToken, onSelectToken, userId }: TokenSelectorProps) => {
+  const [tokens, setTokens] = useState<TokenListItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterTab>("hot");
@@ -53,11 +60,11 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
     // OPTIMIZED: Select only needed columns - INCLUDE all 24h stats for real-time updates!
     const { data } = await supabase
       .from("tokens")
-      .select("id, symbol, name, current_price, market_price, price_change_24h, volume_24h, high_24h, low_24h, open_24h, creator_id, created_at")
+      .select("id, symbol, name, current_price, market_price, price_change_24h, volume_24h, market_cap, high_24h, low_24h, open_24h, creator_id, created_at")
       .order("created_at", { ascending: true });
 
     if (data && data.length > 0) {
-      setTokens(data);
+      setTokens(data as TokenListItem[]);
       
       if (!selectedToken && !defaultTokenSet.current) {
         const savedTokenId = localStorage.getItem('nexus-selected-token');
@@ -96,12 +103,13 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
       }
 
       alert(`Token ${token.symbol} and all data permanently deleted!`);
-    } catch (error: any) {
-      alert("Delete failed: " + error.message);
+    } catch (error) {
+      const appError = error as { message?: string };
+      alert("Delete failed: " + (appError.message || "Unknown error"));
     }
   };
 
-  const handleSelectToken = (token: any) => {
+  const handleSelectToken = (token: TokenListItem) => {
     onSelectToken(token);
     localStorage.setItem('nexus-selected-token', token.id);
     setIsOpen(false);
@@ -122,19 +130,19 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
     // Sort by filter
     switch (activeFilter) {
       case "hot":
-        filtered.sort((a, b) => parseFloat(b.volume_24h || 0) - parseFloat(a.volume_24h || 0));
+        filtered.sort((a, b) => parseFloat(String(b.volume_24h || 0)) - parseFloat(String(a.volume_24h || 0)));
         break;
       case "new":
-        filtered.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        filtered.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
         break;
       case "gainers":
-        filtered.sort((a, b) => parseFloat(b.price_change_24h || 0) - parseFloat(a.price_change_24h || 0));
+        filtered.sort((a, b) => parseFloat(String(b.price_change_24h || 0)) - parseFloat(String(a.price_change_24h || 0)));
         break;
       case "losers":
-        filtered.sort((a, b) => parseFloat(a.price_change_24h || 0) - parseFloat(b.price_change_24h || 0));
+        filtered.sort((a, b) => parseFloat(String(a.price_change_24h || 0)) - parseFloat(String(b.price_change_24h || 0)));
         break;
       case "volume":
-        filtered.sort((a, b) => parseFloat(b.volume_24h || 0) - parseFloat(a.volume_24h || 0));
+        filtered.sort((a, b) => parseFloat(String(b.volume_24h || 0)) - parseFloat(String(a.volume_24h || 0)));
         break;
     }
 
@@ -250,9 +258,9 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: any) => 
                 </div>
               ) : (
                 filteredTokens.map((token) => {
-                  const price = parseFloat(token.market_price || token.current_price || 0);
-                  const change = parseFloat(token.price_change_24h || 0);
-                  const volume = parseFloat(token.volume_24h || 0);
+                  const price = parseFloat(String(token.market_price || token.current_price || 0));
+                  const change = parseFloat(String(token.price_change_24h || 0));
+                  const volume = parseFloat(String(token.volume_24h || 0));
                   const isPositive = change >= 0;
                   const isSelected = selectedToken?.id === token.id;
 

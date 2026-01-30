@@ -14,9 +14,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ProfileSettingsSheet } from "./ProfileSettingsSheet";
 import { ReferralCard } from "./ReferralCard";
+import type { TokenListItem } from "@/types/trading";
 
 interface HomePageProps {
-  onSelectToken: (token: any) => void;
+  onSelectToken: (token: TokenListItem | null) => void;
   onTabChange: (tab: string) => void;
   onDepositClick: () => void;
   onRewardsClick?: () => void;
@@ -28,7 +29,7 @@ interface HomePageProps {
 
 export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick, onBankingClick, onLogout }: HomePageProps) => {
   const navigate = useNavigate();
-  const [tokens, setTokens] = useState<any[]>([]);
+  const [tokens, setTokens] = useState<TokenListItem[]>([]);
   const [priceChanges, setPriceChanges] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState("hot");
@@ -192,7 +193,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     setIsLoading(false);
   };
 
-  const handleTradeClick = (token: any) => {
+  const handleTradeClick = (token: TokenListItem) => {
     onSelectToken(token);
     onTabChange("exchange");
   };
@@ -212,8 +213,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     // Then apply sorting
     if (activeFilter === "gainers") {
       return [...result].sort((a, b) => {
-        const changeA = priceChanges[a.id] ?? parseFloat(a.price_change_24h || 0);
-        const changeB = priceChanges[b.id] ?? parseFloat(b.price_change_24h || 0);
+        const changeA = priceChanges[a.id] ?? parseFloat(String(a.price_change_24h || 0));
+        const changeB = priceChanges[b.id] ?? parseFloat(String(b.price_change_24h || 0));
         return changeB - changeA;
       });
     }
@@ -603,9 +604,9 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                   </div>
                 ))
               ) : (
-                filteredTokens.map((token) => {
-                  const price = parseFloat(token.current_price || token.market_price || 0);
-                  const change = parseFloat(token.price_change_24h || 0);
+              filteredTokens.map((token) => {
+                  const price = parseFloat(String(token.current_price || token.market_price || 0));
+                  const change = parseFloat(String(token.price_change_24h || 0));
                   const isPositive = change >= 0;
 
                   return (
@@ -654,9 +655,9 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             {/* List */}
             <div className="space-y-0.5">
               {filteredTokens.map((token) => {
-                const price = parseFloat(token.current_price || token.market_price || 0);
-                const change = parseFloat(token.price_change_24h || 0);
-                const volume = parseFloat(token.volume_24h || 0);
+                const price = parseFloat(String(token.current_price || token.market_price || 0));
+                const change = parseFloat(String(token.price_change_24h || 0));
+                const volume = parseFloat(String(token.volume_24h || 0));
                 const isPositive = change >= 0;
 
                 return (

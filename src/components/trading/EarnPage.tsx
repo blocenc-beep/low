@@ -786,10 +786,11 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       
       // Also refresh to stay in sync
       loadCoinFlipStatus();
-    } catch (err: any) {
+    } catch (err) {
       // Revert optimistic update on error
       setUserBalance(prev => prev + ENTRY_FEE);
-      toast.error(err.message || 'Failed to join game');
+      const appError = err as { message?: string };
+      toast.error(appError.message || 'Failed to join game');
     }
     setCoinFlipJoining(false);
   };
@@ -815,8 +816,9 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       setCoinFlipJoinedAt(null); // Reset timer
       setCoinFlipSide(null);
       loadCoinFlipStatus();
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to leave game');
+    } catch (err) {
+      const appError = err as { message?: string };
+      toast.error(appError.message || 'Failed to leave game');
     }
   };
 
@@ -1018,8 +1020,9 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       setCardWarJoinedAt(Date.now());
       loadCardWarStatus();
       if (userId) loadUserBalance(userId);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to join game');
+    } catch (err) {
+      const appError = err as { message?: string };
+      toast.error(appError.message || 'Failed to join game');
     } finally {
       setCardWarJoining(false);
     }
@@ -1041,8 +1044,9 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       setCardWarJoinedAt(null);
       loadCardWarStatus();
       if (userId) loadUserBalance(userId);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to leave game');
+    } catch (err) {
+      const appError = err as { message?: string };
+      toast.error(appError.message || 'Failed to leave game');
     }
   };
 

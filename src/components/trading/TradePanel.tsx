@@ -10,18 +10,21 @@ import {
   checkPriceImpact,
   PRICE_SAFETY_CONFIG 
 } from "@/lib/priceValidation";
+import type { TokenListItem, ProcessedHolding } from "@/types/trading";
+
+interface TradePanelProps {
+  token: TokenListItem | null;
+  userId: string;
+  balance: number;
+  holding: ProcessedHolding | null;
+}
 
 export const TradePanel = ({ 
   token, 
   userId, 
   balance,
   holding 
-}: { 
-  token: any; 
-  userId: string; 
-  balance: number;
-  holding: any;
-}) => {
+}: TradePanelProps) => {
   const [orderType, setOrderType] = useState<"market" | "limit">("market");
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [price, setPrice] = useState("");
@@ -35,7 +38,7 @@ export const TradePanel = ({
   useEffect(() => {
     if (orderType === "limit" && price && token?.current_price) {
       const orderPrice = parseFloat(price);
-      const marketPrice = parseFloat(token.current_price);
+      const marketPrice = parseFloat(String(token.current_price));
       
       if (orderPrice > 0 && marketPrice > 0) {
         const validation = validateLimitOrderPrice(orderPrice, marketPrice, side);
@@ -52,15 +55,15 @@ export const TradePanel = ({
 
   // Listen for orderbook price clicks
   useEffect(() => {
-    const handlePriceClick = (e: any) => {
+    const handlePriceClick = (e: CustomEvent<number>) => {
       setPrice(e.detail.toFixed(8));
       if (orderType === "market") {
         setOrderType("limit");
       }
     };
 
-    window.addEventListener("orderbook-price-click", handlePriceClick);
-    return () => window.removeEventListener("orderbook-price-click", handlePriceClick);
+    window.addEventListener("orderbook-price-click", handlePriceClick as EventListener);
+    return () => window.removeEventListener("orderbook-price-click", handlePriceClick as EventListener);
   }, [orderType]);
 
   // FIXED: Use fresh holding from database for percentage calculation
@@ -69,7 +72,7 @@ export const TradePanel = ({
       // Use FULL balance percentage - no fee reduction here
       const availableUsd = balance * (percent / 100);
       const tokenPrice = orderType === "market" 
-        ? parseFloat(token?.current_price || "0") 
+        ? parseFloat(String(token?.current_price || 0)) 
         : parseFloat(price || "0");
       
       if (tokenPrice > 0) {
@@ -96,7 +99,7 @@ export const TradePanel = ({
           setAmount(tokenAmount.toFixed(8));
         } else {
           const tokenPrice = orderType === "market" 
-            ? parseFloat(token?.current_price || "0") 
+            ? parseFloat(String(token?.current_price || 0)) 
             : parseFloat(price || "0");
           setAmount((tokenAmount * tokenPrice).toFixed(2));
         }
@@ -109,7 +112,7 @@ export const TradePanel = ({
           setAmount(tokenAmount.toFixed(8));
         } else {
           const tokenPrice = orderType === "market" 
-            ? parseFloat(token?.current_price || "0") 
+            ? parseFloat(String(token?.current_price || 0)) 
             : parseFloat(price || "0");
           setAmount((tokenAmount * tokenPrice).toFixed(2));
         }
@@ -134,7 +137,7 @@ export const TradePanel = ({
     if (inputMode === "token") {
       tokenAmount = parseFloat(amount);
     } else {
-      const tokenPrice = orderType === "market" ? parseFloat(token.current_price) : parseFloat(price);
+      const tokenPrice = orderType === "market" ? parseFloat(String(token.current_price)) : parseFloat(price);
       tokenAmount = parseFloat(amount) / tokenPrice;
     }
 
@@ -151,7 +154,7 @@ export const TradePanel = ({
     // ===== FLASH CRASH PREVENTION: Price Band Validation =====
     if (orderType === "limit") {
       const orderPrice = parseFloat(price);
-      const marketPrice = parseFloat(token.current_price);
+      const marketPrice = parseFloat(String(token.current_price));
       
       if (marketPrice > 0) {
         const validation = validateLimitOrderPrice(orderPrice, marketPrice, side);
@@ -168,7 +171,7 @@ export const TradePanel = ({
 
     try {
       const fee = 0; // No trading fee
-      const currentMarketPrice = parseFloat(token.current_price);
+      const currentMarketPrice = parseFloat(String(token.current_price));
 
       if (orderType === "market") {
         // MARKET ORDER - EAT FROM ORDERBOOK
@@ -733,11 +736,11 @@ export const TradePanel = ({
         <div className="text-xs text-muted-foreground mt-1">
           {inputMode === "token" ? (
             <>
-              ≈ ${((parseFloat(amount) || 0) * parseFloat(token?.current_price || "0")).toFixed(2)} USD
+              ≈ ${((parseFloat(amount) || 0) * parseFloat(String(token?.current_price || 0))).toFixed(2)} USD
             </>
           ) : (
             <>
-              ≈ {((parseFloat(amount) || 0) / parseFloat(token?.current_price || "1")).toFixed(8)} {token?.symbol}
+              ≈ {((parseFloat(amount) || 0) / parseFloat(String(token?.current_price || 1))).toFixed(8)} {token?.symbol}
             </>
           )}
         </div>

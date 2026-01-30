@@ -108,8 +108,9 @@ export const RewardsPage = ({ onBack }: RewardsPageProps) => {
       setShowCaptcha(false);
       setPendingClaimId(null);
       loadRewards();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to claim reward");
+    } catch (err) {
+      const appError = err as { message?: string };
+      toast.error(appError.message || "Failed to claim reward");
     }
     setClaiming(false);
   };
@@ -167,8 +168,9 @@ export const RewardsPage = ({ onBack }: RewardsPageProps) => {
       setShowCaptcha(false);
       setPendingClaimId(null);
       loadRewards();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to claim rewards");
+    } catch (err) {
+      const appError = err as { message?: string };
+      toast.error(appError.message || "Failed to claim rewards");
     }
     setClaiming(false);
   };

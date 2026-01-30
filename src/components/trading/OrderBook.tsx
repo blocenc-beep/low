@@ -2,15 +2,10 @@ import { useEffect, useState, useMemo, useRef, memo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowUp, ArrowDown, ArrowLeftRight } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
-interface Order {
-  id: number;
-  price: number;
-  amount: number;
-  side: "buy" | "sell";
-  user_id: string;
-}
+import type { TokenListItem, OrderBookOrder, GroupedOrder, TradeCompletedEventDetail } from "@/types/trading";
+
 interface OrderBookProps {
-  token: any;
+  token: TokenListItem | null;
   userId: string;
 }
 
@@ -21,7 +16,7 @@ const OrderBookComponent = ({
   token,
   userId
 }: OrderBookProps) => {
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<OrderBookOrder[]>([]);
   const [lastPrice, setLastPrice] = useState<number>(0);
   const [priceChange, setPriceChange] = useState<"up" | "down" | null>(null);
   const [userOrders, setUserOrders] = useState<Set<number>>(new Set());
@@ -68,7 +63,7 @@ const OrderBookComponent = ({
       // Only update if still same token
       if (!mountedRef.current || tokenIdRef.current !== currentTokenId) return;
       if (data && data.length > 0) {
-        const mappedOrders: Order[] = data.filter(o => o.side === 'buy' || o.side === 'sell').map(o => ({
+        const mappedOrders: OrderBookOrder[] = data.filter(o => o.side === 'buy' || o.side === 'sell').map(o => ({
           id: o.id,
           price: parseFloat(String(o.price || "0")),
           amount: parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || "0")),
@@ -134,7 +129,7 @@ const OrderBookComponent = ({
     }, FALLBACK_POLL_INTERVAL);
 
     // Listen for trade-completed events for instant refresh
-    const handleTradeCompleted = (e: CustomEvent) => {
+    const handleTradeCompleted = (e: CustomEvent<TradeCompletedEventDetail>) => {
       if (e.detail?.tokenId === token.id) {
         fetchOrders(true);
       }
@@ -161,21 +156,14 @@ const OrderBookComponent = ({
 
   // Group orders - limit to 5 per side
   const groupedOrders = useMemo(() => {
-    const sellGroups = new Map<number, {
-      amount: number;
-      total: number;
-      orders: Order[];
-    }>();
-    const buyGroups = new Map<number, {
-      amount: number;
-      total: number;
-      orders: Order[];
-    }>();
+    const sellGroups = new Map<number, GroupedOrder>();
+    const buyGroups = new Map<number, GroupedOrder>();
     orders.forEach(order => {
       const roundedPrice = Math.round(order.price * 100000000) / 100000000;
       const map = order.side === "sell" ? sellGroups : buyGroups;
       if (!map.has(roundedPrice)) {
         map.set(roundedPrice, {
+          price: roundedPrice,
           amount: 0,
           total: 0,
           orders: []

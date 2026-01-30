@@ -423,8 +423,9 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
       toast({ title: `Deposited $${amount.toFixed(2)}` });
       setDepositAmount("");
       loadData();
-    } catch (error: any) {
-      toast({ title: error.message || "Failed", variant: "destructive" });
+    } catch (error) {
+      const appError = error as { message?: string };
+      toast({ title: appError.message || "Failed", variant: "destructive" });
     }
   };
 
@@ -445,8 +446,9 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
       toast({ title: `Withdrew $${amount.toFixed(2)}` });
       setWithdrawAmount("");
       loadData();
-    } catch (error: any) {
-      toast({ title: error.message || "Failed", variant: "destructive" });
+    } catch (error) {
+      const appError = error as { message?: string };
+      toast({ title: appError.message || "Failed", variant: "destructive" });
     }
   };
 

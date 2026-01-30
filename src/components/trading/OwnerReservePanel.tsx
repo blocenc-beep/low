@@ -65,8 +65,9 @@ export const OwnerReservePanel = ({
       toast.success(`Sell order placed for ${amount.toFixed(4)} ${token.symbol} at $${price.toFixed(2)}`);
       setSellAmount("");
       setSellPrice("");
-    } catch (error: any) {
-      toast.error(error.message);
+    } catch (error) {
+      const appError = error as { message?: string };
+      toast.error(appError.message || "Failed to place order");
     } finally {
       setLoading(false);
     }

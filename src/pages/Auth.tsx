@@ -68,8 +68,9 @@ const Auth = () => {
         toast.success("Welcome back!");
         navigate("/");
       }
-    } catch (error: any) {
-      toast.error(error.message);
+    } catch (error) {
+      const appError = error as { message?: string };
+      toast.error(appError.message || "Authentication failed");
     } finally {
       setLoading(false);
     }
