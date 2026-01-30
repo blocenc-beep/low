@@ -70,6 +70,28 @@ export const ChatBubble = memo(() => {
     });
   }, []);
 
+  // Real-time balance subscription
+  useEffect(() => {
+    if (!userId) return;
+    
+    const channel = supabase
+      .channel(`balance-${userId}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'profiles',
+        filter: `id=eq.${userId}`
+      }, (payload) => {
+        const newBalance = parseFloat(String(payload.new.balance || 0));
+        setUserBalance(newBalance);
+      })
+      .subscribe();
+    
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId]);
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -428,23 +450,23 @@ export const ChatBubble = memo(() => {
             <p className="text-[9px] text-muted-foreground -mt-0.5">$1 per message</p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <div className="px-2 py-1 rounded-md bg-primary/10 border border-primary/20">
-            <span className="text-[10px] font-semibold text-primary tabular-nums">${formatNumber(userBalance, 2)}</span>
+        <div className="flex items-center gap-2">
+          <div className="px-2.5 py-1.5 rounded-lg bg-primary/10 border border-primary/20">
+            <span className="text-[11px] font-semibold text-primary tabular-nums">${formatNumber(userBalance, 2)}</span>
           </div>
           <button 
             onClick={(e) => { e.stopPropagation(); setIsFullscreen(!isFullscreen); }} 
-            className="p-1.5 hover:bg-muted rounded-lg transition-colors" 
+            className="w-8 h-8 flex items-center justify-center rounded-lg bg-muted/50 hover:bg-muted active:scale-95 transition-all" 
             aria-label="Toggle fullscreen"
           >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-muted-foreground" /> : <Maximize2 className="w-3.5 h-3.5 text-muted-foreground" />}
+            {isFullscreen ? <Minimize2 className="w-4 h-4 text-foreground/70" /> : <Maximize2 className="w-4 h-4 text-foreground/70" />}
           </button>
           <button 
             onClick={(e) => { e.stopPropagation(); setIsOpen(false); }} 
-            className="p-1.5 hover:bg-muted rounded-lg transition-colors" 
+            className="w-8 h-8 flex items-center justify-center rounded-lg bg-muted/50 hover:bg-destructive/20 hover:text-destructive active:scale-95 transition-all" 
             aria-label="Close chat"
           >
-            <X className="w-3.5 h-3.5 text-muted-foreground" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       </div>
