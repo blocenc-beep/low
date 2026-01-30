@@ -5,6 +5,7 @@ import { formatNumber } from "@/lib/formatNumber";
 import { toast } from "@/hooks/use-toast";
 import { SavingsVault } from "@/components/banking/SavingsVault";
 import { CreditCenter } from "@/components/banking/CreditCenter";
+import { cn } from "@/lib/utils";
 
 interface BankingDashboardProps {
   onBack: () => void;
@@ -353,31 +354,59 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
   };
 
   const isSavings = section === "savings";
+  const [activeTab, setActiveTab] = useState<"savings" | "credit">(section);
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header - Clean Glass-morphism */}
-      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-xl border-b border-border/50 px-4 py-4">
-        <div className="flex items-center gap-3">
-          <button onClick={onBack} className="p-2 -ml-2 rounded-xl hover:bg-muted/50 transition-colors active:scale-95">
-            <ArrowLeft className="w-5 h-5" />
+      {/* Header - Clean & Minimal */}
+      <div className="sticky top-0 z-10 bg-background/80 backdrop-blur-xl border-b border-border/30">
+        <div className="px-4 py-3 flex items-center gap-3">
+          <button 
+            onClick={onBack} 
+            className="w-9 h-9 rounded-full bg-muted/50 flex items-center justify-center hover:bg-muted transition-colors active:scale-95"
+          >
+            <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="flex-1">
-            <h1 className="text-lg font-bold">{isSavings ? 'Savings' : 'Credit'}</h1>
-            <p className="text-xs text-muted-foreground">
-              {isSavings ? 'Earn interest on your deposits' : 'Borrow against your balance'}
-            </p>
+          
+          <div className="flex-1 flex items-center justify-center">
+            {/* Tab Switch */}
+            <div className="flex p-1 bg-muted/40 rounded-full">
+              <button
+                onClick={() => setActiveTab("savings")}
+                className={cn(
+                  "px-5 py-2 rounded-full text-sm font-semibold transition-all duration-300",
+                  activeTab === "savings" 
+                    ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/30" 
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                Savings
+              </button>
+              <button
+                onClick={() => setActiveTab("credit")}
+                className={cn(
+                  "px-5 py-2 rounded-full text-sm font-semibold transition-all duration-300",
+                  activeTab === "credit" 
+                    ? "bg-violet-500 text-white shadow-lg shadow-violet-500/30" 
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                Credit
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60">
-            <Wallet className="w-4 h-4 text-primary" />
-            <span className="font-bold tabular-nums">${formatNumber(userBalance)}</span>
+
+          {/* Balance Chip */}
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-border/60">
+            <Wallet className="w-3.5 h-3.5 text-primary" />
+            <span className="text-sm font-bold tabular-nums">${formatNumber(userBalance)}</span>
           </div>
         </div>
       </div>
 
-      {/* Content - No tabs, direct render based on section */}
-      <div className="px-4 py-5 pb-8">
-        {isSavings ? (
+      {/* Content */}
+      <div className="px-4 py-5 pb-24">
+        {activeTab === "savings" ? (
           <SavingsVault
             userBalance={userBalance}
             userSavings={userSavings}
