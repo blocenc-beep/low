@@ -109,21 +109,26 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
     };
   }, [userId, loadData]);
 
-  // Pool metrics
+  // Pool metrics with 80% reserve logic
   const totalPoolDeposits = pool?.total_deposits || 0;
   const totalPoolLoans = pool?.total_loans || 0;
   const bankBalance = totalPoolDeposits - totalPoolLoans;
-  const utilizationRate = totalPoolDeposits > 0 ? (totalPoolLoans / totalPoolDeposits) * 100 : 0;
-  const isPoolEmpty = bankBalance <= 0;
+  const loanCapacity = totalPoolDeposits * 0.80; // Only 80% of deposits available for loans
+  const availableForLoans = Math.max(0, loanCapacity - totalPoolLoans);
+  const reserveAmount = totalPoolDeposits * 0.20; // 20% reserve
+  const utilizationRate = loanCapacity > 0 ? (totalPoolLoans / loanCapacity) * 100 : 0;
+  const isPoolEmpty = availableForLoans <= 0;
 
-  // User eligibility
-  const maxBorrowAmount = Math.min(userTotalDeposits * 0.5, bankBalance);
+  // User eligibility - based on pool liquidity
+  const maxBorrowAmount = Math.min(userTotalDeposits * 0.5, availableForLoans);
   const currentLoansTotal = loans.reduce((sum, l) => sum + l.amount, 0);
   const remainingBorrowLimit = Math.max(0, maxBorrowAmount - currentLoansTotal);
   const isEligible = userTotalDeposits > 0;
 
   // Interest rates
-  const loanRate = pool?.loan_interest_rate || 0.10;
+  const loanRate = pool?.loan_interest_rate || 0.12;
+  const savingsRate = pool?.saving_interest_rate || 0.05;
+  const platformSpread = loanRate - savingsRate; // 7% profit margin
 
   // Calculate loan details
   const calculateLoanDetails = (amount: number, days: number) => {
@@ -294,19 +299,29 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
                   <div className="flex items-center gap-2">
                     <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                     <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Liquidity Pool</span>
+                    <span className="px-1.5 py-0.5 rounded text-[9px] bg-emerald-500/20 text-emerald-400 font-medium">
+                      Funded by Savings
+                    </span>
                   </div>
                   <div className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                    utilizationRate > 80 ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400"
+                    utilizationRate > 80 ? "bg-red-500/20 text-red-400" : 
+                    utilizationRate > 60 ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400"
                   }`}>
-                    {utilizationRate.toFixed(0)}% Used
+                    {utilizationRate.toFixed(0)}% Utilized
                   </div>
                 </div>
                 
-                {/* Progress Bar */}
+                {/* Progress Bar with Reserve Indicator */}
                 <div className="relative h-3 bg-slate-700/50 rounded-full overflow-hidden">
+                  {/* Reserve zone (last 20%) */}
+                  <div className="absolute right-0 top-0 bottom-0 w-[20%] bg-amber-500/20 border-l border-dashed border-amber-500/50" />
                   <div 
-                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500 rounded-full transition-all duration-500"
-                    style={{ width: `${utilizationRate}%` }}
+                    className={`absolute inset-y-0 left-0 rounded-full transition-all duration-500 ${
+                      utilizationRate > 80 ? "bg-gradient-to-r from-red-500 via-red-400 to-amber-500" :
+                      utilizationRate > 60 ? "bg-gradient-to-r from-blue-500 via-indigo-500 to-amber-500" :
+                      "bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500"
+                    }`}
+                    style={{ width: `${Math.min(utilizationRate, 100)}%` }}
                   />
                   <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent" />
                 </div>
@@ -316,24 +331,39 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
                     <span className="text-blue-400 font-semibold">${formatNumber(totalPoolLoans)}</span> borrowed
                   </span>
                   <span className="text-muted-foreground">
-                    <span className="text-emerald-400 font-semibold">${formatNumber(bankBalance)}</span> available
+                    <span className="text-emerald-400 font-semibold">${formatNumber(availableForLoans)}</span> available
                   </span>
+                </div>
+
+                {/* Reserve Info */}
+                <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/5">
+                  <div className="flex items-center gap-1.5">
+                    <Shield className="w-3 h-3 text-amber-400" />
+                    <span className="text-[10px] text-muted-foreground">20% Reserve: <span className="text-amber-400 font-medium">${formatNumber(reserveAmount)}</span></span>
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
+                    Lendable: <span className="text-blue-400 font-medium">${formatNumber(loanCapacity)}</span>
+                  </div>
                 </div>
               </div>
               
               {/* Stats Grid */}
-              <div className="grid grid-cols-3 divide-x divide-white/5">
+              <div className="grid grid-cols-4 divide-x divide-white/5">
                 <div className="p-3 text-center">
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Total Pool</div>
-                  <div className="text-lg font-bold text-white tabular-nums">${formatNumber(totalPoolDeposits)}</div>
+                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider mb-1">Pool</div>
+                  <div className="text-sm font-bold text-white tabular-nums">${formatNumber(totalPoolDeposits)}</div>
                 </div>
                 <div className="p-3 text-center">
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">APR</div>
-                  <div className="text-lg font-bold text-blue-400 tabular-nums">{(loanRate * 100).toFixed(0)}%</div>
+                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider mb-1">Loan APR</div>
+                  <div className="text-sm font-bold text-blue-400 tabular-nums">{(loanRate * 100).toFixed(0)}%</div>
                 </div>
                 <div className="p-3 text-center">
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Your Limit</div>
-                  <div className="text-lg font-bold text-purple-400 tabular-nums">${formatNumber(remainingBorrowLimit)}</div>
+                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider mb-1">Save APY</div>
+                  <div className="text-sm font-bold text-emerald-400 tabular-nums">{(savingsRate * 100).toFixed(0)}%</div>
+                </div>
+                <div className="p-3 text-center">
+                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider mb-1">Your Limit</div>
+                  <div className="text-sm font-bold text-purple-400 tabular-nums">${formatNumber(remainingBorrowLimit)}</div>
                 </div>
               </div>
             </CardContent>
