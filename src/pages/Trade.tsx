@@ -27,19 +27,21 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { LogOut, Send, Wallet, TrendingUp, TrendingDown } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
+import type { Token, TokenListItem, HoldingsMap, ProcessedHolding, TradeCompletedEventDetail } from "@/types/trading";
+import type { Session } from "@supabase/supabase-js";
 
 const Trade = () => {
-  const [selectedToken, setSelectedToken] = useState<any>(null);
+  const [selectedToken, setSelectedToken] = useState<TokenListItem | null>(null);
   const [balance, setBalance] = useState(0);
-  const [holdings, setHoldings] = useState<any>({});
+  const [holdings, setHoldings] = useState<HoldingsMap>({});
   const [userId, setUserId] = useState<string>("");
-  const [session, setSession] = useState<any>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [createTokenOpen, setCreateTokenOpen] = useState(false);
   const [sendMoneyOpen, setSendMoneyOpen] = useState(false);
   const [userOrdersOpen, setUserOrdersOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [tokenAdminOpen, setTokenAdminOpen] = useState(false);
-  const [ownedTokens, setOwnedTokens] = useState<any[]>([]);
+  const [ownedTokens, setOwnedTokens] = useState<Token[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   // walletOpen removed - wallet is now a tab
   const [mobileTab, setMobileTab] = useState("home");
@@ -75,7 +77,7 @@ const Trade = () => {
       }
     }
   }, [session]);
-  const handleSelectToken = (token: any) => {
+  const handleSelectToken = (token: TokenListItem | null) => {
     setSelectedToken(token);
     if (token?.id) {
       localStorage.setItem('nexus-selected-token', token.id);
@@ -101,7 +103,7 @@ const Trade = () => {
           high: payload.new.high_24h,
           low: payload.new.low_24h
         });
-        setSelectedToken((prev: any) => prev ? { 
+        setSelectedToken((prev) => prev ? { 
           ...prev, 
           current_price: payload.new.current_price,
           market_cap: payload.new.market_cap,
@@ -166,8 +168,8 @@ const Trade = () => {
       data: holdingsData
     } = await supabase.from("holdings").select("*, tokens(*)").eq("user_id", uid);
     if (holdingsData) {
-      const holdingsMap: any = {};
-      holdingsData.forEach((h: any) => {
+      const holdingsMap: HoldingsMap = {};
+      holdingsData.forEach((h) => {
         const amount = parseFloat(String(h.amount));
         // Only include holdings with amount > 0 (filter out sold positions)
         if (amount > 0.00000001) {
@@ -195,7 +197,7 @@ const Trade = () => {
   useEffect(() => {
     if (!userId) return;
     
-    const handleTradeCompleted = (e: CustomEvent) => {
+    const handleTradeCompleted = (e: CustomEvent<TradeCompletedEventDetail>) => {
       if (e.detail?.userId === userId) {
         // Immediate refresh after trade
         loadUserData(userId);
@@ -222,9 +224,10 @@ const Trade = () => {
     navigate("/auth");
   };
   const currentHolding = selectedToken ? holdings[selectedToken.id] : null;
-  const profitLoss = currentHolding && selectedToken ? {
-    amount: parseFloat(selectedToken.current_price) * currentHolding.amount - (currentHolding.buy_price || parseFloat(selectedToken.current_price)) * currentHolding.amount,
-    percent: currentHolding.buy_price ? (parseFloat(selectedToken.current_price) - currentHolding.buy_price) / currentHolding.buy_price * 100 : 0
+  const currentPrice = selectedToken?.current_price ? parseFloat(String(selectedToken.current_price)) : 0;
+  const profitLoss = currentHolding && selectedToken && currentPrice > 0 ? {
+    amount: currentPrice * currentHolding.amount - (currentHolding.buy_price || currentPrice) * currentHolding.amount,
+    percent: currentHolding.buy_price ? (currentPrice - currentHolding.buy_price) / currentHolding.buy_price * 100 : 0
   } : null;
   // Desktop uses new full-page layout
   if (!isMobile) {

@@ -2,7 +2,7 @@
  * Creates a debounced function that delays invoking the provided function
  * until after `wait` milliseconds have elapsed since the last time it was called.
  */
-export function debounce<T extends (...args: any[]) => any>(
+export function debounce<T extends (...args: Parameters<T>) => ReturnType<T>>(
   func: T,
   wait: number
 ): (...args: Parameters<T>) => void {
@@ -23,7 +23,7 @@ export function debounce<T extends (...args: any[]) => any>(
  * Creates a debounced function that also tracks if realtime is connected.
  * Returns a function with an additional `isRealtimeConnected` setter.
  */
-export function createSmartDebounce<T extends (...args: any[]) => any>(
+export function createSmartDebounce<T extends (...args: Parameters<T>) => ReturnType<T>>(
   func: T,
   wait: number
 ) {

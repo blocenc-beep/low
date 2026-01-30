@@ -1,21 +1,22 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import type { HoldingsMap } from '@/types/trading';
 
 // Cache user profile and holdings - stale for 30 seconds
 export const useCachedUserData = (userId: string | null) => {
   return useQuery({
     queryKey: ['user-data', userId],
     queryFn: async () => {
-      if (!userId) return { profile: null, holdings: {} };
+      if (!userId) return { profile: null, holdings: {} as HoldingsMap, balance: 0 };
       
       const [profileResult, holdingsResult] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', userId).single(),
         supabase.from('holdings').select('*, tokens(*)').eq('user_id', userId)
       ]);
       
-      const holdingsMap: Record<string, any> = {};
+      const holdingsMap: HoldingsMap = {};
       if (holdingsResult.data) {
-        holdingsResult.data.forEach((h: any) => {
+        holdingsResult.data.forEach((h) => {
           holdingsMap[h.token_id] = {
             amount: parseFloat(String(h.amount)),
             buy_price: parseFloat(String(h.buy_price || 0)),

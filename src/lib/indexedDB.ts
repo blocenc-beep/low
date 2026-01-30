@@ -33,7 +33,7 @@ interface TradingDBSchema extends DBSchema {
     key: string;
     value: {
       key: string;
-      value: any;
+      value: unknown;
       updated_at: number;
     };
   };
@@ -185,7 +185,7 @@ export const getCachedOrderbook = async (tokenId: string) => {
 };
 
 // ========== USER SETTINGS ==========
-export const saveSetting = async (key: string, value: any) => {
+export const saveSetting = async (key: string, value: unknown) => {
   const db = await getDB();
   await db.put('userSettings', {
     key,
@@ -197,7 +197,7 @@ export const saveSetting = async (key: string, value: any) => {
 export const getSetting = async <T>(key: string, defaultValue: T): Promise<T> => {
   const db = await getDB();
   const data = await db.get('userSettings', key);
-  return data ? data.value : defaultValue;
+  return data ? (data.value as T) : defaultValue;
 };
 
 // ========== TOKENS ==========

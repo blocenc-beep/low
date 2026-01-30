@@ -126,9 +126,10 @@ export const SendMoneyModal = ({ userId, open, setOpen }: { userId: string; open
       setOpen(false);
       setAmount("");
       setEmail("");
-    } catch (error: any) {
+    } catch (error) {
       console.error("Send error:", error);
-      toast.error(error.message || "Failed to send money");
+      const appError = error as { message?: string };
+      toast.error(appError.message || "Failed to send money");
     } finally {
       setLoading(false);
     }
