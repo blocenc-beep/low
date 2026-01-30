@@ -1,4 +1,4 @@
-import { Shield, TrendingUp, Sparkles, Clock, ArrowRight, Lock, Unlock, Coins } from "lucide-react";
+import { Shield, TrendingUp, Lock, Unlock, Sparkles } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -29,9 +29,9 @@ interface SavingsVaultProps {
 }
 
 const durations = [
-  { days: 7, label: "7D", bonus: 0, tag: null },
-  { days: 30, label: "30D", bonus: 0.5, tag: null },
-  { days: 90, label: "90D", bonus: 1, tag: "Best" },
+  { days: 7, label: "7 Days", bonus: 0 },
+  { days: 30, label: "30 Days", bonus: 0.5 },
+  { days: 90, label: "90 Days", bonus: 1 },
 ];
 
 export const SavingsVault = ({
@@ -51,45 +51,60 @@ export const SavingsVault = ({
   const numAmount = parseFloat(savingsAmount) || 0;
   const duration = durations.find(d => d.days === selectedDuration) || durations[1];
   const totalAPY = currentAPY + duration.bonus;
-  const dailyRate = totalAPY / 365 / 100;
-  const expectedProfit = numAmount * dailyRate * selectedDuration;
-  const totalReturn = numAmount + expectedProfit;
-
-  const quickAmounts = [50, 100, 500, 1000];
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-300">
+    <div className="space-y-4 animate-in fade-in duration-300">
       
-      {/* Stats Row - Minimal */}
-      <div className="flex gap-3">
-        <div className="flex-1 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Saved</p>
-          <p className="text-xl font-bold tabular-nums">${formatNumber(totalSaved)}</p>
-        </div>
-        <div className="flex-1 p-4 rounded-2xl bg-card border border-border/60">
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Earned</p>
-          <p className="text-xl font-bold text-emerald-400 tabular-nums">+${formatNumber(totalEarned)}</p>
-        </div>
-        <div className="p-4 rounded-2xl bg-card border border-border/60 flex flex-col items-center justify-center">
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">APY</p>
-          <p className="text-xl font-bold text-emerald-400">{currentAPY}%</p>
+      {/* Hero Card - Vault Status */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-500/20 via-emerald-500/10 to-emerald-600/5 border border-emerald-500/30 p-6">
+        {/* Background glow effect */}
+        <div className="absolute inset-0 bg-gradient-to-t from-emerald-500/5 to-transparent" />
+        
+        {/* Shield Icon with SECURED badge */}
+        <div className="relative flex flex-col items-center text-center">
+          <div className="relative mb-3">
+            <div className="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-500/40 flex items-center justify-center">
+              <Shield className="w-10 h-10 text-emerald-400" />
+            </div>
+            {/* SECURED Badge */}
+            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2.5 py-0.5 bg-emerald-500/30 border border-emerald-500/50 rounded-full">
+              <div className="flex items-center gap-1">
+                <Lock className="w-2.5 h-2.5 text-emerald-300" />
+                <span className="text-[9px] font-bold text-emerald-300 uppercase tracking-wide">Secured</span>
+              </div>
+            </div>
+          </div>
+          
+          {/* Locked Amount */}
+          <p className="text-3xl font-bold text-foreground tabular-nums">${formatNumber(totalSaved)}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">Locked in Vault</p>
+          
+          {/* Stats Row */}
+          <div className="flex items-center gap-4 mt-4">
+            <div className="flex items-center gap-1.5 text-emerald-400">
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span className="text-sm font-semibold tabular-nums">+${formatNumber(totalEarned)}</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-emerald-400">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span className="text-sm font-semibold">{currentAPY}% APY</span>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Deposit Card - Clean & Simple */}
-      <div className="rounded-2xl bg-card border border-border/60 overflow-hidden">
-        {/* Amount Section */}
-        <div className="p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-muted-foreground">Amount</span>
-            <span className="text-xs text-muted-foreground">
-              Available: <span className="font-semibold text-foreground tabular-nums">${formatNumber(userBalance)}</span>
-            </span>
-          </div>
-          
-          {/* Big Input */}
+      {/* Add to Vault Card */}
+      <div className="rounded-2xl bg-card border border-border overflow-hidden">
+        {/* Header */}
+        <div className="px-4 pt-4 pb-3 flex items-center gap-2">
+          <Lock className="w-4 h-4 text-emerald-400" />
+          <span className="text-sm font-semibold text-emerald-400 uppercase tracking-wide">Add to Vault</span>
+        </div>
+        
+        {/* Amount Input */}
+        <div className="px-4 pb-4">
           <div className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-muted-foreground/40">$</span>
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold text-muted-foreground">$</span>
             <Input
               type="number"
               value={savingsAmount}
@@ -97,115 +112,88 @@ export const SavingsVault = ({
                 const val = parseFloat(e.target.value) || 0;
                 if (val <= userBalance) setSavingsAmount(e.target.value);
               }}
-              placeholder="0"
-              className="pl-10 pr-4 h-16 text-3xl font-bold bg-muted/20 border-0 focus:ring-2 focus:ring-emerald-500/30 rounded-xl tabular-nums text-center"
+              placeholder="0.00"
+              className="pl-9 pr-20 h-14 text-xl font-bold bg-muted/30 border-border focus:border-emerald-500/50 focus:ring-emerald-500/20 rounded-xl tabular-nums"
             />
-          </div>
-          
-          {/* Quick Amount Pills */}
-          <div className="flex gap-2 justify-center">
-            {quickAmounts.filter(a => a <= userBalance).slice(0, 4).map((amount) => (
-              <button
-                key={amount}
-                onClick={() => setSavingsAmount(amount.toString())}
-                className={cn(
-                  "px-4 py-2 rounded-full text-sm font-semibold transition-all",
-                  parseFloat(savingsAmount) === amount
-                    ? "bg-emerald-500 text-white shadow-md"
-                    : "bg-muted/50 text-muted-foreground hover:bg-muted"
-                )}
-              >
-                ${amount}
-              </button>
-            ))}
-            <button
+            <button 
               onClick={() => setSavingsAmount(userBalance.toString())}
-              className="px-4 py-2 rounded-full text-sm font-semibold bg-muted/50 text-emerald-500 hover:bg-emerald-500/10 transition-all"
+              className="absolute right-3 top-1/2 -translate-y-1/2 px-3 py-1.5 text-xs font-bold text-white bg-emerald-500 hover:bg-emerald-600 rounded-lg transition-colors"
             >
-              Max
+              MAX
             </button>
           </div>
+          <p className="text-right text-xs text-muted-foreground mt-2">
+            Available: <span className="font-semibold text-foreground tabular-nums">${formatNumber(userBalance)}</span>
+          </p>
         </div>
 
         {/* Divider */}
-        <div className="h-px bg-border/50" />
+        <div className="h-px bg-border" />
 
-        {/* Duration Section */}
-        <div className="p-5 space-y-4">
-          <span className="text-sm font-medium text-muted-foreground">Lock Period</span>
+        {/* Lock Period Section */}
+        <div className="p-4 space-y-3">
+          <span className="text-sm text-muted-foreground">Lock Period</span>
           
           <div className="grid grid-cols-3 gap-2">
-            {durations.map((d) => (
-              <button
-                key={d.days}
-                onClick={() => setSelectedDuration(d.days)}
-                className={cn(
-                  "relative py-4 rounded-xl transition-all text-center",
-                  selectedDuration === d.days
-                    ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/25"
-                    : "bg-muted/30 text-foreground hover:bg-muted/50"
-                )}
-              >
-                {d.tag && (
-                  <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 text-[8px] font-bold bg-amber-500 text-white rounded-full uppercase">
-                    {d.tag}
-                  </span>
-                )}
-                <p className="text-lg font-bold">{d.label}</p>
-                <p className={cn(
-                  "text-xs font-medium mt-0.5",
-                  selectedDuration === d.days ? "text-white/80" : "text-muted-foreground"
-                )}>
-                  {currentAPY + d.bonus}% APY
-                </p>
-              </button>
-            ))}
+            {durations.map((d) => {
+              const isSelected = selectedDuration === d.days;
+              const apy = currentAPY + d.bonus;
+              return (
+                <button
+                  key={d.days}
+                  onClick={() => setSelectedDuration(d.days)}
+                  className={cn(
+                    "relative py-4 px-2 rounded-xl transition-all text-center border",
+                    isSelected
+                      ? "bg-emerald-500/15 border-emerald-500/50"
+                      : "bg-muted/20 border-border hover:border-emerald-500/30"
+                  )}
+                >
+                  {/* Best indicator for 30 days */}
+                  {d.days === 30 && (
+                    <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-400 rounded-full" />
+                  )}
+                  <p className={cn(
+                    "text-sm font-bold",
+                    isSelected ? "text-foreground" : "text-muted-foreground"
+                  )}>{d.label}</p>
+                  <p className={cn(
+                    "text-xs mt-0.5",
+                    isSelected ? "text-emerald-400" : "text-muted-foreground"
+                  )}>{apy}%</p>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Summary & CTA */}
-        {numAmount > 0 && (
-          <>
-            <div className="h-px bg-border/50" />
-            <div className="p-5 bg-emerald-500/5">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <p className="text-xs text-muted-foreground">You'll receive after {selectedDuration} days</p>
-                  <p className="text-2xl font-bold text-emerald-500 tabular-nums">${formatNumber(totalReturn)}</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs text-muted-foreground">Profit</p>
-                  <p className="text-lg font-bold text-emerald-400 tabular-nums">+${formatNumber(expectedProfit)}</p>
-                </div>
-              </div>
-              
-              <Button
-                onClick={onDeposit}
-                disabled={isLoading || numAmount <= 0 || numAmount > userBalance}
-                className="w-full h-12 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50"
-              >
-                {isLoading ? (
-                  <span className="flex items-center gap-2">
-                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    Processing...
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    <Lock className="w-4 h-4" />
-                    Deposit Now
-                  </span>
-                )}
-              </Button>
-              
-              <p className="text-[10px] text-muted-foreground text-center mt-3">
-                2% penalty for early withdrawal
-              </p>
-            </div>
-          </>
-        )}
+        {/* Lock Funds Button */}
+        <div className="p-4 pt-0">
+          <Button
+            onClick={onDeposit}
+            disabled={isLoading || numAmount <= 0 || numAmount > userBalance}
+            className="w-full h-12 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50 disabled:shadow-none"
+          >
+            {isLoading ? (
+              <span className="flex items-center gap-2">
+                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                Processing...
+              </span>
+            ) : (
+              <span className="flex items-center gap-2">
+                <Lock className="w-4 h-4" />
+                Lock Funds
+              </span>
+            )}
+          </Button>
+          
+          <p className="text-[10px] text-muted-foreground text-center mt-3">
+            Early withdrawal incurs 2% penalty
+          </p>
+        </div>
       </div>
 
-      {/* Active Deposits - Minimal Cards */}
+      {/* Active Deposits */}
       {userSavings.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
@@ -232,7 +220,7 @@ export const SavingsVault = ({
                   "p-4 rounded-xl border transition-all",
                   isComplete 
                     ? "bg-emerald-500/10 border-emerald-500/30" 
-                    : "bg-card border-border/60"
+                    : "bg-card border-border"
                 )}
               >
                 <div className="flex items-center justify-between mb-3">
