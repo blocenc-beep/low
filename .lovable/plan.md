@@ -1,174 +1,219 @@
 
 
-# Profile Button ও Modal - Premium UI/UX Upgrade
+# Lottery Glitch Fixes - Complete Solution
 
-## বর্তমান সমস্যা
+## সমস্যা বিশ্লেষণ (Problem Analysis)
 
-| Profile Button | Profile Modal |
-|---------------|---------------|
-| Basic gradient style - অন্য buttons এর সাথে match করে না | Header gradient too simple |
-| No glow effect | Summary cards lack depth |
-| Smaller than notification button | Tabs style doesn't match theme |
-| No premium feel | Content cards need more polish |
-
-## সমাধান
-
-### 1. Profile Button - Premium Glass-Morphism Style
-
-**Before:**
-```tsx
-// Current - Basic gradient
-<button className="w-9 h-9 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/30 ...">
-  <User className="w-4 h-4 text-primary" />
-</button>
-```
-
-**After:**
-```tsx
-// New - Matches notification button style with avatar ring
-<button className="group relative w-10 h-10 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 flex items-center justify-center hover:bg-card hover:border-border hover:shadow-lg hover:shadow-black/10 transition-all duration-200">
-  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary/30 to-primary/50 border border-primary/40 flex items-center justify-center">
-    <User className="w-3.5 h-3.5 text-primary" />
-  </div>
-</button>
-```
-
-### 2. Profile Modal - Enhanced Premium Design
-
-**Header Upgrade:**
-- SavingsVault-style centered icon with glow ring
-- Gradient header matching app theme
-- Better stat cards with glass effect
-
-**Tabs Upgrade:**
-- Pill-style tabs instead of underline
-- Glass-morphism background
-
-**Content Cards:**
-- Consistent with HomePage card styles
-- Better shadows and hover effects
-
----
-
-## Technical Changes
-
-### File: `src/components/trading/HomePage.tsx`
-
-**Profile Button (Lines 212-217):**
-```tsx
-<button 
-  onClick={() => setShowProfileModal(true)}
-  className="group relative w-10 h-10 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 flex items-center justify-center hover:bg-card hover:border-border hover:shadow-lg hover:shadow-black/10 transition-all duration-200"
->
-  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary/30 to-primary/50 border border-primary/40 flex items-center justify-center group-hover:scale-105 transition-transform">
-    <User className="w-3.5 h-3.5 text-primary" />
-  </div>
-</button>
-```
-
-### File: `src/components/trading/UserProfileModal.tsx`
-
-**Header Section:**
-```tsx
-<div className="relative p-6 pb-4 overflow-hidden">
-  {/* Gradient Background */}
-  <div className="absolute inset-0 bg-gradient-to-br from-primary/15 via-primary/5 to-transparent" />
-  {/* Glow Effect */}
-  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(var(--primary),0.2),transparent_70%)]" />
-  
-  <div className="relative flex items-center gap-4">
-    {/* Avatar with Ring */}
-    <div className="relative">
-      <div className="absolute inset-0 rounded-full bg-primary/20 blur-lg scale-150" />
-      <div className="relative w-16 h-16 rounded-full bg-gradient-to-br from-primary/30 to-primary/50 border-2 border-primary/50 flex items-center justify-center">
-        <Wallet className="w-7 h-7 text-primary" />
-      </div>
-    </div>
-    
-    {/* Info */}
-    <div>
-      <h2 className="text-2xl font-bold">My Portfolio</h2>
-      <p className="text-sm text-muted-foreground">Real-time updates</p>
-    </div>
-  </div>
-</div>
-```
-
-**Summary Cards:**
-```tsx
-<div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-  <div className="rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 p-4 shadow-lg shadow-black/5">
-    <div className="text-xs text-muted-foreground mb-1">Cash Balance</div>
-    <div className="text-xl font-bold text-primary tabular-nums">${formatNumber(balance)}</div>
-  </div>
-  ...
-</div>
-```
-
-**Tabs - Pill Style:**
-```tsx
-<div className="flex gap-1 px-6 py-2 overflow-x-auto">
-  <div className="flex bg-secondary/50 rounded-lg p-1">
-    {tabs.map(tab => (
-      <button
-        key={tab}
-        onClick={() => setActiveTab(tab)}
-        className={cn(
-          "px-4 py-2 text-sm font-medium rounded-md transition-all whitespace-nowrap",
-          activeTab === tab 
-            ? "bg-primary text-primary-foreground shadow-sm" 
-            : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-        )}
-      >
-        {tab === 'pnl' ? 'P&L' : tab.charAt(0).toUpperCase() + tab.slice(1)}
-      </button>
-    ))}
-  </div>
-</div>
-```
-
-**Holdings Cards:**
-```tsx
-<div className="p-4 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 shadow-md hover:shadow-lg hover:border-primary/30 transition-all">
-  ...
-</div>
-```
-
----
-
-## Visual Comparison
+### 1. Duplicate Rounds সমস্যা (Critical)
+Database-এ দেখা যাচ্ছে:
+- Round #32 তিনটি row আছে (2টি finished, 1টি active)
+- Round #31 দুইটি row আছে (দুটোই finished)
+- সব rounds একই `end_time` এ তৈরি হয়েছে - race condition!
 
 ```text
-Before Profile Button:        After Profile Button:
-┌─────────┐                  ┌───────────┐
-│  ○      │  Small circle    │  ┌───┐    │  Glass card
-│  👤     │  Basic gradient  │  │👤 │    │  + Inner avatar ring
-└─────────┘                  │  └───┘    │  + Hover effects
-                             └───────────┘
+Round 32: id=0022f3cb finished  pot=202  end=19:56:45.887
+Round 32: id=fe0af52a active    pot=202  end=19:56:45.476  ← এটা show হচ্ছে
+Round 32: id=8a678ea3 finished  pot=202  end=19:56:45.622
+```
 
-Before Modal Header:          After Modal Header:
-┌─────────────────┐          ┌─────────────────┐
-│ [🔵] My Port... │          │    ╭─────╮      │
-│ ┌──┬──┬──┬──┐  │          │    │ 🔵  │      │  Centered
-│ │$ │$ │P │# │  │          │    ╰─────╯      │  with glow
-│ └──┴──┴──┴──┘  │          │  My Portfolio   │
-└─────────────────┘          │ ┌──┬──┬──┬──┐   │
-                             │ │$ │$ │P │# │   │  Glass cards
-                             │ └──┴──┴──┴──┘   │
-                             └─────────────────┘
+### 2. Pot Amount Carry-Over Bug
+নতুন round-এ old pot ($202) carry হচ্ছে কারণ:
+- Backend-এ "no tickets sold" path pot carry করে (correct for rollover)
+- But multiple concurrent calls create multiple rounds with same pot
+
+### 3. Frontend State Sync Issue
+Realtime update-এ `loadLotteryData()` call করলেও:
+- 300ms debounce delay আছে
+- `currentRound` reference stale হয়ে যায়
+- Round change হলে ticket counts reset হয় না immediately
+
+---
+
+## সমাধান (Solution)
+
+### Fix 1: Backend - Atomic Round Creation with Locking
+
+**File: `supabase/functions/lottery-draw/index.ts`**
+
+```typescript
+// Before creating new round, use SELECT FOR UPDATE or similar locking
+// to prevent race conditions
+
+// Step 0.5: Check if we JUST created a round (within 5 seconds) to prevent race
+const fiveSecondsAgo = new Date(Date.now() - 5000).toISOString();
+const { data: recentRound } = await supabaseClient
+  .from('lottery_rounds')
+  .select('id, round_number')
+  .eq('status', 'active')
+  .gte('end_time', new Date().toISOString())
+  .gte('created_at', fiveSecondsAgo)
+  .limit(1)
+  .maybeSingle();
+
+if (recentRound) {
+  console.log('Round already created recently, skipping');
+  return new Response(JSON.stringify({
+    success: true,
+    message: 'Round already exists',
+    round: recentRound.round_number
+  }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+}
+```
+
+Also add unique constraint check before INSERT:
+
+```typescript
+// When creating new round, use UPSERT or conditional insert
+const { error: insertError } = await supabaseClient
+  .from('lottery_rounds')
+  .insert({
+    round_number: activeRound.round_number + 1,
+    pot_amount: 0,
+    // ...other fields
+  })
+  .select()
+  .single();
+
+// If duplicate round_number error, just return existing
+if (insertError?.code === '23505') { // unique_violation
+  console.log('Round already created by another process');
+  await supabaseClient.from('lottery_rounds')
+    .update({ status: 'active' })
+    .eq('round_number', activeRound.round_number + 1)
+    .eq('status', 'finished');
+}
+```
+
+### Fix 2: Backend - Better Stale Round Cleanup
+
+```typescript
+// Enhanced cleanup at the start of lottery-draw
+const cleanup = async () => {
+  // 1. Close ALL duplicate rounds, keep only ONE active
+  const { data: allActive } = await supabaseClient
+    .from('lottery_rounds')
+    .select('id, round_number, created_at')
+    .eq('status', 'active')
+    .order('created_at', { ascending: false });
+
+  if (allActive && allActive.length > 1) {
+    console.log(`Found ${allActive.length} active rounds, keeping newest only`);
+    // Keep only the first (newest) one
+    const toFinish = allActive.slice(1).map(r => r.id);
+    await supabaseClient
+      .from('lottery_rounds')
+      .update({ status: 'finished' })
+      .in('id', toFinish);
+  }
+
+  // 2. Close any round that ended > 10 minutes ago
+  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  await supabaseClient
+    .from('lottery_rounds')
+    .update({ status: 'finished' })
+    .eq('status', 'active')
+    .lt('end_time', tenMinutesAgo);
+};
+```
+
+### Fix 3: Frontend - Force State Reset on Round Change
+
+**File: `src/components/trading/EarnPage.tsx`**
+
+```typescript
+// In loadLotteryData callback
+const loadLotteryData = useCallback(async () => {
+  const { data: round } = await supabase
+    .from('lottery_rounds')
+    .select('*')
+    .eq('status', 'active')
+    .order('round_number', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  
+  if (round) {
+    // CRITICAL: Compare round IDs, not just update
+    setCurrentRound(prevRound => {
+      // If round ID changed, reset ALL ticket state immediately
+      if (prevRound?.id !== round.id) {
+        console.log('[Lottery] New round detected, resetting state');
+        setTotalTickets(0);
+        setUserTickets(0);
+        setTicketHolders([]);
+      }
+      return round as LotteryRound;
+    });
+    
+    // ... rest of loading logic
+  }
+}, []);
+```
+
+### Fix 4: Frontend - Immediate Refetch After Round Change
+
+```typescript
+// In realtime subscription handler
+.on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_rounds' }, (payload) => {
+  // If it's an INSERT (new round) or UPDATE (status change), refetch IMMEDIATELY
+  if (payload.eventType === 'INSERT' || 
+      (payload.eventType === 'UPDATE' && payload.new?.status === 'active')) {
+    // Skip debounce for round changes - they're critical
+    loadLotteryData();
+  } else {
+    debouncedLotteryLoad();
+  }
+  if (userId) checkUnclaimedPrize(userId);
+})
+```
+
+### Fix 5: Database - Add Unique Constraint (Optional but Recommended)
+
+```sql
+-- Prevent duplicate round numbers for active rounds
+CREATE UNIQUE INDEX IF NOT EXISTS lottery_rounds_active_round_unique 
+ON lottery_rounds (round_number) 
+WHERE status = 'active';
 ```
 
 ---
 
-## Summary
+## UI Changes Summary
 
-| Aspect | Before | After |
-|--------|--------|-------|
-| Profile button size | 36px (w-9) | 40px (w-10) - matches notification |
-| Button style | Basic gradient | Glass-morphism + inner ring |
-| Modal header | Simple gradient | Centered icon with glow |
-| Stat cards | bg-secondary/50 | bg-card/80 backdrop-blur + shadow |
-| Tabs | Underline style | Pill/toggle style |
-| Content cards | Basic | Glass + hover effects |
-| Overall feel | Generic | Premium, matches app theme |
+| Issue | Current Behavior | After Fix |
+|-------|-----------------|-----------|
+| New round starts | Old pot still shows ($202) | Pot resets to $0 immediately |
+| Ticket counts | Stale data from old round | Reset to 0 on round change |
+| Multiple active rounds | Can exist in DB | Only 1 allowed, others auto-closed |
+| Round creation | Race condition creates duplicates | Atomic with duplicate check |
+
+---
+
+## Technical Implementation
+
+### Files to Modify:
+
+1. **`supabase/functions/lottery-draw/index.ts`**
+   - Add race condition prevention
+   - Better stale round cleanup
+   - Atomic round creation
+
+2. **`src/components/trading/EarnPage.tsx`**
+   - Force state reset when round ID changes
+   - Skip debounce for round change events
+   - Compare round IDs instead of just updating
+
+### Database Cleanup Query (One-time):
+
+```sql
+-- Clean up existing duplicate rounds
+WITH ranked_rounds AS (
+  SELECT id, round_number, status, 
+         ROW_NUMBER() OVER (PARTITION BY round_number ORDER BY created_at DESC) as rn
+  FROM lottery_rounds
+  WHERE status = 'active'
+)
+UPDATE lottery_rounds 
+SET status = 'finished'
+WHERE id IN (SELECT id FROM ranked_rounds WHERE rn > 1);
+```
 
