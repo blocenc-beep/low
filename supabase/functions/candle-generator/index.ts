@@ -15,16 +15,22 @@ const getRoundedTimestamp = (timeframe: string, now: Date): Date => {
   
   switch (timeframe) {
     case '1m':
+      // floor(now / 60000) * 60000
       return new Date(Math.floor(timestamp.getTime() / 60000) * 60000);
     case '5m':
+      // floor(now / 300000) * 300000
       return new Date(Math.floor(timestamp.getTime() / 300000) * 300000);
     case '15m':
+      // floor(now / 900000) * 900000
       return new Date(Math.floor(timestamp.getTime() / 900000) * 900000);
     case '1h':
+      // floor(now / 3600000) * 3600000
       return new Date(Math.floor(timestamp.getTime() / 3600000) * 3600000);
     case '4h':
+      // floor(now / 14400000) * 14400000
       return new Date(Math.floor(timestamp.getTime() / 14400000) * 14400000);
     case '1D':
+      // new Date(year, month, day) - midnight UTC
       timestamp.setUTCHours(0, 0, 0, 0);
       return timestamp;
     default:
@@ -32,18 +38,11 @@ const getRoundedTimestamp = (timeframe: string, now: Date): Date => {
   }
 };
 
-// Get timeframe duration in milliseconds
-const getTimeframeDuration = (timeframe: string): number => {
-  switch (timeframe) {
-    case '1m': return 60000;
-    case '5m': return 300000;
-    case '15m': return 900000;
-    case '1h': return 3600000;
-    case '4h': return 14400000;
-    case '1D': return 86400000;
-    default: return 60000;
-  }
-};
+// Generate price movement based on token's unique algorithm
+// IMPORTANT:
+// Candle generator should NOT move the market price.
+// Price should only move due to trades / matching engines.
+// This function only syncs OHLCV candles to the latest token price.
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -84,23 +83,15 @@ serve(async (req) => {
         continue;
       }
 
+      // Candle price = current price (do not random-walk here)
+      const newPrice = currentPrice;
+      const volume = 0;
+
+      // Process ALL timeframes together
       const candleResults: any[] = [];
 
       for (const timeframe of TIMEFRAMES) {
         const roundedTimestamp = getRoundedTimestamp(timeframe, now);
-        const timeframeDuration = getTimeframeDuration(timeframe);
-        
-        // Get trades within this candle's timeframe
-        const candleStart = roundedTimestamp.toISOString();
-        const candleEnd = new Date(roundedTimestamp.getTime() + timeframeDuration).toISOString();
-        
-        const { data: trades } = await supabaseClient
-          .from('trades')
-          .select('price, amount, total, created_at')
-          .eq('token_id', token.id)
-          .gte('created_at', candleStart)
-          .lt('created_at', candleEnd)
-          .order('created_at', { ascending: true });
         
         try {
           // Check for existing candle at this timestamp
@@ -112,103 +103,62 @@ serve(async (req) => {
             .eq('timestamp', roundedTimestamp.toISOString())
             .maybeSingle();
 
-          if (trades && trades.length > 0) {
-            // ===== BUILD CANDLE FROM ACTUAL TRADES (PROPER OHLC) =====
-            const tradePrices = trades.map(t => parseFloat(String(t.price)));
-            const tradeVolumes = trades.map(t => parseFloat(String(t.total || 0)));
+          if (existingCandle) {
+            // UPDATE existing candle - OHLCV logic
+            const existingHigh = parseFloat(String(existingCandle.high_price));
+            const existingLow = parseFloat(String(existingCandle.low_price));
+            const existingVolume = parseFloat(String(existingCandle.volume));
             
-            const openPrice = tradePrices[0];                          // First trade = Open
-            const closePrice = tradePrices[tradePrices.length - 1];    // Last trade = Close
-            const highPrice = Math.max(...tradePrices);                // Highest trade = High
-            const lowPrice = Math.min(...tradePrices);                 // Lowest trade = Low
-            const volume = tradeVolumes.reduce((sum, v) => sum + v, 0); // Sum of all trades
+            const highPrice = Math.max(existingHigh, newPrice);
+            const lowPrice = Math.min(existingLow, newPrice);
             
-            if (existingCandle) {
-              // UPDATE existing candle with actual trade data
-              const existingOpen = parseFloat(String(existingCandle.open_price));
-              const existingHigh = parseFloat(String(existingCandle.high_price));
-              const existingLow = parseFloat(String(existingCandle.low_price));
-              const existingVol = parseFloat(String(existingCandle.volume));
-              
-              // Keep original open, update high/low/close/volume
-              const { error } = await supabaseClient
-                .from('candles')
-                .update({
-                  high_price: Math.max(existingHigh, highPrice),
-                  low_price: Math.min(existingLow, lowPrice),
-                  close_price: closePrice,
-                  volume: existingVol + volume,
-                })
-                .eq('id', existingCandle.id);
-              
-              if (!error) {
-                candleResults.push({ timeframe, action: 'updated_with_trades', tradeCount: trades.length });
-              }
+            const { error } = await supabaseClient
+              .from('candles')
+              .update({
+                close_price: newPrice,           // Always update close
+                high_price: highPrice,           // Update if new high
+                low_price: lowPrice,             // Update if new low
+                volume: existingVolume + volume, // Keep volume stable (0 increment by default)
+              })
+              .eq('id', existingCandle.id);
+            
+            if (error) {
+              console.error(`[Candle Generator] Error updating ${timeframe}:`, error);
             } else {
-              // CREATE new candle from trades
-              const { error } = await supabaseClient.from('candles').insert({
-                token_id: token.id,
-                timeframe,
-                timestamp: roundedTimestamp.toISOString(),
-                open_price: openPrice,
-                high_price: highPrice,
-                low_price: lowPrice,
-                close_price: closePrice,
-                volume: volume,
-              });
-              
-              if (!error) {
-                candleResults.push({ timeframe, action: 'created_from_trades', tradeCount: trades.length });
-              }
+              candleResults.push({ timeframe, action: 'updated' });
             }
           } else {
-            // ===== NO TRADES IN THIS PERIOD - SYNC WITH CURRENT PRICE =====
-            if (existingCandle) {
-              // Just update close price to current market price
-              const existingHigh = parseFloat(String(existingCandle.high_price));
-              const existingLow = parseFloat(String(existingCandle.low_price));
-              
-              const { error } = await supabaseClient
-                .from('candles')
-                .update({
-                  close_price: currentPrice,
-                  high_price: Math.max(existingHigh, currentPrice),
-                  low_price: Math.min(existingLow, currentPrice),
-                })
-                .eq('id', existingCandle.id);
-              
-              if (!error) {
-                candleResults.push({ timeframe, action: 'synced' });
-              }
+            // CREATE new candle
+            // Get previous candle's close price for continuity
+            const { data: previousCandle } = await supabaseClient
+              .from('candles')
+              .select('close_price')
+              .eq('token_id', token.id)
+              .eq('timeframe', timeframe)
+              .order('timestamp', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            
+            // Previous close = new open (continuity)
+            const openPrice = previousCandle 
+              ? parseFloat(String(previousCandle.close_price)) 
+              : currentPrice;
+            
+            const { error } = await supabaseClient.from('candles').insert({
+              token_id: token.id,
+              timeframe,
+              timestamp: roundedTimestamp.toISOString(),
+              open_price: openPrice,
+              high_price: Math.max(openPrice, newPrice),
+              low_price: Math.min(openPrice, newPrice),
+              close_price: newPrice,
+              volume: volume,
+            });
+            
+            if (error) {
+              console.error(`[Candle Generator] Error creating ${timeframe}:`, error);
             } else {
-              // Get previous candle's close price for continuity
-              const { data: previousCandle } = await supabaseClient
-                .from('candles')
-                .select('close_price')
-                .eq('token_id', token.id)
-                .eq('timeframe', timeframe)
-                .order('timestamp', { ascending: false })
-                .limit(1)
-                .maybeSingle();
-              
-              const openPrice = previousCandle 
-                ? parseFloat(String(previousCandle.close_price)) 
-                : currentPrice;
-              
-              const { error } = await supabaseClient.from('candles').insert({
-                token_id: token.id,
-                timeframe,
-                timestamp: roundedTimestamp.toISOString(),
-                open_price: openPrice,
-                high_price: Math.max(openPrice, currentPrice),
-                low_price: Math.min(openPrice, currentPrice),
-                close_price: currentPrice,
-                volume: 0,
-              });
-              
-              if (!error) {
-                candleResults.push({ timeframe, action: 'created_empty' });
-              }
+              candleResults.push({ timeframe, action: 'created' });
             }
           }
         } catch (err) {
@@ -218,11 +168,12 @@ serve(async (req) => {
 
       results.push({
         token: token.symbol,
-        price: currentPrice.toFixed(8),
+        oldPrice: currentPrice.toFixed(8),
+        newPrice: newPrice.toFixed(8),
         candles: candleResults,
       });
 
-      console.log(`[Candle Generator] ${token.symbol}: ${candleResults.length} candles processed @ $${currentPrice.toFixed(8)}`);
+      console.log(`[Candle Generator] ${token.symbol}: synced ${candleResults.length} candles @ $${newPrice.toFixed(8)}`);
     }
 
     // Cleanup old candles (keep last 500 per token per timeframe)
@@ -246,7 +197,7 @@ serve(async (req) => {
       }
     }
 
-    console.log(`[Candle Generator] Completed. Processed ${results.length} tokens`);
+    console.log(`[Candle Generator] Completed. Processed ${results.length} tokens, all ${TIMEFRAMES.length} timeframes each`);
 
     return new Response(JSON.stringify({ 
       success: true, 

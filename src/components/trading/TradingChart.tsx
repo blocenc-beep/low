@@ -135,61 +135,37 @@ export const TradingChart = memo(({
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // ============================================================
-  // UTC-SYNCHRONIZED Candle Countdown Timer
-  // All users see the same timer regardless of their timezone
-  // Timer is based on UTC floor timestamps matching the candle-generator
-  // ============================================================
+  // Candle countdown timer
   useEffect(() => {
-    const getTimeframeMs = (tf: string): number => {
-      switch (tf) {
-        case "1m": return 60 * 1000;           // 60,000 ms
-        case "5m": return 5 * 60 * 1000;       // 300,000 ms
-        case "15m": return 15 * 60 * 1000;     // 900,000 ms
-        case "1h": return 60 * 60 * 1000;      // 3,600,000 ms
-        case "4h": return 4 * 60 * 60 * 1000;  // 14,400,000 ms
-        case "1D": return 24 * 60 * 60 * 1000; // 86,400,000 ms
-        default: return 60 * 1000;
-      }
-    };
-
     const updateCountdown = () => {
-      const now = Date.now(); // UTC timestamp in ms
-      const tfMs = getTimeframeMs(timeframe);
-      
-      // Calculate the start of the CURRENT candle period (UTC floor)
-      // This matches exactly how candle-generator calculates timestamps
-      const currentCandleStart = Math.floor(now / tfMs) * tfMs;
-      
-      // Next candle starts at currentCandleStart + tfMs
-      const nextCandleStart = currentCandleStart + tfMs;
-      
-      // Remaining time in milliseconds
-      const msRemaining = Math.max(0, nextCandleStart - now);
-      
-      // Format based on timeframe
-      if (timeframe === "1D") {
-        // HH:MM:SS for daily
-        const hours = Math.floor(msRemaining / 3600000);
-        const mins = Math.floor((msRemaining % 3600000) / 60000);
-        const secs = Math.floor((msRemaining % 60000) / 1000);
-        setCandleCountdown(`${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
-      } else if (timeframe === "4h" || timeframe === "1h") {
-        // MM:SS for hourly timeframes
-        const mins = Math.floor(msRemaining / 60000);
-        const secs = Math.floor((msRemaining % 60000) / 1000);
-        setCandleCountdown(`${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
-      } else {
-        // MM:SS for shorter timeframes
-        const mins = Math.floor(msRemaining / 60000);
-        const secs = Math.floor((msRemaining % 60000) / 1000);
-        setCandleCountdown(`${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
+      const now = new Date();
+      let secondsRemaining = 0;
+      switch (timeframe) {
+        case "1m":
+          secondsRemaining = 60 - now.getSeconds();
+          break;
+        case "5m":
+          secondsRemaining = (5 - now.getMinutes() % 5) * 60 - now.getSeconds();
+          break;
+        case "15m":
+          secondsRemaining = (15 - now.getMinutes() % 15) * 60 - now.getSeconds();
+          break;
+        case "1h":
+          secondsRemaining = (60 - now.getMinutes()) * 60 - now.getSeconds();
+          break;
+        case "4h":
+          secondsRemaining = ((4 - now.getHours() % 4) * 60 - now.getMinutes()) * 60 - now.getSeconds();
+          break;
+        case "1D":
+          secondsRemaining = ((24 - now.getHours()) * 60 - now.getMinutes()) * 60 - now.getSeconds();
+          break;
       }
+      const mins = Math.floor(secondsRemaining / 60);
+      const secs = secondsRemaining % 60;
+      setCandleCountdown(`${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`);
     };
-    
-    // Update every 200ms for smooth countdown (not too frequent, not too slow)
     updateCountdown();
-    const interval = setInterval(updateCountdown, 200);
+    const interval = setInterval(updateCountdown, 1000);
     return () => clearInterval(interval);
   }, [timeframe]);
 

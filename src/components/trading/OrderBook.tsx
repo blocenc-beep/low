@@ -14,8 +14,8 @@ interface OrderBookProps {
   userId: string;
 }
 
-// Debounce realtime bursts (DELETE+INSERT waves) so we fetch the final state and avoid temporary blank UI
-const REALTIME_DEBOUNCE_MS = 350;
+// THROTTLE (not debounce) - executes first, ignores rest within window
+const THROTTLE_MS = 300;
 const FALLBACK_POLL_INTERVAL = 60000;
 const OrderBookComponent = ({
   token,
@@ -29,8 +29,8 @@ const OrderBookComponent = ({
   const [showTotal, setShowTotal] = useState(false);
   const lastPriceRef = useRef<number>(0);
   const tokenIdRef = useRef<string | null>(null);
+  const lastFetchTimeRef = useRef<number>(0);
   const isFetchingRef = useRef(false);
-  const realtimeDebounceRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
   const updatePriceWithAnimation = useCallback((newPrice: number) => {
     if (newPrice <= 0) return;
@@ -43,13 +43,16 @@ const OrderBookComponent = ({
   }, []);
 
   // Optimized fetch - minimal columns, proper typing
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (force = false) => {
     const currentTokenId = tokenIdRef.current;
     if (!currentTokenId || !mountedRef.current) return;
 
-    // Avoid overlapping requests
-    if (isFetchingRef.current) return;
+    // THROTTLE: Skip if fetched recently (unless forced)
+    const now = Date.now();
+    if (!force && isFetchingRef.current) return;
+    if (!force && now - lastFetchTimeRef.current < THROTTLE_MS) return;
     isFetchingRef.current = true;
+    lastFetchTimeRef.current = now;
     try {
       const {
         data,
@@ -57,7 +60,10 @@ const OrderBookComponent = ({
       } = await supabase.from("orders").select("id, price, amount, filled_amount, side, user_id").eq("token_id", currentTokenId).in("status", ["open", "partial"]).order("price", {
         ascending: false
       }).limit(100);
-      if (error) throw error;
+      if (error) {
+        console.error("OrderBook fetch error:", error);
+        return;
+      }
 
       // Only update if still same token
       if (!mountedRef.current || tokenIdRef.current !== currentTokenId) return;
@@ -68,7 +74,7 @@ const OrderBookComponent = ({
           amount: parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || "0")),
           side: o.side as "buy" | "sell",
           user_id: o.user_id || ""
-        })).filter(o => Number.isFinite(o.price) && o.price > 0 && Number.isFinite(o.amount) && o.amount > 0.00000001);
+        })).filter(o => o.amount > 0.00000001);
         setOrders(mappedOrders);
         const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
         setUserOrders(userOrderIds);
@@ -78,23 +84,11 @@ const OrderBookComponent = ({
       setIsLoading(false);
     } catch (error) {
       console.error("OrderBook load error:", error);
-      setOrders([]);
       setIsLoading(false);
     } finally {
       isFetchingRef.current = false;
     }
   }, [userId]);
-
-  const scheduleFetch = useCallback(() => {
-    if (!mountedRef.current) return;
-    if (realtimeDebounceRef.current) {
-      window.clearTimeout(realtimeDebounceRef.current);
-    }
-    realtimeDebounceRef.current = window.setTimeout(() => {
-      realtimeDebounceRef.current = null;
-      fetchOrders();
-    }, REALTIME_DEBOUNCE_MS);
-  }, [fetchOrders]);
 
   // Main effect - Token change handling
   useEffect(() => {
@@ -110,9 +104,10 @@ const OrderBookComponent = ({
     setOrders([]);
     setIsLoading(true);
     tokenIdRef.current = token.id;
+    lastFetchTimeRef.current = 0; // Reset throttle for new token
 
-    // IMMEDIATE initial load
-    fetchOrders();
+    // IMMEDIATE initial load (force = true bypasses throttle)
+    fetchOrders(true);
 
     // Get price from token prop
     const currentPrice = parseFloat(String(token.current_price || token.market_price || 0));
@@ -127,21 +122,21 @@ const OrderBookComponent = ({
       table: 'orders',
       filter: `token_id=eq.${token.id}`
     }, () => {
-      // Debounced fetch - handles rapid DELETE+INSERT waves without leaving the UI blank
-      scheduleFetch();
+      // Throttled fetch - first call executes, subsequent ignored within window
+      fetchOrders();
     }).subscribe();
 
     // Fallback polling (1 min) - only when tab visible
     const fallbackInterval = setInterval(() => {
       if (!document.hidden) {
-        fetchOrders();
+        fetchOrders(true);
       }
     }, FALLBACK_POLL_INTERVAL);
 
     // Listen for trade-completed events for instant refresh
     const handleTradeCompleted = (e: CustomEvent) => {
       if (e.detail?.tokenId === token.id) {
-        fetchOrders();
+        fetchOrders(true);
       }
     };
     window.addEventListener("trade-completed", handleTradeCompleted as EventListener);
@@ -150,13 +145,9 @@ const OrderBookComponent = ({
       supabase.removeChannel(channel);
       clearInterval(fallbackInterval);
       window.removeEventListener("trade-completed", handleTradeCompleted as EventListener);
-      if (realtimeDebounceRef.current) {
-        window.clearTimeout(realtimeDebounceRef.current);
-        realtimeDebounceRef.current = null;
-      }
       tokenIdRef.current = null;
     };
-  }, [token?.id, fetchOrders, scheduleFetch, updatePriceWithAnimation]);
+  }, [token?.id, fetchOrders, updatePriceWithAnimation]);
 
   // Update price from token prop changes
   useEffect(() => {
