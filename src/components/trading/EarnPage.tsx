@@ -186,6 +186,7 @@ const EarnPageComponent = () => {
   // Ad Watch Progress - DB-backed
   const [adTimerTarget, setAdTimerTarget] = useState<number | null>(null); // For 15-sec ad timer
   const [isWatchingAd, setIsWatchingAd] = useState(false);
+  const [isShowingAd, setIsShowingAd] = useState(false); // Ad SDK is loading/showing
   const [currentRound, setCurrentRound] = useState<LotteryRound | null>(null);
   const [userTickets, setUserTickets] = useState(0);
   const [totalTickets, setTotalTickets] = useState(0);
@@ -1008,9 +1009,46 @@ const EarnPageComponent = () => {
       return;
     }
     
-    // Start 15-second ad timer
+    // Check if already watching/showing ad
+    if (isShowingAd || isWatchingAd) {
+      return;
+    }
+    
+    // Start showing ad
+    setIsShowingAd(true);
+    
+    // ╔════════════════════════════════════════════════════════════════╗
+    // ║                    👇 YOUR AD CODE GOES HERE 👇                 ║
+    // ║                                                                ║
+    // ║  Replace this section with your Ad Provider SDK code.         ║
+    // ║  After the ad completes successfully, call: handleAdReturned() ║
+    // ║  If the ad fails to load, call: handleAdError()               ║
+    // ║                                                                ║
+    // ║  Example:                                                      ║
+    // ║  await showRewardedAd({                                       ║
+    // ║    onComplete: () => handleAdReturned(),                      ║
+    // ║    onError: (err) => handleAdError()                          ║
+    // ║  });                                                          ║
+    // ╚════════════════════════════════════════════════════════════════╝
+    
+    // TEMPORARY: For testing, simulate ad completion after 1 second
+    // Remove this setTimeout when you add your actual ad SDK code
+    setTimeout(() => {
+      handleAdReturned();
+    }, 1000);
+  };
+  
+  // Called when user returns from watching an ad successfully
+  const handleAdReturned = () => {
+    setIsShowingAd(false);
     setIsWatchingAd(true);
-    setAdTimerTarget(Date.now() + 15000); // 15 seconds
+    setAdTimerTarget(Date.now() + 15000); // Start 15-second verification timer
+  };
+  
+  // Called when ad fails to load or user cancels
+  const handleAdError = () => {
+    setIsShowingAd(false);
+    toast.error("Ad failed to load. Please try again.");
   };
   
   // Handle ad timer complete
@@ -1812,8 +1850,23 @@ const EarnPageComponent = () => {
 
           
           {/* Watch Ad Button - with Precision Timers */}
-          {isWatchingAd && adTimerTarget ? (
-            // Watching ad - 15 second countdown (SS:MMM format)
+          {isShowingAd ? (
+            // Loading/Showing ad from provider
+            <Button 
+              disabled
+              className="w-full font-bold h-14 text-base relative overflow-hidden group rounded-xl"
+              style={{
+                background: "rgba(16,185,129,0.2)",
+                border: "1px solid rgba(16,185,129,0.3)",
+              }}
+            >
+              <span className="relative z-10 flex items-center justify-center gap-3">
+                <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
+                <span className="text-emerald-400 font-bold">LOADING AD...</span>
+              </span>
+            </Button>
+          ) : isWatchingAd && adTimerTarget ? (
+            // Post-ad verification - 15 second countdown (SS:MMM format)
             <Button 
               disabled
               className="w-full font-bold h-14 text-base relative overflow-hidden group rounded-xl"
@@ -1859,7 +1912,7 @@ const EarnPageComponent = () => {
             // Ready to watch
             <Button 
               onClick={handleWatchAd} 
-              disabled={adProgressLoading} 
+              disabled={adProgressLoading || isShowingAd} 
               className="w-full font-bold h-14 text-base relative overflow-hidden group rounded-xl"
               style={{
                 background: "linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)",
@@ -1891,7 +1944,7 @@ const EarnPageComponent = () => {
           )}
           
           {/* Completion hint */}
-          {adsWatched > 0 && adsWatched < 10 && !isWatchingAd && !cooldownUntil && (
+          {adsWatched > 0 && adsWatched < 10 && !isWatchingAd && !isShowingAd && !cooldownUntil && (
             <p className="text-center text-xs text-emerald-400/60 mt-3">
               {10 - adsWatched} more ads to earn ${(8 - adsWatched * 0.8).toFixed(2)}
             </p>
