@@ -471,23 +471,30 @@ class SmartOrderBook {
         const side = HumanTradingBehavior.determineOrderSide(bot, sentiment, 0);
         const orderSizeUsd = HumanOrderSizer.generateOrderSize(bot, marketCondition);
         
-        // Price offset from best bid/ask
-        const priceOffset = HumanTradingBehavior.calculatePriceOffset(bot, side, currentPrice, spread);
+        // ULTRA TIGHT: Price offset very close to best bid/ask
+        const tinyOffset = currentPrice * SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT * (0.5 + Math.random() * 0.5);
         const basePrice = side === 'buy' ? bestBid : bestAsk;
-        const orderPrice = roundToTick(basePrice + priceOffset, tickSize);
         
-        // Some orders go deeper in the book
-        const depthMultiplier = 1 + Math.random() * (bot.riskTolerance * 2);
+        // TIGHT depth - only go 0.1% max into the book per level
+        const maxDepthPercent = 0.001; // 0.1% max depth per level
+        const depthOffset = currentPrice * maxDepthPercent * i * (0.5 + Math.random() * 0.5);
+        
         const finalPrice = side === 'buy' ?
-          roundToTick(orderPrice - spread * i * depthMultiplier, tickSize) :
-          roundToTick(orderPrice + spread * i * depthMultiplier, tickSize);
+          roundToTick(basePrice - tinyOffset - depthOffset, tickSize) :
+          roundToTick(basePrice + tinyOffset + depthOffset, tickSize);
+        
+        // Ensure price stays within ±0.5% of current price
+        const maxDeviation = currentPrice * 0.005; // 0.5%
+        const clampedPrice = side === 'buy' ?
+          Math.max(currentPrice - maxDeviation, finalPrice) :
+          Math.min(currentPrice + maxDeviation, finalPrice);
         
         const order = {
           user_id: bot.id,
           side,
           order_type: 'limit',
-          price: finalPrice,
-          amount: orderSizeUsd / finalPrice,
+          price: clampedPrice,
+          amount: orderSizeUsd / clampedPrice,
           filled_amount: 0,
           is_bot: true,
           status: 'open',
@@ -501,8 +508,8 @@ class SmartOrderBook {
       }
     }
     
-    // Add support/resistance levels with large orders
-    this.addSupportResistanceLevels(buyOrders, sellOrders, currentPrice, tickSize);
+    // DISABLED: Support/resistance levels cause large gaps
+    // this.addSupportResistanceLevels(buyOrders, sellOrders, currentPrice, tickSize);
     
     // Sort orders
     buyOrders.sort((a, b) => b.price - a.price);
@@ -643,7 +650,8 @@ class InventoryManipulationEngine {
     const volMultiplier = 1 + volatility * 2;
     
     return {
-      askAdjustment: -midPrice * 0.001 * Math.min(excessRatio, 5) * volMultiplier,
+      // TIGHT: max 0.05% ask adjustment (was 0.1%)
+      askAdjustment: -midPrice * 0.0005 * Math.min(excessRatio, 5) * volMultiplier,
       fakeBuyTrades: Math.floor(3 + excessRatio * 2),
       sellPressure: 1 + excessRatio * 0.5,
     };
@@ -656,16 +664,17 @@ class InventoryManipulationEngine {
     const lowThreshold = INVENTORY_MANIPULATION_CONFIG.LOW_THRESHOLD;
     const deficitRatio = Math.max(0, (lowThreshold - inventory) / lowThreshold);
     
+    // TIGHT sell walls - only 0.1-0.3% above market (was 1-3%)
     const sellWalls: { price: number; size: number }[] = [];
     for (let i = 0; i < 3; i++) {
       sellWalls.push({
-        price: midPrice * (1.01 + i * 0.01),
+        price: midPrice * (1.001 + i * 0.001), // 0.1%, 0.2%, 0.3% above
         size: INVENTORY_MANIPULATION_CONFIG.SELL_WALL_SIZE_USD * (1 + deficitRatio),
       });
     }
     
     return {
-      bidAdjustment: midPrice * 0.001 * deficitRatio,
+      bidAdjustment: midPrice * 0.0002 * deficitRatio, // Tighter adjustment
       sellWalls,
       buyPressure: 1 + deficitRatio * 0.5,
     };
