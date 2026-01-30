@@ -260,54 +260,54 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
       title: "Win Big Jackpot", 
       subtitle: "Try your luck today", 
       badge: "LIVE",
-      gradient: "from-violet-600/90 to-purple-700/90",
+      gradient: "from-indigo-500/70 to-purple-600/60",
       icon: Ticket,
-      accent: "text-violet-200/80"
+      accent: "text-indigo-100/70"
     },
     { 
       id: "rain",
       title: "Watch & Earn", 
       subtitle: "Free $8 rewards", 
       badge: "FREE",
-      gradient: "from-emerald-600/90 to-green-700/90",
+      gradient: "from-teal-500/70 to-emerald-600/60",
       icon: DollarSign,
-      accent: "text-emerald-200/80"
+      accent: "text-teal-100/70"
     },
     { 
       id: "coinflip",
       title: "Coin Flip", 
       subtitle: "50/50 double up", 
       badge: "HOT",
-      gradient: "from-amber-500/90 to-orange-600/90",
+      gradient: "from-amber-400/65 to-orange-500/55",
       icon: Coins,
-      accent: "text-amber-200/80"
+      accent: "text-amber-100/70"
     },
     { 
       id: "savings",
       title: "Savings Vault", 
       subtitle: "Earn up to 8% APY", 
       badge: "SAFE",
-      gradient: "from-cyan-600/90 to-teal-700/90",
+      gradient: "from-sky-500/70 to-cyan-600/60",
       icon: PiggyBank,
-      accent: "text-cyan-200/80"
+      accent: "text-sky-100/70"
     },
     { 
       id: "bank",
       title: "Credit Line", 
       subtitle: "Instant loans 75% LTV", 
       badge: "NEW",
-      gradient: "from-blue-600/90 to-indigo-700/90",
+      gradient: "from-blue-500/70 to-slate-600/60",
       icon: Building2,
-      accent: "text-blue-200/80"
+      accent: "text-blue-100/70"
     },
     { 
       id: "mining",
       title: "Cloud Mining", 
       subtitle: "Passive crypto income", 
       badge: "SOON",
-      gradient: "from-slate-600/90 to-zinc-700/90",
+      gradient: "from-slate-500/60 to-zinc-600/50",
       icon: Pickaxe,
-      accent: "text-slate-200/80"
+      accent: "text-slate-200/60"
     },
   ];
 
