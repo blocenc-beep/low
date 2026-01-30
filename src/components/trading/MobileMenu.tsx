@@ -1,4 +1,4 @@
-import { X, User, Settings, HelpCircle, LogOut, PlusCircle, Send, History, Shield, MessageCircle } from "lucide-react";
+import { X, User, Settings, HelpCircle, LogOut, PlusCircle, Send, History, Shield, MessageCircle, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useState, useEffect } from "react";
@@ -10,7 +10,9 @@ interface MobileMenuProps {
   onCreateToken: () => void;
   onSendMoney: () => void;
   onOpenProfile: () => void;
+  onTokenAdmin?: () => void;
   isLoggedIn: boolean;
+  hasOwnedTokens?: boolean;
 }
 
 export const MobileMenu = ({
@@ -20,7 +22,9 @@ export const MobileMenu = ({
   onCreateToken,
   onSendMoney,
   onOpenProfile,
-  isLoggedIn
+  onTokenAdmin,
+  isLoggedIn,
+  hasOwnedTokens = false
 }: MobileMenuProps) => {
   const [chatEnabled, setChatEnabled] = useState(() => {
     return localStorage.getItem('chat-enabled') !== 'false';
@@ -36,13 +40,14 @@ export const MobileMenu = ({
   if (!open) return null;
 
   const menuItems = [
-    { icon: User, label: "Profile", onClick: onOpenProfile, auth: true },
-    { icon: PlusCircle, label: "Create Token", onClick: onCreateToken, auth: true },
-    { icon: Send, label: "Send Money", onClick: onSendMoney, auth: true },
-    { icon: History, label: "Trade History", onClick: () => {}, auth: true },
-    { icon: Shield, label: "Security", onClick: () => {}, auth: true },
-    { icon: Settings, label: "Settings", onClick: () => {}, auth: false },
-    { icon: HelpCircle, label: "Help Center", onClick: () => {}, auth: false },
+    { icon: User, label: "Profile", onClick: onOpenProfile, auth: true, show: true },
+    { icon: PlusCircle, label: "Create Token", onClick: onCreateToken, auth: true, show: true },
+    { icon: Send, label: "Send Money", onClick: onSendMoney, auth: true, show: true },
+    { icon: Wrench, label: "Token Admin", onClick: onTokenAdmin, auth: true, show: hasOwnedTokens },
+    { icon: History, label: "Trade History", onClick: () => {}, auth: true, show: true },
+    { icon: Shield, label: "Security", onClick: () => {}, auth: true, show: true },
+    { icon: Settings, label: "Settings", onClick: () => {}, auth: false, show: true },
+    { icon: HelpCircle, label: "Help Center", onClick: () => {}, auth: false, show: true },
   ];
 
   return (
@@ -69,6 +74,7 @@ export const MobileMenu = ({
         <div className="p-2 space-y-1">
           {menuItems.map((item) => {
             if (item.auth && !isLoggedIn) return null;
+            if (!item.show) return null;
             
             const Icon = item.icon;
             return (

@@ -9,6 +9,7 @@ import { CreateTokenModal } from "@/components/trading/CreateTokenModal";
 import { SendMoneyModal } from "@/components/trading/SendMoneyModal";
 import { UserOrdersModal } from "@/components/trading/UserOrdersModal";
 import { UserProfileModal } from "@/components/trading/UserProfileModal";
+import { TokenAdminModal } from "@/components/trading/TokenAdminModal";
 import { MobileBottomNav } from "@/components/trading/MobileBottomNav";
 import { MobileTradePanel } from "@/components/trading/MobileTradePanel";
 import { MobileMenu } from "@/components/trading/MobileMenu";
@@ -25,6 +26,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { LogOut, Send, Wallet, TrendingUp, TrendingDown } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
+
 const Trade = () => {
   const [selectedToken, setSelectedToken] = useState<any>(null);
   const [balance, setBalance] = useState(0);
@@ -35,6 +37,8 @@ const Trade = () => {
   const [sendMoneyOpen, setSendMoneyOpen] = useState(false);
   const [userOrdersOpen, setUserOrdersOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [tokenAdminOpen, setTokenAdminOpen] = useState(false);
+  const [ownedTokens, setOwnedTokens] = useState<any[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   // walletOpen removed - wallet is now a tab
   const [mobileTab, setMobileTab] = useState("home");
@@ -164,6 +168,15 @@ const Trade = () => {
       });
       setHoldings(holdingsMap);
     }
+    
+    // Load user's owned tokens (tokens they created)
+    const { data: tokens } = await supabase
+      .from("tokens")
+      .select("*")
+      .eq("creator_id", uid);
+    if (tokens) {
+      setOwnedTokens(tokens);
+    }
   };
 
   // Listen for trade-completed events for INSTANT user data refresh
@@ -263,7 +276,22 @@ const Trade = () => {
       <SendMoneyModal userId={userId} open={sendMoneyOpen} setOpen={setSendMoneyOpen} />
       <UserOrdersModal open={userOrdersOpen} setOpen={setUserOrdersOpen} userId={userId} tokenId={selectedToken?.id || ""} />
       <UserProfileModal open={profileOpen} setOpen={setProfileOpen} userId={userId} balance={balance} />
-      <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} onLogout={handleLogout} onCreateToken={() => setCreateTokenOpen(true)} onSendMoney={() => setSendMoneyOpen(true)} onOpenProfile={() => setProfileOpen(true)} isLoggedIn={!!session} />
+      <TokenAdminModal 
+        open={tokenAdminOpen} 
+        onClose={() => setTokenAdminOpen(false)} 
+        token={ownedTokens.find(t => t.id === selectedToken?.id) || ownedTokens[0] || null} 
+      />
+      <MobileMenu 
+        open={menuOpen} 
+        onClose={() => setMenuOpen(false)} 
+        onLogout={handleLogout} 
+        onCreateToken={() => setCreateTokenOpen(true)} 
+        onSendMoney={() => setSendMoneyOpen(true)} 
+        onOpenProfile={() => setProfileOpen(true)} 
+        onTokenAdmin={() => setTokenAdminOpen(true)}
+        isLoggedIn={!!session} 
+        hasOwnedTokens={ownedTokens.length > 0}
+      />
 
       {/* Mobile Layout - Tab Caching */}
       <div className="flex-1 overflow-hidden pb-14">
