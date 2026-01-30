@@ -295,6 +295,24 @@ export const BankLoanSection = ({ userId, balance, onBalanceUpdate }: BankLoanSe
 
   return (
     <div className="space-y-4">
+      {/* Interest Rates Overview */}
+      <div className="grid grid-cols-3 gap-2">
+        <div className="bg-emerald-500/10 rounded-lg p-3 border border-emerald-500/20">
+          <div className="text-xs text-muted-foreground">Savings APY</div>
+          <div className="text-lg font-bold text-emerald-400">{((pool?.saving_interest_rate || 0.05) * 100).toFixed(0)}%</div>
+        </div>
+        <div className="bg-blue-500/10 rounded-lg p-3 border border-blue-500/20">
+          <div className="text-xs text-muted-foreground">Loan APR</div>
+          <div className="text-lg font-bold text-blue-400">{((pool?.loan_interest_rate || 0.12) * 100).toFixed(0)}%</div>
+        </div>
+        <div className="bg-purple-500/10 rounded-lg p-3 border border-purple-500/20">
+          <div className="text-xs text-muted-foreground">Platform Margin</div>
+          <div className="text-lg font-bold text-purple-400">
+            {(((pool?.loan_interest_rate || 0.12) - (pool?.saving_interest_rate || 0.05)) * 100).toFixed(0)}%
+          </div>
+        </div>
+      </div>
+
       {/* Eligibility Notice */}
       {!isEligible && (
         <Card className="bg-amber-500/10 border-amber-500/30">
@@ -349,22 +367,30 @@ export const BankLoanSection = ({ userId, balance, onBalanceUpdate }: BankLoanSe
           </div>
 
           {/* Loan Details Display */}
-          <div className="bg-background/50 rounded-lg p-3 space-y-1">
+          <div className="bg-background/50 rounded-lg p-3 space-y-2">
             <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground">Interest Rate</span>
-              <span className="text-blue-400 font-medium">{((pool?.loan_interest_rate || 0.12) * 100).toFixed(0)}% APR</span>
+              <span className="text-muted-foreground">Interest Rate (APR)</span>
+              <span className="text-blue-400 font-medium">{((pool?.loan_interest_rate || 0.12) * 100).toFixed(0)}%</span>
             </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground">Daily Interest</span>
-              <span className="text-blue-400">${formatNumber(loanDetails.dailyInterest)}/day</span>
+            <div className="flex justify-between text-sm border-t border-border/30 pt-2">
+              <span className="text-muted-foreground flex items-center gap-1">
+                <Percent className="w-3 h-3" />
+                Daily Interest
+              </span>
+              <span className="text-blue-400 font-bold">${formatNumber(loanDetails.dailyInterest)}/day</span>
             </div>
-            <div className="flex justify-between text-sm">
+            <div className="flex justify-between text-sm border-t border-border/30 pt-2">
+              <span className="text-muted-foreground flex items-center gap-1">
+                <Clock className="w-3 h-3" />
+                Repayment Date
+              </span>
+              <span className="text-blue-400 font-bold">
+                {new Date(Date.now() + selectedDuration * 24 * 60 * 60 * 1000).toLocaleDateString()}
+              </span>
+            </div>
+            <div className="flex justify-between text-sm border-t border-border/30 pt-2">
               <span className="text-muted-foreground">Total Repayment</span>
               <span className="text-blue-400 font-bold">${formatNumber(loanDetails.totalRepayment)}</span>
-            </div>
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Repayment Due</span>
-              <span>{selectedDuration} days</span>
             </div>
           </div>
 
@@ -424,11 +450,21 @@ export const BankLoanSection = ({ userId, balance, onBalanceUpdate }: BankLoanSe
                     </div>
                   </div>
                   
+                  {/* Daily Interest & Repayment Date */}
+                  <div className="grid grid-cols-2 gap-2 mb-2 text-xs">
+                    <div className="bg-background/30 rounded p-1.5">
+                      <span className="text-muted-foreground">Daily Interest:</span>
+                      <span className="text-blue-400 ml-1 font-medium">${formatNumber(loan.daily_interest)}</span>
+                    </div>
+                    <div className="bg-background/30 rounded p-1.5">
+                      <span className="text-muted-foreground">Due:</span>
+                      <span className={`ml-1 font-medium ${isOverdue ? "text-red-400" : "text-muted-foreground"}`}>
+                        {new Date(loan.repayment_date).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </div>
+                  
                   <div className="flex justify-between items-center text-xs mb-2">
-                    <span className="text-muted-foreground flex items-center gap-1">
-                      <Percent className="w-3 h-3" />
-                      ${formatNumber(loan.daily_interest)}/day
-                    </span>
                     <span className={isOverdue ? "text-red-400" : "text-muted-foreground"}>
                       {isOverdue ? "Overdue!" : `${daysLeft} days left`}
                     </span>
