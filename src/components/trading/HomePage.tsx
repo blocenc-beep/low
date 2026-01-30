@@ -233,50 +233,68 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     { id: "more", label: "More", icon: LayoutGrid, color: "text-muted-foreground", bgColor: "bg-muted/30" },
   ];
 
+  // Banner auto-rotation - SLOWER speed (6 seconds)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setActiveBanner((prev) => (prev + 1) % 6);
+    }, 6000);
+    return () => clearInterval(interval);
+  }, []);
+
   const banners = [
     { 
       id: "lottery",
-      title: "Win $10,000+ Jackpot!", 
-      subtitle: "Buy lottery tickets now", 
+      title: "Win Big Jackpot", 
+      subtitle: "Try your luck today", 
       badge: "LIVE",
-      gradient: "from-purple-600 via-violet-600 to-purple-700",
+      gradient: "from-violet-600/90 to-purple-700/90",
       icon: Ticket,
-      iconBg: "bg-purple-400/30",
-      accent: "text-purple-200",
-      cta: "Play Now"
+      accent: "text-violet-200/80"
     },
     { 
       id: "rain",
-      title: "Watch & Earn $8", 
-      subtitle: "Complete 10 ads to earn", 
+      title: "Watch & Earn", 
+      subtitle: "Free $8 rewards", 
       badge: "FREE",
-      gradient: "from-emerald-600 via-green-600 to-emerald-700",
+      gradient: "from-emerald-600/90 to-green-700/90",
       icon: DollarSign,
-      iconBg: "bg-emerald-400/30",
-      accent: "text-emerald-200",
-      cta: "Start Earning"
+      accent: "text-emerald-200/80"
     },
     { 
       id: "coinflip",
-      title: "50/50 Coin Flip", 
-      subtitle: "Double your money instantly", 
+      title: "Coin Flip", 
+      subtitle: "50/50 double up", 
       badge: "HOT",
-      gradient: "from-amber-600 via-orange-600 to-amber-700",
+      gradient: "from-amber-500/90 to-orange-600/90",
       icon: Coins,
-      iconBg: "bg-amber-400/30",
-      accent: "text-amber-200",
-      cta: "Flip Now"
+      accent: "text-amber-200/80"
     },
     { 
       id: "savings",
-      title: "25% APY Savings", 
-      subtitle: "Lock funds & earn daily", 
+      title: "Savings Vault", 
+      subtitle: "Earn up to 8% APY", 
       badge: "SAFE",
-      gradient: "from-cyan-600 via-teal-600 to-cyan-700",
+      gradient: "from-cyan-600/90 to-teal-700/90",
       icon: PiggyBank,
-      iconBg: "bg-cyan-400/30",
-      accent: "text-cyan-200",
-      cta: "Deposit Now"
+      accent: "text-cyan-200/80"
+    },
+    { 
+      id: "bank",
+      title: "Credit Line", 
+      subtitle: "Instant loans 75% LTV", 
+      badge: "NEW",
+      gradient: "from-blue-600/90 to-indigo-700/90",
+      icon: Building2,
+      accent: "text-blue-200/80"
+    },
+    { 
+      id: "mining",
+      title: "Cloud Mining", 
+      subtitle: "Passive crypto income", 
+      badge: "SOON",
+      gradient: "from-slate-600/90 to-zinc-700/90",
+      icon: Pickaxe,
+      accent: "text-slate-200/80"
     },
   ];
 
@@ -352,9 +370,9 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           </div>
         </div>
 
-        {/* Promotional Ads Carousel */}
-        <div className="mx-4 mt-4">
-          <div className="relative overflow-hidden rounded-2xl shadow-xl">
+        {/* Promotional Ads Carousel - Compact & Professional */}
+        <div className="mx-4 mt-3">
+          <div className="relative overflow-hidden rounded-xl">
             {banners.map((banner, index) => {
               const BannerIcon = banner.icon;
               return (
@@ -369,52 +387,47 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                       onEarnSectionNavigate("coinflip");
                     } else if (banner.id === "savings" && onBankingClick) {
                       onBankingClick("savings");
+                    } else if (banner.id === "bank" && onBankingClick) {
+                      onBankingClick("credit");
                     }
                   }}
-                  className={`${activeBanner === index ? "flex" : "hidden"} w-full bg-gradient-to-r ${banner.gradient} p-4 relative min-h-[100px] items-center justify-between text-left active:scale-[0.99] transition-transform`}
+                  className={`${activeBanner === index ? "flex" : "hidden"} w-full bg-gradient-to-r ${banner.gradient} px-4 py-3 items-center gap-3 text-left transition-all duration-500`}
                 >
-                  {/* Background Pattern */}
-                  <div className="absolute inset-0 opacity-10">
-                    <div className="absolute top-0 right-0 w-40 h-40 bg-white rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-                    <div className="absolute bottom-0 left-0 w-32 h-32 bg-white rounded-full blur-3xl translate-y-1/2 -translate-x-1/2" />
+                  {/* Icon - Left side, smaller */}
+                  <div className="w-10 h-10 bg-white/15 rounded-xl flex items-center justify-center flex-shrink-0">
+                    <BannerIcon className="w-5 h-5 text-white" />
                   </div>
                   
-                  {/* Content */}
-                  <div className="relative z-10 flex-1">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <span className={`px-2 py-0.5 text-[9px] font-bold bg-white/20 backdrop-blur-sm rounded-full text-white uppercase tracking-wider`}>
+                  {/* Content - Compact */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-semibold text-white truncate">{banner.title}</h3>
+                      <span className="px-1.5 py-0.5 text-[8px] font-bold bg-white/20 rounded text-white/90 uppercase flex-shrink-0">
                         {banner.badge}
                       </span>
                     </div>
-                    <h3 className="text-lg font-bold text-white drop-shadow-md leading-tight">{banner.title}</h3>
-                    <p className={`text-xs ${banner.accent} mt-0.5`}>{banner.subtitle}</p>
-                    <div className="mt-2.5">
-                      <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-white/20 backdrop-blur-sm rounded-full text-white text-[11px] font-semibold hover:bg-white/30 transition-colors">
-                        {banner.cta}
-                        <Zap className="w-3 h-3" />
-                      </span>
-                    </div>
+                    <p className={`text-[11px] ${banner.accent} truncate`}>{banner.subtitle}</p>
                   </div>
                   
-                  {/* Icon */}
-                  <div className={`relative z-10 w-16 h-16 ${banner.iconBg} rounded-2xl flex items-center justify-center backdrop-blur-sm mr-2`}>
-                    <BannerIcon className="w-8 h-8 text-white drop-shadow-lg" />
+                  {/* Arrow indicator */}
+                  <div className="w-6 h-6 bg-white/10 rounded-full flex items-center justify-center flex-shrink-0">
+                    <Zap className="w-3 h-3 text-white/80" />
                   </div>
                 </button>
               );
             })}
           </div>
           
-          {/* Dots */}
-          <div className="flex justify-center gap-2 mt-3">
+          {/* Dots - Smaller */}
+          <div className="flex justify-center gap-1.5 mt-2">
             {banners.map((banner, index) => (
               <button
                 key={banner.id}
                 onClick={() => setActiveBanner(index)}
-                className={`h-2 rounded-full transition-all duration-300 ${
+                className={`h-1.5 rounded-full transition-all duration-300 ${
                   activeBanner === index 
-                    ? "bg-primary w-6 shadow-md shadow-primary/50" 
-                    : "bg-muted-foreground/30 w-2 hover:bg-muted-foreground/50"
+                    ? "bg-primary w-4" 
+                    : "bg-muted-foreground/20 w-1.5 hover:bg-muted-foreground/40"
                 }`}
               />
             ))}
