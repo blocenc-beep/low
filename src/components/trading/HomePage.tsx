@@ -11,7 +11,6 @@ import {
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { SavingsSection } from "./SavingsSection";
 
 interface HomePageProps {
   onSelectToken: (token: any) => void;
@@ -20,13 +19,9 @@ interface HomePageProps {
   onRewardsClick?: () => void;
   onEarnSectionNavigate?: (section: string) => void;
   onWalletClick?: () => void;
-  onBankClick?: () => void;
-  onSavingsClick?: () => void;
-  userId?: string;
-  balance?: number;
 }
 
-export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick, onBankClick, onSavingsClick, userId, balance = 0 }: HomePageProps) => {
+export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick }: HomePageProps) => {
   const [tokens, setTokens] = useState<any[]>([]);
   const [priceChanges, setPriceChanges] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -37,7 +32,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [totalProfit, setTotalProfit] = useState(0);
   const [activeBanner, setActiveBanner] = useState(0);
   const [showMoreSheet, setShowMoreSheet] = useState(false);
-  const [showSavingsSheet, setShowSavingsSheet] = useState(false);
 
   // More features list - Coming Soon items
   const moreFeatures = [
@@ -180,7 +174,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   };
 
   const features1 = [
-    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-emerald-400", bgColor: "bg-emerald-400/20" },
+    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
     { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-emerald-400/20" },
     { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-amber-400/20" },
     { id: "bank", label: "Bank", icon: Building2, color: "text-amber-500", bgColor: "bg-amber-500/20" },
@@ -303,10 +297,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <button
                 key={feature.id}
                 onClick={() => {
-                  if (feature.id === "savings" && onSavingsClick) {
-                    onSavingsClick();
-                  } else if (feature.id === "bank" && onBankClick) {
-                    onBankClick();
+                  if (feature.id === "savings" && onWalletClick) {
+                    onWalletClick();
+                  } else if (feature.id === "bank" && onWalletClick) {
+                    onWalletClick();
                   } else if (feature.id === "rain" && onEarnSectionNavigate) {
                     onEarnSectionNavigate("rain");
                   } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
@@ -552,25 +546,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <span className="text-xs text-primary font-medium">More features coming soon!</span>
             </div>
           </div>
-        </ScrollArea>
-      </SheetContent>
-    </Sheet>
-
-    {/* Savings Sheet */}
-    <Sheet open={showSavingsSheet} onOpenChange={setShowSavingsSheet}>
-      <SheetContent side="bottom" className="h-[85vh] rounded-t-3xl p-0">
-        <SheetHeader className="px-4 pt-4 pb-2">
-          <SheetTitle className="flex items-center gap-2">
-            <PiggyBank className="w-5 h-5 text-emerald-400" />
-            Savings
-          </SheetTitle>
-        </SheetHeader>
-        <ScrollArea className="h-[calc(85vh-60px)] px-4">
-          <SavingsSection 
-            userId={userId || null} 
-            balance={balance}
-            onBalanceUpdate={() => {}}
-          />
         </ScrollArea>
       </SheetContent>
     </Sheet>
