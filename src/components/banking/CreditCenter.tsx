@@ -28,7 +28,6 @@ interface CreditCenterProps {
   setSelectedDuration: (days: number) => void;
   onBorrow: () => void;
   onRepayFull: (loanId: string) => void;
-  onRepayPartial: (loanId: string, amount: number) => void;
   isLoading: boolean;
   loanAPR: number;
 }

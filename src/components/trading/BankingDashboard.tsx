@@ -19,10 +19,45 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
   const [loanAmount, setLoanAmount] = useState("");
   const [collateralAmount, setCollateralAmount] = useState(0);
   const [selectedDuration, setSelectedDuration] = useState(30);
-  const [userSavings, setUserSavings] = useState<any[]>([]);
-  const [userLoans, setUserLoans] = useState<any[]>([]);
+  // Type-safe interfaces for savings and loans
+  interface SavingsDeposit {
+    id: string;
+    amount: number;
+    duration_days: number;
+    interest_rate: number;
+    expected_profit: number;
+    end_date: string;
+    start_date: string;
+    status: string;
+  }
+
+  interface ActiveLoan {
+    id: string;
+    amount: number;
+    collateral_amount: number;
+    duration_days: number;
+    interest_rate: number;
+    total_repayment: number;
+    repayment_date: string;
+    created_at: string;
+    amount_repaid?: number;
+    status: string;
+  }
+
+  interface PoolStats {
+    id: string;
+    total_deposits: number;
+    total_loans: number;
+    saving_interest_rate: number;
+    loan_interest_rate: number;
+    min_pool_threshold: number;
+    updated_at: string;
+  }
+
+  const [userSavings, setUserSavings] = useState<SavingsDeposit[]>([]);
+  const [userLoans, setUserLoans] = useState<ActiveLoan[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [poolStats, setPoolStats] = useState<any>(null);
+  const [poolStats, setPoolStats] = useState<PoolStats | null>(null);
 
   const LTV_RATIO = 0.75;
   const BASE_SAVINGS_APY = 5;
@@ -465,7 +500,6 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
               setSelectedDuration={setSelectedDuration}
               onBorrow={handleBorrow}
               onRepayFull={handleRepayFull}
-              onRepayPartial={handleRepayPartial}
               isLoading={isLoading}
               loanAPR={LOAN_APR}
             />
