@@ -604,13 +604,10 @@ export const MobileTradePanel = ({
             </div>
 
             {/* TP & SL Side by Side */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2">
               {/* Take Profit */}
-              <div className="bg-success/10 border border-success/30 rounded-lg p-2.5">
-                <div className="flex items-center gap-1.5 mb-2">
-                  <div className="w-2 h-2 rounded-full bg-success"></div>
-                  <span className="text-xs font-medium text-success">Take Profit</span>
-                </div>
+              <div className="bg-secondary/30 rounded-lg p-2">
+                <div className="text-sm font-medium text-success mb-1.5 px-1">Take Profit</div>
                 <Input 
                   type="text" 
                   inputMode="decimal"
@@ -622,7 +619,7 @@ export const MobileTradePanel = ({
                   onFocus={() => setActiveTPSLInput('tp')}
                   onClick={() => setActiveTPSLInput('tp')}
                   placeholder="0.00"
-                  className={`w-full h-10 text-center font-mono text-base bg-background/80 border-success/30 rounded-lg text-success ${activeTPSLInput === 'tp' ? 'ring-2 ring-success border-success' : ''}`}
+                  className={`w-full h-12 text-center font-mono text-lg bg-secondary/50 border-0 rounded-lg text-success ${activeTPSLInput === 'tp' ? 'ring-2 ring-success' : ''}`}
                 />
                 <div className="flex gap-1 mt-2">
                   {[2, 5, 10].map(pct => (
@@ -642,11 +639,8 @@ export const MobileTradePanel = ({
               </div>
 
               {/* Stop Loss */}
-              <div className="bg-danger/10 border border-danger/30 rounded-lg p-2.5">
-                <div className="flex items-center gap-1.5 mb-2">
-                  <div className="w-2 h-2 rounded-full bg-danger"></div>
-                  <span className="text-xs font-medium text-danger">Stop Loss</span>
-                </div>
+              <div className="bg-secondary/30 rounded-lg p-2">
+                <div className="text-sm font-medium text-danger mb-1.5 px-1">Stop Loss</div>
                 <Input 
                   type="text" 
                   inputMode="decimal"
@@ -658,7 +652,7 @@ export const MobileTradePanel = ({
                   onFocus={() => setActiveTPSLInput('sl')}
                   onClick={() => setActiveTPSLInput('sl')}
                   placeholder="0.00"
-                  className={`w-full h-10 text-center font-mono text-base bg-background/80 border-danger/30 rounded-lg text-danger ${activeTPSLInput === 'sl' ? 'ring-2 ring-danger border-danger' : ''}`}
+                  className={`w-full h-12 text-center font-mono text-lg bg-secondary/50 border-0 rounded-lg text-danger ${activeTPSLInput === 'sl' ? 'ring-2 ring-danger' : ''}`}
                 />
                 <div className="flex gap-1 mt-2">
                   {[2, 5, 10].map(pct => (
