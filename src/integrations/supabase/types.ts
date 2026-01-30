@@ -14,6 +14,33 @@ export type Database = {
   }
   public: {
     Tables: {
+      ad_watch_progress: {
+        Row: {
+          ads_watched: number
+          created_at: string | null
+          cycle_cooldown_until: string | null
+          id: string
+          last_watch_at: string | null
+          user_id: string
+        }
+        Insert: {
+          ads_watched?: number
+          created_at?: string | null
+          cycle_cooldown_until?: string | null
+          id?: string
+          last_watch_at?: string | null
+          user_id: string
+        }
+        Update: {
+          ads_watched?: number
+          created_at?: string | null
+          cycle_cooldown_until?: string | null
+          id?: string
+          last_watch_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       admin_settings: {
         Row: {
           description: string | null
