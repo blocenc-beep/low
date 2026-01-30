@@ -7,6 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
 import { debounce } from "@/lib/debounce";
+import { PrecisionTimer } from "./PrecisionTimer";
+import { useAdWatchProgress } from "@/hooks/useAdWatchProgress";
 interface LotteryRound {
   id: string;
   round_number: number;
@@ -181,10 +183,9 @@ const GamePhaseTimer = memo(({
 });
 GamePhaseTimer.displayName = 'GamePhaseTimer';
 const EarnPageComponent = () => {
-  const [watchingAd, setWatchingAd] = useState(false);
-  const [adCooldown, setAdCooldown] = useState(false);
-  const [adsWatched, setAdsWatched] = useState(0);
-  const [cooldownTime, setCooldownTime] = useState(0);
+  // Ad Watch Progress - DB-backed
+  const [adTimerTarget, setAdTimerTarget] = useState<number | null>(null); // For 15-sec ad timer
+  const [isWatchingAd, setIsWatchingAd] = useState(false);
   const [currentRound, setCurrentRound] = useState<LotteryRound | null>(null);
   const [userTickets, setUserTickets] = useState(0);
   const [totalTickets, setTotalTickets] = useState(0);
@@ -349,21 +350,34 @@ const EarnPageComponent = () => {
     }
   }, []);
 
+  // Get userId from auth session
   useEffect(() => {
-    loadLotteryData();
-    loadPredictionData();
     supabase.auth.getSession().then(({
       data: {
         session
       }
     }) => {
       setUserId(session?.user?.id || null);
-      if (session?.user?.id) {
-        checkUnclaimedPrize(session.user.id);
-        loadUnclaimedRewards(session.user.id);
-        loadUserBalance(session.user.id);
-      }
     });
+  }, []);
+  
+  // Ad Watch Progress hook - uses userId
+  const { 
+    adsWatched, 
+    cooldownUntil, 
+    isLoading: adProgressLoading, 
+    incrementAdWatch, 
+    clearCooldown 
+  } = useAdWatchProgress(userId);
+
+  useEffect(() => {
+    loadLotteryData();
+    loadPredictionData();
+    if (userId) {
+      checkUnclaimedPrize(userId);
+      loadUnclaimedRewards(userId);
+      loadUserBalance(userId);
+    }
     
     // Debounced data loaders to batch multiple realtime events
     const debouncedLotteryLoad = debounce(loadLotteryData, 300);
@@ -987,56 +1001,38 @@ const EarnPageComponent = () => {
       toast.error("Please login to earn rewards");
       return;
     }
-    if (adCooldown) {
-      toast.error("Please wait before watching another ad");
+    
+    // Check if in cooldown
+    if (cooldownUntil && cooldownUntil > Date.now()) {
+      toast.error("Please wait for cooldown to finish");
       return;
     }
-    setWatchingAd(true);
     
-    // Simulate watching ad (will be replaced with real ad code)
-    setTimeout(async () => {
-      try {
-        const newAdsWatched = adsWatched + 1;
-        setAdsWatched(newAdsWatched);
-        
-        if (newAdsWatched >= 10) {
-          // All 10 ads watched - give $8 reward
-          const {
-            data: profile
-          } = await supabase.from("profiles").select("balance").eq("id", session.user.id).single();
-          if (profile) {
-            const newBalance = parseFloat(String(profile.balance || 0)) + 8;
-            await supabase.from("profiles").update({
-              balance: newBalance
-            }).eq("id", session.user.id);
-            toast.success("🎉 You earned $8! All 10 ads completed!");
-            setAdsWatched(0); // Reset for next cycle
-          }
+    // Start 15-second ad timer
+    setIsWatchingAd(true);
+    setAdTimerTarget(Date.now() + 15000); // 15 seconds
+  };
+  
+  // Handle ad timer complete
+  const handleAdComplete = async () => {
+    setIsWatchingAd(false);
+    setAdTimerTarget(null);
+    
+    try {
+      const result = await incrementAdWatch();
+      
+      if (result.success) {
+        if (result.reward) {
+          toast.success(`🎉 You earned $${result.reward}! All 10 ads completed!`);
         } else {
-          toast.success(`✓ Ad ${newAdsWatched}/10 completed!`);
+          toast.success(`✓ Ad ${result.newCount}/10 completed!`);
         }
-        
-        // Cooldown between ads
-        setAdCooldown(true);
-        setCooldownTime(15);
-        
-        const interval = setInterval(() => {
-          setCooldownTime(prev => {
-            if (prev <= 1) {
-              clearInterval(interval);
-              setAdCooldown(false);
-              return 0;
-            }
-            return prev - 1;
-          });
-        }, 1000);
-        
-      } catch (error) {
-        toast.error("Failed to add reward");
-      } finally {
-        setWatchingAd(false);
+      } else {
+        toast.error("Failed to record ad completion");
       }
-    }, 2000);
+    } catch (error) {
+      toast.error("Failed to add reward");
+    }
   };
   const winChance = totalTickets > 0 && userTickets > 0 ? (userTickets / totalTickets * 100).toFixed(1) : "0";
   const ticketPrice = currentRound?.ticket_price || 2;
@@ -1815,21 +1811,63 @@ const EarnPageComponent = () => {
           </div>
 
           
-          {/* Watch Ad Button */}
-          <Button 
-            onClick={handleWatchAd} 
-            disabled={watchingAd || adCooldown} 
-            className="w-full font-bold h-14 text-base relative overflow-hidden group rounded-xl"
-            style={{
-              background: watchingAd || adCooldown 
-                ? "rgba(16,185,129,0.2)" 
-                : "linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)",
-              boxShadow: watchingAd || adCooldown ? "none" : "0 6px 30px rgba(16,185,129,0.4)",
-              border: "1px solid rgba(16,185,129,0.3)",
-            }}
-          >
-            {/* Button Shine Effect */}
-            {!watchingAd && !adCooldown && (
+          {/* Watch Ad Button - with Precision Timers */}
+          {isWatchingAd && adTimerTarget ? (
+            // Watching ad - 15 second countdown (SS:MMM format)
+            <Button 
+              disabled
+              className="w-full font-bold h-14 text-base relative overflow-hidden group rounded-xl"
+              style={{
+                background: "rgba(16,185,129,0.2)",
+                border: "1px solid rgba(16,185,129,0.3)",
+              }}
+            >
+              <span className="relative z-10 flex items-center justify-center gap-3">
+                <div className="relative">
+                  <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
+                </div>
+                <span className="text-emerald-400">
+                  <PrecisionTimer 
+                    targetTime={adTimerTarget} 
+                    format="ad" 
+                    onComplete={handleAdComplete} 
+                  />
+                </span>
+              </span>
+            </Button>
+          ) : cooldownUntil && cooldownUntil > Date.now() ? (
+            // Cycle cooldown - 15 minute countdown (MM:SS:MMM format)
+            <Button 
+              disabled
+              className="w-full font-bold h-14 text-base relative overflow-hidden group rounded-xl"
+              style={{
+                background: "rgba(16,185,129,0.2)",
+                border: "1px solid rgba(16,185,129,0.3)",
+              }}
+            >
+              <span className="relative z-10 flex items-center justify-center gap-3 text-amber-400">
+                <Clock className="w-5 h-5" />
+                <span>COOLDOWN </span>
+                <PrecisionTimer 
+                  targetTime={cooldownUntil} 
+                  format="cooldown" 
+                  onComplete={clearCooldown} 
+                />
+              </span>
+            </Button>
+          ) : (
+            // Ready to watch
+            <Button 
+              onClick={handleWatchAd} 
+              disabled={adProgressLoading} 
+              className="w-full font-bold h-14 text-base relative overflow-hidden group rounded-xl"
+              style={{
+                background: "linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)",
+                boxShadow: "0 6px 30px rgba(16,185,129,0.4)",
+                border: "1px solid rgba(16,185,129,0.3)",
+              }}
+            >
+              {/* Button Shine Effect */}
               <div 
                 className="absolute inset-0"
                 style={{
@@ -1837,44 +1875,23 @@ const EarnPageComponent = () => {
                   animation: "button-shine 3s ease-in-out infinite",
                 }}
               />
-            )}
-            <span className="relative z-10 flex items-center justify-center gap-3">
-              {watchingAd ? (
-                <>
-                  <div className="relative">
-                    <Loader2 className="w-6 h-6 animate-spin" />
-                  </div>
-                  <span>Watching Ad...</span>
-                </>
-              ) : adCooldown ? (
-                <>
-                  <div 
-                    className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg"
-                    style={{ background: "rgba(0,0,0,0.3)" }}
-                  >
-                    {cooldownTime}
-                  </div>
-                  <span>Next ad in {cooldownTime}s</span>
-                </>
-              ) : (
-                <>
-                  <div 
-                    className="w-10 h-10 rounded-full flex items-center justify-center"
-                    style={{ 
-                      background: "rgba(255,255,255,0.15)",
-                      boxShadow: "0 0 15px rgba(255,255,255,0.1)",
-                    }}
-                  >
-                    <Play className="w-5 h-5 ml-0.5" fill="white" />
-                  </div>
-                  <span>WATCH AD ({adsWatched + 1}/10)</span>
-                </>
-              )}
-            </span>
-          </Button>
+              <span className="relative z-10 flex items-center justify-center gap-3">
+                <div 
+                  className="w-10 h-10 rounded-full flex items-center justify-center"
+                  style={{ 
+                    background: "rgba(255,255,255,0.15)",
+                    boxShadow: "0 0 15px rgba(255,255,255,0.1)",
+                  }}
+                >
+                  <Play className="w-5 h-5 ml-0.5" fill="white" />
+                </div>
+                <span>WATCH AD ({adsWatched + 1}/10)</span>
+              </span>
+            </Button>
+          )}
           
           {/* Completion hint */}
-          {adsWatched > 0 && adsWatched < 10 && (
+          {adsWatched > 0 && adsWatched < 10 && !isWatchingAd && !cooldownUntil && (
             <p className="text-center text-xs text-emerald-400/60 mt-3">
               {10 - adsWatched} more ads to earn ${(8 - adsWatched * 0.8).toFixed(2)}
             </p>
