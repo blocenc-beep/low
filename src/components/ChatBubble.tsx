@@ -157,6 +157,8 @@ export const ChatBubble = memo(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const MESSAGE_COST = 0.1; // $0.10 per message
+
   const handleSendMessage = async () => {
     if (!userId) {
       toast.error("Please login to chat");
@@ -166,8 +168,8 @@ export const ChatBubble = memo(() => {
       toast.error("Please enter a message");
       return;
     }
-    if (userBalance < 1) {
-      toast.error("Insufficient balance. Need $1 to send a message.");
+    if (userBalance < MESSAGE_COST) {
+      toast.error(`Insufficient balance. Need $${MESSAGE_COST} to send a message.`);
       return;
     }
 
@@ -189,8 +191,8 @@ export const ChatBubble = memo(() => {
     setTimeout(scrollToBottom, 50);
     
     try {
-      // Deduct $1 fee
-      const newBalance = userBalance - 1;
+      // Deduct $0.1 fee
+      const newBalance = userBalance - MESSAGE_COST;
       await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
       setUserBalance(newBalance);
 
@@ -211,7 +213,7 @@ export const ChatBubble = memo(() => {
         ));
       }
 
-      toast.success("Message sent! (-$1)");
+      toast.success(`Sent! (-$${MESSAGE_COST})`);
     } catch (error) {
       // Remove optimistic message on error
       setMessages(prev => prev.filter(msg => msg.id !== optimisticMessage.id));
@@ -234,8 +236,9 @@ export const ChatBubble = memo(() => {
       toast.error("Enter recipient ID or email");
       return;
     }
-    if (userBalance < amount + 1) {
-      toast.error(`Insufficient balance. Need $${amount + 1} (gift + $1 fee)`);
+    const GIFT_FEE = 0.1;
+    if (userBalance < amount + GIFT_FEE) {
+      toast.error(`Insufficient balance. Need $${amount + GIFT_FEE} (gift + $0.1 fee)`);
       return;
     }
 
@@ -261,8 +264,9 @@ export const ChatBubble = memo(() => {
         return;
       }
 
-      // Deduct from sender ($1 fee + gift amount)
-      const newSenderBalance = userBalance - amount - 1;
+      // Deduct from sender ($0.1 fee + gift amount)
+      const GIFT_FEE = 0.1;
+      const newSenderBalance = userBalance - amount - GIFT_FEE;
       await supabase.from('profiles').update({ balance: newSenderBalance }).eq('id', userId);
       setUserBalance(newSenderBalance);
 
@@ -484,53 +488,49 @@ export const ChatBubble = memo(() => {
 
   const chatContent = (
     <div 
-      className={`flex flex-col ${themeStyles.bg} ${themeStyles.text} ${isFullscreen ? 'h-full' : 'h-[400px]'}`}
+      className={`flex flex-col ${themeStyles.bg} ${themeStyles.text} ${isFullscreen ? 'h-full' : 'h-[350px]'}`}
       style={chatTheme === 'transparent' ? { backgroundColor: themeStyles.customBg } : undefined}
     >
-      {/* Header - Premium Glass Effect */}
+      {/* Header - Compact */}
       <div 
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
-        className={`flex items-center justify-between px-3 py-3 border-b ${themeStyles.border} ${themeStyles.header} cursor-grab active:cursor-grabbing select-none backdrop-blur-sm`}
+        className={`flex items-center justify-between px-2 py-1.5 border-b ${themeStyles.border} cursor-grab active:cursor-grabbing select-none`}
       >
         <button 
           onClick={(e) => { e.stopPropagation(); handleThemeClick(); }}
-          className="flex items-center gap-2 group"
+          className="flex items-center gap-1.5"
           title="Click to change theme"
         >
-          {/* Icon with $1 badge */}
           <div className="relative">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/20 flex items-center justify-center shadow-inner group-hover:from-primary/30 group-hover:to-primary/15 transition-all">
-              <MessageCircle className="w-5 h-5 text-primary" />
+            <div className="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center">
+              <MessageCircle className="w-4 h-4 text-primary" />
             </div>
-            {/* $1 Badge */}
-            <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-md text-[8px] font-bold text-white shadow-lg shadow-emerald-500/30 border border-emerald-400/30">
-              $1
+            <span className="absolute -bottom-0.5 -right-0.5 px-1 py-0.5 bg-emerald-500 rounded text-[7px] font-bold text-white">
+              $0.1
             </span>
           </div>
-          
-          {/* Theme indicator dot */}
           {chatTheme !== 'default' && (
-            <div className={`w-2 h-2 rounded-full ${chatTheme === 'dark' ? 'bg-violet-400' : 'bg-amber-400'}`} />
+            <div className={`w-1.5 h-1.5 rounded-full ${chatTheme === 'dark' ? 'bg-violet-400' : 'bg-amber-400'}`} />
           )}
         </button>
-        <div className="flex items-center gap-1.5">
-          <div className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-primary/15 to-primary/5 border border-primary/20">
-            <span className="text-[11px] font-bold text-primary tabular-nums">${formatNumber(userBalance, 2)}</span>
+        <div className="flex items-center gap-1">
+          <div className="px-1.5 py-0.5 rounded-md bg-primary/10">
+            <span className="text-[10px] font-bold text-primary tabular-nums">${formatNumber(userBalance, 2)}</span>
           </div>
           <button 
             onClick={(e) => { e.stopPropagation(); setIsFullscreen(!isFullscreen); }} 
-            className="w-8 h-8 flex items-center justify-center rounded-xl bg-muted/30 hover:bg-muted/60 active:scale-95 transition-all border border-border/30" 
+            className="w-6 h-6 flex items-center justify-center rounded-md bg-muted/30 hover:bg-muted/50" 
             aria-label="Toggle fullscreen"
           >
-            {isFullscreen ? <Minimize2 className="w-4 h-4 text-muted-foreground" /> : <Maximize2 className="w-4 h-4 text-muted-foreground" />}
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-muted-foreground" /> : <Maximize2 className="w-3.5 h-3.5 text-muted-foreground" />}
           </button>
           <button 
             onClick={(e) => { e.stopPropagation(); setIsOpen(false); }} 
-            className="w-8 h-8 flex items-center justify-center rounded-xl bg-muted/30 hover:bg-destructive/20 hover:text-destructive active:scale-95 transition-all border border-border/30" 
+            className="w-6 h-6 flex items-center justify-center rounded-md bg-muted/30 hover:bg-destructive/20 hover:text-destructive" 
             aria-label="Close chat"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
@@ -553,41 +553,36 @@ export const ChatBubble = memo(() => {
         </div>
       )}
 
-      {/* Messages - Enhanced styling */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-3">
+      {/* Messages - Simple */}
+      <div className="flex-1 overflow-y-auto p-2 space-y-2">
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center py-8">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex items-center justify-center mb-4 shadow-inner">
-              <MessageCircle className="w-7 h-7 text-primary/50" />
-            </div>
-            <p className="text-sm font-semibold text-foreground/80">No messages yet</p>
-            <p className="text-xs text-muted-foreground mt-1">Be the first to say hello!</p>
+          <div className="h-full flex flex-col items-center justify-center text-center py-6">
+            <MessageCircle className="w-8 h-8 text-primary/30 mb-2" />
+            <p className="text-xs text-muted-foreground">No messages yet</p>
           </div>
         ) : (
           messages.map((msg) => (
             <div
               key={msg.id}
-              className={`flex flex-col ${msg.sender_id === userId ? 'items-end' : 'items-start'} animate-in fade-in slide-in-from-bottom-1 duration-200`}
+              className={`flex flex-col ${msg.sender_id === userId ? 'items-end' : 'items-start'}`}
             >
-              <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 shadow-sm ${
+              <div className={`max-w-[85%] rounded-xl px-3 py-2 ${
                 msg.sender_id === userId 
-                  ? 'bg-gradient-to-br from-primary to-primary/90 text-primary-foreground rounded-br-md shadow-primary/20' 
+                  ? 'bg-primary text-primary-foreground' 
                   : msg.gift_amount > 0 
-                    ? 'bg-gradient-to-br from-amber-500/15 to-amber-600/5 border border-amber-500/25 rounded-bl-md' 
-                    : 'bg-gradient-to-br from-muted/80 to-muted/40 border border-border/30 rounded-bl-md'
+                    ? 'bg-amber-500/15 border border-amber-500/25' 
+                    : 'bg-muted/60'
               }`}>
                 {msg.gift_amount > 0 && (
-                  <div className="flex items-center gap-1.5 text-amber-400 text-[10px] font-semibold mb-1">
-                    <Gift className="w-3 h-3" />
-                    ${formatNumber(msg.gift_amount, 2)} Gift
+                  <div className="flex items-center gap-1 text-amber-400 text-[9px] font-semibold mb-0.5">
+                    <Gift className="w-2.5 h-2.5" />
+                    ${formatNumber(msg.gift_amount, 2)}
                   </div>
                 )}
-                <p className="text-[13px] break-words leading-relaxed">{msg.message}</p>
+                <p className="text-[12px] break-words">{msg.message}</p>
               </div>
-              <span className="text-[9px] text-muted-foreground/60 mt-1.5 px-1 flex items-center gap-1">
-                <span className="font-medium">{msg.sender_id.slice(0, 6)}</span>
-                <span>•</span>
-                {formatTime(msg.created_at)}
+              <span className="text-[8px] text-muted-foreground/50 mt-1 px-1">
+                {msg.sender_id.slice(0, 6)}•{formatTime(msg.created_at)}
               </span>
             </div>
           ))
@@ -595,72 +590,60 @@ export const ChatBubble = memo(() => {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Gift Form */}
+      {/* Gift Form - Simple */}
       {showGiftForm && (
-        <div className="p-3 border-t border-border/30 bg-amber-500/5">
-          <div className="flex items-center gap-2 mb-3">
-            <div className="w-6 h-6 rounded-lg bg-amber-500/20 flex items-center justify-center">
-              <Gift className="w-3 h-3 text-amber-400" />
-            </div>
-            <span className="text-xs font-semibold">Send Gift</span>
-          </div>
-          <div className="flex gap-2 mb-2">
+        <div className="p-2 border-t border-border/20 bg-amber-500/5">
+          <div className="flex gap-1.5 mb-1.5">
             <Input
-              placeholder="User ID or email"
+              placeholder="User ID"
               value={giftRecipient}
               onChange={(e) => setGiftRecipient(e.target.value)}
-              className="flex-1 h-9 text-xs bg-muted/30 border-border/50 rounded-lg"
+              className="flex-1 h-7 text-[11px] bg-muted/30 rounded-md"
             />
             <Input
               type="number"
               placeholder="$"
               value={giftAmount}
               onChange={(e) => setGiftAmount(e.target.value)}
-              className="w-20 h-9 text-xs bg-muted/30 border-border/50 rounded-lg tabular-nums"
+              className="w-16 h-7 text-[11px] bg-muted/30 rounded-md"
             />
           </div>
-          <div className="flex gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setShowGiftForm(false)} className="flex-1 h-8 text-xs">
+          <div className="flex gap-1.5">
+            <Button size="sm" variant="ghost" onClick={() => setShowGiftForm(false)} className="flex-1 h-6 text-[10px]">
               Cancel
             </Button>
-            <Button size="sm" onClick={handleSendGift} disabled={sending} className="flex-1 h-8 text-xs bg-amber-500 hover:bg-amber-600 text-white">
-              {sending ? "Sending..." : "Send Gift"}
+            <Button size="sm" onClick={handleSendGift} disabled={sending} className="flex-1 h-6 text-[10px] bg-amber-500 hover:bg-amber-600 text-white">
+              Send
             </Button>
           </div>
         </div>
       )}
 
-      {/* Input - Enhanced design */}
-      <div className="p-3 border-t border-border/30 bg-gradient-to-t from-card/50 to-transparent">
-        <div className="flex items-center gap-2">
+      {/* Input - Simple */}
+      <div className="p-2 border-t border-border/20">
+        <div className="flex items-center gap-1.5">
           <button
             onClick={() => setShowGiftForm(!showGiftForm)}
             aria-label="Toggle gift form"
-            className={`p-2.5 rounded-xl transition-all border ${
-              showGiftForm 
-                ? 'bg-gradient-to-br from-amber-500/20 to-amber-600/10 text-amber-400 border-amber-500/30 shadow-inner' 
-                : 'bg-muted/30 hover:bg-muted/50 text-muted-foreground border-border/30'
-            }`}
+            className={`p-1.5 rounded-md ${showGiftForm ? 'bg-amber-500/20 text-amber-400' : 'bg-muted/30 text-muted-foreground'}`}
           >
-            <Gift className="w-4 h-4" />
+            <Gift className="w-3.5 h-3.5" />
           </button>
-          <div className="flex-1 relative">
-            <Input
-              placeholder="Type a message..."
-              value={newMessage}
-              onChange={(e) => setNewMessage(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
-              className="h-10 text-sm bg-muted/20 border-border/40 rounded-xl focus:ring-2 focus:ring-primary/30 focus:border-primary/50 pr-12 transition-all"
-            />
-          </div>
+          <Input
+            placeholder="Type a message..."
+            value={newMessage}
+            onChange={(e) => setNewMessage(e.target.value)}
+            onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
+            className="flex-1 h-8 text-xs bg-muted/20 rounded-lg"
+          />
           <Button 
             onClick={handleSendMessage} 
             disabled={sending || !newMessage.trim()} 
             size="icon" 
-            className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary to-primary/90 hover:from-primary/90 hover:to-primary shadow-lg shadow-primary/25 disabled:opacity-40 disabled:shadow-none transition-all" 
+            className="h-8 w-8 rounded-lg bg-primary" 
             aria-label="Send message"
           >
-            <Send className="w-4 h-4" />
+            <Send className="w-3.5 h-3.5" />
           </Button>
         </div>
       </div>
@@ -677,9 +660,9 @@ export const ChatBubble = memo(() => {
     );
   }
 
-  // Calculate safe position for chat window (288px width, 400px height)
+  // Calculate safe position for chat window (w-72 = 288px width, 350px height)
   const CHAT_WIDTH = 288;
-  const CHAT_HEIGHT = 400;
+  const CHAT_HEIGHT = 350;
   const MARGIN = 8;
   
   const safeLeft = Math.min(position.left, window.innerWidth - CHAT_WIDTH - MARGIN);
@@ -691,7 +674,7 @@ export const ChatBubble = memo(() => {
         left: `${Math.max(MARGIN, safeLeft)}px`, 
         bottom: `${Math.max(MARGIN, safeBottom)}px` 
       }}
-      className={`fixed z-50 w-80 rounded-2xl overflow-hidden shadow-2xl shadow-black/30 border ${themeStyles.border} animate-in fade-in slide-in-from-bottom-3 duration-300`}
+      className={`fixed z-50 w-72 rounded-xl overflow-hidden shadow-lg border ${themeStyles.border}`}
     >
       {chatContent}
     </div>
