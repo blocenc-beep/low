@@ -1,4 +1,4 @@
-import { DollarSign, TrendingUp, Calendar, Sparkles } from "lucide-react";
+import { DollarSign } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/formatNumber";
@@ -15,9 +15,9 @@ interface GrowthCalculatorProps {
 }
 
 const durations = [
-  { days: 7, bonus: 0, label: "৭ দিন", labelEn: "7d" },
-  { days: 30, bonus: 0.5, label: "৩০ দিন", labelEn: "30d" },
-  { days: 90, bonus: 1, label: "৯০ দিন", labelEn: "90d" },
+  { days: 7, bonus: 0, label: "7d" },
+  { days: 30, bonus: 0.5, label: "30d" },
+  { days: 90, bonus: 1, label: "90d" },
 ];
 
 export const GrowthCalculator = ({
@@ -39,86 +39,70 @@ export const GrowthCalculator = ({
   maturityDate.setDate(maturityDate.getDate() + selectedDuration);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Amount Input */}
       <div className="space-y-2">
-        <label className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-          <DollarSign className="w-4 h-4" />
-          কত জমা করবেন?
+        <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+          <DollarSign className="w-3.5 h-3.5" />
+          Amount
         </label>
         <div className="relative">
-          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold text-muted-foreground">$</span>
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-bold text-muted-foreground">$</span>
           <Input
             type="number"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="0.00"
-            className="pl-10 pr-16 h-14 text-2xl font-bold bg-background/60 border-emerald-500/30 focus:border-emerald-500 rounded-xl"
+            className="pl-8 pr-16 h-12 text-xl font-bold bg-background border-border focus:border-emerald-500 rounded-lg"
           />
           <button 
             onClick={() => setAmount(maxAmount.toString())}
-            className="absolute right-3 top-1/2 -translate-y-1/2 px-3 py-1 text-xs font-bold text-emerald-400 bg-emerald-500/20 hover:bg-emerald-500/30 rounded-lg transition-colors"
+            className="absolute right-2 top-1/2 -translate-y-1/2 px-2.5 py-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25 rounded transition-colors"
           >
             MAX
           </button>
         </div>
       </div>
 
-      {/* Duration Selection with Bangla */}
+      {/* Duration Selection */}
       <div className="space-y-2">
-        <label className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-          <Calendar className="w-4 h-4" />
-          কতদিনের জন্য?
-        </label>
-        <div className="grid grid-cols-3 gap-3">
+        <label className="text-xs font-medium text-muted-foreground">Duration</label>
+        <div className="grid grid-cols-3 gap-2">
           {durations.map((d) => (
             <button
               key={d.days}
               onClick={() => setSelectedDuration(d.days)}
-              className={`relative p-3 rounded-xl border-2 transition-all duration-200 ${
+              className={`p-3 rounded-lg border transition-all ${
                 selectedDuration === d.days
-                  ? "bg-gradient-to-br from-emerald-500/20 to-blue-500/10 border-emerald-500 shadow-lg shadow-emerald-500/20"
-                  : "bg-card/50 border-border hover:border-emerald-500/50 hover:bg-card"
+                  ? "bg-emerald-500/15 border-emerald-500/40"
+                  : "bg-card border-border hover:border-emerald-500/30"
               }`}
             >
-              {d.bonus > 0 && (
-                <div className="absolute -top-2 -right-2 px-2 py-0.5 bg-emerald-500 text-white text-[10px] font-bold rounded-full flex items-center gap-0.5">
-                  <Sparkles className="w-2.5 h-2.5" />
-                  +{d.bonus}%
-                </div>
-              )}
-              <p className="font-bold">{d.label}</p>
-              <p className="text-xs text-muted-foreground">{currentAPY + d.bonus}% profit</p>
+              <p className="font-bold text-sm">{d.label}</p>
+              <p className="text-[10px] text-muted-foreground">{currentAPY + d.bonus}%</p>
             </button>
           ))}
         </div>
       </div>
 
-      {/* Projected Earnings - Simplified with Bangla */}
-      <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-blue-500/10 border border-emerald-500/30">
-        <div className="flex items-center gap-2 mb-3">
-          <TrendingUp className="w-4 h-4 text-emerald-400" />
-          <span className="font-semibold text-foreground">আপনি পাবেন:</span>
+      {/* Projection */}
+      <div className="p-3 rounded-lg bg-muted/30 border border-border space-y-2">
+        <div className="flex justify-between text-sm">
+          <span className="text-muted-foreground">Deposit</span>
+          <span className="font-medium tabular-nums">${formatNumber(numAmount)}</span>
         </div>
-        
-        <div className="space-y-2">
-          <div className="flex justify-between items-center text-sm">
-            <span className="text-muted-foreground">জমা</span>
-            <span className="font-semibold">${formatNumber(numAmount)}</span>
-          </div>
-          <div className="flex justify-between items-center text-sm">
-            <span className="text-muted-foreground">+ profit ({totalAPY}%)</span>
-            <span className="font-semibold text-emerald-400">+${formatNumber(projectedEarnings)}</span>
-          </div>
-          <div className="h-px bg-border" />
-          <div className="flex justify-between items-center">
-            <span className="font-medium">মোট</span>
-            <span className="text-xl font-bold text-emerald-400">${formatNumber(numAmount + projectedEarnings)}</span>
-          </div>
-          <div className="flex justify-between items-center text-xs">
-            <span className="text-muted-foreground">তারিখ</span>
-            <span className="font-medium">{maturityDate.toLocaleDateString('bn-BD', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-          </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-muted-foreground">Earnings ({totalAPY}%)</span>
+          <span className="font-medium text-emerald-400 tabular-nums">+${formatNumber(projectedEarnings)}</span>
+        </div>
+        <div className="h-px bg-border" />
+        <div className="flex justify-between">
+          <span className="text-sm font-medium">Total</span>
+          <span className="text-lg font-bold text-emerald-400 tabular-nums">${formatNumber(numAmount + projectedEarnings)}</span>
+        </div>
+        <div className="flex justify-between text-xs">
+          <span className="text-muted-foreground">Maturity</span>
+          <span className="font-medium">{maturityDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
         </div>
       </div>
 
@@ -126,9 +110,9 @@ export const GrowthCalculator = ({
       <Button 
         onClick={onDeposit}
         disabled={isLoading || !amount || numAmount <= 0 || numAmount > maxAmount}
-        className="w-full h-14 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold text-lg rounded-xl shadow-lg shadow-emerald-500/30 transition-all hover:shadow-emerald-500/40 hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
+        className="w-full h-12 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-lg transition-all disabled:opacity-50"
       >
-        {isLoading ? "প্রক্রিয়াকরণ..." : "💚 জমা করুন"}
+        {isLoading ? "Processing..." : "Deposit"}
       </Button>
     </div>
   );

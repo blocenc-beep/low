@@ -1,4 +1,4 @@
-import { Building2, Lock, Clock, AlertTriangle, CreditCard, Calendar, Banknote, Info, CheckCircle2 } from "lucide-react";
+import { Lock, Clock, AlertTriangle, CreditCard, Calendar, CheckCircle2 } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
 import { CreditScoreMeter } from "./CreditScoreMeter";
 import { CollateralSlider } from "./CollateralSlider";
@@ -35,9 +35,9 @@ interface CreditLineProps {
 }
 
 const durations = [
-  { days: 7, label: "৭ দিন" },
-  { days: 30, label: "৩০ দিন" },
-  { days: 90, label: "৯০ দিন" },
+  { days: 7, label: "7d" },
+  { days: 30, label: "30d" },
+  { days: 90, label: "90d" },
 ];
 
 export const CreditLine = ({
@@ -65,29 +65,20 @@ export const CreditLine = ({
   const repaymentDate = new Date();
   repaymentDate.setDate(repaymentDate.getDate() + selectedDuration);
 
-  const totalActiveLoans = userLoans.reduce((sum, l) => sum + l.amount, 0);
-  const totalCollateralLocked = userLoans.reduce((sum, l) => sum + (l.collateral_amount || 0), 0);
-
   return (
-    <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
-      {/* Credit Score - Compact */}
-      <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-900/50 border border-indigo-500/20">
+    <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300">
+      {/* Credit Score - Compact Inline */}
+      <div className="p-4 rounded-xl bg-gradient-to-br from-slate-800/50 to-indigo-900/30 border border-indigo-500/20">
         <div className="flex items-center gap-2 mb-3">
           <CreditCard className="w-4 h-4 text-indigo-400" />
-          <span className="text-sm font-semibold text-foreground">🏦 আপনার ক্রেডিট স্কোর</span>
+          <span className="text-sm font-semibold">Credit Score</span>
         </div>
         <CreditScoreMeter score={creditScore} />
       </div>
 
-      {/* STEP 1: Collateral */}
-      <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-900/80 to-slate-800/50 border border-indigo-500/20">
-        <div className="flex items-center gap-2 mb-4">
-          <div className="w-7 h-7 rounded-full bg-indigo-500/30 flex items-center justify-center text-xs font-bold text-indigo-300">১</div>
-          <div>
-            <h3 className="font-bold text-foreground">🔐 জামানত দিন</h3>
-            <p className="text-xs text-muted-foreground">ধার নিতে আগে কিছু রাখতে হবে</p>
-          </div>
-        </div>
+      {/* Collateral Section */}
+      <div className="p-5 rounded-xl bg-card border border-border">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground mb-4">Collateral</h3>
         
         <CollateralSlider
           maxBalance={userBalance}
@@ -97,21 +88,18 @@ export const CreditLine = ({
         />
       </div>
 
-      {/* STEP 2: Borrow Form - Only show if collateral set */}
+      {/* Borrow Form */}
       {collateralAmount > 0 && (
-        <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-900/80 to-indigo-900/30 border border-indigo-500/20">
-          <div className="flex items-center gap-2 mb-4">
-            <div className="w-7 h-7 rounded-full bg-indigo-500/30 flex items-center justify-center text-xs font-bold text-indigo-300">২</div>
-            <div>
-              <h3 className="font-bold text-foreground">💵 কত ধার নেবেন?</h3>
-              <p className="text-xs text-muted-foreground">সর্বোচ্চ ${formatNumber(maxLoan)} নিতে পারবেন</p>
-            </div>
+        <div className="p-5 rounded-xl bg-card border border-border">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Borrow</h3>
+            <span className="text-xs text-muted-foreground">Max ${formatNumber(maxLoan)}</span>
           </div>
 
           {/* Amount Input */}
           <div className="space-y-2 mb-4">
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold text-muted-foreground">$</span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-bold text-muted-foreground">$</span>
               <Input
                 type="number"
                 value={loanAmount}
@@ -120,66 +108,66 @@ export const CreditLine = ({
                   if (val <= maxLoan) setLoanAmount(e.target.value);
                 }}
                 placeholder="0.00"
-                className="pl-10 pr-24 h-14 text-2xl font-bold bg-background/40 border-indigo-500/30 focus:border-indigo-500 rounded-xl"
+                className="pl-8 pr-16 h-12 text-xl font-bold bg-background border-border focus:border-indigo-500 rounded-lg"
               />
               <button 
                 onClick={() => setLoanAmount(maxLoan.toString())}
-                className="absolute right-3 top-1/2 -translate-y-1/2 px-3 py-1 text-xs font-bold text-indigo-400 bg-indigo-500/20 hover:bg-indigo-500/30 rounded-lg transition-colors"
+                className="absolute right-2 top-1/2 -translate-y-1/2 px-2.5 py-1 text-[10px] font-bold text-indigo-400 bg-indigo-500/15 hover:bg-indigo-500/25 rounded transition-colors"
               >
                 MAX
               </button>
             </div>
           </div>
 
-          {/* Duration Selection with Bangla */}
+          {/* Duration Selection */}
           <div className="space-y-2 mb-4">
-            <label className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Calendar className="w-4 h-4" />
-              কবে ফেরত দেবেন?
+            <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5" />
+              Term
             </label>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-2">
               {durations.map((d) => (
                 <button
                   key={d.days}
                   onClick={() => setSelectedDuration(d.days)}
-                  className={`p-3 rounded-xl border-2 transition-all ${
+                  className={`p-3 rounded-lg border transition-all ${
                     selectedDuration === d.days
-                      ? "bg-indigo-500/20 border-indigo-500"
-                      : "bg-card/30 border-border hover:border-indigo-500/50"
+                      ? "bg-indigo-500/15 border-indigo-500/40"
+                      : "bg-card border-border hover:border-indigo-500/30"
                   }`}
                 >
-                  <p className="font-bold">{d.label}</p>
+                  <p className="font-bold text-sm">{d.label}</p>
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Loan Summary - Bangla Labels */}
-          <div className="p-4 rounded-xl bg-slate-800/50 border border-slate-700/50 space-y-3 mb-4">
-            <div className="flex justify-between items-center">
-              <span className="text-muted-foreground">ধার</span>
-              <span className="font-semibold">${formatNumber(numLoanAmount)}</span>
+          {/* Loan Summary */}
+          <div className="p-3 rounded-lg bg-muted/30 border border-border space-y-2 mb-4">
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Loan Amount</span>
+              <span className="font-medium tabular-nums">${formatNumber(numLoanAmount)}</span>
             </div>
-            <div className="flex justify-between items-center">
-              <span className="text-muted-foreground">সুদ ({loanAPR}%/year)</span>
-              <span className="font-semibold text-amber-400">+${formatNumber(interest)}</span>
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Interest ({loanAPR}% APR)</span>
+              <span className="font-medium text-amber-400 tabular-nums">+${formatNumber(interest)}</span>
             </div>
-            <div className="h-px bg-border/50" />
-            <div className="flex justify-between items-center">
-              <span className="font-medium">মোট ফেরত দিতে হবে</span>
-              <span className="text-xl font-bold">${formatNumber(totalRepayment)}</span>
+            <div className="h-px bg-border" />
+            <div className="flex justify-between">
+              <span className="text-sm font-medium">Total Due</span>
+              <span className="text-lg font-bold tabular-nums">${formatNumber(totalRepayment)}</span>
             </div>
-            <div className="flex justify-between items-center text-sm">
-              <span className="text-muted-foreground">শেষ তারিখ</span>
-              <span className="font-medium">{repaymentDate.toLocaleDateString('bn-BD', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+            <div className="flex justify-between text-xs">
+              <span className="text-muted-foreground">Due Date</span>
+              <span className="font-medium">{repaymentDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
             </div>
           </div>
 
-          {/* Warning - Clearer */}
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/30 mb-4">
-            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+          {/* Warning */}
+          <div className="flex items-center gap-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 mb-4">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <p className="text-xs text-muted-foreground">
-              <span className="text-red-400 font-semibold">⚠️ সতর্কতা:</span> সময়মতো না দিলে আপনার ${formatNumber(collateralAmount)} জামানত কেটে নেওয়া হবে!
+              Late repayment forfeits ${formatNumber(collateralAmount)} collateral
             </p>
           </div>
 
@@ -187,31 +175,29 @@ export const CreditLine = ({
           <Button 
             onClick={onBorrow}
             disabled={isLoading || numLoanAmount <= 0 || numLoanAmount > maxLoan}
-            className="w-full h-14 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-bold text-lg rounded-xl shadow-lg shadow-indigo-500/30 transition-all hover:shadow-indigo-500/40 hover:scale-[1.02] disabled:opacity-50 disabled:hover:scale-100"
+            className="w-full h-12 bg-indigo-500 hover:bg-indigo-600 text-white font-semibold rounded-lg transition-all disabled:opacity-50"
           >
-            {isLoading ? "প্রক্রিয়াকরণ..." : "🔵 ধার নিন"}
+            {isLoading ? "Processing..." : "Borrow"}
           </Button>
         </div>
       )}
 
-      {/* No Collateral Message */}
+      {/* No Collateral State */}
       {collateralAmount === 0 && (
-        <div className="p-5 rounded-2xl bg-slate-800/30 border border-dashed border-slate-600 text-center">
-          <Lock className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-          <h4 className="font-semibold text-foreground mb-1">জামানত দিন ধার নিতে</h4>
-          <p className="text-sm text-muted-foreground">উপরের স্লাইডার ব্যবহার করে জামানত সেট করুন</p>
+        <div className="p-6 rounded-xl bg-muted/20 border border-dashed border-border text-center">
+          <Lock className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
+          <p className="text-sm font-medium text-muted-foreground">Set collateral to borrow</p>
         </div>
       )}
 
-      {/* Active Loans - Simplified */}
+      {/* Active Loans */}
       {userLoans.length > 0 && (
         <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-indigo-400" />
-            <h3 className="font-bold text-foreground">📋 চলমান ঋণ ({userLoans.length}টি)</h3>
-          </div>
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Active Loans ({userLoans.length})
+          </h3>
           
-          <div className="space-y-3">
+          <div className="space-y-2">
             {userLoans.map((loan) => {
               const dueDate = new Date(loan.repayment_date);
               const now = new Date();
@@ -223,38 +209,31 @@ export const CreditLine = ({
 
               return (
                 <div key={loan.id} className={`p-4 rounded-xl border ${isUrgent ? 'bg-red-500/5 border-red-500/30' : 'bg-card border-border'}`}>
-                  {/* Loan Info */}
-                  <div className="space-y-2 mb-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground text-sm">ধার নিয়েছেন</span>
-                      <span className="font-bold text-lg">${formatNumber(loan.amount)}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground text-sm flex items-center gap-1">
-                        <Lock className="w-3 h-3" /> জামানত লক 🔒
-                      </span>
-                      <span className="font-medium">${formatNumber(loan.collateral_amount || 0)}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground text-sm">ফেরত দিতে হবে</span>
-                      <span className="font-bold text-amber-400">${formatNumber(remaining)}</span>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-lg font-bold tabular-nums">${formatNumber(loan.amount)}</span>
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Lock className="w-3 h-3" />
+                      <span className="tabular-nums">${formatNumber(loan.collateral_amount || 0)}</span>
                     </div>
                   </div>
                   
-                  {/* Time Left */}
-                  <div className={`flex items-center gap-2 mb-4 text-sm ${isUrgent ? 'text-red-400' : 'text-muted-foreground'}`}>
-                    <Clock className="w-4 h-4" />
-                    <span className="font-medium">⏱️ বাকি সময়: {daysLeft} দিন {hoursLeft} ঘণ্টা</span>
-                    {isUrgent && <AlertTriangle className="w-4 h-4 text-red-400" />}
+                  <div className="flex items-center justify-between mb-3 text-sm">
+                    <span className="text-muted-foreground">Due</span>
+                    <span className="font-semibold text-amber-400 tabular-nums">${formatNumber(remaining)}</span>
                   </div>
                   
-                  {/* Single Full Repay Button - NO partial */}
+                  <div className={`flex items-center gap-2 mb-3 text-xs ${isUrgent ? 'text-red-400' : 'text-muted-foreground'}`}>
+                    <Clock className="w-3.5 h-3.5" />
+                    <span className="font-medium tabular-nums">{daysLeft}d {hoursLeft}h remaining</span>
+                    {isUrgent && <AlertTriangle className="w-3.5 h-3.5" />}
+                  </div>
+                  
                   <Button
                     onClick={() => onRepayFull(loan.id)}
-                    className="w-full h-12 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 font-bold"
+                    className="w-full h-10 bg-emerald-500 hover:bg-emerald-600 font-semibold text-sm"
                   >
-                    <CheckCircle2 className="w-4 h-4 mr-2" />
-                    💚 সব ফেরত দিন ${formatNumber(remaining)}
+                    <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+                    Repay ${formatNumber(remaining)}
                   </Button>
                 </div>
               );
@@ -262,31 +241,6 @@ export const CreditLine = ({
           </div>
         </div>
       )}
-
-      {/* Stats Summary */}
-      {(totalActiveLoans > 0 || totalCollateralLocked > 0) && (
-        <div className="p-4 rounded-xl bg-slate-800/30 border border-slate-700/50">
-          <div className="grid grid-cols-2 gap-4 text-center">
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">মোট ধার</p>
-              <p className="text-lg font-bold text-indigo-400">${formatNumber(totalActiveLoans)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">জামানত লক</p>
-              <p className="text-lg font-bold text-amber-400">${formatNumber(totalCollateralLocked)}</p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Help Text */}
-      <div className="flex items-start gap-2 p-3 rounded-xl bg-muted/30 border border-border">
-        <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          <span className="font-semibold text-foreground">ℹ️ কীভাবে কাজ করে:</span> জামানত রাখুন → 
-          জামানতের ৭৫% পর্যন্ত ধার নিন → সময়মতো ফেরত দিন → জামানত ফেরত পান
-        </p>
-      </div>
     </div>
   );
 };
