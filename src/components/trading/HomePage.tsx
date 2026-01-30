@@ -18,9 +18,10 @@ interface HomePageProps {
   onDepositClick: () => void;
   onRewardsClick?: () => void;
   onEarnSectionNavigate?: (section: string) => void;
+  onWalletClick?: () => void;
 }
 
-export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate }: HomePageProps) => {
+export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick }: HomePageProps) => {
   const [tokens, setTokens] = useState<any[]>([]);
   const [priceChanges, setPriceChanges] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -296,7 +297,11 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <button
                 key={feature.id}
                 onClick={() => {
-                  if (feature.id === "rain" && onEarnSectionNavigate) {
+                  if (feature.id === "savings" && onWalletClick) {
+                    onWalletClick();
+                  } else if (feature.id === "bank" && onWalletClick) {
+                    onWalletClick();
+                  } else if (feature.id === "rain" && onEarnSectionNavigate) {
                     onEarnSectionNavigate("rain");
                   } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
                     onEarnSectionNavigate("coinflip");
