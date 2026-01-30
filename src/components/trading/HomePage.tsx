@@ -226,9 +226,22 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             </div>
           </div>
           
-          <button className="bg-primary text-primary-foreground px-4 py-2 rounded-full text-xs font-semibold shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/30 transition-shadow">
-            Login
-          </button>
+          {!userId ? (
+            <button 
+              onClick={() => window.location.href = '/auth'}
+              className="bg-primary text-primary-foreground px-4 py-2 rounded-full text-xs font-semibold shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/30 transition-shadow"
+            >
+              Login
+            </button>
+          ) : (
+            <button 
+              onClick={onDepositClick}
+              className="bg-gradient-to-r from-emerald-500 to-green-500 text-white px-4 py-2 rounded-full text-xs font-semibold shadow-lg shadow-emerald-500/25 hover:shadow-xl hover:shadow-emerald-500/30 transition-shadow flex items-center gap-1.5"
+            >
+              <DollarSign className="w-3.5 h-3.5" />
+              Deposit
+            </button>
+          )}
         </div>
 
         {/* Balance Card - Enhanced depth */}
