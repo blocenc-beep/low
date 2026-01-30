@@ -42,10 +42,12 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const [isTimeframeChanging, setIsTimeframeChanging] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [currentPrice, setCurrentPrice] = useState(0);
+  const [isCrosshairLocked, setIsCrosshairLocked] = useState(false);
   const isPausedRef = useRef(false);
   const candlesRef = useRef<CandlestickData[]>([]);
   const currentTimeframeRef = useRef(timeframe);
   const realtimeConnectedRef = useRef(false);
+  const lockedPositionRef = useRef<{ x: number; y: number } | null>(null);
 
   // Keep ref in sync
   useEffect(() => {
@@ -94,6 +96,15 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       },
       crosshair: {
         mode: 1,
+        vertLine: {
+          labelVisible: true,
+        },
+        horzLine: {
+          labelVisible: true,
+        },
+      },
+      leftPriceScale: {
+        visible: false,
       },
       rightPriceScale: {
         borderColor: 'rgba(255, 255, 255, 0.1)',
@@ -133,8 +144,30 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     handleResize();
     window.addEventListener('resize', handleResize);
 
+    // Click handler to lock/unlock crosshair
+    const handleChartClick = () => {
+      setIsCrosshairLocked(prev => {
+        const newLocked = !prev;
+        if (newLocked) {
+          // Lock crosshair - set mode to Magnet
+          chart.applyOptions({
+            crosshair: { mode: 0 } // Normal mode - stays on click
+          });
+        } else {
+          // Unlock - back to normal tracking
+          chart.applyOptions({
+            crosshair: { mode: 1 } // Magnet mode
+          });
+        }
+        return newLocked;
+      });
+    };
+
+    chart.subscribeClick(handleChartClick);
+
     return () => {
       window.removeEventListener('resize', handleResize);
+      chart.unsubscribeClick(handleChartClick);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -413,6 +446,11 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
           </button>
         ))}
         <div className="ml-auto flex items-center gap-2">
+          {isCrosshairLocked && (
+            <span className="text-[9px] px-1.5 py-0.5 bg-amber-500/20 text-amber-400 rounded font-medium">
+              🔒 Locked
+            </span>
+          )}
           {currentPrice > 0 && (
             <span className="text-[10px] font-mono text-primary">
               ${currentPrice.toFixed(8)}
