@@ -22,10 +22,10 @@ const VIRTUAL_BOT_IDS = new Set([
 
 // ============== PROGRESSIVE PRICE DISCOVERY CONFIG ==============
 const CONFIG = {
-  // Price safety - RELAXED FOR BOT TRADING
-  MAX_SINGLE_ORDER_IMPACT: 0.05,   // Max 5% price impact per single order (was 2%)
-  MAX_CUMULATIVE_IMPACT: 0.10,     // Max 10% cumulative impact per cycle (was 5%)
-  PRICE_STEP_LIMIT: 0.02,          // Max 2% price step between fills (was 0.5%)
+  // Price safety - ANTI-MANIPULATION
+  MAX_SINGLE_ORDER_IMPACT: 0.02,   // Max 2% price impact per single order
+  MAX_CUMULATIVE_IMPACT: 0.05,     // Max 5% cumulative impact per cycle
+  PRICE_STEP_LIMIT: 0.005,         // Max 0.5% price step between fills
   MIN_PRICE: 0.00000001,
   
   // Progressive fill settings
@@ -385,18 +385,20 @@ async function processToken(supabase: any, token: any): Promise<number> {
   const cumulativeFills = new Map<number, number>();
   
   for (const match of matches) {
-    // Queue for settlement (only for real users)
+    // Queue for settlement
     settlement.queueSettlement(match);
     
-    // Record ALL trades for chart/candle generation (including bot-to-bot)
-    trades.push({
-      token_id: token.id,
-      buyer_id: match.trade.buyer_id,
-      seller_id: match.trade.seller_id,
-      price: match.trade.price,
-      amount: match.trade.amount,
-      total: match.trade.total,
-    });
+    // Record trade (skip bot-to-bot)
+    if (!match.buyerIsBot || !match.sellerIsBot) {
+      trades.push({
+        token_id: token.id,
+        buyer_id: match.trade.buyer_id,
+        seller_id: match.trade.seller_id,
+        price: match.trade.price,
+        amount: match.trade.amount,
+        total: match.trade.total,
+      });
+    }
     
     // Track order fills
     const buyPrev = cumulativeFills.get(match.buyOrderId) || 0;

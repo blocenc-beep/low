@@ -20,31 +20,31 @@ const VIRTUAL_BOT_IDS = [
   '00000000-0001-0000-0000-000000000010', // Random Retail - unpredictable
 ];
 
-// ============== POOL-VALIDATED BOT PERSONALITIES ==============
+// ============== HUMAN-LIKE BOT PERSONALITIES ==============
 interface BotPersonality {
   id: string;
   name: string;
-  minOrderPercent: number;
-  maxOrderPercent: number;
-  avgOrderPercent: number;
+  minOrderUsd: number;
+  maxOrderUsd: number;
+  avgOrderUsd: number;
   tradingStyle: 'aggressive' | 'conservative' | 'neutral';
   preferredSide: 'buy' | 'sell' | 'both';
-  activityLevel: number;
+  activityLevel: number; // 0-1, higher = more active
   holdDuration: 'short' | 'medium' | 'long';
   reactionSpeed: 'fast' | 'normal' | 'slow';
-  riskTolerance: number;
+  riskTolerance: number; // 0-1
 }
 
 const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[0],
     name: 'Whale',
-    minOrderPercent: 5,
-    maxOrderPercent: 15,
-    avgOrderPercent: 8,
+    minOrderUsd: 500,
+    maxOrderUsd: 5000,
+    avgOrderUsd: 1500,
     tradingStyle: 'conservative',
     preferredSide: 'both',
-    activityLevel: 0.3,
+    activityLevel: 0.2,
     holdDuration: 'long',
     reactionSpeed: 'slow',
     riskTolerance: 0.3,
@@ -52,9 +52,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[1],
     name: 'Day Trader',
-    minOrderPercent: 2,
-    maxOrderPercent: 6,
-    avgOrderPercent: 4,
+    minOrderUsd: 100,
+    maxOrderUsd: 800,
+    avgOrderUsd: 350,
     tradingStyle: 'aggressive',
     preferredSide: 'both',
     activityLevel: 0.7,
@@ -65,9 +65,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[2],
     name: 'Scalper',
-    minOrderPercent: 1,
-    maxOrderPercent: 4,
-    avgOrderPercent: 2,
+    minOrderUsd: 50,
+    maxOrderUsd: 300,
+    avgOrderUsd: 120,
     tradingStyle: 'aggressive',
     preferredSide: 'both',
     activityLevel: 0.9,
@@ -78,12 +78,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[3],
     name: 'Swing Trader',
-    minOrderPercent: 3,
-    maxOrderPercent: 10,
-    avgOrderPercent: 5,
+    minOrderUsd: 200,
+    maxOrderUsd: 1500,
+    avgOrderUsd: 600,
     tradingStyle: 'neutral',
     preferredSide: 'both',
-    activityLevel: 0.4,
+    activityLevel: 0.3,
     holdDuration: 'long',
     reactionSpeed: 'normal',
     riskTolerance: 0.4,
@@ -91,9 +91,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[4],
     name: 'FOMO Buyer',
-    minOrderPercent: 2,
-    maxOrderPercent: 8,
-    avgOrderPercent: 4,
+    minOrderUsd: 80,
+    maxOrderUsd: 600,
+    avgOrderUsd: 250,
     tradingStyle: 'aggressive',
     preferredSide: 'buy',
     activityLevel: 0.6,
@@ -104,9 +104,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[5],
     name: 'Value Hunter',
-    minOrderPercent: 3,
-    maxOrderPercent: 10,
-    avgOrderPercent: 5,
+    minOrderUsd: 150,
+    maxOrderUsd: 1000,
+    avgOrderUsd: 400,
     tradingStyle: 'conservative',
     preferredSide: 'buy',
     activityLevel: 0.4,
@@ -117,9 +117,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[6],
     name: 'Profit Taker',
-    minOrderPercent: 2,
-    maxOrderPercent: 8,
-    avgOrderPercent: 4,
+    minOrderUsd: 100,
+    maxOrderUsd: 800,
+    avgOrderUsd: 350,
     tradingStyle: 'conservative',
     preferredSide: 'sell',
     activityLevel: 0.5,
@@ -130,9 +130,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[7],
     name: 'Accumulator',
-    minOrderPercent: 2,
-    maxOrderPercent: 6,
-    avgOrderPercent: 3,
+    minOrderUsd: 100,
+    maxOrderUsd: 500,
+    avgOrderUsd: 250,
     tradingStyle: 'neutral',
     preferredSide: 'buy',
     activityLevel: 0.5,
@@ -143,9 +143,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[8],
     name: 'Distributor',
-    minOrderPercent: 2,
-    maxOrderPercent: 6,
-    avgOrderPercent: 3,
+    minOrderUsd: 100,
+    maxOrderUsd: 500,
+    avgOrderUsd: 250,
     tradingStyle: 'neutral',
     preferredSide: 'sell',
     activityLevel: 0.5,
@@ -156,9 +156,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[9],
     name: 'Random Retail',
-    minOrderPercent: 1,
-    maxOrderPercent: 4,
-    avgOrderPercent: 2,
+    minOrderUsd: 30,
+    maxOrderUsd: 400,
+    avgOrderUsd: 150,
     tradingStyle: 'neutral',
     preferredSide: 'both',
     activityLevel: 0.6,
@@ -168,221 +168,247 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   },
 ];
 
-// ============== STRICT POOL-VALIDATED ORDER SIZING ==============
-// CRITICAL: All orders MUST be validated against REAL pool balance
-const SPREAD_CONFIG = {
-  TIGHT_SPREAD_ENABLED: true,
-  HALF_SPREAD_PERCENT: 0.001,
-  TOTAL_SPREAD_PERCENT: 0.002,
-  PRICE_DRIFT_THRESHOLD: 0.002,
-  MAX_GAP_PERCENT: 0.001, // 0.1% max gap between orders (dense ladder)
-  // Default tick size; actual tick is chosen dynamically per token price
-  TICK_SIZE: 0.01,
-  LEVELS_PER_SIDE: 15, // More levels for denser book
-  LEVEL_INCREMENT_PERCENT: 0.0001, // 0.01% between each level
-  
-  // LOWERED MINIMUM ORDER SIZE - Denser orderbook
-  MIN_ORDER_USD: 50, // Was 200, now 50 for more orders
-  MAX_ORDER_PERCENT_OF_POOL: 0.10, // Max 10% of pool per order (smaller chunks)
-  VOLATILITY_WINDOW_MS: 60_000,
-  SAFETY_SPREAD_LIMIT: 0.02,
-};
-
-// Utility functions
-function roundToTick(value: number, tickSize: number): number {
-  return Math.round(value / tickSize) * tickSize;
-}
-
-function getTickSize(price: number): number {
-  if (price <= 0) return SPREAD_CONFIG.TICK_SIZE;
-  if (price < 0.1) return 0.0001;
-  if (price < 1) return 0.001;
-  if (price < 10) return 0.005;
-  if (price < 100) return 0.01;
-  if (price < 1000) return 0.1;
-  if (price < 10000) return 1;
-  return 10;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
-
-function gaussianRandom(mean = 0, stdDev = 1): number {
-  const u1 = Math.random();
-  const u2 = Math.random();
-  const z0 = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
-  return z0 * stdDev + mean;
-}
-
-// ============== STRICT POOL-VALIDATED ORDER SIZER ==============
-class PoolValidatedOrderSizer {
-  static readonly ROUND_NUMBERS = [50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000];
+// ============== HUMAN-LIKE ORDER SIZE DISTRIBUTION ==============
+// Real traders don't use perfectly rounded numbers - they use psychological sizes
+class HumanOrderSizer {
+  // Psychological price points humans use
+  static readonly COMMON_ENDINGS = [0, 25, 50, 75, 100, 200, 250, 500, 1000];
+  static readonly ROUND_NUMBERS = [100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 5000];
   
   /**
-   * CRITICAL: Generate order size that is STRICTLY validated against pool
-   * Returns 0 if pool doesn't have enough funds
+   * Generate a human-like order size based on personality
+   * Humans tend to use round numbers, but with some variation
    */
-  static generateOrderSize(
-    personality: BotPersonality, 
-    poolUsdtBalance: number,
-    poolTokenValue: number,
-    side: 'buy' | 'sell',
-    currentPrice: number,
-    marketCondition: 'normal' | 'volatile' | 'calm'
-  ): { usdSize: number; tokenAmount: number; isValid: boolean } {
-    // STRICT VALIDATION: Check if pool has funds
-    const availableFunds = side === 'buy' ? poolUsdtBalance : poolTokenValue;
-    
-    // If pool doesn't have minimum required funds, reject
-    if (availableFunds < SPREAD_CONFIG.MIN_ORDER_USD) {
-      console.log(`[Pool Sizer] REJECTED: ${side} order - pool only has $${availableFunds.toFixed(2)}, need $${SPREAD_CONFIG.MIN_ORDER_USD}`);
-      return { usdSize: 0, tokenAmount: 0, isValid: false };
-    }
-    
-    const { minOrderPercent, maxOrderPercent, avgOrderPercent, tradingStyle, riskTolerance } = personality;
+  static generateOrderSize(personality: BotPersonality, marketCondition: 'normal' | 'volatile' | 'calm'): number {
+    const { minOrderUsd, maxOrderUsd, avgOrderUsd, tradingStyle, riskTolerance } = personality;
     
     // Market condition adjustment
     let volatilityMultiplier = 1;
     if (marketCondition === 'volatile') {
-      volatilityMultiplier = tradingStyle === 'aggressive' ? 1.2 : 0.7;
+      volatilityMultiplier = tradingStyle === 'aggressive' ? 1.5 : 0.7;
     } else if (marketCondition === 'calm') {
-      volatilityMultiplier = tradingStyle === 'conservative' ? 1.1 : 0.9;
+      volatilityMultiplier = tradingStyle === 'conservative' ? 1.3 : 0.9;
     }
     
-    // Calculate percentage of available funds
-    const basePercent = avgOrderPercent / 100;
-    const minPercent = minOrderPercent / 100;
-    const maxPercent = Math.min(maxOrderPercent / 100, SPREAD_CONFIG.MAX_ORDER_PERCENT_OF_POOL);
-    
-    // Use distribution for natural variance
-    const logMean = Math.log(basePercent * availableFunds);
-    const logStd = 0.3 + riskTolerance * 0.2;
-    let rawSize = Math.exp(gaussianRandom(logMean, logStd)) * volatilityMultiplier;
+    // Base size using log-normal distribution (most orders are medium, few are very large)
+    const logMean = Math.log(avgOrderUsd);
+    const logStd = 0.5 + riskTolerance * 0.5;
+    const rawSize = Math.exp(this.gaussianRandom(logMean, logStd)) * volatilityMultiplier;
     
     // Clamp to personality limits
-    const minSize = Math.max(SPREAD_CONFIG.MIN_ORDER_USD, availableFunds * minPercent);
-    const maxSize = Math.min(availableFunds * maxPercent, availableFunds * 0.4); // Never more than 40% of pool in one order
-    let usdSize = clamp(rawSize, minSize, maxSize);
+    let size = Math.max(minOrderUsd, Math.min(maxOrderUsd, rawSize));
     
-    // STRICT: Ensure we don't exceed available funds
-    usdSize = Math.min(usdSize, availableFunds * 0.95); // Leave 5% buffer
-    
-    // Round to psychological number
+    // 60% chance: round to psychological number
     if (Math.random() < 0.6) {
-      usdSize = this.roundToPsychological(usdSize);
+      size = this.roundToPsychological(size);
     }
     
-    // Final validation
-    if (usdSize < SPREAD_CONFIG.MIN_ORDER_USD) {
-      return { usdSize: 0, tokenAmount: 0, isValid: false };
+    // 15% chance: add small random amount (looks like partial fill or specific calculation)
+    if (Math.random() < 0.15) {
+      size += Math.floor(Math.random() * 10) - 5; // ±$5
     }
     
-    const tokenAmount = usdSize / currentPrice;
-    
-    return { usdSize, tokenAmount, isValid: true };
+    return Math.max(minOrderUsd, size);
   }
   
+  /**
+   * Round to a psychologically common number
+   */
   static roundToPsychological(value: number): number {
+    // Find nearest round number
     const nearest = this.ROUND_NUMBERS.reduce((prev, curr) => 
       Math.abs(curr - value) < Math.abs(prev - value) ? curr : prev
     );
     
-    if (Math.random() < 0.5 && nearest <= value * 1.5 && nearest >= value * 0.7) {
+    // 70% use the round number, 30% stay close to original
+    if (Math.random() < 0.7) {
       return nearest;
     }
     
-    if (value >= 500) {
-      return Math.round(value / 100) * 100;
-    }
-    return Math.round(value / 50) * 50;
+    // Round to nearest 25
+    return Math.round(value / 25) * 25;
+  }
+  
+  static gaussianRandom(mean = 0, stdDev = 1): number {
+    const u1 = Math.random();
+    const u2 = Math.random();
+    const z0 = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+    return z0 * stdDev + mean;
   }
 }
 
-// ============== BALANCED TRADING BEHAVIOR ==============
-class BalancedTradingBehavior {
+// ============== ADAPTIVE TIGHT SPREAD CONFIGURATION ==============
+const SPREAD_CONFIG = {
+  // Fixed tight spread mode
+  TIGHT_SPREAD_ENABLED: true,
+  HALF_SPREAD_PERCENT: 0.001,
+  TOTAL_SPREAD_PERCENT: 0.002,
+  
+  // Price drift guard
+  PRICE_DRIFT_THRESHOLD: 0.002,
+  CLEANUP_BATCH_SIZE: 100,
+  
+  // Deviation guard
+  MAX_GAP_PERCENT: 0.003,
+  
+  // Legacy spread parameters
+  MAX_SPREAD_PERCENT: 0.02,
+  MIN_SPREAD_PERCENT: 0.0002,
+  EXCHANGE_FEE_PERCENT: 0.0001,
+  MIN_PROFIT_MARGIN: 0.0001,
+  
+  // A-S parameters
+  GAMMA: 0.05,
+  KAPPA: 1.5,
+  
+  // Order book - HUMAN LIKE SIZES
+  TICK_SIZE: 0.01,
+  LEVELS_PER_SIDE: 20, // Reduced levels for cleaner book
+  LEVEL_INCREMENT_PERCENT: 0.0002,
+  
+  // Human-like order sizes (much larger than before)
+  BASE_ORDER_USD: 200, // Increased from 50
+  MIN_ORDER_USD: 50,   // Increased from 5
+  MAX_ORDER_USD: 2000, // Cap for regular orders
+  WHALE_ORDER_USD: 5000, // Whale orders
+  
+  // Volatility lookback
+  VOLATILITY_WINDOW_MS: 60_000,
+  
+  // Safety
+  SAFETY_SPREAD_LIMIT: 0.02,
+};
+
+// ============== INVENTORY MANIPULATION CONFIGURATION ==============
+const INVENTORY_MANIPULATION_CONFIG = {
+  TARGET_INVENTORY: 50000,
+  HIGH_THRESHOLD: 75000,
+  LOW_THRESHOLD: 25000,
+  
+  FOMO_BUY_MULTIPLIER: 2.5,
+  SELL_WALL_SIZE_USD: 1000, // Larger walls
+  OFFLOAD_ASK_DISCOUNT: 0.003,
+  ACCUMULATION_BID_PREMIUM: 0.002,
+  
+  MANIPULATION_COOLDOWN_MS: 30000,
+};
+
+// ============== HUMAN-LIKE TRADING BEHAVIOR ENGINE ==============
+class HumanTradingBehavior {
   /**
-   * Select active bots and ENSURE balanced buy/sell distribution
+   * Decide which bots should trade based on current market conditions
+   * Not all bots trade every tick - humans don't do that
    */
   static selectActiveBots(
+    currentPrice: number,
     priceChange: number,
     volatility: number,
     hour: number
   ): BotPersonality[] {
     const activeBots: BotPersonality[] = [];
     
+    // Market condition assessment
     const isVolatile = volatility > 0.03;
-    const isPeakHour = (hour >= 9 && hour <= 11) || (hour >= 14 && hour <= 16);
+    const isCalm = volatility < 0.01;
+    const isBullish = priceChange > 0.005;
+    const isBearish = priceChange < -0.005;
+    const isPeakHour = (hour >= 9 && hour <= 11) || (hour >= 14 && hour <= 16); // Trading hours
     
     for (const bot of BOT_PERSONALITIES) {
       let activationChance = bot.activityLevel;
       
+      // Time-based adjustment (less trading at night)
       if (hour >= 22 || hour <= 6) {
-        activationChance *= 0.4;
+        activationChance *= 0.3;
       } else if (isPeakHour) {
-        activationChance *= 1.3;
+        activationChance *= 1.5;
       }
       
+      // Volatility-based adjustment
       if (isVolatile) {
-        if (bot.tradingStyle === 'aggressive') activationChance *= 1.3;
-        if (bot.tradingStyle === 'conservative') activationChance *= 0.6;
+        if (bot.tradingStyle === 'aggressive') activationChance *= 1.5;
+        if (bot.tradingStyle === 'conservative') activationChance *= 0.5;
       }
       
-      activationChance *= 0.8 + Math.random() * 0.4;
+      // Sentiment-based adjustment
+      if (isBullish && bot.preferredSide === 'buy') activationChance *= 1.3;
+      if (isBearish && bot.preferredSide === 'sell') activationChance *= 1.3;
+      
+      // FOMO buyer activates on momentum
+      if (bot.name === 'FOMO Buyer' && isBullish) activationChance *= 2;
+      
+      // Value hunter activates on dips
+      if (bot.name === 'Value Hunter' && isBearish) activationChance *= 2;
+      
+      // Profit taker activates on rallies
+      if (bot.name === 'Profit Taker' && isBullish) activationChance *= 1.8;
+      
+      // Random element (humans are unpredictable)
+      activationChance *= 0.7 + Math.random() * 0.6;
       
       if (Math.random() < activationChance) {
         activeBots.push(bot);
       }
     }
     
-    // Ensure at least 3 bots for liquidity
-    if (activeBots.length < 3) {
+    // Ensure at least 2-4 bots are active for market liquidity
+    if (activeBots.length < 2) {
       const inactiveBots = BOT_PERSONALITIES.filter(b => !activeBots.includes(b));
       const shuffled = inactiveBots.sort(() => Math.random() - 0.5);
-      activeBots.push(...shuffled.slice(0, 3 - activeBots.length));
+      activeBots.push(...shuffled.slice(0, 2 - activeBots.length));
     }
     
+    // Cap at 6 active bots (not everyone trades at once)
     return activeBots.slice(0, 6);
   }
   
   /**
-   * BALANCED order side - prevent all-buy or all-sell
-   * Returns both a side for order AND ensures the order book stays balanced
+   * Generate human-like order placement pattern
+   * Humans don't place orders at exact intervals
    */
-  static determineBalancedOrderSide(
+  static generateOrderTiming(): { delay: number; shouldPlace: boolean } {
+    // 30% chance to skip this tick entirely (human hesitation)
+    if (Math.random() < 0.3) {
+      return { delay: 0, shouldPlace: false };
+    }
+    
+    // Random delay 0-500ms to simulate human reaction time
+    const delay = Math.floor(Math.random() * 500);
+    
+    return { delay, shouldPlace: true };
+  }
+  
+  /**
+   * Determine order side based on bot personality and market conditions
+   */
+  static determineOrderSide(
     bot: BotPersonality,
     sentiment: number,
-    currentBuyCount: number,
-    currentSellCount: number
+    priceChange: number
   ): 'buy' | 'sell' {
-    // Force balance if one side is too heavy
-    const totalOrders = currentBuyCount + currentSellCount;
-    if (totalOrders > 0) {
-      const buyRatio = currentBuyCount / totalOrders;
-      
-      // If buys are > 65%, force a sell
-      if (buyRatio > 0.65 && Math.random() < 0.7) {
-        return 'sell';
-      }
-      // If sells are > 65%, force a buy
-      if (buyRatio < 0.35 && Math.random() < 0.7) {
-        return 'buy';
-      }
-    }
-    
-    // Natural preference based on personality
     if (bot.preferredSide === 'buy') {
-      return Math.random() < 0.65 ? 'buy' : 'sell';
+      // Buy-focused bot, but might sell 20% of the time
+      return Math.random() < 0.8 ? 'buy' : 'sell';
     }
     if (bot.preferredSide === 'sell') {
-      return Math.random() < 0.65 ? 'sell' : 'buy';
+      return Math.random() < 0.8 ? 'sell' : 'buy';
     }
     
-    // Neutral bots follow sentiment with noise
-    const buyProbability = 0.5 + sentiment * 0.15 + (Math.random() - 0.5) * 0.2;
+    // Neutral bots follow sentiment with some noise
+    const buyProbability = 0.5 + sentiment * 0.2 + (Math.random() - 0.5) * 0.3;
+    
+    // Aggressive traders might counter-trade
+    if (bot.tradingStyle === 'aggressive' && Math.random() < 0.2) {
+      return priceChange > 0 ? 'sell' : 'buy'; // Contrarian
+    }
+    
     return Math.random() < buyProbability ? 'buy' : 'sell';
   }
   
+  /**
+   * Calculate price offset for limit orders
+   * Humans don't always place at exact market price
+   */
   static calculatePriceOffset(
     bot: BotPersonality,
     side: 'buy' | 'sell',
@@ -390,127 +416,78 @@ class BalancedTradingBehavior {
     spread: number
   ): number {
     const halfSpread = spread / 2;
+    
+    // Base offset (within spread)
     let offset = halfSpread * (0.5 + Math.random() * 0.5);
     
+    // Aggressive traders place closer to market
     if (bot.tradingStyle === 'aggressive') {
-      offset *= 0.6;
-    } else if (bot.tradingStyle === 'conservative') {
-      offset *= 1.3;
+      offset *= 0.5;
     }
     
-    offset += currentPrice * (Math.random() - 0.5) * 0.0003;
+    // Conservative traders place further
+    if (bot.tradingStyle === 'conservative') {
+      offset *= 1.5;
+    }
+    
+    // Add human-like imprecision
+    offset += currentPrice * (Math.random() - 0.5) * 0.0005;
     
     return side === 'buy' ? -offset : offset;
   }
 }
 
-// ============== POOL-VALIDATED ORDER BOOK ==============
-class PoolValidatedOrderBook {
+// ============== SMART ORDER BOOK GENERATOR ==============
+class SmartOrderBook {
   /**
-   * Build order book with STRICT pool validation
-   * No order exceeds what the pool actually has
+   * Build a realistic order book with human-like characteristics
    */
   static build(
     currentPrice: number,
     sentiment: number,
     volatility: number,
-    activeBots: BotPersonality[],
-    poolUsdtBalance: number,
-    poolTokenValue: number
+    activeBots: BotPersonality[]
   ): { buyOrders: any[]; sellOrders: any[] } {
     const buyOrders: any[] = [];
     const sellOrders: any[] = [];
     
-    // Track cumulative usage to never exceed pool
-    let cumulativeBuyUsed = 0;
-    let cumulativeSellUsed = 0;
-    
-    const tickSize = getTickSize(currentPrice);
+    const tickSize = SPREAD_CONFIG.TICK_SIZE;
     const spread = currentPrice * SPREAD_CONFIG.TOTAL_SPREAD_PERCENT;
+    
     const bestBid = roundToTick(currentPrice - spread / 2, tickSize);
     const bestAsk = roundToTick(currentPrice + spread / 2, tickSize);
     
+    // Determine market condition
     const marketCondition: 'normal' | 'volatile' | 'calm' = 
       volatility > 0.03 ? 'volatile' : volatility < 0.01 ? 'calm' : 'normal';
     
-    // Track order counts for balance
-    let buyCount = 0;
-    let sellCount = 0;
-    
+    // Each active bot places 1-3 orders
     for (const bot of activeBots) {
       const orderCount = bot.tradingStyle === 'aggressive' ? 
-        Math.floor(1 + Math.random() * 2) : 
-        Math.floor(1 + Math.random() * 1.5);
+        Math.floor(1 + Math.random() * 3) : 
+        Math.floor(1 + Math.random() * 2);
       
       for (let i = 0; i < orderCount; i++) {
-        // Get balanced side
-        const side = BalancedTradingBehavior.determineBalancedOrderSide(
-          bot, sentiment, buyCount, sellCount
-        );
+        const side = HumanTradingBehavior.determineOrderSide(bot, sentiment, 0);
+        const orderSizeUsd = HumanOrderSizer.generateOrderSize(bot, marketCondition);
         
-        // Calculate remaining pool for this side
-        const remainingBuyPool = poolUsdtBalance - cumulativeBuyUsed;
-        const remainingSellPool = poolTokenValue - cumulativeSellUsed;
+        // Price offset from best bid/ask
+        const priceOffset = HumanTradingBehavior.calculatePriceOffset(bot, side, currentPrice, spread);
+        const basePrice = side === 'buy' ? bestBid : bestAsk;
+        const orderPrice = roundToTick(basePrice + priceOffset, tickSize);
         
-        const availableForOrder = side === 'buy' ? remainingBuyPool : remainingSellPool;
-        
-        // Skip if not enough remaining
-        if (availableForOrder < SPREAD_CONFIG.MIN_ORDER_USD) {
-          continue;
-        }
-        
-        // Generate VALIDATED order size
-        const orderResult = PoolValidatedOrderSizer.generateOrderSize(
-          bot, 
-          side === 'buy' ? remainingBuyPool : poolUsdtBalance,
-          side === 'sell' ? remainingSellPool : poolTokenValue,
-          side,
-          currentPrice,
-          marketCondition
-        );
-        
-        if (!orderResult.isValid || orderResult.usdSize < SPREAD_CONFIG.MIN_ORDER_USD) {
-          continue;
-        }
-        
-        // ============== MARKET-CROSSING ORDERS FOR TRADES ==============
-        // Aggressive bots place orders that cross the spread to execute trades
-        const isAggressive = bot.tradingStyle === 'aggressive' || bot.name === 'FOMO Buyer' || bot.name === 'Scalper';
-        const shouldCrossMarket = isAggressive && Math.random() < 0.5; // 50% chance for aggressive bots
-        
-        let finalPrice: number;
-        
-        if (shouldCrossMarket) {
-          // MARKET-CROSSING: Buy at ask, Sell at bid to guarantee execution
-          if (side === 'buy') {
-            // Buy slightly above current price to match with sells
-            const crossOffset = currentPrice * (0.0005 + Math.random() * 0.0015); // 0.05-0.20% above
-            finalPrice = roundToTick(currentPrice + crossOffset, tickSize);
-          } else {
-            // Sell slightly below current price to match with buys
-            const crossOffset = currentPrice * (0.0005 + Math.random() * 0.0015); // 0.05-0.20% below
-            finalPrice = roundToTick(currentPrice - crossOffset, tickSize);
-          }
-          console.log(`[MM] ${bot.name} placing MARKET-CROSSING ${side} at $${finalPrice.toFixed(4)}`);
-        } else {
-          // Regular limit order with spread
-          const priceOffset = BalancedTradingBehavior.calculatePriceOffset(bot, side, currentPrice, spread);
-          const basePrice = side === 'buy' ? bestBid : bestAsk;
-          const orderPrice = roundToTick(basePrice + priceOffset, tickSize);
-          
-          // Add depth for some orders
-          const depthMultiplier = 1 + Math.random() * bot.riskTolerance;
-          finalPrice = side === 'buy' ?
-            roundToTick(orderPrice - spread * i * depthMultiplier * 0.5, tickSize) :
-            roundToTick(orderPrice + spread * i * depthMultiplier * 0.5, tickSize);
-        }
+        // Some orders go deeper in the book
+        const depthMultiplier = 1 + Math.random() * (bot.riskTolerance * 2);
+        const finalPrice = side === 'buy' ?
+          roundToTick(orderPrice - spread * i * depthMultiplier, tickSize) :
+          roundToTick(orderPrice + spread * i * depthMultiplier, tickSize);
         
         const order = {
           user_id: bot.id,
           side,
-          order_type: shouldCrossMarket ? 'market' : 'limit',
+          order_type: 'limit',
           price: finalPrice,
-          amount: orderResult.tokenAmount,
+          amount: orderSizeUsd / finalPrice,
           filled_amount: 0,
           is_bot: true,
           status: 'open',
@@ -518,225 +495,99 @@ class PoolValidatedOrderBook {
         
         if (side === 'buy') {
           buyOrders.push(order);
-          cumulativeBuyUsed += orderResult.usdSize;
-          buyCount++;
         } else {
           sellOrders.push(order);
-          cumulativeSellUsed += orderResult.usdSize;
-          sellCount++;
         }
-      }
-    }
-
-    // ============== DENSE LADDER WITHIN ±1% (matches UI filter) ==============
-    // The UI shows only ±1% around market price. If we don't intentionally place levels
-    // inside that band, users will see large gaps like 10.91 -> 10.82.
-    const maxVisibleRangePercent = 0.01;
-    const stepPercent = Math.max(tickSize / currentPrice, 0.0005); // at least ~0.05%
-    const maxLevelsByRange = Math.floor(maxVisibleRangePercent / stepPercent);
-    const targetLevels = clamp(
-      Math.min(SPREAD_CONFIG.LEVELS_PER_SIDE, maxLevelsByRange),
-      8,
-      20
-    );
-
-    const buyPriceSet = new Set<number>(buyOrders.map(o => o.price));
-    const sellPriceSet = new Set<number>(sellOrders.map(o => o.price));
-
-    const pickLadderUsd = (remaining: number) => {
-      if (remaining < SPREAD_CONFIG.MIN_ORDER_USD) return 0;
-      const raw = SPREAD_CONFIG.MIN_ORDER_USD * (0.9 + Math.random() * 2.2); // ~45-155 when min=50
-      const capped = Math.min(raw, remaining * 0.06);
-      return capped >= SPREAD_CONFIG.MIN_ORDER_USD ? capped : 0;
-    };
-
-    const pickBotId = () => {
-      const b = activeBots[Math.floor(Math.random() * activeBots.length)];
-      return b?.id || VIRTUAL_BOT_IDS[9];
-    };
-
-    for (let lvl = 1; lvl <= targetLevels; lvl++) {
-      // Buy ladder
-      const buyPrice = roundToTick(currentPrice * (1 - stepPercent * lvl), tickSize);
-      if (buyPrice > 0 && buyPrice >= currentPrice * (1 - maxVisibleRangePercent) && !buyPriceSet.has(buyPrice)) {
-        const remainingBuy = poolUsdtBalance - cumulativeBuyUsed;
-        const usdSize = pickLadderUsd(remainingBuy);
-        if (usdSize > 0) {
-          buyOrders.push({
-            user_id: pickBotId(),
-            side: 'buy',
-            order_type: 'limit',
-            price: buyPrice,
-            amount: usdSize / buyPrice,
-            filled_amount: 0,
-            is_bot: true,
-            status: 'open',
-          });
-          cumulativeBuyUsed += usdSize;
-          buyPriceSet.add(buyPrice);
-        }
-      }
-
-      // Sell ladder
-      const sellPrice = roundToTick(currentPrice * (1 + stepPercent * lvl), tickSize);
-      if (sellPrice > 0 && sellPrice <= currentPrice * (1 + maxVisibleRangePercent) && !sellPriceSet.has(sellPrice)) {
-        const remainingSell = poolTokenValue - cumulativeSellUsed;
-        const usdSize = pickLadderUsd(remainingSell);
-        if (usdSize > 0) {
-          sellOrders.push({
-            user_id: pickBotId(),
-            side: 'sell',
-            order_type: 'limit',
-            price: sellPrice,
-            amount: usdSize / sellPrice,
-            filled_amount: 0,
-            is_bot: true,
-            status: 'open',
-          });
-          cumulativeSellUsed += usdSize;
-          sellPriceSet.add(sellPrice);
-        }
-      }
-    }
-
-    // ============== GUARANTEE AT LEAST ONE MATCHABLE PAIR ==============
-    // To keep the chart alive, place one small crossing pair near the mid.
-    // (Engine fills at sell price; we ensure buy >= sell)
-    const remainingBuy = poolUsdtBalance - cumulativeBuyUsed;
-    const remainingSell = poolTokenValue - cumulativeSellUsed;
-    if (remainingBuy >= SPREAD_CONFIG.MIN_ORDER_USD && remainingSell >= SPREAD_CONFIG.MIN_ORDER_USD) {
-      const buyP = roundToTick(currentPrice * (1 + stepPercent), tickSize);
-      const sellP = roundToTick(currentPrice * (1 - stepPercent), tickSize);
-
-      // Only add if not already present
-      if (!buyPriceSet.has(buyP)) {
-        const usdSize = SPREAD_CONFIG.MIN_ORDER_USD;
-        buyOrders.push({
-          user_id: VIRTUAL_BOT_IDS[1],
-          side: 'buy',
-          order_type: 'limit',
-          price: buyP,
-          amount: usdSize / buyP,
-          filled_amount: 0,
-          is_bot: true,
-          status: 'open',
-        });
-        cumulativeBuyUsed += usdSize;
-        buyPriceSet.add(buyP);
-      }
-
-      if (!sellPriceSet.has(sellP)) {
-        const usdSize = SPREAD_CONFIG.MIN_ORDER_USD;
-        sellOrders.push({
-          user_id: VIRTUAL_BOT_IDS[2],
-          side: 'sell',
-          order_type: 'limit',
-          price: sellP,
-          amount: usdSize / sellP,
-          filled_amount: 0,
-          is_bot: true,
-          status: 'open',
-        });
-        cumulativeSellUsed += usdSize;
-        sellPriceSet.add(sellP);
       }
     }
     
-    // Add support/resistance levels if we have remaining pool
-    if (poolUsdtBalance - cumulativeBuyUsed >= SPREAD_CONFIG.MIN_ORDER_USD) {
-      this.addSupportLevel(buyOrders, currentPrice, tickSize, poolUsdtBalance - cumulativeBuyUsed);
-    }
-    if (poolTokenValue - cumulativeSellUsed >= SPREAD_CONFIG.MIN_ORDER_USD) {
-      this.addResistanceLevel(sellOrders, currentPrice, tickSize, poolTokenValue - cumulativeSellUsed);
-    }
+    // Add support/resistance levels with large orders
+    this.addSupportResistanceLevels(buyOrders, sellOrders, currentPrice, tickSize);
     
+    // Sort orders
     buyOrders.sort((a, b) => b.price - a.price);
     sellOrders.sort((a, b) => a.price - b.price);
-    
-    console.log(`[Order Book] Built ${buyOrders.length} buys ($${cumulativeBuyUsed.toFixed(0)}), ${sellOrders.length} sells ($${cumulativeSellUsed.toFixed(0)})`);
     
     return { buyOrders, sellOrders };
   }
   
-  static addSupportLevel(buyOrders: any[], currentPrice: number, tickSize: number, remainingPool: number): void {
-    const level = Math.floor(currentPrice * 0.97 / 0.1) * 0.1;
-    if (level <= 0) return;
+  /**
+   * Add psychological support and resistance levels
+   */
+  static addSupportResistanceLevels(
+    buyOrders: any[],
+    sellOrders: any[],
+    currentPrice: number,
+    tickSize: number
+  ): void {
+    // Find round number levels near current price
+    const levels = [
+      Math.floor(currentPrice * 0.95 / 0.1) * 0.1, // -5% rounded
+      Math.floor(currentPrice * 0.97 / 0.1) * 0.1, // -3% rounded
+      Math.ceil(currentPrice * 1.03 / 0.1) * 0.1,  // +3% rounded
+      Math.ceil(currentPrice * 1.05 / 0.1) * 0.1,  // +5% rounded
+    ];
     
-    const orderPercent = 0.05 + Math.random() * 0.08;
-    const orderSize = Math.min(remainingPool * orderPercent, remainingPool * 0.3);
-    
-    if (orderSize >= SPREAD_CONFIG.MIN_ORDER_USD) {
-      buyOrders.push({
-        user_id: VIRTUAL_BOT_IDS[0],
-        side: 'buy',
-        order_type: 'limit',
-        price: roundToTick(level, tickSize),
-        amount: orderSize / level,
-        filled_amount: 0,
-        is_bot: true,
-        status: 'open',
-      });
-    }
-  }
-  
-  static addResistanceLevel(sellOrders: any[], currentPrice: number, tickSize: number, remainingPool: number): void {
-    const level = Math.ceil(currentPrice * 1.03 / 0.1) * 0.1;
-    
-    const orderPercent = 0.05 + Math.random() * 0.08;
-    const orderSize = Math.min(remainingPool * orderPercent, remainingPool * 0.3);
-    
-    if (orderSize >= SPREAD_CONFIG.MIN_ORDER_USD) {
-      sellOrders.push({
-        user_id: VIRTUAL_BOT_IDS[0],
-        side: 'sell',
-        order_type: 'limit',
-        price: roundToTick(level, tickSize),
-        amount: orderSize / level,
-        filled_amount: 0,
-        is_bot: true,
-        status: 'open',
-      });
+    // Add large orders at these levels (support/resistance)
+    for (const level of levels) {
+      if (level < currentPrice) {
+        // Support level - large buy order
+        const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
+        buyOrders.push({
+          user_id: VIRTUAL_BOT_IDS[0], // Whale
+          side: 'buy',
+          order_type: 'limit',
+          price: roundToTick(level, tickSize),
+          amount: orderSize / level,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        });
+      } else {
+        // Resistance level - large sell order
+        const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
+        sellOrders.push({
+          user_id: VIRTUAL_BOT_IDS[0], // Whale
+          side: 'sell',
+          order_type: 'limit',
+          price: roundToTick(level, tickSize),
+          amount: orderSize / level,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        });
+      }
     }
   }
 }
 
-// ============== POOL-VALIDATED TRADE GENERATOR ==============
-class PoolValidatedTradeGenerator {
+// ============== HUMAN-LIKE TRADE GENERATOR ==============
+class HumanTradeGenerator {
+  /**
+   * Generate realistic trades between bots
+   * Simulates actual market activity with human-like patterns
+   */
   static generateTrades(
     lastPrice: number,
     targetPrice: number,
     activeBots: BotPersonality[],
     sentiment: number,
-    volatility: number,
-    poolUsdtBalance: number,
-    poolTokenValue: number
+    volatility: number
   ): any[] {
     const trades: any[] = [];
     
-    // STRICT: Need minimum pool to generate trades
-    if (poolUsdtBalance < SPREAD_CONFIG.MIN_ORDER_USD || poolTokenValue < SPREAD_CONFIG.MIN_ORDER_USD) {
-      console.log(`[Trade Gen] Skipping - insufficient pool (USDT: $${poolUsdtBalance.toFixed(0)}, Token: $${poolTokenValue.toFixed(0)})`);
-      return trades;
-    }
+    // Determine how many trades to generate (more in volatile markets)
+    const baseTradeCount = 2 + Math.floor(Math.random() * 3);
+    const volatilityBonus = Math.floor(volatility * 30);
+    const tradeCount = Math.min(baseTradeCount + volatilityBonus, 8);
     
     if (activeBots.length < 2) return trades;
     
-    // Determine trade count
-    const baseTradeCount = 1 + Math.floor(Math.random() * 2);
-    const volatilityBonus = Math.floor(volatility * 15);
-    const tradeCount = Math.min(baseTradeCount + volatilityBonus, 4);
-    
     let currentPrice = lastPrice;
     const priceStep = (targetPrice - lastPrice) / (tradeCount + 1);
-    const marketCondition: 'normal' | 'volatile' | 'calm' = 
-      volatility > 0.03 ? 'volatile' : volatility < 0.01 ? 'calm' : 'normal';
-    
-    // Track usage
-    let usedBuyPool = 0;
-    let usedSellPool = 0;
     
     for (let i = 0; i < tradeCount; i++) {
-      // Select buyer (prefers buy) and seller (prefers sell)
+      // Select buyer and seller from active bots
       const buyerCandidates = activeBots.filter(b => b.preferredSide !== 'sell');
       const sellerCandidates = activeBots.filter(b => b.preferredSide !== 'buy');
       
@@ -745,41 +596,20 @@ class PoolValidatedTradeGenerator {
       const buyer = buyerCandidates[Math.floor(Math.random() * buyerCandidates.length)];
       let seller = sellerCandidates[Math.floor(Math.random() * sellerCandidates.length)];
       
-      // Ensure different bots
-      let attempts = 0;
-      while (seller.id === buyer.id && attempts < 5) {
+      // Ensure buyer and seller are different
+      while (seller.id === buyer.id && sellerCandidates.length > 1) {
         seller = sellerCandidates[Math.floor(Math.random() * sellerCandidates.length)];
-        attempts++;
       }
+      
       if (seller.id === buyer.id) continue;
       
-      // Calculate trade price
-      currentPrice += priceStep + gaussianRandom(0, Math.abs(priceStep) * 0.2);
-      if (currentPrice <= 0) currentPrice = lastPrice;
+      // Calculate trade price with noise
+      currentPrice += priceStep + HumanOrderSizer.gaussianRandom(0, Math.abs(priceStep) * 0.3);
       
-      // Check remaining pool
-      const remainingBuyPool = poolUsdtBalance - usedBuyPool;
-      const remainingSellPool = poolTokenValue - usedSellPool;
-      
-      if (remainingBuyPool < SPREAD_CONFIG.MIN_ORDER_USD || remainingSellPool < SPREAD_CONFIG.MIN_ORDER_USD) {
-        break;
-      }
-      
-      // Generate trade sizes from both sides
-      const buyerResult = PoolValidatedOrderSizer.generateOrderSize(
-        buyer, remainingBuyPool, poolTokenValue, 'buy', currentPrice, marketCondition
-      );
-      const sellerResult = PoolValidatedOrderSizer.generateOrderSize(
-        seller, poolUsdtBalance, remainingSellPool, 'sell', currentPrice, marketCondition
-      );
-      
-      if (!buyerResult.isValid || !sellerResult.isValid) continue;
-      
-      // Trade at the smaller of two sizes
-      const tradeUsd = Math.min(buyerResult.usdSize, sellerResult.usdSize) * (0.4 + Math.random() * 0.4);
-      
-      if (tradeUsd < SPREAD_CONFIG.MIN_ORDER_USD) continue;
-      
+      // Trade size - use the smaller of the two bots' typical sizes
+      const buyerSize = HumanOrderSizer.generateOrderSize(buyer, volatility > 0.03 ? 'volatile' : 'normal');
+      const sellerSize = HumanOrderSizer.generateOrderSize(seller, volatility > 0.03 ? 'volatile' : 'normal');
+      const tradeUsd = Math.min(buyerSize, sellerSize) * (0.3 + Math.random() * 0.7);
       const tradeAmount = tradeUsd / currentPrice;
       
       trades.push({
@@ -789,68 +619,368 @@ class PoolValidatedTradeGenerator {
         buyer_id: buyer.id,
         seller_id: seller.id,
       });
-      
-      usedBuyPool += tradeUsd;
-      usedSellPool += tradeUsd;
     }
     
     return trades;
   }
 }
 
-// ============== SIMPLE PATTERN ENGINE ==============
-interface PatternState {
-  currentPattern: string;
-  patternProgress: number;
-  basePrice: number;
-  targetPrice: number;
-  volatility: number;
+// ============== INVENTORY MANIPULATION ENGINE ==============
+class InventoryManipulationEngine {
+  static getPhase(inventory: number): 'offload' | 'accumulate' | 'neutral' {
+    if (inventory > INVENTORY_MANIPULATION_CONFIG.HIGH_THRESHOLD) return 'offload';
+    if (inventory < INVENTORY_MANIPULATION_CONFIG.LOW_THRESHOLD) return 'accumulate';
+    return 'neutral';
+  }
+
+  static generateOffloadStrategy(
+    midPrice: number,
+    inventory: number,
+    volatility: number
+  ): { askAdjustment: number; fakeBuyTrades: number; sellPressure: number } {
+    const target = INVENTORY_MANIPULATION_CONFIG.TARGET_INVENTORY;
+    const excessRatio = Math.max(0, (inventory - target) / target);
+    const volMultiplier = 1 + volatility * 2;
+    
+    return {
+      askAdjustment: -midPrice * 0.001 * Math.min(excessRatio, 5) * volMultiplier,
+      fakeBuyTrades: Math.floor(3 + excessRatio * 2),
+      sellPressure: 1 + excessRatio * 0.5,
+    };
+  }
+
+  static generateAccumulationStrategy(
+    midPrice: number,
+    inventory: number
+  ): { bidAdjustment: number; sellWalls: { price: number; size: number }[]; buyPressure: number } {
+    const lowThreshold = INVENTORY_MANIPULATION_CONFIG.LOW_THRESHOLD;
+    const deficitRatio = Math.max(0, (lowThreshold - inventory) / lowThreshold);
+    
+    const sellWalls: { price: number; size: number }[] = [];
+    for (let i = 0; i < 3; i++) {
+      sellWalls.push({
+        price: midPrice * (1.01 + i * 0.01),
+        size: INVENTORY_MANIPULATION_CONFIG.SELL_WALL_SIZE_USD * (1 + deficitRatio),
+      });
+    }
+    
+    return {
+      bidAdjustment: midPrice * 0.001 * deficitRatio,
+      sellWalls,
+      buyPressure: 1 + deficitRatio * 0.5,
+    };
+  }
+
+  static generateFOMOTrades(
+    currentPrice: number,
+    count: number,
+    activeBots: BotPersonality[]
+  ): any[] {
+    const trades: any[] = [];
+    const buyerBots = activeBots.filter(b => b.preferredSide !== 'sell');
+    const sellerBots = activeBots.filter(b => b.preferredSide !== 'buy');
+    
+    if (buyerBots.length === 0 || sellerBots.length === 0) return trades;
+    
+    const randomizedCount = Math.max(2, Math.floor(count * (0.7 + Math.random() * 0.6)));
+    
+    for (let i = 0; i < randomizedCount; i++) {
+      const priceIncrease = 0.0005 + Math.random() * 0.001;
+      const tradePrice = currentPrice * (1 + priceIncrease * (i + 1));
+      
+      const buyer = buyerBots[i % buyerBots.length];
+      const seller = sellerBots[i % sellerBots.length];
+      
+      if (buyer.id === seller.id) continue;
+      
+      const baseUsd = HumanOrderSizer.generateOrderSize(buyer, 'volatile') * 0.5;
+      const amount = baseUsd / tradePrice;
+      
+      trades.push({
+        price: tradePrice,
+        amount,
+        total: tradePrice * amount,
+        buyer_id: buyer.id,
+        seller_id: seller.id,
+        isFOMO: true,
+      });
+    }
+    
+    return trades;
+  }
+
+  static shouldManipulate(lastManipulationTime: number | null): boolean {
+    if (!lastManipulationTime) return true;
+    return Date.now() - lastManipulationTime >= INVENTORY_MANIPULATION_CONFIG.MANIPULATION_COOLDOWN_MS;
+  }
 }
 
-class SimplePatternEngine {
-  static readonly PATTERNS = [
-    'sideways', 'uptrend', 'downtrend', 'breakout_up', 'breakout_down'
-  ];
-  
-  static selectNewPattern(basePrice: number, trend: number): PatternState {
-    const patterns = trend > 0.2 ? ['uptrend', 'breakout_up', 'sideways'] :
-                     trend < -0.2 ? ['downtrend', 'breakout_down', 'sideways'] :
-                     this.PATTERNS;
-    
-    const pattern = patterns[Math.floor(Math.random() * patterns.length)];
-    
-    let targetMultiplier = 1;
-    switch (pattern) {
-      case 'uptrend': targetMultiplier = 1 + Math.random() * 0.02; break;
-      case 'downtrend': targetMultiplier = 1 - Math.random() * 0.02; break;
-      case 'breakout_up': targetMultiplier = 1 + 0.02 + Math.random() * 0.02; break;
-      case 'breakout_down': targetMultiplier = 1 - 0.02 - Math.random() * 0.02; break;
-      default: targetMultiplier = 1 + (Math.random() - 0.5) * 0.01;
+// ============== AVELLANEDA-STOIKOV ENGINE ==============
+class AvellanedaStoikovEngine {
+  static calculateMidPrice(bestBid: number, bestAsk: number): number {
+    if (bestBid <= 0 || bestAsk <= 0) {
+      return bestAsk > 0 ? bestAsk : bestBid;
     }
+    return (bestBid + bestAsk) / 2;
+  }
+
+  static calculateVolatility(priceHistory: number[]): number {
+    if (priceHistory.length < 2) return 0.02;
+    
+    const returns: number[] = [];
+    for (let i = 1; i < priceHistory.length; i++) {
+      const ret = (priceHistory[i] - priceHistory[i - 1]) / priceHistory[i - 1];
+      returns.push(ret);
+    }
+    
+    if (returns.length === 0) return 0.02;
+    
+    const meanReturn = returns.reduce((sum, r) => sum + r, 0) / returns.length;
+    const variance = returns.reduce((sum, r) => sum + Math.pow(r - meanReturn, 2), 0) / returns.length;
+    const stdDev = Math.sqrt(variance);
+    
+    return Math.max(0.005, Math.min(0.10, stdDev));
+  }
+
+  static calculateTightQuotes(midPrice: number): { bidPrice: number; askPrice: number } {
+    return {
+      bidPrice: midPrice * (1 - SPREAD_CONFIG.HALF_SPREAD_PERCENT),
+      askPrice: midPrice * (1 + SPREAD_CONFIG.HALF_SPREAD_PERCENT),
+    };
+  }
+
+  static isOrderWithinBounds(orderPrice: number, lastTradePrice: number): boolean {
+    if (lastTradePrice <= 0) return true;
+    
+    const maxPrice = lastTradePrice * (1 + SPREAD_CONFIG.MAX_GAP_PERCENT);
+    const minPrice = lastTradePrice * (1 - SPREAD_CONFIG.MAX_GAP_PERCENT);
+    
+    return orderPrice >= minPrice && orderPrice <= maxPrice;
+  }
+}
+
+// ============== TA PATTERN ENGINE (Simplified) ==============
+type TAPattern = 
+  | 'ascending_triangle' | 'descending_triangle' | 'symmetrical_triangle'
+  | 'double_bottom' | 'double_top' | 'head_and_shoulders'
+  | 'bull_flag' | 'bear_flag' | 'channel' | 'consolidation'
+  | 'breakout_up' | 'breakout_down' | 'accumulation' | 'distribution';
+
+interface PatternState {
+  currentPattern: TAPattern;
+  patternProgress: number;
+  patternDuration: number;
+  patternStartPrice: number;
+  patternTargetPrice: number;
+  priceHistory: number[];
+}
+
+class TAPatternEngine {
+  static patterns: TAPattern[] = [
+    'ascending_triangle', 'descending_triangle', 'symmetrical_triangle',
+    'double_bottom', 'double_top', 'head_and_shoulders',
+    'bull_flag', 'bear_flag', 'channel', 'consolidation',
+    'breakout_up', 'breakout_down', 'accumulation', 'distribution',
+  ];
+
+  static bullishPatterns: TAPattern[] = [
+    'ascending_triangle', 'double_bottom', 'bull_flag',
+    'breakout_up', 'accumulation',
+  ];
+
+  static selectNewPattern(currentPrice: number, trend: number): PatternState {
+    const trendRandom = trend + (Math.random() - 0.5) * 0.4;
+    
+    let patternPool: TAPattern[];
+    if (trendRandom > 0.3) {
+      patternPool = this.bullishPatterns;
+    } else if (trendRandom < -0.3) {
+      patternPool = this.patterns.filter(p => !this.bullishPatterns.includes(p));
+    } else {
+      patternPool = this.patterns;
+    }
+    
+    const pattern = patternPool[Math.floor(Math.random() * patternPool.length)];
+    const duration = 30 + Math.floor(Math.random() * 70);
+    const targetMove = this.getPatternTargetMove(pattern);
     
     return {
       currentPattern: pattern,
       patternProgress: 0,
-      basePrice,
-      targetPrice: basePrice * targetMultiplier,
-      volatility: 0.01 + Math.random() * 0.02,
+      patternDuration: duration,
+      patternStartPrice: currentPrice,
+      patternTargetPrice: currentPrice * (1 + targetMove),
+      priceHistory: [currentPrice],
     };
   }
-  
+
+  static getPatternTargetMove(pattern: TAPattern): number {
+    const randomizer = 0.8 + Math.random() * 0.4;
+    
+    switch (pattern) {
+      case 'ascending_triangle': return (0.03 + Math.random() * 0.05) * randomizer;
+      case 'descending_triangle': return -(0.03 + Math.random() * 0.05) * randomizer;
+      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.03 + Math.random() * 0.04) * randomizer;
+      case 'double_bottom': return (0.05 + Math.random() * 0.08) * randomizer;
+      case 'double_top': return -(0.05 + Math.random() * 0.08) * randomizer;
+      case 'head_and_shoulders': return -(0.06 + Math.random() * 0.10) * randomizer;
+      case 'bull_flag': return (0.02 + Math.random() * 0.04) * randomizer;
+      case 'bear_flag': return -(0.02 + Math.random() * 0.04) * randomizer;
+      case 'channel': return (Math.random() - 0.5) * 0.03 * randomizer;
+      case 'consolidation': return (Math.random() - 0.5) * 0.02 * randomizer;
+      case 'breakout_up': return (0.06 + Math.random() * 0.10) * randomizer;
+      case 'breakout_down': return -(0.06 + Math.random() * 0.10) * randomizer;
+      case 'accumulation': return (0.04 + Math.random() * 0.06) * randomizer;
+      case 'distribution': return -(0.04 + Math.random() * 0.06) * randomizer;
+      default: return 0;
+    }
+  }
+
   static calculatePatternPrice(state: PatternState, noise: number): number {
     const progress = state.patternProgress / 100;
-    const priceRange = state.targetPrice - state.basePrice;
-    const patternPrice = state.basePrice + priceRange * progress;
+    const { currentPattern, patternStartPrice, patternTargetPrice } = state;
+    const totalMove = patternTargetPrice - patternStartPrice;
     
-    return patternPrice * (1 + noise * state.volatility * 0.5);
+    let patternPrice: number;
+    
+    // Simplified pattern calculation with natural progression
+    switch (currentPattern) {
+      case 'ascending_triangle':
+      case 'bull_flag':
+      case 'accumulation':
+      case 'breakout_up': {
+        const eased = progress < 0.7 
+          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.02
+          : 0.3 + (progress - 0.7) / 0.3 * 0.7;
+        patternPrice = patternStartPrice + totalMove * eased;
+        break;
+      }
+      
+      case 'descending_triangle':
+      case 'bear_flag':
+      case 'distribution':
+      case 'breakout_down': {
+        const eased = progress < 0.7
+          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.02
+          : 0.3 + (progress - 0.7) / 0.3 * 0.7;
+        patternPrice = patternStartPrice + totalMove * eased;
+        break;
+      }
+      
+      case 'double_bottom': {
+        if (progress < 0.3) patternPrice = patternStartPrice * (1 - 0.05 * (progress / 0.3));
+        else if (progress < 0.5) patternPrice = patternStartPrice * (0.95 + 0.03 * ((progress - 0.3) / 0.2));
+        else if (progress < 0.7) patternPrice = patternStartPrice * (0.98 - 0.03 * ((progress - 0.5) / 0.2));
+        else patternPrice = patternStartPrice + totalMove * ((progress - 0.7) / 0.3);
+        break;
+      }
+      
+      case 'double_top': {
+        if (progress < 0.3) patternPrice = patternStartPrice * (1 + 0.05 * (progress / 0.3));
+        else if (progress < 0.5) patternPrice = patternStartPrice * (1.05 - 0.03 * ((progress - 0.3) / 0.2));
+        else if (progress < 0.7) patternPrice = patternStartPrice * (1.02 + 0.03 * ((progress - 0.5) / 0.2));
+        else patternPrice = patternStartPrice + totalMove * ((progress - 0.7) / 0.3);
+        break;
+      }
+      
+      case 'channel':
+      case 'consolidation':
+      case 'symmetrical_triangle':
+      default: {
+        const oscillation = Math.sin(progress * Math.PI * 6) * 0.015 * (1 - progress * 0.5);
+        patternPrice = patternStartPrice * (1 + oscillation) + totalMove * progress;
+        break;
+      }
+    }
+    
+    // Add natural noise
+    const noiseAmount = patternPrice * noise * 0.002;
+    return patternPrice + noiseAmount;
   }
-  
-  static updatePatternState(state: PatternState, newPrice: number): PatternState {
+
+  static updatePatternState(state: PatternState, currentPrice: number): PatternState {
+    const newProgress = state.patternProgress + (100 / state.patternDuration);
+    const priceHistory = [...state.priceHistory, currentPrice].slice(-100);
+    
     return {
       ...state,
-      patternProgress: Math.min(state.patternProgress + 5 + Math.random() * 10, 100),
-      basePrice: newPrice,
+      patternProgress: newProgress,
+      priceHistory,
     };
+  }
+}
+
+// ============== UTILITIES ==============
+function gaussianRandom(mean = 0, stdDev = 1): number {
+  const u1 = Math.random();
+  const u2 = Math.random();
+  const z0 = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+  return z0 * stdDev + mean;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function roundToTick(price: number, tickSize: number): number {
+  return Math.round(price / tickSize) * tickSize;
+}
+
+// ============== ORACLE PRICE FETCHER ==============
+class PriceOracle {
+  private static cache: Map<string, { price: number; timestamp: number }> = new Map();
+  
+  static async getGlobalPrice(symbol: string): Promise<number | null> {
+    const cached = this.cache.get(symbol);
+    if (cached && Date.now() - cached.timestamp < 60000) {
+      return cached.price;
+    }
+    
+    try {
+      const symbolMap: Record<string, string> = {
+        'BTC': 'bitcoin', 'ETH': 'ethereum', 'SOL': 'solana',
+        'DOGE': 'dogecoin', 'XRP': 'ripple',
+      };
+      
+      const coinId = symbolMap[symbol.toUpperCase()];
+      if (!coinId) return null;
+      
+      const response = await fetch(
+        `https://api.coingecko.com/api/v3/simple/price?ids=${coinId}&vs_currencies=usd`,
+        { headers: { 'Accept': 'application/json' } }
+      );
+      
+      if (!response.ok) return null;
+      
+      const data = await response.json();
+      const price = data[coinId]?.usd;
+      
+      if (price) {
+        this.cache.set(symbol, { price, timestamp: Date.now() });
+        return price;
+      }
+      
+      return null;
+    } catch {
+      return null;
+    }
+  }
+  
+  static correctPrice(localPrice: number, oraclePrice: number | null, maxDeviation = 0.15): number {
+    if (!oraclePrice) return localPrice;
+    
+    const deviation = (localPrice - oraclePrice) / oraclePrice;
+    
+    if (Math.abs(deviation) > maxDeviation) {
+      return oraclePrice;
+    }
+    
+    if (Math.abs(deviation) > maxDeviation * 0.7) {
+      const correction = (oraclePrice - localPrice) * 0.3;
+      return localPrice + correction;
+    }
+    
+    return localPrice;
   }
 }
 
@@ -860,7 +990,10 @@ interface MarketState {
   volatility: number;
   trend: number;
   patternState: PatternState | null;
+  inventory: number;
   lastOrderMidPrice: number;
+  lastManipulationTime?: number;
+  manipulationPhase?: 'offload' | 'accumulate' | 'neutral';
 }
 
 // ============== MAIN HANDLER ==============
@@ -891,55 +1024,18 @@ serve(async (req) => {
       const currentPrice = parseFloat(String(token.current_price || 0.0001));
       const tokenConfig = (token.algorithm_config as any) || {};
       
-      console.log(`[Pool-Based MM] ${token.symbol} @ $${currentPrice.toFixed(4)}`);
+      console.log(`[Human-Like MM] ${token.symbol} @ $${currentPrice.toFixed(4)}`);
 
-      // ========== STRICT POOL VALIDATION ==========
-      // Fetch REAL pool data - if no pool, NO BOT ACTIVITY
-      const { data: pool } = await supabase
-        .from('bot_pools')
-        .select('*')
-        .eq('token_id', token.id)
-        .maybeSingle();
-      
-      const poolUsdtBalance = pool?.usdt_balance || 0;
-      const tokenAllocationPercent = parseFloat(String(token.bot_token_allocation_percent || 0));
-      const totalSupply = parseFloat(String(token.total_supply || 1000000));
-      const botTokenAmount = (totalSupply * tokenAllocationPercent) / 100;
-      const poolTokenValue = botTokenAmount * currentPrice;
-      
-      // STRICT: No pool = No bots
-      if (!pool || (poolUsdtBalance < SPREAD_CONFIG.MIN_ORDER_USD && poolTokenValue < SPREAD_CONFIG.MIN_ORDER_USD)) {
-        console.log(`[Pool-Based MM] ${token.symbol}: SKIPPED - No pool or insufficient balance (USDT: $${poolUsdtBalance.toFixed(0)}, Token Value: $${poolTokenValue.toFixed(0)})`);
-        
-        // Clear any existing bot orders for this token
-        await supabase
-          .from('orders')
-          .delete()
-          .eq('token_id', token.id)
-          .eq('is_bot', true)
-          .in('status', ['open', 'partial']);
-        
-        results.push({
-          symbol: token.symbol,
-          orders: 0,
-          trades: 0,
-          activeBots: 0,
-          skipped: true,
-          reason: 'No pool or insufficient balance',
-        });
-        continue;
-      }
-      
-      console.log(`[Pool-Based MM] ${token.symbol}: Pool USDT $${poolUsdtBalance.toFixed(2)}, Token Value $${poolTokenValue.toFixed(2)}`);
-
-      // Load market state
       const savedState = tokenConfig.market_state || {};
       let marketState: MarketState = {
         sentiment: savedState.sentiment ?? 0,
         volatility: savedState.volatility ?? 0.02,
         trend: savedState.trend ?? 0,
         patternState: savedState.patternState ?? null,
+        inventory: savedState.inventory ?? 0,
         lastOrderMidPrice: savedState.lastOrderMidPrice ?? currentPrice,
+        lastManipulationTime: savedState.lastManipulationTime ?? null,
+        manipulationPhase: savedState.manipulationPhase ?? 'neutral',
       };
 
       // Get last traded price
@@ -953,18 +1049,22 @@ serve(async (req) => {
       
       const lastTradedPrice = lastTrade ? parseFloat(String(lastTrade.price)) : currentPrice;
 
+      // Oracle price correction
+      const oraclePrice = await PriceOracle.getGlobalPrice(token.symbol);
+      let anchorPrice = PriceOracle.correctPrice(lastTradedPrice, oraclePrice);
+
       // Pattern management
       if (!marketState.patternState || marketState.patternState.patternProgress >= 100) {
-        marketState.patternState = SimplePatternEngine.selectNewPattern(lastTradedPrice, marketState.trend);
-        console.log(`[Pool-Based MM] ${token.symbol}: New pattern=${marketState.patternState.currentPattern}`);
+        marketState.patternState = TAPatternEngine.selectNewPattern(anchorPrice, marketState.trend);
+        console.log(`[Human-Like MM] ${token.symbol}: New pattern=${marketState.patternState.currentPattern}`);
       }
 
       const noise = gaussianRandom();
-      let patternPrice = SimplePatternEngine.calculatePatternPrice(marketState.patternState, noise);
-      marketState.patternState = SimplePatternEngine.updatePatternState(marketState.patternState, patternPrice);
+      let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise);
+      marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
       // Update market state
-      const priceChange = (patternPrice - lastTradedPrice) / lastTradedPrice;
+      const priceChange = (patternPrice - anchorPrice) / anchorPrice;
       marketState.sentiment = clamp(marketState.sentiment * 0.9 + priceChange * 5, -1, 1);
       marketState.trend = clamp(marketState.trend * 0.95 + priceChange * 2, -1, 1);
       marketState.volatility = clamp(0.01 + Math.abs(priceChange) * 2, 0.005, 0.1);
@@ -977,26 +1077,67 @@ serve(async (req) => {
         .eq('is_bot', true)
         .in('status', ['open', 'partial']);
 
-      // Select active bots
+      // Select active bots based on conditions
       const hour = new Date().getHours();
-      const activeBots = BalancedTradingBehavior.selectActiveBots(
+      const activeBots = HumanTradingBehavior.selectActiveBots(
+        patternPrice,
         priceChange,
         marketState.volatility,
         hour
       );
       
-      console.log(`[Pool-Based MM] ${token.symbol}: Active bots: ${activeBots.map(b => b.name).join(', ')}`);
+      console.log(`[Human-Like MM] ${token.symbol}: Active bots: ${activeBots.map(b => b.name).join(', ')}`);
 
-      // Build POOL-VALIDATED order book around LAST TRADED PRICE (keeps the visible book tight)
-      // Pattern affects sentiment/trend, which biases which side gets more aggressive orders.
-      const { buyOrders, sellOrders } = PoolValidatedOrderBook.build(
-        lastTradedPrice,
+      // Build order book with human-like orders
+      const { buyOrders, sellOrders } = SmartOrderBook.build(
+        patternPrice,
         marketState.sentiment,
         marketState.volatility,
-        activeBots,
-        poolUsdtBalance,
-        poolTokenValue
+        activeBots
       );
+
+      // Apply inventory manipulation if needed
+      const manipulationPhase = InventoryManipulationEngine.getPhase(marketState.inventory);
+      const canManipulate = InventoryManipulationEngine.shouldManipulate(marketState.lastManipulationTime ?? null);
+      
+      let fomoTrades: any[] = [];
+      
+      if (canManipulate && manipulationPhase !== 'neutral') {
+        marketState.manipulationPhase = manipulationPhase;
+        marketState.lastManipulationTime = Date.now();
+        
+        if (manipulationPhase === 'offload') {
+          const strategy = InventoryManipulationEngine.generateOffloadStrategy(
+            patternPrice,
+            marketState.inventory,
+            marketState.volatility
+          );
+          fomoTrades = InventoryManipulationEngine.generateFOMOTrades(
+            patternPrice,
+            strategy.fakeBuyTrades,
+            activeBots
+          );
+        } else if (manipulationPhase === 'accumulate') {
+          const strategy = InventoryManipulationEngine.generateAccumulationStrategy(
+            patternPrice,
+            marketState.inventory
+          );
+          
+          // Add sell walls
+          for (const wall of strategy.sellWalls) {
+            sellOrders.push({
+              user_id: VIRTUAL_BOT_IDS[0],
+              side: 'sell',
+              order_type: 'limit',
+              price: roundToTick(wall.price, SPREAD_CONFIG.TICK_SIZE),
+              amount: wall.size / wall.price,
+              filled_amount: 0,
+              is_bot: true,
+              status: 'open',
+            });
+          }
+        }
+      }
 
       // Insert orders
       const allOrders = [...buyOrders, ...sellOrders].map(o => ({
@@ -1009,28 +1150,58 @@ serve(async (req) => {
         totalOrders += allOrders.length;
       }
 
-      // IMPORTANT: Do NOT move token price here.
-      // Price movement must come from the matching engine so trades are recorded and candles can be derived.
-      await supabase
-        .from('tokens')
-        .update({
-          algorithm_config: {
-            ...tokenConfig,
-            market_state: marketState,
-            last_updated: new Date().toISOString(),
-          },
-        })
-        .eq('id', token.id);
+      // Generate human-like trades
+      const regularTrades = HumanTradeGenerator.generateTrades(
+        lastTradedPrice,
+        patternPrice,
+        activeBots,
+        marketState.sentiment,
+        marketState.volatility
+      );
+
+      const allTrades = [...regularTrades, ...fomoTrades];
+
+      if (allTrades.length > 0) {
+        const lastTradePrice = allTrades[allTrades.length - 1].price;
+        
+        // Note: We don't save bot-only trades to reduce DB load
+        // but we do update the token price
+        
+        await supabase
+          .from('tokens')
+          .update({
+            current_price: lastTradePrice,
+            market_price: lastTradePrice,
+            algorithm_config: {
+              ...tokenConfig,
+              market_state: marketState,
+              last_updated: new Date().toISOString(),
+            },
+          })
+          .eq('id', token.id);
+
+        totalTrades += allTrades.length;
+      } else {
+        // Just save state
+        await supabase
+          .from('tokens')
+          .update({
+            algorithm_config: {
+              ...tokenConfig,
+              market_state: marketState,
+              last_updated: new Date().toISOString(),
+            },
+          })
+          .eq('id', token.id);
+      }
 
       results.push({
         symbol: token.symbol,
         orders: allOrders.length,
-        trades: 0,
+        trades: allTrades.length,
         activeBots: activeBots.length,
         pattern: marketState.patternState?.currentPattern,
         newPrice: patternPrice,
-        poolUsdt: poolUsdtBalance,
-        poolTokenValue: poolTokenValue,
       });
     }
 
@@ -1043,7 +1214,7 @@ serve(async (req) => {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (error) {
-    console.error('[Pool-Based MM] Error:', error);
+    console.error('[Human-Like MM] Error:', error);
     return new Response(JSON.stringify({ error: String(error) }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

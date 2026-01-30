@@ -85,7 +85,6 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   const [depositAmount, setDepositAmount] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [depositTokenAmount, setDepositTokenAmount] = useState("");
-  const [ownerTokenBalance, setOwnerTokenBalance] = useState(0);
 
   // Initial allocation from token
   const initialUsdtLiquidity = parseFloat(String(token?.bot_initial_liquidity_usdt || 0));
@@ -107,8 +106,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
         poolResult,
         botOrdersResult,
         recentOrdersResult,
-        tradesResult,
-        holdingResult
+        tradesResult
       ] = await Promise.all([
         // 1. User balance
         supabase.auth.getUser().then(async ({ data: { user } }) => {
@@ -142,24 +140,11 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
           .from("trades")
           .select("buyer_id, seller_id, total")
           .eq("token_id", token.id)
-          .limit(200),
-        
-        // 6. Owner's token holdings
-        supabase.auth.getUser().then(async ({ data: { user } }) => {
-          if (!user) return 0;
-          const { data } = await supabase
-            .from("holdings")
-            .select("amount")
-            .eq("user_id", user.id)
-            .eq("token_id", token.id)
-            .maybeSingle();
-          return parseFloat(String(data?.amount || 0));
-        })
+          .limit(200)
       ]);
       
       // Process results
       if (userResult) setUserBalance(userResult);
-      setOwnerTokenBalance(holdingResult || 0);
       
       // Pool
       let poolData = poolResult.data;
@@ -280,7 +265,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
     setLoading(true);
     loadData();
     
-    // Real-time for orders - update bot stats and activity
+    // Real-time for orders only
     const ordersChannel = supabase
       .channel(`admin-orders-${token.id}`)
       .on('postgres_changes', {
@@ -300,37 +285,11 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
             user_id: order.user_id,
             status: order.status || 'open'
           }, ...prev].slice(0, 20));
-          
-          // Update order book distribution in real-time
-          setOrderBookDistribution(prev => ({
-            ...prev,
-            openBuyOrders: order.side === 'buy' ? prev.openBuyOrders + 1 : prev.openBuyOrders,
-            openSellOrders: order.side === 'sell' ? prev.openSellOrders + 1 : prev.openSellOrders,
-          }));
-        }
-      })
-      .on('postgres_changes', {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'orders',
-        filter: `token_id=eq.${token.id}`,
-      }, (payload) => {
-        const order = payload.new as any;
-        const oldOrder = payload.old as any;
-        // If order was filled/cancelled, update distribution
-        if (order && oldOrder && order.status !== oldOrder.status && VIRTUAL_BOT_IDS.includes(order.user_id)) {
-          if (order.status === 'filled' || order.status === 'cancelled') {
-            setOrderBookDistribution(prev => ({
-              ...prev,
-              openBuyOrders: order.side === 'buy' ? Math.max(0, prev.openBuyOrders - 1) : prev.openBuyOrders,
-              openSellOrders: order.side === 'sell' ? Math.max(0, prev.openSellOrders - 1) : prev.openSellOrders,
-            }));
-          }
         }
       })
       .subscribe();
     
-    // Real-time for token price - updates Token Value instantly
+    // Real-time for token price
     const tokenChannel = supabase
       .channel(`admin-token-${token.id}`)
       .on('postgres_changes', {
@@ -343,7 +302,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
       })
       .subscribe();
     
-    // Real-time for pool - updates USD Balance instantly
+    // Real-time for pool
     const poolChannel = supabase
       .channel(`admin-pool-${token.id}`)
       .on('postgres_changes', {
@@ -356,72 +315,10 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
       })
       .subscribe();
     
-    // Real-time for trades - updates Real User Trading P/L
-    const tradesChannel = supabase
-      .channel(`admin-trades-${token.id}`)
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'trades',
-        filter: `token_id=eq.${token.id}`,
-      }, (payload) => {
-        const trade = payload.new as any;
-        if (!trade) return;
-        
-        const buyerIsBot = VIRTUAL_BOT_IDS.includes(trade.buyer_id);
-        const sellerIsBot = VIRTUAL_BOT_IDS.includes(trade.seller_id);
-        const total = parseFloat(String(trade.total || 0));
-        
-        // Only count trades between bots and real users
-        if (buyerIsBot !== sellerIsBot) {
-          setRealUserBotStats(prev => ({
-            botSoldToUsers: sellerIsBot ? prev.botSoldToUsers + total : prev.botSoldToUsers,
-            botBoughtFromUsers: buyerIsBot ? prev.botBoughtFromUsers + total : prev.botBoughtFromUsers,
-            tradesWithUsers: prev.tradesWithUsers + 1,
-          }));
-        }
-      })
-      .subscribe();
-    
-    // Real-time for user balance
-    const profileChannel = supabase
-      .channel(`admin-profile-balance`)
-      .on('postgres_changes', {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'profiles',
-      }, async (payload) => {
-        // Check if this is the current user
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user && payload.new && (payload.new as any).id === user.id) {
-          setUserBalance(parseFloat(String((payload.new as any).balance || 0)));
-        }
-      })
-      .subscribe();
-    
-    // Real-time for owner's token holdings
-    const holdingsChannel = supabase
-      .channel(`admin-holdings-${token.id}`)
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'holdings',
-        filter: `token_id=eq.${token.id}`,
-      }, async (payload) => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user && payload.new && (payload.new as any).user_id === user.id) {
-          setOwnerTokenBalance(parseFloat(String((payload.new as any).amount || 0)));
-        }
-      })
-      .subscribe();
-    
     return () => {
       ordersChannel.unsubscribe();
       tokenChannel.unsubscribe();
       poolChannel.unsubscribe();
-      tradesChannel.unsubscribe();
-      profileChannel.unsubscribe();
-      holdingsChannel.unsubscribe();
     };
   }, [open, token?.id, loadData]);
 
@@ -588,7 +485,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                         <div className="bg-background/50 rounded-xl p-3 border border-blue-500/20">
                           <div className="flex items-center gap-1.5 mb-1">
                             <div className="w-2 h-2 rounded-full bg-blue-500" />
-                            <span className="text-xs text-muted-foreground">{token?.symbol} Value</span>
+                            <span className="text-xs text-muted-foreground">Token Value</span>
                           </div>
                           <p className="text-xl font-bold text-blue-400 tabular-nums">${formatNumber(currentTokenValue)}</p>
                           <p className="text-[10px] text-muted-foreground">{formatNumber(tokenAmount)} {token?.symbol}</p>
@@ -686,41 +583,20 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                       
                       {/* Token Deposit */}
                       <div className="border-t border-border/50 pt-3">
-                        <div className="flex items-center justify-between mb-1.5">
-                          <Label className="text-xs text-blue-400">Add Tokens to Pool</Label>
-                          <span className="text-xs text-muted-foreground">
-                            Your balance: <span className="text-blue-400 font-medium">{formatNumber(ownerTokenBalance)} {token?.symbol}</span>
-                          </span>
-                        </div>
+                        <Label className="text-xs text-blue-400 mb-1.5 block">Add Tokens to Pool</Label>
                         <div className="flex gap-2">
-                          <div className="flex-1 relative">
-                            <Input
-                              type="number"
-                              placeholder={`0.00 ${token?.symbol || ''}`}
-                              value={depositTokenAmount}
-                              onChange={(e) => setDepositTokenAmount(e.target.value)}
-                              className="w-full h-9 bg-background/50 border-blue-500/30 text-sm pr-14"
-                            />
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="absolute right-1 top-1/2 -translate-y-1/2 h-6 px-2 text-[10px] text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
-                              onClick={() => setDepositTokenAmount(ownerTokenBalance.toString())}
-                              disabled={ownerTokenBalance <= 0}
-                            >
-                              MAX
-                            </Button>
-                          </div>
+                          <Input
+                            type="number"
+                            placeholder={`0.00 ${token?.symbol || ''}`}
+                            value={depositTokenAmount}
+                            onChange={(e) => setDepositTokenAmount(e.target.value)}
+                            className="flex-1 h-9 bg-background/50 border-blue-500/30 text-sm"
+                          />
                           <Button 
                             onClick={async () => {
                               const amount = parseFloat(depositTokenAmount);
                               if (!amount || amount <= 0) {
                                 toast({ title: "Invalid token amount", variant: "destructive" });
-                                return;
-                              }
-                              if (amount > ownerTokenBalance) {
-                                toast({ title: `You only have ${formatNumber(ownerTokenBalance)} ${token?.symbol}`, variant: "destructive" });
                                 return;
                               }
                               try {
@@ -738,17 +614,11 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                             }} 
                             size="sm" 
                             className="h-9 bg-blue-500 hover:bg-blue-600 px-3"
-                            disabled={ownerTokenBalance <= 0}
                           >
                             <Plus className="w-4 h-4" />
                           </Button>
                         </div>
-                        {ownerTokenBalance <= 0 && (
-                          <p className="text-[10px] text-amber-500 mt-1">You don't have any {token?.symbol} tokens to add</p>
-                        )}
-                        {ownerTokenBalance > 0 && (
-                          <p className="text-[10px] text-muted-foreground mt-1">Transfer tokens from your holdings to the bot pool</p>
-                        )}
+                        <p className="text-[10px] text-muted-foreground mt-1">Transfer tokens from your holdings to the bot pool</p>
                       </div>
                     </div>
 
@@ -798,46 +668,16 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                           <span className="text-success">{activeBotCount}</span>/{totalBots} active
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-3 mb-3">
+                      <div className="grid grid-cols-2 gap-3">
                         <div className="bg-background/30 rounded-lg p-2.5 text-center">
-                          <p className="text-lg font-bold tabular-nums text-success">${formatNumber(totalPoolValue)}</p>
-                          <p className="text-[10px] text-muted-foreground">Total Balance</p>
+                          <p className="text-lg font-bold tabular-nums">${formatNumber(virtualBots.reduce((sum, b) => sum + b.totalVolume, 0))}</p>
+                          <p className="text-[10px] text-muted-foreground">Total Volume</p>
                         </div>
                         <div className="bg-background/30 rounded-lg p-2.5 text-center">
-                          <p className="text-lg font-bold tabular-nums text-blue-400">
-                            {formatNumber(tokenAmount)} <span className="text-xs">{token?.symbol}</span>
+                          <p className="text-lg font-bold tabular-nums">
+                            {virtualBots.reduce((sum, b) => sum + b.buyOrders + b.sellOrders, 0)}
                           </p>
-                          <p className="text-[10px] text-muted-foreground">Total Tokens</p>
-                        </div>
-                      </div>
-                      
-                      {/* P/L Percentage - Real-time */}
-                      <div className={`rounded-lg p-3 ${tradingGrowthPercent >= 0 ? 'bg-success/10 border border-success/20' : 'bg-danger/10 border border-danger/20'}`}>
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            {tradingGrowthPercent >= 0 ? (
-                              <TrendingUp className="w-4 h-4 text-success" />
-                            ) : (
-                              <TrendingDown className="w-4 h-4 text-danger" />
-                            )}
-                            <span className="text-sm font-medium">Trading P/L</span>
-                          </div>
-                          <span className={`text-lg font-bold tabular-nums ${tradingGrowthPercent >= 0 ? 'text-success' : 'text-danger'}`}>
-                            {tradingGrowthPercent >= 0 ? '+' : ''}{tradingGrowthPercent.toFixed(2)}%
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between mt-2 text-xs">
-                          <div className="flex items-center gap-3">
-                            <span className="text-success">
-                              <ArrowUpRight className="w-3 h-3 inline mr-0.5" />
-                              ${formatNumber(realUserBotStats.botSoldToUsers)}
-                            </span>
-                            <span className="text-danger">
-                              <ArrowDownRight className="w-3 h-3 inline mr-0.5" />
-                              ${formatNumber(realUserBotStats.botBoughtFromUsers)}
-                            </span>
-                          </div>
-                          <span className="text-muted-foreground">{realUserBotStats.tradesWithUsers} trades</span>
+                          <p className="text-[10px] text-muted-foreground">Total Orders</p>
                         </div>
                       </div>
                     </div>
