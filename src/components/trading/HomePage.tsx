@@ -13,9 +13,10 @@ interface HomePageProps {
   onTabChange: (tab: string) => void;
   onDepositClick: () => void;
   onRewardsClick?: () => void;
+  onEarnSectionNavigate?: (section: string) => void;
 }
 
-export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick }: HomePageProps) => {
+export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate }: HomePageProps) => {
   const [tokens, setTokens] = useState<any[]>([]);
   const [priceChanges, setPriceChanges] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -265,7 +266,11 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <button
                 key={feature.id}
                 onClick={() => {
-                  if (feature.id === "rain" || feature.id === "coinflip") {
+                  if (feature.id === "rain" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("rain");
+                  } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("coinflip");
+                  } else if (feature.id === "rain" || feature.id === "coinflip") {
                     onTabChange("earn");
                   }
                 }}
@@ -290,6 +295,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 onClick={() => {
                   if (feature.id === "rewards" && onRewardsClick) {
                     onRewardsClick();
+                  } else if (feature.id === "lottery" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("lottery");
                   } else if (feature.id === "lottery") {
                     onTabChange("earn");
                   }

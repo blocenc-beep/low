@@ -38,6 +38,7 @@ const Trade = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   // walletOpen removed - wallet is now a tab
   const [mobileTab, setMobileTab] = useState("home");
+  const [earnScrollTo, setEarnScrollTo] = useState<string | null>(null);
   const [showRewards, setShowRewards] = useState(false);
   // stats24h removed - now using client-side calculation from chart candles
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -276,9 +277,19 @@ const Trade = () => {
         <div className={`h-full ${mobileTab === "home" ? "block" : "hidden"}`}>
           <HomePage 
             onSelectToken={handleSelectToken} 
-            onTabChange={setMobileTab}
+            onTabChange={(tab) => {
+              setMobileTab(tab);
+              // Clear scroll target when switching away from earn
+              if (tab !== "earn") {
+                setEarnScrollTo(null);
+              }
+            }}
             onDepositClick={() => setProfileOpen(true)}
             onRewardsClick={() => setShowRewards(true)}
+            onEarnSectionNavigate={(section) => {
+              setEarnScrollTo(section);
+              setMobileTab("earn");
+            }}
           />
         </div>
         {/* Exchange Tab */}
@@ -297,7 +308,7 @@ const Trade = () => {
         </div>
         {/* Earn Tab */}
         <div className={`earn-tab ${mobileTab === "earn" ? "block h-full" : "hidden"}`}>
-          <EarnPage />
+          <EarnPage scrollToSection={earnScrollTo} />
         </div>
         {/* Wallet Tab */}
         <div className={`h-full ${mobileTab === "wallet" ? "block" : "hidden"}`}>

@@ -206,7 +206,11 @@ const GamePhaseTimer = memo(({
   );
 });
 GamePhaseTimer.displayName = 'GamePhaseTimer';
-const EarnPageComponent = () => {
+interface EarnPageProps {
+  scrollToSection?: string | null;
+}
+
+const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
   // Ad Watch Progress - DB-backed
   const [adTimerTarget, setAdTimerTarget] = useState<number | null>(null); // For 15-sec ad timer
   const [isWatchingAd, setIsWatchingAd] = useState(false);
@@ -285,6 +289,20 @@ const EarnPageComponent = () => {
   const [cardWarWinnerCard, setCardWarWinnerCard] = useState<string | null>(null);
   const cardWarCancelledRef = useRef(false);
   const [showCardWarCancelled, setShowCardWarCancelled] = useState(false);
+
+  // Scroll to section when scrollToSection prop changes
+  useEffect(() => {
+    if (scrollToSection) {
+      const sectionId = `${scrollToSection}-section`;
+      const element = document.getElementById(sectionId);
+      if (element) {
+        // Small delay to ensure the tab is visible
+        setTimeout(() => {
+          element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 100);
+      }
+    }
+  }, [scrollToSection]);
 
   // Load lottery data with aggregated ticket counts
   const loadLotteryData = useCallback(async () => {
@@ -1331,7 +1349,7 @@ const EarnPageComponent = () => {
 
 
       {/* Lottery Card - FIRST */}
-      <div className="bg-gradient-to-r from-purple-500/20 to-pink-500/20 rounded-xl p-4 border border-purple-500/30 mb-4">
+      <div id="lottery-section" className="bg-gradient-to-r from-purple-500/20 to-pink-500/20 rounded-xl p-4 border border-purple-500/30 mb-4">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <div className="p-3 rounded-lg bg-purple-500/20">
@@ -1500,7 +1518,7 @@ const EarnPageComponent = () => {
         </div>}
 
       {/* Coin Flip Game - Multiplayer */}
-      <div className="bg-card rounded-xl p-4 border border-border mb-4">
+      <div id="coinflip-section" className="bg-card rounded-xl p-4 border border-border mb-4">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <div className="text-sm uppercase tracking-widest font-semibold text-[#ecb009] bg-secondary">
@@ -1890,7 +1908,8 @@ const EarnPageComponent = () => {
         </DialogContent>
       </Dialog>
 
-      <div className="relative overflow-hidden rounded-2xl p-5 mb-4" style={{
+      {/* Watch & Earn - $RAIN Section */}
+      <div id="rain-section" className="relative overflow-hidden rounded-2xl p-5 mb-4" style={{
         background: "linear-gradient(180deg, #0f172a 0%, #1e293b 100%)",
         border: "1px solid rgba(16,185,129,0.3)",
         boxShadow: "0 10px 40px rgba(0,0,0,0.3), 0 0 60px rgba(16,185,129,0.1)",
@@ -2199,7 +2218,7 @@ const EarnPageComponent = () => {
       </div>
 
       {/* ==================== CARD WAR SECTION ==================== */}
-      <div className="relative overflow-hidden rounded-2xl p-5 mb-4" style={{
+      <div id="cardwar-section" className="relative overflow-hidden rounded-2xl p-5 mb-4" style={{
         background: "linear-gradient(180deg, #1e1b4b 0%, #312e81 50%, #1e1b4b 100%)",
         border: "1px solid rgba(129,140,248,0.4)",
         boxShadow: "0 10px 40px rgba(0,0,0,0.3), 0 0 60px rgba(129,140,248,0.15)",
@@ -2416,4 +2435,4 @@ const EarnPageComponent = () => {
       </Dialog>
     </div>;
 };
-export const EarnPage = memo(EarnPageComponent);
+export const EarnPage = memo(EarnPageComponent) as React.FC<EarnPageProps>;
