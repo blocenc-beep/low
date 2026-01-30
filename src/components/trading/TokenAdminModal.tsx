@@ -588,7 +588,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                         <div className="bg-background/50 rounded-xl p-3 border border-blue-500/20">
                           <div className="flex items-center gap-1.5 mb-1">
                             <div className="w-2 h-2 rounded-full bg-blue-500" />
-                            <span className="text-xs text-muted-foreground">Token Value</span>
+                            <span className="text-xs text-muted-foreground">{token?.symbol} Value</span>
                           </div>
                           <p className="text-xl font-bold text-blue-400 tabular-nums">${formatNumber(currentTokenValue)}</p>
                           <p className="text-[10px] text-muted-foreground">{formatNumber(tokenAmount)} {token?.symbol}</p>
