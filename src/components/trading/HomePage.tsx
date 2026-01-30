@@ -21,11 +21,12 @@ interface HomePageProps {
   onEarnSectionNavigate?: (section: string) => void;
   onWalletClick?: () => void;
   onBankClick?: () => void;
+  onSavingsClick?: () => void;
   userId?: string;
   balance?: number;
 }
 
-export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick, onBankClick, userId, balance = 0 }: HomePageProps) => {
+export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick, onBankClick, onSavingsClick, userId, balance = 0 }: HomePageProps) => {
   const [tokens, setTokens] = useState<any[]>([]);
   const [priceChanges, setPriceChanges] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -179,7 +180,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   };
 
   const features1 = [
-    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
+    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-emerald-400", bgColor: "bg-emerald-400/20" },
     { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-emerald-400/20" },
     { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-amber-400/20" },
     { id: "bank", label: "Bank", icon: Building2, color: "text-amber-500", bgColor: "bg-amber-500/20" },
@@ -302,8 +303,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <button
                 key={feature.id}
                 onClick={() => {
-                  if (feature.id === "savings") {
-                    setShowSavingsSheet(true);
+                  if (feature.id === "savings" && onSavingsClick) {
+                    onSavingsClick();
                   } else if (feature.id === "bank" && onBankClick) {
                     onBankClick();
                   } else if (feature.id === "rain" && onEarnSectionNavigate) {
