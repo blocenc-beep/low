@@ -40,6 +40,32 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showInviteSheet, setShowInviteSheet] = useState(false);
   const [hasNewTokens, setHasNewTokens] = useState(false);
+  const [featureClicks, setFeatureClicks] = useState<Record<string, number>>(() => {
+    const saved = localStorage.getItem('feature_clicks');
+    return saved ? JSON.parse(saved) : {};
+  });
+
+  // Get the hottest feature (most clicked)
+  const getHottestFeature = () => {
+    const allFeatureIds = ["savings", "rain", "coinflip", "bank", "mining", "rewards", "lottery", "invite", "launchpad"];
+    let maxClicks = 0;
+    let hottestId = "lottery"; // default
+    allFeatureIds.forEach(id => {
+      if ((featureClicks[id] || 0) > maxClicks) {
+        maxClicks = featureClicks[id];
+        hottestId = id;
+      }
+    });
+    return hottestId;
+  };
+
+  const trackFeatureClick = (featureId: string) => {
+    setFeatureClicks(prev => {
+      const updated = { ...prev, [featureId]: (prev[featureId] || 0) + 1 };
+      localStorage.setItem('feature_clicks', JSON.stringify(updated));
+      return updated;
+    });
+  };
 
   // More features list - Coming Soon items
   const moreFeatures = [
@@ -189,17 +215,19 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     return tokens;
   };
 
+  const hottestFeature = getHottestFeature();
+
   const features1 = [
     { id: "savings", label: "Savings", icon: PiggyBank, color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
     { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-emerald-400/20" },
-    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-amber-400/20", hot: true },
+    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-amber-400/20" },
     { id: "bank", label: "Bank", icon: Building2, color: "text-amber-500", bgColor: "bg-amber-500/20" },
     { id: "mining", label: "Mining", icon: Pickaxe, color: "text-pink-400", bgColor: "bg-pink-400/20" },
   ];
 
   const features2 = [
     { id: "rewards", label: "Rewards", icon: Gift, color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
-    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-purple-400", bgColor: "bg-purple-400/20", hot: true },
+    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-purple-400", bgColor: "bg-purple-400/20" },
     { id: "invite", label: "Invite", icon: Users, color: "text-purple-400", bgColor: "bg-purple-400/20" },
     { id: "launchpad", label: "Launchpad", icon: Rocket, color: "text-red-400", bgColor: "bg-red-400/20", badge: hasNewTokens ? "NEW" : undefined },
     { id: "more", label: "More", icon: LayoutGrid, color: "text-muted-foreground", bgColor: "bg-muted/30" },
@@ -397,10 +425,12 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         <div className="px-4 mt-5 grid grid-cols-5 gap-2">
           {features1.map((feature) => {
             const Icon = feature.icon;
+            const isHot = hottestFeature === feature.id;
             return (
               <button
                 key={feature.id}
                 onClick={() => {
+                  trackFeatureClick(feature.id);
                   if (feature.id === "savings" && onBankingClick) {
                     onBankingClick("savings");
                   } else if (feature.id === "bank" && onBankingClick) {
@@ -416,7 +446,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 className="flex flex-col items-center gap-1.5 py-2 group relative"
               >
                 {/* Hot Badge */}
-                {'hot' in feature && feature.hot && (
+                {isHot && (
                   <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
                     <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/40">
                       <div className="absolute inset-0 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-sm opacity-60" />
@@ -427,7 +457,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     </div>
                   </div>
                 )}
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${'hot' in feature && feature.hot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
+                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
                   <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
                 </div>
                 <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
@@ -440,10 +470,12 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         <div className="px-4 mt-2 grid grid-cols-5 gap-2">
           {features2.map((feature) => {
             const Icon = feature.icon;
+            const isHot = hottestFeature === feature.id;
             return (
               <button
                 key={feature.id}
                 onClick={() => {
+                  if (feature.id !== "more") trackFeatureClick(feature.id);
                   if (feature.id === "more") {
                     setShowMoreSheet(true);
                   } else if (feature.id === "invite") {
@@ -459,7 +491,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 className="flex flex-col items-center gap-1.5 py-2 relative group"
               >
                 {/* Hot Badge - Animated */}
-                {'hot' in feature && feature.hot && (
+                {isHot && (
                   <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
                     <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/50 animate-pulse">
                       {/* Glow effect */}
@@ -471,7 +503,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     </div>
                   </div>
                 )}
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${'hot' in feature && feature.hot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
+                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
                   <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
                 </div>
                 <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
