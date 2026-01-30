@@ -585,147 +585,181 @@ export const MobileTradePanel = ({
 
         {/* TP/SL Configuration Panel */}
         {orderType === "tp_sl" && (
-          <div className="space-y-3">
-            {/* Take Profit Section */}
-            <div className="bg-secondary/30 rounded-lg">
-              <div className="flex items-center justify-between px-3 pt-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-success"></div>
-                  <span className="text-xs text-muted-foreground">Take Profit (USDT)</span>
-                </div>
-                <button
-                  onClick={() => setTpEnabled(!tpEnabled)}
-                  className={`w-9 h-5 rounded-full transition-colors flex items-center ${tpEnabled ? 'bg-success' : 'bg-muted'}`}
-                >
-                  <div className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${tpEnabled ? 'translate-x-[18px]' : 'translate-x-1'}`}></div>
-                </button>
-              </div>
-              <div className="flex items-center gap-2 px-1 pb-1">
+          <div className="space-y-2">
+            {/* Limit Price Input */}
+            <div className="bg-secondary/30 rounded-lg p-2">
+              <div className="text-xs text-muted-foreground mb-1 px-1">Limit Price (USDT)</div>
+              <div className="flex items-center gap-1">
                 <button 
-                  onClick={() => {
-                    const val = parseFloat(tpPrice || "0");
-                    const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
-                    setTpPrice(Math.max(0, val - step).toFixed(val > 1000 ? 2 : 6));
-                  }}
-                  disabled={!tpEnabled}
-                  className="w-8 h-8 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
+                  onClick={() => adjustPrice(-1)} 
+                  className="w-7 h-7 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground"
                 >
-                  <Minus className="w-4 h-4" />
+                  <Minus className="w-3.5 h-3.5" />
                 </button>
                 <Input 
                   type="text" 
-                  inputMode="decimal"
-                  value={tpPrice}
+                  inputMode="decimal" 
+                  value={price} 
                   onChange={e => {
                     const val = e.target.value;
-                    if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setTpPrice(val);
-                  }}
-                  onFocus={() => setActiveTPSLInput('tp')}
-                  onClick={() => setActiveTPSLInput('tp')}
-                  disabled={!tpEnabled}
-                  placeholder="0.00"
-                  className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 disabled:opacity-40 ${tpEnabled ? 'text-success' : ''} ${activeTPSLInput === 'tp' ? 'ring-2 ring-success rounded' : ''}`}
+                    if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
+                      setPrice(val);
+                    }
+                  }} 
+                  className={`flex-1 h-8 text-center font-mono text-sm bg-transparent border-0 px-0 ${isPriceRisky ? "text-danger border-danger" : ""}`} 
                 />
                 <button 
-                  onClick={() => {
-                    const val = parseFloat(tpPrice || "0");
-                    const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
-                    setTpPrice((val + step).toFixed(val > 1000 ? 2 : 6));
-                  }}
-                  disabled={!tpEnabled}
-                  className="w-8 h-8 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
+                  onClick={() => adjustPrice(1)} 
+                  className="w-7 h-7 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
-              {tpEnabled && (
-                <div className="flex gap-1 px-3 pb-2">
-                  {[2, 5, 10, 20].map(pct => (
-                    <button
-                      key={pct}
-                      onClick={() => {
-                        const mp = parseFloat(token?.current_price || "0");
-                        const newTp = side === "buy" ? mp * (1 + pct/100) : mp * (1 - pct/100);
-                        setTpPrice(newTp > 1000 ? newTp.toFixed(2) : newTp.toFixed(6));
-                      }}
-                      className="flex-1 py-1.5 text-xs bg-success/15 hover:bg-success/25 rounded text-success font-medium transition-colors"
-                    >
-                      {side === "buy" ? '+' : '-'}{pct}%
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
 
-            {/* Stop Loss Section */}
-            <div className="bg-secondary/30 rounded-lg">
-              <div className="flex items-center justify-between px-3 pt-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-danger"></div>
-                  <span className="text-xs text-muted-foreground">Stop Loss (USDT)</span>
+            {/* TP & SL Side by Side */}
+            <div className="grid grid-cols-2 gap-2">
+              {/* Take Profit */}
+              <div className="bg-secondary/30 rounded-lg p-2">
+                <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center gap-1">
+                    <div className="w-1.5 h-1.5 rounded-full bg-success"></div>
+                    <span className="text-[10px] text-muted-foreground">TP</span>
+                  </div>
+                  <button
+                    onClick={() => setTpEnabled(!tpEnabled)}
+                    className={`w-7 h-4 rounded-full transition-colors flex items-center ${tpEnabled ? 'bg-success' : 'bg-muted'}`}
+                  >
+                    <div className={`w-2.5 h-2.5 rounded-full bg-white shadow-sm transition-transform ${tpEnabled ? 'translate-x-[14px]' : 'translate-x-0.5'}`}></div>
+                  </button>
                 </div>
-                <button
-                  onClick={() => setSlEnabled(!slEnabled)}
-                  className={`w-9 h-5 rounded-full transition-colors flex items-center ${slEnabled ? 'bg-danger' : 'bg-muted'}`}
-                >
-                  <div className={`w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${slEnabled ? 'translate-x-[18px]' : 'translate-x-1'}`}></div>
-                </button>
-              </div>
-              <div className="flex items-center gap-2 px-1 pb-1">
-                <button 
-                  onClick={() => {
-                    const val = parseFloat(slPrice || "0");
-                    const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
-                    setSlPrice(Math.max(0, val - step).toFixed(val > 1000 ? 2 : 6));
-                  }}
-                  disabled={!slEnabled}
-                  className="w-8 h-8 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <Input 
-                  type="text" 
-                  inputMode="decimal"
-                  value={slPrice}
-                  onChange={e => {
-                    const val = e.target.value;
-                    if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setSlPrice(val);
-                  }}
-                  onFocus={() => setActiveTPSLInput('sl')}
-                  onClick={() => setActiveTPSLInput('sl')}
-                  disabled={!slEnabled}
-                  placeholder="0.00"
-                  className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 disabled:opacity-40 ${slEnabled ? 'text-danger' : ''} ${activeTPSLInput === 'sl' ? 'ring-2 ring-danger rounded' : ''}`}
-                />
-                <button 
-                  onClick={() => {
-                    const val = parseFloat(slPrice || "0");
-                    const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
-                    setSlPrice((val + step).toFixed(val > 1000 ? 2 : 6));
-                  }}
-                  disabled={!slEnabled}
-                  className="w-8 h-8 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-              {slEnabled && (
-                <div className="flex gap-1 px-3 pb-2">
-                  {[2, 5, 10, 20].map(pct => (
-                    <button
-                      key={pct}
-                      onClick={() => {
-                        const mp = parseFloat(token?.current_price || "0");
-                        const newSl = side === "buy" ? mp * (1 - pct/100) : mp * (1 + pct/100);
-                        setSlPrice(newSl > 1000 ? newSl.toFixed(2) : newSl.toFixed(6));
-                      }}
-                      className="flex-1 py-1.5 text-xs bg-danger/15 hover:bg-danger/25 rounded text-danger font-medium transition-colors"
-                    >
-                      {side === "buy" ? '-' : '+'}{pct}%
-                    </button>
-                  ))}
+                <div className="flex items-center gap-1">
+                  <button 
+                    onClick={() => {
+                      const val = parseFloat(tpPrice || "0");
+                      const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
+                      setTpPrice(Math.max(0, val - step).toFixed(val > 1000 ? 2 : 6));
+                    }}
+                    disabled={!tpEnabled}
+                    className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <Input 
+                    type="text" 
+                    inputMode="decimal"
+                    value={tpPrice}
+                    onChange={e => {
+                      const val = e.target.value;
+                      if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setTpPrice(val);
+                    }}
+                    onFocus={() => setActiveTPSLInput('tp')}
+                    onClick={() => setActiveTPSLInput('tp')}
+                    disabled={!tpEnabled}
+                    placeholder="0.00"
+                    className={`flex-1 h-7 text-center font-mono text-xs bg-transparent border-0 px-0 disabled:opacity-40 ${tpEnabled ? 'text-success' : ''} ${activeTPSLInput === 'tp' ? 'ring-1 ring-success rounded' : ''}`}
+                  />
+                  <button 
+                    onClick={() => {
+                      const val = parseFloat(tpPrice || "0");
+                      const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
+                      setTpPrice((val + step).toFixed(val > 1000 ? 2 : 6));
+                    }}
+                    disabled={!tpEnabled}
+                    className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
                 </div>
-              )}
+                {tpEnabled && (
+                  <div className="flex gap-0.5 mt-1">
+                    {[2, 5, 10].map(pct => (
+                      <button
+                        key={pct}
+                        onClick={() => {
+                          const mp = parseFloat(token?.current_price || "0");
+                          const newTp = side === "buy" ? mp * (1 + pct/100) : mp * (1 - pct/100);
+                          setTpPrice(newTp > 1000 ? newTp.toFixed(2) : newTp.toFixed(6));
+                        }}
+                        className="flex-1 py-1 text-[10px] bg-success/15 hover:bg-success/25 rounded text-success font-medium transition-colors"
+                      >
+                        {side === "buy" ? '+' : '-'}{pct}%
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Stop Loss */}
+              <div className="bg-secondary/30 rounded-lg p-2">
+                <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center gap-1">
+                    <div className="w-1.5 h-1.5 rounded-full bg-danger"></div>
+                    <span className="text-[10px] text-muted-foreground">SL</span>
+                  </div>
+                  <button
+                    onClick={() => setSlEnabled(!slEnabled)}
+                    className={`w-7 h-4 rounded-full transition-colors flex items-center ${slEnabled ? 'bg-danger' : 'bg-muted'}`}
+                  >
+                    <div className={`w-2.5 h-2.5 rounded-full bg-white shadow-sm transition-transform ${slEnabled ? 'translate-x-[14px]' : 'translate-x-0.5'}`}></div>
+                  </button>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button 
+                    onClick={() => {
+                      const val = parseFloat(slPrice || "0");
+                      const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
+                      setSlPrice(Math.max(0, val - step).toFixed(val > 1000 ? 2 : 6));
+                    }}
+                    disabled={!slEnabled}
+                    className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <Input 
+                    type="text" 
+                    inputMode="decimal"
+                    value={slPrice}
+                    onChange={e => {
+                      const val = e.target.value;
+                      if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setSlPrice(val);
+                    }}
+                    onFocus={() => setActiveTPSLInput('sl')}
+                    onClick={() => setActiveTPSLInput('sl')}
+                    disabled={!slEnabled}
+                    placeholder="0.00"
+                    className={`flex-1 h-7 text-center font-mono text-xs bg-transparent border-0 px-0 disabled:opacity-40 ${slEnabled ? 'text-danger' : ''} ${activeTPSLInput === 'sl' ? 'ring-1 ring-danger rounded' : ''}`}
+                  />
+                  <button 
+                    onClick={() => {
+                      const val = parseFloat(slPrice || "0");
+                      const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
+                      setSlPrice((val + step).toFixed(val > 1000 ? 2 : 6));
+                    }}
+                    disabled={!slEnabled}
+                    className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
+                {slEnabled && (
+                  <div className="flex gap-0.5 mt-1">
+                    {[2, 5, 10].map(pct => (
+                      <button
+                        key={pct}
+                        onClick={() => {
+                          const mp = parseFloat(token?.current_price || "0");
+                          const newSl = side === "buy" ? mp * (1 - pct/100) : mp * (1 + pct/100);
+                          setSlPrice(newSl > 1000 ? newSl.toFixed(2) : newSl.toFixed(6));
+                        }}
+                        className="flex-1 py-1 text-[10px] bg-danger/15 hover:bg-danger/25 rounded text-danger font-medium transition-colors"
+                      >
+                        {side === "buy" ? '-' : '+'}{pct}%
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
