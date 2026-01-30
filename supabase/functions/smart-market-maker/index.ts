@@ -900,7 +900,9 @@ class TAPatternEngine {
 
   static updatePatternState(state: PatternState, currentPrice: number): PatternState {
     const newProgress = state.patternProgress + (100 / state.patternDuration);
-    const priceHistory = [...state.priceHistory, currentPrice].slice(-100);
+    // FIX: Ensure priceHistory is always an array (could be undefined from saved state)
+    const existingHistory = Array.isArray(state.priceHistory) ? state.priceHistory : [];
+    const priceHistory = [...existingHistory, currentPrice].slice(-100);
     
     return {
       ...state,
