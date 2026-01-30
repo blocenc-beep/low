@@ -588,33 +588,19 @@ export const MobileTradePanel = ({
           <div className="space-y-2">
             {/* Limit Price Input */}
             <div className="bg-secondary/30 rounded-lg p-2">
-              <div className="text-xs text-muted-foreground mb-1 px-1">Limit Price (USDT)</div>
-              <div className="flex items-center gap-1">
-                <button 
-                  onClick={() => adjustPrice(-1)} 
-                  className="w-7 h-7 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground"
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <Input 
-                  type="text" 
-                  inputMode="decimal" 
-                  value={price} 
-                  onChange={e => {
-                    const val = e.target.value;
-                    if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
-                      setPrice(val);
-                    }
-                  }} 
-                  className={`flex-1 h-8 text-center font-mono text-sm bg-transparent border-0 px-0 ${isPriceRisky ? "text-danger border-danger" : ""}`} 
-                />
-                <button 
-                  onClick={() => adjustPrice(1)} 
-                  className="w-7 h-7 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <div className="text-sm font-medium text-foreground mb-1.5 px-1">Limit Price (USDT)</div>
+              <Input 
+                type="text" 
+                inputMode="decimal" 
+                value={price} 
+                onChange={e => {
+                  const val = e.target.value;
+                  if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
+                    setPrice(val);
+                  }
+                }} 
+                className={`w-full h-10 text-center font-mono text-base bg-secondary/50 border-0 rounded-lg ${isPriceRisky ? "text-danger border-danger" : ""}`} 
+              />
             </div>
 
             {/* TP & SL Side by Side */}
@@ -633,44 +619,20 @@ export const MobileTradePanel = ({
                     <div className={`w-2.5 h-2.5 rounded-full bg-white shadow-sm transition-transform ${tpEnabled ? 'translate-x-[14px]' : 'translate-x-0.5'}`}></div>
                   </button>
                 </div>
-                <div className="flex items-center gap-1">
-                  <button 
-                    onClick={() => {
-                      const val = parseFloat(tpPrice || "0");
-                      const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
-                      setTpPrice(Math.max(0, val - step).toFixed(val > 1000 ? 2 : 6));
-                    }}
-                    disabled={!tpEnabled}
-                    className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <Input 
-                    type="text" 
-                    inputMode="decimal"
-                    value={tpPrice}
-                    onChange={e => {
-                      const val = e.target.value;
-                      if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setTpPrice(val);
-                    }}
-                    onFocus={() => setActiveTPSLInput('tp')}
-                    onClick={() => setActiveTPSLInput('tp')}
-                    disabled={!tpEnabled}
-                    placeholder="0.00"
-                    className={`flex-1 h-7 text-center font-mono text-xs bg-transparent border-0 px-0 disabled:opacity-40 ${tpEnabled ? 'text-success' : ''} ${activeTPSLInput === 'tp' ? 'ring-1 ring-success rounded' : ''}`}
-                  />
-                  <button 
-                    onClick={() => {
-                      const val = parseFloat(tpPrice || "0");
-                      const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
-                      setTpPrice((val + step).toFixed(val > 1000 ? 2 : 6));
-                    }}
-                    disabled={!tpEnabled}
-                    className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </div>
+                <Input 
+                  type="text" 
+                  inputMode="decimal"
+                  value={tpPrice}
+                  onChange={e => {
+                    const val = e.target.value;
+                    if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setTpPrice(val);
+                  }}
+                  onFocus={() => setActiveTPSLInput('tp')}
+                  onClick={() => setActiveTPSLInput('tp')}
+                  disabled={!tpEnabled}
+                  placeholder="0.00"
+                  className={`w-full h-8 text-center font-mono text-sm bg-secondary/50 border-0 rounded disabled:opacity-40 ${tpEnabled ? 'text-success' : ''} ${activeTPSLInput === 'tp' ? 'ring-2 ring-success' : ''}`}
+                />
                 {tpEnabled && (
                   <div className="flex gap-0.5 mt-1">
                     {[2, 5, 10].map(pct => (
@@ -704,44 +666,20 @@ export const MobileTradePanel = ({
                     <div className={`w-2.5 h-2.5 rounded-full bg-white shadow-sm transition-transform ${slEnabled ? 'translate-x-[14px]' : 'translate-x-0.5'}`}></div>
                   </button>
                 </div>
-                <div className="flex items-center gap-1">
-                  <button 
-                    onClick={() => {
-                      const val = parseFloat(slPrice || "0");
-                      const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
-                      setSlPrice(Math.max(0, val - step).toFixed(val > 1000 ? 2 : 6));
-                    }}
-                    disabled={!slEnabled}
-                    className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <Input 
-                    type="text" 
-                    inputMode="decimal"
-                    value={slPrice}
-                    onChange={e => {
-                      const val = e.target.value;
-                      if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setSlPrice(val);
-                    }}
-                    onFocus={() => setActiveTPSLInput('sl')}
-                    onClick={() => setActiveTPSLInput('sl')}
-                    disabled={!slEnabled}
-                    placeholder="0.00"
-                    className={`flex-1 h-7 text-center font-mono text-xs bg-transparent border-0 px-0 disabled:opacity-40 ${slEnabled ? 'text-danger' : ''} ${activeTPSLInput === 'sl' ? 'ring-1 ring-danger rounded' : ''}`}
-                  />
-                  <button 
-                    onClick={() => {
-                      const val = parseFloat(slPrice || "0");
-                      const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
-                      setSlPrice((val + step).toFixed(val > 1000 ? 2 : 6));
-                    }}
-                    disabled={!slEnabled}
-                    className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </div>
+                <Input 
+                  type="text" 
+                  inputMode="decimal"
+                  value={slPrice}
+                  onChange={e => {
+                    const val = e.target.value;
+                    if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setSlPrice(val);
+                  }}
+                  onFocus={() => setActiveTPSLInput('sl')}
+                  onClick={() => setActiveTPSLInput('sl')}
+                  disabled={!slEnabled}
+                  placeholder="0.00"
+                  className={`w-full h-8 text-center font-mono text-sm bg-secondary/50 border-0 rounded disabled:opacity-40 ${slEnabled ? 'text-danger' : ''} ${activeTPSLInput === 'sl' ? 'ring-2 ring-danger' : ''}`}
+                />
                 {slEnabled && (
                   <div className="flex gap-0.5 mt-1">
                     {[2, 5, 10].map(pct => (
