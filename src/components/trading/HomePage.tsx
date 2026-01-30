@@ -236,11 +236,13 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             </button>
           ) : (
             <button 
-              className="relative w-10 h-10 rounded-full bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex items-center justify-center hover:border-primary/40 hover:shadow-md hover:shadow-primary/10 transition-all"
+              className="group relative w-10 h-10 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 flex items-center justify-center hover:bg-card hover:border-border hover:shadow-lg hover:shadow-black/10 transition-all duration-200"
             >
-              <Bell className="w-6 h-6 text-foreground" />
-              {/* Notification dot indicator */}
-              <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-danger rounded-full border-2 border-background shadow-sm" />
+              <Bell className="w-5 h-5 text-muted-foreground group-hover:text-foreground transition-colors" />
+              {/* Notification dot with glow */}
+              <span className="absolute top-1 right-1 w-2 h-2 bg-primary rounded-full shadow-lg shadow-primary/50">
+                <span className="absolute inset-0 bg-primary rounded-full animate-ping opacity-75" />
+              </span>
             </button>
           )}
         </div>
