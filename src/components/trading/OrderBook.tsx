@@ -1,7 +1,9 @@
 import { useEffect, useState, useMemo, useRef, memo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowUp, ArrowDown, ArrowLeftRight } from "lucide-react";
-import { formatPrice, formatNumber } from "@/lib/formatNumber";
+import { formatNumber } from "@/lib/formatNumber";
+import { roundToTick, formatTickPrice, TICK_SIZE } from "@/lib/tickSize";
+
 interface Order {
   id: number;
   price: number;
@@ -159,7 +161,7 @@ const OrderBookComponent = ({
     }
   }, [token?.current_price, updatePriceWithAnimation]);
 
-  // Group orders - limit to 5 per side
+  // Group orders by tick size - limit to 5 per side
   const groupedOrders = useMemo(() => {
     const sellGroups = new Map<number, {
       amount: number;
@@ -172,18 +174,19 @@ const OrderBookComponent = ({
       orders: Order[];
     }>();
     orders.forEach(order => {
-      const roundedPrice = Math.round(order.price * 100000000) / 100000000;
+      // Round to tick size for consistent grouping
+      const tickedPrice = roundToTick(order.price);
       const map = order.side === "sell" ? sellGroups : buyGroups;
-      if (!map.has(roundedPrice)) {
-        map.set(roundedPrice, {
+      if (!map.has(tickedPrice)) {
+        map.set(tickedPrice, {
           amount: 0,
           total: 0,
           orders: []
         });
       }
-      const group = map.get(roundedPrice)!;
+      const group = map.get(tickedPrice)!;
       group.amount += order.amount;
-      group.total += order.price * order.amount;
+      group.total += tickedPrice * order.amount;
       group.orders.push(order);
     });
 
@@ -278,8 +281,8 @@ const OrderBookComponent = ({
               width: `${barWidth}%`
             }} />
                 {hasUserOrder && <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />}
-                <span className="text-danger font-mono relative z-10 font-medium">{formatPrice(order.price)}</span>
-                <span className="font-mono text-right relative z-10 font-medium">
+                <span className="text-danger font-mono relative z-10 font-medium tabular-nums">{formatTickPrice(order.price)}</span>
+                <span className="font-mono text-right relative z-10 font-medium tabular-nums">
                   {showTotal ? `$${formatNumber(order.total, 2)}` : formatNumber(order.amount, 2)}
                 </span>
               </div>;
@@ -293,13 +296,13 @@ const OrderBookComponent = ({
           {/* Current Price */}
           {token && displayPrice > 0 && <div className={`px-3 py-2 font-bold text-sm border-y border-border flex items-center justify-between transition-all duration-300 ${priceChange === "up" ? "bg-success/20 shadow-[0_0_15px_rgba(34,197,94,0.5)]" : priceChange === "down" ? "bg-danger/20 shadow-[0_0_15px_rgba(239,68,68,0.5)]" : ""}`}>
               <div className="flex items-center gap-2">
-                <span className={`text-base font-bold ${priceChange === "up" ? "text-success" : priceChange === "down" ? "text-danger" : "text-foreground"}`}>
-                  {formatPrice(displayPrice)}
+                <span className={`text-base font-bold tabular-nums ${priceChange === "up" ? "text-success" : priceChange === "down" ? "text-danger" : "text-foreground"}`}>
+                  {formatTickPrice(displayPrice)}
                 </span>
                 {priceChange === "up" && <ArrowUp className="w-4 h-4 text-success animate-bounce" />}
                 {priceChange === "down" && <ArrowDown className="w-4 h-4 text-danger animate-bounce" />}
               </div>
-              <span className="text-xs text-muted-foreground font-normal">${formatNumber(displayPrice, 4)}</span>
+              <span className="text-xs text-muted-foreground font-normal tabular-nums">${formatNumber(roundToTick(displayPrice), 4)}</span>
             </div>}
 
           {/* Buy orders */}
@@ -311,8 +314,8 @@ const OrderBookComponent = ({
               width: `${barWidth}%`
             }} />
                 {hasUserOrder && <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />}
-                <span className="text-success font-mono relative z-10 font-medium">{formatPrice(order.price)}</span>
-                <span className="font-mono text-right relative z-10 font-medium">
+                <span className="text-success font-mono relative z-10 font-medium tabular-nums">{formatTickPrice(order.price)}</span>
+                <span className="font-mono text-right relative z-10 font-medium tabular-nums">
                   {showTotal ? `$${formatNumber(order.total, 2)}` : formatNumber(order.amount, 2)}
                 </span>
               </div>;
