@@ -20,22 +20,34 @@ const VIRTUAL_BOT_IDS = [
   '00000000-0001-0000-0000-000000000010',
 ];
 
-// ============== AVELLANEDA-STOIKOV SPREAD CONFIGURATION ==============
+// ============== ADAPTIVE TIGHT SPREAD CONFIGURATION ==============
 const SPREAD_CONFIG = {
-  // Base spread parameters
+  // ===== TIGHT SPREAD PARAMETERS (NEW) =====
+  TIGHT_SPREAD_ENABLED: true,      // Enable fixed tight spread mode
+  HALF_SPREAD_PERCENT: 0.001,      // 0.1% each side (BID = P×0.999, ASK = P×1.001)
+  TOTAL_SPREAD_PERCENT: 0.002,     // 0.2% total spread
+  
+  // ===== PRICE DRIFT GUARD (NEW) =====
+  PRICE_DRIFT_THRESHOLD: 0.002,    // 0.2% drift triggers order cleanup
+  CLEANUP_BATCH_SIZE: 100,         // Max orders to cancel per cleanup
+  
+  // ===== DEVIATION GUARD (NEW) =====
+  MAX_GAP_PERCENT: 0.003,          // 0.3% max gap from last trade price
+  
+  // Legacy spread parameters (used when TIGHT_SPREAD_ENABLED = false)
   MAX_SPREAD_PERCENT: 0.02,        // Maximum 2% spread - Safety switch
   MIN_SPREAD_PERCENT: 0.0002,      // Minimum spread = exchange fee + 0.01% profit
   EXCHANGE_FEE_PERCENT: 0.0001,    // 0.01% exchange fee
   MIN_PROFIT_MARGIN: 0.0001,       // 0.01% minimum profit margin
   
-  // Avellaneda-Stoikov parameters
-  GAMMA: 0.1,                      // Risk aversion parameter (higher = wider spreads)
+  // Avellaneda-Stoikov parameters (reduced gamma for tighter spreads)
+  GAMMA: 0.05,                     // Risk aversion parameter (lower = tighter spreads)
   KAPPA: 1.5,                      // Order arrival intensity
   
   // Order book parameters
   TICK_SIZE: 0.01,
   LEVELS_PER_SIDE: 30,
-  LEVEL_INCREMENT_PERCENT: 0.00015,
+  LEVEL_INCREMENT_PERCENT: 0.0001, // Reduced from 0.00015 for tighter book
   BASE_ORDER_USD: 50,
   WHALE_MULTIPLIER: 10,
   MIN_ORDER_USD: 5,                // Minimum $5 order size
@@ -270,6 +282,7 @@ class AvellanedaStoikovEngine {
 
   /**
    * Calculate Optimal Spread using Avellaneda-Stoikov model
+   * OR use fixed tight spread if enabled
    * 
    * Spread Formula: δ = γ * σ² * T + (2/γ) * ln(1 + γ/κ)
    * 
@@ -281,7 +294,12 @@ class AvellanedaStoikovEngine {
     gamma: number = SPREAD_CONFIG.GAMMA,
     kappa: number = SPREAD_CONFIG.KAPPA
   ): number {
-    // Base spread from A-S formula
+    // ===== NEW: Use fixed tight spread if enabled =====
+    if (SPREAD_CONFIG.TIGHT_SPREAD_ENABLED) {
+      return midPrice * SPREAD_CONFIG.TOTAL_SPREAD_PERCENT;
+    }
+    
+    // Legacy A-S formula (fallback)
     const term1 = gamma * Math.pow(volatility, 2);
     const term2 = (2 / gamma) * Math.log(1 + gamma / kappa);
     
@@ -333,7 +351,7 @@ class AvellanedaStoikovEngine {
 
   /**
    * Check if market has moved significantly and orders need replacement
-   * Returns true if price moved more than 50% of spread
+   * NEW: Uses PRICE_DRIFT_THRESHOLD (0.2%) instead of 50% of spread
    */
   static shouldReplaceOrders(
     currentMidPrice: number,
@@ -341,7 +359,38 @@ class AvellanedaStoikovEngine {
     spread: number
   ): boolean {
     const priceMove = Math.abs(currentMidPrice - lastOrderMidPrice);
+    const driftThreshold = currentMidPrice * SPREAD_CONFIG.PRICE_DRIFT_THRESHOLD;
+    
+    // Use tighter drift threshold if enabled, otherwise legacy 50% of spread
+    if (SPREAD_CONFIG.TIGHT_SPREAD_ENABLED) {
+      return priceMove > driftThreshold;
+    }
     return priceMove > spread * 0.5;
+  }
+
+  /**
+   * DEVIATION GUARD: Check if order price is within bounds
+   * Blocks orders that exceed MAX_GAP_PERCENT (0.3%) from last trade
+   */
+  static isOrderWithinBounds(orderPrice: number, lastTradePrice: number): boolean {
+    if (lastTradePrice <= 0) return true;
+    
+    const maxPrice = lastTradePrice * (1 + SPREAD_CONFIG.MAX_GAP_PERCENT);
+    const minPrice = lastTradePrice * (1 - SPREAD_CONFIG.MAX_GAP_PERCENT);
+    
+    return orderPrice >= minPrice && orderPrice <= maxPrice;
+  }
+
+  /**
+   * Calculate tight spread quotes directly from mid price
+   * BID = midPrice × (1 - 0.001) = 0.1% below
+   * ASK = midPrice × (1 + 0.001) = 0.1% above
+   */
+  static calculateTightQuotes(midPrice: number): { bidPrice: number; askPrice: number } {
+    return {
+      bidPrice: midPrice * (1 - SPREAD_CONFIG.HALF_SPREAD_PERCENT),
+      askPrice: midPrice * (1 + SPREAD_CONFIG.HALF_SPREAD_PERCENT),
+    };
   }
 
   /**
@@ -1410,8 +1459,8 @@ function roundToTick(price: number, tickSize: number): number {
 // ============== DYNAMIC SPREAD ORDER BOOK BUILDER ==============
 class DynamicSpreadOrderBook {
   /**
-   * Build order book using Avellaneda-Stoikov spread calculation
-   * with inventory-aware reservation price
+   * Build order book using tight spread formula
+   * NEW: Uses fixed 0.1% spread each side with deviation guard
    */
   static build(
     lastTradedPrice: number,
@@ -1423,10 +1472,10 @@ class DynamicSpreadOrderBook {
     const buyOrders: any[] = [];
     const sellOrders: any[] = [];
     
-    // Calculate A-S spread parameters
+    // Calculate spread parameters (now uses tight spread if enabled)
     const spreadParams = AvellanedaStoikovEngine.calculateSpreadParameters(
-      lastTradedPrice * 0.9999, // Simulated best bid
-      lastTradedPrice * 1.0001, // Simulated best ask
+      lastTradedPrice * 0.9999,
+      lastTradedPrice * 1.0001,
       inventory,
       priceHistory,
       sentiment
@@ -1440,12 +1489,28 @@ class DynamicSpreadOrderBook {
     
     const tickSize = Math.max(SPREAD_CONFIG.TICK_SIZE, lastTradedPrice * 0.00001);
     
-    // Use A-S calculated bid/ask as starting points
-    const bestBid = roundToTick(spreadParams.bidPrice, tickSize);
-    const bestAsk = roundToTick(spreadParams.askPrice, tickSize);
+    // ===== NEW: Use tight spread quotes if enabled =====
+    let bestBid: number;
+    let bestAsk: number;
     
-    // Adjust level increment based on volatility
-    const levelIncrement = lastTradedPrice * SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT * (1 + volatility * 5);
+    if (SPREAD_CONFIG.TIGHT_SPREAD_ENABLED) {
+      const tightQuotes = AvellanedaStoikovEngine.calculateTightQuotes(lastTradedPrice);
+      bestBid = roundToTick(tightQuotes.bidPrice, tickSize);
+      bestAsk = roundToTick(tightQuotes.askPrice, tickSize);
+    } else {
+      bestBid = roundToTick(spreadParams.bidPrice, tickSize);
+      bestAsk = roundToTick(spreadParams.askPrice, tickSize);
+    }
+    
+    // ===== DEVIATION GUARD: Clamp best bid/ask within bounds =====
+    const maxAllowedPrice = lastTradedPrice * (1 + SPREAD_CONFIG.MAX_GAP_PERCENT);
+    const minAllowedPrice = lastTradedPrice * (1 - SPREAD_CONFIG.MAX_GAP_PERCENT);
+    
+    bestBid = Math.max(minAllowedPrice, Math.min(bestBid, maxAllowedPrice));
+    bestAsk = Math.max(minAllowedPrice, Math.min(bestAsk, maxAllowedPrice));
+    
+    // Adjust level increment (tighter for tight spread mode)
+    const levelIncrement = lastTradedPrice * SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT * (1 + volatility * 3);
     
     // Build order levels
     for (let i = 0; i < SPREAD_CONFIG.LEVELS_PER_SIDE; i++) {
@@ -1454,7 +1519,7 @@ class DynamicSpreadOrderBook {
       // Exponential decay for order sizes at deeper levels
       const baseSizeMultiplier = Math.exp(-i * 0.05) * (0.7 + Math.random() * 0.6);
       
-      // Inventory-based bias: if long, incentivize sells; if short, incentivize buys
+      // Inventory-based bias
       const inventoryBias = Math.tanh(inventory / 5000);
       const buyBias = 1 + sentiment * 0.2 - inventoryBias * 0.3;
       const sellBias = 1 - sentiment * 0.2 + inventoryBias * 0.3;
@@ -1462,8 +1527,16 @@ class DynamicSpreadOrderBook {
       // Volatility increases order sizes
       const volMultiplier = 1 + volatility * 2;
       
-      const buyPrice = roundToTick(bestBid - depth, tickSize);
-      const sellPrice = roundToTick(bestAsk + depth, tickSize);
+      let buyPrice = roundToTick(bestBid - depth, tickSize);
+      let sellPrice = roundToTick(bestAsk + depth, tickSize);
+      
+      // ===== DEVIATION GUARD: Skip orders outside bounds =====
+      if (!AvellanedaStoikovEngine.isOrderWithinBounds(buyPrice, lastTradedPrice) && i < 5) {
+        buyPrice = roundToTick(minAllowedPrice, tickSize);
+      }
+      if (!AvellanedaStoikovEngine.isOrderWithinBounds(sellPrice, lastTradedPrice) && i < 5) {
+        sellPrice = roundToTick(maxAllowedPrice, tickSize);
+      }
       
       // Calculate USD amounts
       const baseUsd = SPREAD_CONFIG.BASE_ORDER_USD * baseSizeMultiplier * volMultiplier;
@@ -1482,27 +1555,35 @@ class DynamicSpreadOrderBook {
         const priceJitter = (Math.random() - 0.5) * tickSize * 0.5;
         const sizeJitter = 0.8 + Math.random() * 0.4;
         
-        buyOrders.push({
-          user_id: VIRTUAL_BOT_IDS[(i + j) % VIRTUAL_BOT_IDS.length],
-          side: 'buy',
-          order_type: 'limit',
-          price: roundToTick(buyPrice + priceJitter, tickSize),
-          amount: buyAmount * sizeJitter,
-          filled_amount: 0,
-          is_bot: true,
-          status: 'open',
-        });
+        const finalBuyPrice = roundToTick(buyPrice + priceJitter, tickSize);
+        const finalSellPrice = roundToTick(sellPrice + priceJitter, tickSize);
         
-        sellOrders.push({
-          user_id: VIRTUAL_BOT_IDS[(i + j + 5) % VIRTUAL_BOT_IDS.length],
-          side: 'sell',
-          order_type: 'limit',
-          price: roundToTick(sellPrice + priceJitter, tickSize),
-          amount: sellAmount * sizeJitter,
-          filled_amount: 0,
-          is_bot: true,
-          status: 'open',
-        });
+        // Only add orders within deviation bounds
+        if (AvellanedaStoikovEngine.isOrderWithinBounds(finalBuyPrice, lastTradedPrice) || i >= 5) {
+          buyOrders.push({
+            user_id: VIRTUAL_BOT_IDS[(i + j) % VIRTUAL_BOT_IDS.length],
+            side: 'buy',
+            order_type: 'limit',
+            price: finalBuyPrice,
+            amount: buyAmount * sizeJitter,
+            filled_amount: 0,
+            is_bot: true,
+            status: 'open',
+          });
+        }
+        
+        if (AvellanedaStoikovEngine.isOrderWithinBounds(finalSellPrice, lastTradedPrice) || i >= 5) {
+          sellOrders.push({
+            user_id: VIRTUAL_BOT_IDS[(i + j + 5) % VIRTUAL_BOT_IDS.length],
+            side: 'sell',
+            order_type: 'limit',
+            price: finalSellPrice,
+            amount: sellAmount * sizeJitter,
+            filled_amount: 0,
+            is_bot: true,
+            status: 'open',
+          });
+        }
       }
     }
     
