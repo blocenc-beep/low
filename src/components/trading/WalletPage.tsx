@@ -5,6 +5,10 @@ import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DepositModal } from "./DepositModal";
+import { WithdrawModal } from "./WithdrawModal";
+import { TransferModal } from "./TransferModal";
+import { ConvertModal } from "./ConvertModal";
 interface WalletPageProps {
   userId: string;
   balance: number;
@@ -21,6 +25,12 @@ export const WalletPage = ({
   const [totalAssetsUSD, setTotalAssetsUSD] = useState(0);
   const [cancelling, setCancelling] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState("overview");
+  
+  // Modal states
+  const [depositOpen, setDepositOpen] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [convertOpen, setConvertOpen] = useState(false);
   useEffect(() => {
     if (userId) {
       loadData();
@@ -307,15 +317,52 @@ export const WalletPage = ({
         {/* Action Buttons */}
         <div className="grid grid-cols-4 gap-4 mt-5">
           {actionButtons.map(action => {
-          const Icon = action.icon;
-          return <button key={action.id} onClick={() => toast.info(`${action.label} coming soon`)} className="flex flex-col items-center gap-2.5 py-3">
+            const Icon = action.icon;
+            const handleClick = () => {
+              if (action.id === "deposit") setDepositOpen(true);
+              else if (action.id === "withdraw") setWithdrawOpen(true);
+              else if (action.id === "transfer") setTransferOpen(true);
+              else if (action.id === "convert") setConvertOpen(true);
+            };
+            return (
+              <button key={action.id} onClick={handleClick} className="flex flex-col items-center gap-2.5 py-3">
                 <div className="w-14 h-14 rounded-xl bg-card border border-border flex items-center justify-center">
                   <Icon className="w-6 h-6 text-foreground" />
                 </div>
                 <span className="text-xs text-muted-foreground font-medium">{action.label}</span>
-              </button>;
-        })}
+              </button>
+            );
+          })}
         </div>
+
+        {/* Modals */}
+        <DepositModal
+          open={depositOpen}
+          setOpen={setDepositOpen}
+          userId={userId}
+          onSuccess={() => window.dispatchEvent(new CustomEvent("trade-completed", { detail: { userId } }))}
+        />
+        <WithdrawModal
+          open={withdrawOpen}
+          setOpen={setWithdrawOpen}
+          userId={userId}
+          balance={balance}
+          onSuccess={() => window.dispatchEvent(new CustomEvent("trade-completed", { detail: { userId } }))}
+        />
+        <TransferModal
+          open={transferOpen}
+          setOpen={setTransferOpen}
+          userId={userId}
+          balance={balance}
+          onSuccess={() => window.dispatchEvent(new CustomEvent("trade-completed", { detail: { userId } }))}
+        />
+        <ConvertModal
+          open={convertOpen}
+          setOpen={setConvertOpen}
+          userId={userId}
+          balance={balance}
+          onSuccess={() => window.dispatchEvent(new CustomEvent("trade-completed", { detail: { userId } }))}
+        />
 
         {/* Tabs */}
         <div className="mt-4">
