@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Info, Lock } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Info, Lock, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,6 +20,7 @@ export const TokenInfo = ({
   holding?: any; 
   isOwner?: boolean;
 }) => {
+  const navigate = useNavigate();
   const [token, setToken] = useState(initialToken);
   const [liquidity, setLiquidity] = useState(0);
   const [showOwnerPanel, setShowOwnerPanel] = useState(false);
@@ -151,6 +153,18 @@ export const TokenInfo = ({
 
   return (
     <div className="absolute top-2 right-2 flex items-center gap-1">
+      {/* Admin Panel Button - Only for token owner */}
+      {isOwner && (
+        <Button 
+          variant="ghost" 
+          size="icon" 
+          className="h-8 w-8 rounded-full bg-primary/30 hover:bg-primary/50"
+          onClick={() => navigate(`/admin/token/${token.id}`)}
+        >
+          <Settings2 className="h-4 w-4 text-primary" />
+        </Button>
+      )}
+
       {isOwner && currentHolding > 0 && (
         <Popover open={showOwnerPanel} onOpenChange={setShowOwnerPanel}>
           <PopoverTrigger asChild>

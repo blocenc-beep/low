@@ -65,6 +65,89 @@ export type Database = {
         }
         Relationships: []
       }
+      bot_pool_transactions: {
+        Row: {
+          amount: number
+          bot_id: string | null
+          created_at: string | null
+          description: string | null
+          id: string
+          pool_id: string
+          transaction_type: string
+        }
+        Insert: {
+          amount: number
+          bot_id?: string | null
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          pool_id: string
+          transaction_type: string
+        }
+        Update: {
+          amount?: number
+          bot_id?: string | null
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          pool_id?: string
+          transaction_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_pool_transactions_bot_id_fkey"
+            columns: ["bot_id"]
+            isOneToOne: false
+            referencedRelation: "market_maker_bots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bot_pool_transactions_pool_id_fkey"
+            columns: ["pool_id"]
+            isOneToOne: false
+            referencedRelation: "bot_pools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bot_pools: {
+        Row: {
+          created_at: string | null
+          id: string
+          token_id: string
+          total_deposited: number
+          total_withdrawn: number
+          updated_at: string | null
+          usdt_balance: number
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          token_id: string
+          total_deposited?: number
+          total_withdrawn?: number
+          updated_at?: string | null
+          usdt_balance?: number
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          token_id?: string
+          total_deposited?: number
+          total_withdrawn?: number
+          updated_at?: string | null
+          usdt_balance?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_pools_token_id_fkey"
+            columns: ["token_id"]
+            isOneToOne: true
+            referencedRelation: "tokens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       candles: {
         Row: {
           close_price: number
@@ -458,12 +541,16 @@ export type Database = {
       }
       market_maker_bots: {
         Row: {
+          auto_funding_enabled: boolean | null
           bot_index: number
           created_at: string | null
           defensive_mode: boolean | null
           id: string
           inventory_ratio: number | null
           last_trade_at: string | null
+          max_funding_request: number | null
+          min_usdt_threshold: number | null
+          pool_id: string | null
           status: string | null
           token_balance: number | null
           token_id: string | null
@@ -471,12 +558,16 @@ export type Database = {
           usdt_balance: number | null
         }
         Insert: {
+          auto_funding_enabled?: boolean | null
           bot_index: number
           created_at?: string | null
           defensive_mode?: boolean | null
           id?: string
           inventory_ratio?: number | null
           last_trade_at?: string | null
+          max_funding_request?: number | null
+          min_usdt_threshold?: number | null
+          pool_id?: string | null
           status?: string | null
           token_balance?: number | null
           token_id?: string | null
@@ -484,12 +575,16 @@ export type Database = {
           usdt_balance?: number | null
         }
         Update: {
+          auto_funding_enabled?: boolean | null
           bot_index?: number
           created_at?: string | null
           defensive_mode?: boolean | null
           id?: string
           inventory_ratio?: number | null
           last_trade_at?: string | null
+          max_funding_request?: number | null
+          min_usdt_threshold?: number | null
+          pool_id?: string | null
           status?: string | null
           token_balance?: number | null
           token_id?: string | null
@@ -497,6 +592,13 @@ export type Database = {
           usdt_balance?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "market_maker_bots_pool_id_fkey"
+            columns: ["pool_id"]
+            isOneToOne: false
+            referencedRelation: "bot_pools"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "market_maker_bots_token_id_fkey"
             columns: ["token_id"]
