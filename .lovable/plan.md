@@ -1,30 +1,73 @@
 
 
-# Credit Center UI/UX Complete Redesign
+# Profile Settings Sheet - Premium Redesign
 
-## Current Problem Analysis
+## Current Issues
 
-| Savings Vault (Good) | Credit Center (Bad) |
-|----------------------|---------------------|
-| Circular vault icon with glowing ring | Flat credit card chip (boring) |
-| Centered, focused layout | Dense, cluttered layout |
-| Radial gradient glow effect | Simple linear gradient |
-| "Secured" badge with animation | No visual badges |
-| Clear visual hierarchy | Too many sections competing |
-| Feels premium & modern | Feels like basic form |
+| Problem | Impact |
+|---------|--------|
+| Bell icon too small (w-5 h-5) | Hard to tap, looks weak |
+| Basic flat menu items | Unprofessional, boring |
+| Simple gradient header | Doesn't match premium vault style |
+| No visual depth/animations | Feels static |
+| Plain balance card | Missing premium feel |
 
 ---
 
-## New Credit Center Design Philosophy
+## Changes Overview
 
-**Theme**: Premium Credit Card with 3D depth and holographic effects
+### 1. Notification Icon - Bigger & Better
+- Increase size from `w-5 h-5` to `w-6 h-6`
+- Add subtle glow/badge indicator for unread
+- Better tap target with proper padding
 
-**Visual Elements**:
-- 3D-style credit card with holographic shimmer
-- Circular credit score gauge (like speedometer)
-- Glowing credit limit display
-- Floating card design with shadow depth
-- "Platinum" or "Credit Active" status badge
+### 2. Profile Header - Premium Vault Style
+```text
+┌─────────────────────────────────────────────────────────────┐
+│                                                             │
+│      ╭────────────────────────────────────────────────╮     │
+│      │  ░░ HOLOGRAPHIC GRADIENT BACKGROUND ░░        │     │
+│      │                                                │     │
+│      │         ╭──────────╮                          │     │
+│      │         │   ┌──┐   │  ← Avatar with ring      │     │
+│      │         │   │U │   │     + camera button      │     │
+│      │         │   └──┘   │                          │     │
+│      │         ╰──────────╯                          │     │
+│      │                                                │     │
+│      │         Username  ✎                           │     │
+│      │         Level 1 ████░░░░░                     │     │
+│      │                                                │     │
+│      │    [🌟 Bronze Member]  [⚡ Active]             │     │
+│      │                                                │     │
+│      ╰────────────────────────────────────────────────╯     │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 3. Premium Balance Card
+```text
+┌─────────────────────────────────────────────────────────────┐
+│   ╭─────────────────────────────────────────────────────╮   │
+│   │  💰 TOTAL BALANCE                                   │   │
+│   │                                                     │   │
+│   │      $12,450.00                                    │   │
+│   │      ━━━━━━━━━━━━━                                 │   │
+│   │                                                     │   │
+│   │   Holdings: 5   │   Profit: +$450   │   Trades: 23 │   │
+│   ╰─────────────────────────────────────────────────────╯   │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 4. Glass-morphism Menu Items
+- Each item with icon background glow
+- Chevron arrows with subtle animation
+- Better spacing and hover states
+- Category dividers
+
+### 5. Danger Zone - Log Out
+- Separated section at bottom
+- Red gradient border
+- Warning icon
 
 ---
 
@@ -32,147 +75,110 @@
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
+│                        ▬▬▬▬                                 │
+│                                                      [×]    │
+├─────────────────────────────────────────────────────────────┤
 │                                                             │
-│  ╭───────────────────────────────────────────────────────╮  │
-│  │  ░░░░░ HOLOGRAPHIC SHIMMER EFFECT ░░░░░              │  │
-│  │                                                       │  │
-│  │     ╭───────────────────────────────────────╮         │  │
-│  │     │  ┌────┐                               │         │  │
-│  │     │  │chip│              NEXUS PLATINUM   │         │  │
-│  │     │  └────┘                               │         │  │
-│  │     │                                       │         │  │
-│  │     │     $7,500                           │         │  │
-│  │     │     CREDIT LIMIT                     │         │  │
-│  │     │                                       │         │  │
-│  │     │     ▓▓▓▓▓▓▓░░░░░ 40% used            │         │  │
-│  │     │     $3,000 / $7,500                  │         │  │
-│  │     │                                       │         │  │
-│  │     ╰───────────────────────────────────────╯         │  │
-│  │                                                       │  │
-│  │              ╭────────────╮                           │  │
-│  │             ╱              ╲                          │  │
-│  │            │      750       │  ← Circular Gauge       │  │
-│  │            │   EXCELLENT    │                         │  │
-│  │             ╲              ╱                          │  │
-│  │              ╰────────────╯                           │  │
-│  │                                                       │  │
-│  ╰───────────────────────────────────────────────────────╯  │
+│  ╭────────────────────────────────────────────────────────╮ │
+│  │  ░░░ PREMIUM GRADIENT HEADER ░░░                       │ │
+│  │                                                        │ │
+│  │              ╭────────────╮                            │ │
+│  │              │    ┌──┐    │                            │ │
+│  │              │    │ U│    │  ← Glowing ring            │ │
+│  │              │    └──┘    │                            │ │
+│  │              ╰────[📷]───╯                             │ │
+│  │                                                        │ │
+│  │              Username  ✎                               │ │
+│  │            Level 1 ████░░ 45%                          │ │
+│  │                                                        │ │
+│  │      [🌟 Bronze]     [⚡ Active]     [🔒 Verified]     │ │
+│  │                                                        │ │
+│  ╰────────────────────────────────────────────────────────╯ │
 │                                                             │
-│  ┌───────────────────────────────────────────────────────┐  │
-│  │  SECURE COLLATERAL                                    │  │
-│  │                                                       │  │
-│  │  Balance: $12,450                                     │  │
-│  │                                                       │  │
-│  │  ╭─────────────────────●─────────────────────────╮    │  │
-│  │  ╰───────────────────────────────────────────────╯    │  │
-│  │                                                       │  │
-│  │  ╭─────────────╮      →      ╭─────────────╮         │  │
-│  │  │   $5,000    │             │   $3,750    │         │  │
-│  │  │   LOCK      │             │   BORROW    │         │  │
-│  │  ╰─────────────╯             ╰─────────────╯         │  │
-│  │                                                       │  │
-│  └───────────────────────────────────────────────────────┘  │
+│  ┌────────────────────────────────────────────────────────┐ │
+│  │  💰 TOTAL BALANCE                    $12,450.00       │ │
+│  │  ──────────────────────────────────────────────────── │ │
+│  │    5 Holdings    │    +$450 Profit    │    23 Trades  │ │
+│  └────────────────────────────────────────────────────────┘ │
 │                                                             │
-│  ┌───────────────────────────────────────────────────────┐  │
-│  │  GET FUNDS                                            │  │
-│  │                                                       │  │
-│  │  $[_____3000_____]                          [MAX]     │  │
-│  │                                                       │  │
-│  │    ● 7d      ○ 30d      ○ 90d                        │  │
-│  │                                                       │  │
-│  │  ┌─────────────────────────────────────────────────┐ │  │
-│  │  │  Loan        $3,000                             │ │  │
-│  │  │  Interest    +$29.59                            │ │  │
-│  │  │  ─────────────────────                          │ │  │
-│  │  │  Total       $3,029.59 by Mar 15                │ │  │
-│  │  └─────────────────────────────────────────────────┘ │  │
-│  │                                                       │  │
-│  │  [          💳 GET FUNDS          ]                  │  │
-│  └───────────────────────────────────────────────────────┘  │
+│  ACCOUNT                                                    │
+│  ┌────────────────────────────────────────────────────────┐ │
+│  │  [👤]  Edit Profile                              [→]   │ │
+│  │        Update your name & photo                        │ │
+│  └────────────────────────────────────────────────────────┘ │
+│  ┌────────────────────────────────────────────────────────┐ │
+│  │  [🔐]  Security                                  [→]   │ │
+│  │        Password, 2FA & biometrics                      │ │
+│  └────────────────────────────────────────────────────────┘ │
+│                                                             │
+│  PREFERENCES                                                │
+│  ┌────────────────────────────────────────────────────────┐ │
+│  │  [🔔]  Notifications                             [→]   │ │
+│  │        Push, email & alerts                            │ │
+│  └────────────────────────────────────────────────────────┘ │
+│  ┌────────────────────────────────────────────────────────┐ │
+│  │  [🌐]  Language                           English [→]  │ │
+│  │        App language settings                           │ │
+│  └────────────────────────────────────────────────────────┘ │
+│                                                             │
+│  ┌──────────────────────────────────────────────────────┐  │
+│  │           ⚠️  Log Out                                │  │
+│  └──────────────────────────────────────────────────────┘  │
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Key Visual Improvements
-
-### 1. Premium Credit Card Header
-- **Floating 3D card** with shadow and depth
-- **Holographic gradient** effect (shimmer animation)
-- **Platinum badge** in corner
-- Credit limit prominently displayed inside card
-- Usage bar integrated into card design
-
-### 2. Circular Credit Score Gauge
-- **Semi-circular gauge** like speedometer
-- Animated needle/pointer
-- Color gradient from red to green
-- Large centered score number
-- Status label below (EXCELLENT, GOOD, etc.)
-
-### 3. Collateral Section Redesign
-- Two **glass-morphism cards** showing Lock → Borrow relationship
-- Arrow animation between cards
-- Cleaner slider with gradient track
-- Visual "flow" from collateral to borrowing power
-
-### 4. Simplified Borrow Form
-- Cleaner card layout
-- Pill-style duration selector
-- Summary in subtle highlighted box
-- Prominent gradient CTA button
-
-### 5. Active Loans Redesign
-- Card-style loan items with urgency indicators
-- Circular countdown timer visual
-- One-tap repay button
-
----
-
-## Color Palette
-
-| Element | Color |
-|---------|-------|
-| Primary | Indigo (#6366f1) |
-| Secondary | Violet (#8b5cf6) |
-| Accent | Purple (#a855f7) |
-| Warning | Amber (#f59e0b) |
-| Success | Emerald (#10b981) |
-| Card Shimmer | Linear gradient with animation |
-
----
-
 ## Implementation Details
 
-### Credit Card with Holographic Effect
+### Notification Icon (HomePage.tsx)
 ```tsx
-// Shimmer animation using CSS
-<div className="relative overflow-hidden rounded-2xl ...">
-  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent 
-                  animate-shimmer" />
-  {/* Card content */}
+// Before
+<Bell className="w-5 h-5" />
+
+// After - Bigger with better container
+<div className="relative">
+  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary/10 to-primary/5 border border-primary/20 flex items-center justify-center">
+    <Bell className="w-6 h-6 text-foreground" />
+  </div>
+  {/* Optional: notification dot */}
 </div>
 ```
 
-### Circular Credit Score Gauge
+### Premium Header with Glow
 ```tsx
-// SVG-based semi-circular gauge
-<svg viewBox="0 0 200 120">
-  <path d="M20,100 A80,80 0 0,1 180,100" 
-        fill="none" 
-        stroke="gradient" 
-        strokeWidth="12" />
-  <circle cx="..." cy="..." r="6" /> {/* Indicator dot */}
-</svg>
+<div className="relative bg-gradient-to-br from-primary/25 via-primary/10 to-transparent">
+  {/* Radial glow like Vault */}
+  <div className="absolute inset-0 bg-[radial-gradient(...)]" />
+  
+  {/* Avatar with glowing ring */}
+  <div className="relative w-24 h-24 rounded-full border-2 border-primary/50">
+    <div className="absolute -inset-2 rounded-full bg-primary/20 blur-lg" />
+    {/* Avatar content */}
+  </div>
+</div>
 ```
 
-### Collateral Flow Cards
+### Glass-morphism Balance Card
 ```tsx
-<div className="flex items-center gap-4">
-  <div className="glass-card">Lock $5,000</div>
-  <ArrowRight className="animate-pulse" />
-  <div className="glass-card">Borrow $3,750</div>
+<div className="p-5 rounded-2xl bg-gradient-to-br from-primary/10 to-primary/5 border border-primary/20 backdrop-blur-sm">
+  {/* Balance + Stats */}
+</div>
+```
+
+### Menu Items with Categories
+```tsx
+<div className="space-y-1">
+  <p className="text-xs font-bold uppercase text-muted-foreground">Account</p>
+  {accountItems.map(item => (
+    <button className="group flex items-center gap-4 p-4 rounded-xl bg-card/50 hover:bg-card border border-border/50 hover:border-border transition-all">
+      <div className="p-2.5 rounded-xl bg-gradient-to-br from-primary/15 to-primary/5 group-hover:scale-110 transition-transform">
+        <Icon className="w-5 h-5" />
+      </div>
+      {/* Content */}
+    </button>
+  ))}
 </div>
 ```
 
@@ -182,34 +188,20 @@
 
 | File | Changes |
 |------|---------|
-| `CreditCenter.tsx` | Complete redesign with new layout and components |
-| `index.css` | Add shimmer animation keyframes |
+| `HomePage.tsx` | Bigger notification bell icon with styled container |
+| `ProfileSettingsSheet.tsx` | Complete premium redesign |
 
 ---
 
-## Animation Keyframes
-
-```css
-@keyframes shimmer {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(100%); }
-}
-
-.animate-shimmer {
-  animation: shimmer 2s infinite;
-}
-```
-
----
-
-## Expected Result
+## Visual Improvements Summary
 
 | Before | After |
 |--------|-------|
-| Flat, basic layout | Premium 3D card design |
-| Small inline credit score | Large circular gauge |
-| Dense information | Clear visual hierarchy |
-| Generic form | Glass-morphism cards |
-| Boring gradients | Holographic shimmer effect |
-| Looks different from Savings | Matches Savings premium feel |
+| Tiny bell icon (w-5) | Larger bell (w-6) with styled container |
+| Flat header gradient | Radial glow like Savings Vault |
+| Simple avatar circle | Avatar with glowing ring effect |
+| Basic menu list | Categorized glass-morphism cards |
+| Plain balance display | Premium stats card with dividers |
+| Simple log out text | Danger zone styled button |
+| No badges | Status badges (Bronze, Active, Verified) |
 
