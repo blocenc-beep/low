@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { 
-  TrendingUp, Search, Wallet, PiggyBank, DollarSign, Coins, 
+  TrendingUp, Search, PiggyBank, DollarSign, Coins, 
   Building2, Pickaxe, Gift, Ticket, Users, Rocket, LayoutGrid,
   Flame, TrendingDown, Sparkles, Zap, Shield, Heart, Star,
   Trophy, Target, Gamepad2, Crown, Gem, Lock, Clock, Percent,
   CreditCard, BadgeDollarSign, Banknote, HandCoins, CircleDollarSign,
-  Bitcoin, X
+  Bitcoin, X, User
 } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { UserProfileModal } from "./UserProfileModal";
 
 interface HomePageProps {
   onSelectToken: (token: any) => void;
@@ -28,11 +29,13 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [isLoading, setIsLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState("hot");
   const [userBalance, setUserBalance] = useState(0);
+  const [userId, setUserId] = useState<string | null>(null);
   const [holdingsCount, setHoldingsCount] = useState(0);
   const [tradesCount, setTradesCount] = useState(0);
   const [totalProfit, setTotalProfit] = useState(0);
   const [activeBanner, setActiveBanner] = useState(0);
   const [showMoreSheet, setShowMoreSheet] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
 
   // More features list - Coming Soon items
   const moreFeatures = [
@@ -107,6 +110,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const loadUserStats = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {
+      setUserId(user.id);
       const { data: profile } = await supabase
         .from("profiles")
         .select("balance")
@@ -205,10 +209,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3">
           <button 
-            onClick={onDepositClick}
-            className="w-9 h-9 rounded-full bg-card border border-border flex items-center justify-center shadow-sm hover:shadow-md transition-shadow"
+            onClick={() => setShowProfileModal(true)}
+            className="w-9 h-9 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/30 flex items-center justify-center shadow-sm hover:shadow-md hover:border-primary/50 transition-all"
           >
-            <Wallet className="w-4 h-4 text-muted-foreground" />
+            <User className="w-4 h-4 text-primary" />
           </button>
           
           <div className="flex-1 mx-3">
@@ -548,6 +552,16 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         </ScrollArea>
       </SheetContent>
     </Sheet>
+
+    {/* Profile Modal */}
+    {userId && (
+      <UserProfileModal
+        open={showProfileModal}
+        setOpen={setShowProfileModal}
+        userId={userId}
+        balance={userBalance}
+      />
+    )}
     </>
   );
 };
