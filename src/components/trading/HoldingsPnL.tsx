@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatNumber } from "@/lib/formatNumber";
 import { TrendingUp, TrendingDown } from "lucide-react";
+import type { TokenListItem, ProcessedHolding } from "@/types/trading";
 
 interface HoldingsPnLProps {
-  token: any;
+  token: TokenListItem | null;
   userId: string;
-  holding: any;
+  holding: ProcessedHolding | null;
 }
 
 export const HoldingsPnL = ({ token, userId, holding }: HoldingsPnLProps) => {
@@ -16,7 +17,7 @@ export const HoldingsPnL = ({ token, userId, holding }: HoldingsPnLProps) => {
   useEffect(() => {
     if (!token?.id) return;
     
-    setCurrentPrice(parseFloat(token.current_price || token.market_price || 0));
+    setCurrentPrice(Number(token.current_price || 0));
     
     const channel = supabase
       .channel(`pnl-price-${token.id}`)
@@ -25,8 +26,9 @@ export const HoldingsPnL = ({ token, userId, holding }: HoldingsPnLProps) => {
         schema: "public",
         table: "tokens",
         filter: `id=eq.${token.id}`,
-      }, (payload: any) => {
-        const newPrice = parseFloat(payload.new.current_price || payload.new.market_price || 0);
+      }, (payload) => {
+        const newData = payload.new as { current_price?: number | null; market_price?: number | null };
+        const newPrice = Number(newData.current_price || newData.market_price || 0);
         if (newPrice > 0) {
           setCurrentPrice(prev => {
             if (prev !== newPrice) {
@@ -60,8 +62,8 @@ export const HoldingsPnL = ({ token, userId, holding }: HoldingsPnLProps) => {
 
   if (!holding || !holding.amount || holding.amount <= 0) return null;
 
-  const buyPrice = parseFloat(holding.buy_price || 0);
-  const amount = parseFloat(holding.amount || 0);
+  const buyPrice = Number(holding.buy_price || 0);
+  const amount = Number(holding.amount || 0);
   
   if (buyPrice <= 0 || currentPrice <= 0) {
     return <span className="text-xs">{formatNumber(amount, 4)} {token?.symbol}</span>;

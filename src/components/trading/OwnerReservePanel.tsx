@@ -4,16 +4,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Lock } from "lucide-react";
+import type { Token, ProcessedHolding } from "@/types/trading";
+
+interface OwnerReservePanelProps {
+  token: Token | null;
+  userId: string;
+  holding: ProcessedHolding | null;
+}
 
 export const OwnerReservePanel = ({ 
   token, 
   userId, 
   holding 
-}: { 
-  token: any; 
-  userId: string; 
-  holding: any;
-}) => {
+}: OwnerReservePanelProps) => {
   const [sellAmount, setSellAmount] = useState("");
   const [sellPrice, setSellPrice] = useState("");
   const [loading, setLoading] = useState(false);
@@ -22,8 +25,8 @@ export const OwnerReservePanel = ({
     return null;
   }
 
-  const ownerReserve = parseFloat(token.owner_reserve || "0");
-  const currentHolding = holding ? parseFloat(holding.amount || "0") : 0;
+  const ownerReserve = Number(token.owner_reserve || 0);
+  const currentHolding = holding ? Number(holding.amount || 0) : 0;
 
   const handleOwnerSell = async () => {
     if (!sellAmount || !sellPrice) {

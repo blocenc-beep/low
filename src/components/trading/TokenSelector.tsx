@@ -83,26 +83,26 @@ export const TokenSelector = ({ selectedToken, onSelectToken, userId }: TokenSel
     }
   };
 
-  const handleDeleteToken = async (e: React.MouseEvent, token: any) => {
+  const handleDeleteToken = async (e: React.MouseEvent, tokenToDelete: TokenListItem) => {
     e.stopPropagation();
-    if (!confirm(`Delete ${token.symbol}? This will permanently delete ALL data (trades, orders, candles, holdings)`)) {
+    if (!confirm(`Delete ${tokenToDelete.symbol}? This will permanently delete ALL data (trades, orders, candles, holdings)`)) {
       return;
     }
 
     try {
-      await supabase.from("trades").delete().eq("token_id", token.id);
-      await supabase.from("orders").delete().eq("token_id", token.id);
-      await supabase.from("candles").delete().eq("token_id", token.id);
-      await supabase.from("holdings").delete().eq("token_id", token.id);
-      await supabase.from("tokens").delete().eq("id", token.id);
+      await supabase.from("trades").delete().eq("token_id", tokenToDelete.id);
+      await supabase.from("orders").delete().eq("token_id", tokenToDelete.id);
+      await supabase.from("candles").delete().eq("token_id", tokenToDelete.id);
+      await supabase.from("holdings").delete().eq("token_id", tokenToDelete.id);
+      await supabase.from("tokens").delete().eq("id", tokenToDelete.id);
 
-      if (selectedToken?.id === token.id) {
+      if (selectedToken?.id === tokenToDelete.id) {
         localStorage.removeItem('nexus-selected-token');
         onSelectToken(null);
         defaultTokenSet.current = false;
       }
 
-      alert(`Token ${token.symbol} and all data permanently deleted!`);
+      alert(`Token ${tokenToDelete.symbol} and all data permanently deleted!`);
     } catch (error) {
       const appError = error as { message?: string };
       alert("Delete failed: " + (appError.message || "Unknown error"));
