@@ -1,9 +1,7 @@
 import { useEffect, useState, useMemo, useRef, memo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowUp, ArrowDown, ArrowLeftRight } from "lucide-react";
-import { formatNumber } from "@/lib/formatNumber";
-import { roundToTick, formatTickPrice, TICK_SIZE } from "@/lib/tickSize";
-
+import { formatPrice, formatNumber } from "@/lib/formatNumber";
 interface Order {
   id: number;
   price: number;
@@ -19,10 +17,6 @@ interface OrderBookProps {
 // THROTTLE (not debounce) - executes first, ignores rest within window
 const THROTTLE_MS = 300;
 const FALLBACK_POLL_INTERVAL = 60000;
-
-// Price filter: Only show orders within ±1% of current price
-const PRICE_FILTER_PERCENT = 0.01;
-
 const OrderBookComponent = ({
   token,
   userId
@@ -38,10 +32,6 @@ const OrderBookComponent = ({
   const lastFetchTimeRef = useRef<number>(0);
   const isFetchingRef = useRef(false);
   const mountedRef = useRef(true);
-  
-  // Store previous orders to prevent flicker on empty response
-  const prevOrdersRef = useRef<Order[]>([]);
-
   const updatePriceWithAnimation = useCallback((newPrice: number) => {
     if (newPrice <= 0) return;
     if (lastPriceRef.current > 0 && newPrice !== lastPriceRef.current) {
@@ -72,16 +62,11 @@ const OrderBookComponent = ({
       }).limit(100);
       if (error) {
         console.error("OrderBook fetch error:", error);
-        isFetchingRef.current = false;
         return;
       }
 
       // Only update if still same token
-      if (!mountedRef.current || tokenIdRef.current !== currentTokenId) {
-        isFetchingRef.current = false;
-        return;
-      }
-      
+      if (!mountedRef.current || tokenIdRef.current !== currentTokenId) return;
       if (data && data.length > 0) {
         const mappedOrders: Order[] = data.filter(o => o.side === 'buy' || o.side === 'sell').map(o => ({
           id: o.id,
@@ -90,20 +75,11 @@ const OrderBookComponent = ({
           side: o.side as "buy" | "sell",
           user_id: o.user_id || ""
         })).filter(o => o.amount > 0.00000001);
-        
         setOrders(mappedOrders);
-        prevOrdersRef.current = mappedOrders;
-        
         const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
         setUserOrders(userOrderIds);
       } else {
-        // IMPORTANT: Don't clear orders on empty response - keep previous (prevents flicker)
-        // Only clear if we've had multiple empty responses in a row (5+ seconds)
-        // This handles the case where market maker is refreshing orders
-        if (prevOrdersRef.current.length > 0) {
-          // Keep showing previous orders during market maker refresh
-          console.log("[OrderBook] Empty response - keeping previous orders to prevent flicker");
-        }
+        setOrders([]);
       }
       setIsLoading(false);
     } catch (error) {
@@ -183,12 +159,8 @@ const OrderBookComponent = ({
     }
   }, [token?.current_price, updatePriceWithAnimation]);
 
-  // Group orders by tick size - limit to 7 per side, filter within ±1% of current price
+  // Group orders - limit to 5 per side
   const groupedOrders = useMemo(() => {
-    const currentPrice = parseFloat(String(token?.current_price || token?.market_price || lastPrice || 0));
-    const minPrice = currentPrice > 0 ? currentPrice * (1 - PRICE_FILTER_PERCENT) : 0;
-    const maxPrice = currentPrice > 0 ? currentPrice * (1 + PRICE_FILTER_PERCENT) : Infinity;
-    
     const sellGroups = new Map<number, {
       amount: number;
       total: number;
@@ -199,46 +171,38 @@ const OrderBookComponent = ({
       total: number;
       orders: Order[];
     }>();
-    
     orders.forEach(order => {
-      // Filter: only include orders within ±1% of current price
-      if (currentPrice > 0 && (order.price < minPrice || order.price > maxPrice)) {
-        return; // Skip orders outside range
-      }
-      
-      // Round to tick size for consistent grouping
-      const tickedPrice = roundToTick(order.price);
+      const roundedPrice = Math.round(order.price * 100000000) / 100000000;
       const map = order.side === "sell" ? sellGroups : buyGroups;
-      if (!map.has(tickedPrice)) {
-        map.set(tickedPrice, {
+      if (!map.has(roundedPrice)) {
+        map.set(roundedPrice, {
           amount: 0,
           total: 0,
           orders: []
         });
       }
-      const group = map.get(tickedPrice)!;
+      const group = map.get(roundedPrice)!;
       group.amount += order.amount;
-      group.total += tickedPrice * order.amount;
+      group.total += order.price * order.amount;
       group.orders.push(order);
     });
 
-    // Sell: sort ascending (lowest at bottom near price), take top 7
+    // Sell: sort ascending (lowest at bottom near price), take top 5
     const sellArray = Array.from(sellGroups.entries()).map(([price, data]) => ({
       price,
       ...data
-    })).sort((a, b) => a.price - b.price).slice(0, 7);
+    })).sort((a, b) => a.price - b.price).slice(0, 5);
 
-    // Buy: sort descending (highest at top near price), take top 7
+    // Buy: sort descending (highest at top near price), take top 5
     const buyArray = Array.from(buyGroups.entries()).map(([price, data]) => ({
       price,
       ...data
-    })).sort((a, b) => b.price - a.price).slice(0, 7);
-    
+    })).sort((a, b) => b.price - a.price).slice(0, 5);
     return {
       sellOrders: sellArray,
       buyOrders: buyArray
     };
-  }, [orders, token?.current_price, token?.market_price, lastPrice]);
+  }, [orders]);
 
   // Calculate buyer/seller ratio
   const buyerSellerRatio = useMemo(() => {
@@ -314,8 +278,8 @@ const OrderBookComponent = ({
               width: `${barWidth}%`
             }} />
                 {hasUserOrder && <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />}
-                <span className="text-danger font-mono relative z-10 font-medium tabular-nums">{formatTickPrice(order.price)}</span>
-                <span className="font-mono text-right relative z-10 font-medium tabular-nums">
+                <span className="text-danger font-mono relative z-10 font-medium">{formatPrice(order.price)}</span>
+                <span className="font-mono text-right relative z-10 font-medium">
                   {showTotal ? `$${formatNumber(order.total, 2)}` : formatNumber(order.amount, 2)}
                 </span>
               </div>;
@@ -329,13 +293,13 @@ const OrderBookComponent = ({
           {/* Current Price */}
           {token && displayPrice > 0 && <div className={`px-3 py-2 font-bold text-sm border-y border-border flex items-center justify-between transition-all duration-300 ${priceChange === "up" ? "bg-success/20 shadow-[0_0_15px_rgba(34,197,94,0.5)]" : priceChange === "down" ? "bg-danger/20 shadow-[0_0_15px_rgba(239,68,68,0.5)]" : ""}`}>
               <div className="flex items-center gap-2">
-                <span className={`text-base font-bold tabular-nums ${priceChange === "up" ? "text-success" : priceChange === "down" ? "text-danger" : "text-foreground"}`}>
-                  {formatTickPrice(displayPrice)}
+                <span className={`text-base font-bold ${priceChange === "up" ? "text-success" : priceChange === "down" ? "text-danger" : "text-foreground"}`}>
+                  {formatPrice(displayPrice)}
                 </span>
                 {priceChange === "up" && <ArrowUp className="w-4 h-4 text-success animate-bounce" />}
                 {priceChange === "down" && <ArrowDown className="w-4 h-4 text-danger animate-bounce" />}
               </div>
-              <span className="text-xs text-muted-foreground font-normal tabular-nums">${formatNumber(roundToTick(displayPrice), 4)}</span>
+              <span className="text-xs text-muted-foreground font-normal">${formatNumber(displayPrice, 4)}</span>
             </div>}
 
           {/* Buy orders */}
@@ -347,8 +311,8 @@ const OrderBookComponent = ({
               width: `${barWidth}%`
             }} />
                 {hasUserOrder && <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />}
-                <span className="text-success font-mono relative z-10 font-medium tabular-nums">{formatTickPrice(order.price)}</span>
-                <span className="font-mono text-right relative z-10 font-medium tabular-nums">
+                <span className="text-success font-mono relative z-10 font-medium">{formatPrice(order.price)}</span>
+                <span className="font-mono text-right relative z-10 font-medium">
                   {showTotal ? `$${formatNumber(order.total, 2)}` : formatNumber(order.amount, 2)}
                 </span>
               </div>;

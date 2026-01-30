@@ -237,27 +237,43 @@ class HumanOrderSizer {
   }
 }
 
-// ============== DENSE ORDERBOOK CONFIGURATION ==============
+// ============== ADAPTIVE TIGHT SPREAD CONFIGURATION ==============
 const SPREAD_CONFIG = {
-  // CRITICAL: Tick size for dense orderbook (matching frontend tickSize.ts)
-  TICK_SIZE: 0.0010, // 0.001 = orders at every 0.001 increment
-  
-  // Tight spread for active trading
-  HALF_SPREAD_TICKS: 1, // 1 tick = 0.001 spread from mid
-  HALF_SPREAD_PERCENT: 0.001, // For legacy compatibility
-  
-  // Dense orderbook depth
-  LEVELS_PER_SIDE: 10, // 10 price levels on each side
-  
-  // Order sizes
-  BASE_ORDER_USD: 150,
-  MIN_ORDER_USD: 50,
-  MAX_ORDER_USD: 500,
-  WHALE_ORDER_USD: 1000, // Large support/resistance orders
+  // Fixed tight spread mode
+  TIGHT_SPREAD_ENABLED: true,
+  HALF_SPREAD_PERCENT: 0.001,
+  TOTAL_SPREAD_PERCENT: 0.002,
   
   // Price drift guard
   PRICE_DRIFT_THRESHOLD: 0.002,
+  CLEANUP_BATCH_SIZE: 100,
+  
+  // Deviation guard
   MAX_GAP_PERCENT: 0.003,
+  
+  // Legacy spread parameters
+  MAX_SPREAD_PERCENT: 0.02,
+  MIN_SPREAD_PERCENT: 0.0002,
+  EXCHANGE_FEE_PERCENT: 0.0001,
+  MIN_PROFIT_MARGIN: 0.0001,
+  
+  // A-S parameters
+  GAMMA: 0.05,
+  KAPPA: 1.5,
+  
+  // Order book - HUMAN LIKE SIZES
+  TICK_SIZE: 0.01,
+  LEVELS_PER_SIDE: 20, // Reduced levels for cleaner book
+  LEVEL_INCREMENT_PERCENT: 0.0002,
+  
+  // Human-like order sizes (much larger than before)
+  BASE_ORDER_USD: 200, // Increased from 50
+  MIN_ORDER_USD: 50,   // Increased from 5
+  MAX_ORDER_USD: 2000, // Cap for regular orders
+  WHALE_ORDER_USD: 5000, // Whale orders
+  
+  // Volatility lookback
+  VOLATILITY_WINDOW_MS: 60_000,
   
   // Safety
   SAFETY_SPREAD_LIMIT: 0.02,
@@ -421,12 +437,10 @@ class HumanTradingBehavior {
   }
 }
 
-// ============== DENSE ORDER BOOK GENERATOR ==============
-// Creates continuous orderbook with orders at EVERY tick level - no gaps!
+// ============== SMART ORDER BOOK GENERATOR ==============
 class SmartOrderBook {
   /**
-   * Build a DENSE order book with orders at every tick level
-   * This ensures no visual gaps in the orderbook display
+   * Build a realistic order book with human-like characteristics
    */
   static build(
     currentPrice: number,
@@ -438,74 +452,59 @@ class SmartOrderBook {
     const sellOrders: any[] = [];
     
     const tickSize = SPREAD_CONFIG.TICK_SIZE;
-    const levels = SPREAD_CONFIG.LEVELS_PER_SIDE;
+    const spread = currentPrice * SPREAD_CONFIG.TOTAL_SPREAD_PERCENT;
     
-    // Round current price to tick
-    const midPrice = roundToTick(currentPrice, tickSize);
+    const bestBid = roundToTick(currentPrice - spread / 2, tickSize);
+    const bestAsk = roundToTick(currentPrice + spread / 2, tickSize);
     
-    // Calculate best bid/ask (1 tick away from mid)
-    const bestBid = midPrice - tickSize * SPREAD_CONFIG.HALF_SPREAD_TICKS;
-    const bestAsk = midPrice + tickSize * SPREAD_CONFIG.HALF_SPREAD_TICKS;
-    
-    // Determine market condition for sizing
+    // Determine market condition
     const marketCondition: 'normal' | 'volatile' | 'calm' = 
       volatility > 0.03 ? 'volatile' : volatility < 0.01 ? 'calm' : 'normal';
     
-    // Distribute bots across levels
-    const botsPerLevel = Math.max(1, Math.floor(activeBots.length / levels));
-    
-    // CREATE DENSE BUY ORDERS - one at EVERY tick level below mid
-    for (let level = 0; level < levels; level++) {
-      const price = roundToTick(bestBid - (level * tickSize), tickSize);
-      if (price <= 0) continue;
+    // Each active bot places 1-3 orders
+    for (const bot of activeBots) {
+      const orderCount = bot.tradingStyle === 'aggressive' ? 
+        Math.floor(1 + Math.random() * 3) : 
+        Math.floor(1 + Math.random() * 2);
       
-      // Assign bot(s) to this level
-      const botIndex = level % activeBots.length;
-      const bot = activeBots[botIndex] || activeBots[0];
-      
-      // Size decreases slightly as we go deeper (more liquidity near top)
-      const depthFactor = 1 - (level / levels) * 0.3;
-      const baseSize = HumanOrderSizer.generateOrderSize(bot, marketCondition);
-      const orderSizeUsd = baseSize * depthFactor;
-      
-      buyOrders.push({
-        user_id: bot.id,
-        side: 'buy',
-        order_type: 'limit',
-        price: price,
-        amount: orderSizeUsd / price,
-        filled_amount: 0,
-        is_bot: true,
-        status: 'open',
-      });
+      for (let i = 0; i < orderCount; i++) {
+        const side = HumanTradingBehavior.determineOrderSide(bot, sentiment, 0);
+        const orderSizeUsd = HumanOrderSizer.generateOrderSize(bot, marketCondition);
+        
+        // Price offset from best bid/ask
+        const priceOffset = HumanTradingBehavior.calculatePriceOffset(bot, side, currentPrice, spread);
+        const basePrice = side === 'buy' ? bestBid : bestAsk;
+        const orderPrice = roundToTick(basePrice + priceOffset, tickSize);
+        
+        // Some orders go deeper in the book
+        const depthMultiplier = 1 + Math.random() * (bot.riskTolerance * 2);
+        const finalPrice = side === 'buy' ?
+          roundToTick(orderPrice - spread * i * depthMultiplier, tickSize) :
+          roundToTick(orderPrice + spread * i * depthMultiplier, tickSize);
+        
+        const order = {
+          user_id: bot.id,
+          side,
+          order_type: 'limit',
+          price: finalPrice,
+          amount: orderSizeUsd / finalPrice,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        };
+        
+        if (side === 'buy') {
+          buyOrders.push(order);
+        } else {
+          sellOrders.push(order);
+        }
+      }
     }
     
-    // CREATE DENSE SELL ORDERS - one at EVERY tick level above mid
-    for (let level = 0; level < levels; level++) {
-      const price = roundToTick(bestAsk + (level * tickSize), tickSize);
-      
-      // Assign bot(s) to this level
-      const botIndex = level % activeBots.length;
-      const bot = activeBots[botIndex] || activeBots[0];
-      
-      // Size decreases slightly as we go deeper
-      const depthFactor = 1 - (level / levels) * 0.3;
-      const baseSize = HumanOrderSizer.generateOrderSize(bot, marketCondition);
-      const orderSizeUsd = baseSize * depthFactor;
-      
-      sellOrders.push({
-        user_id: bot.id,
-        side: 'sell',
-        order_type: 'limit',
-        price: price,
-        amount: orderSizeUsd / price,
-        filled_amount: 0,
-        is_bot: true,
-        status: 'open',
-      });
-    }
+    // Add support/resistance levels with large orders
+    this.addSupportResistanceLevels(buyOrders, sellOrders, currentPrice, tickSize);
     
-    // Sort orders (buy: highest first, sell: lowest first)
+    // Sort orders
     buyOrders.sort((a, b) => b.price - a.price);
     sellOrders.sort((a, b) => a.price - b.price);
     
@@ -901,9 +900,7 @@ class TAPatternEngine {
 
   static updatePatternState(state: PatternState, currentPrice: number): PatternState {
     const newProgress = state.patternProgress + (100 / state.patternDuration);
-    // FIX: Ensure priceHistory is always an array (could be undefined from saved state)
-    const existingHistory = Array.isArray(state.priceHistory) ? state.priceHistory : [];
-    const priceHistory = [...existingHistory, currentPrice].slice(-100);
+    const priceHistory = [...state.priceHistory, currentPrice].slice(-100);
     
     return {
       ...state,
@@ -1066,9 +1063,22 @@ serve(async (req) => {
       let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise);
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // Select active bots based on conditions BEFORE deleting old orders
-      const hour = new Date().getHours();
+      // Update market state
       const priceChange = (patternPrice - anchorPrice) / anchorPrice;
+      marketState.sentiment = clamp(marketState.sentiment * 0.9 + priceChange * 5, -1, 1);
+      marketState.trend = clamp(marketState.trend * 0.95 + priceChange * 2, -1, 1);
+      marketState.volatility = clamp(0.01 + Math.abs(priceChange) * 2, 0.005, 0.1);
+
+      // Delete old bot orders
+      await supabase
+        .from('orders')
+        .delete()
+        .eq('token_id', token.id)
+        .eq('is_bot', true)
+        .in('status', ['open', 'partial']);
+
+      // Select active bots based on conditions
+      const hour = new Date().getHours();
       const activeBots = HumanTradingBehavior.selectActiveBots(
         patternPrice,
         priceChange,
@@ -1078,18 +1088,13 @@ serve(async (req) => {
       
       console.log(`[Human-Like MM] ${token.symbol}: Active bots: ${activeBots.map(b => b.name).join(', ')}`);
 
-      // Build NEW orders FIRST (before deleting old ones - prevents empty orderbook flash)
+      // Build order book with human-like orders
       const { buyOrders, sellOrders } = SmartOrderBook.build(
         patternPrice,
         marketState.sentiment,
         marketState.volatility,
         activeBots
       );
-
-      // Update market state
-      marketState.sentiment = clamp(marketState.sentiment * 0.9 + priceChange * 5, -1, 1);
-      marketState.trend = clamp(marketState.trend * 0.95 + priceChange * 2, -1, 1);
-      marketState.volatility = clamp(0.01 + Math.abs(priceChange) * 2, 0.005, 0.1);
 
       // Apply inventory manipulation if needed
       const manipulationPhase = InventoryManipulationEngine.getPhase(marketState.inventory);
@@ -1134,31 +1139,15 @@ serve(async (req) => {
         }
       }
 
-      // Prepare new orders
+      // Insert orders
       const allOrders = [...buyOrders, ...sellOrders].map(o => ({
         ...o,
         token_id: token.id,
       }));
 
-      // ATOMIC REFRESH: Insert new orders FIRST, then delete old ones
-      // This prevents momentary empty orderbook that causes UI flicker
       if (allOrders.length > 0) {
-        // 1. Insert new orders first
         await supabase.from('orders').insert(allOrders);
         totalOrders += allOrders.length;
-        
-        // 2. NOW delete old bot orders (new ones already visible)
-        // Get IDs of orders we just inserted to exclude them
-        const newOrderPrices = new Set(allOrders.map(o => o.price));
-        
-        // Delete old bot orders that are NOT at new price levels
-        await supabase
-          .from('orders')
-          .delete()
-          .eq('token_id', token.id)
-          .eq('is_bot', true)
-          .in('status', ['open', 'partial'])
-          .not('price', 'in', `(${Array.from(newOrderPrices).join(',')})`);
       }
 
       // Generate human-like trades

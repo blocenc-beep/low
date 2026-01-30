@@ -22,10 +22,6 @@ const VIRTUAL_BOT_IDS = new Set([
 
 // ============== PROGRESSIVE PRICE DISCOVERY CONFIG ==============
 const CONFIG = {
-  // Tick size for price rounding (0.0010)
-  TICK_SIZE: 0.0010,
-  PRICE_DECIMALS: 4,
-  
   // Price safety - ANTI-MANIPULATION
   MAX_SINGLE_ORDER_IMPACT: 0.02,   // Max 2% price impact per single order
   MAX_CUMULATIVE_IMPACT: 0.05,     // Max 5% cumulative impact per cycle
@@ -44,18 +40,6 @@ const CONFIG = {
   // Parallel execution
   PARALLEL_TOKEN_LIMIT: 3,
 };
-
-// ============== TICK SIZE UTILITIES ==============
-function roundToTick(price: number): number {
-  if (price <= 0) return 0;
-  return Math.round(price / CONFIG.TICK_SIZE) * CONFIG.TICK_SIZE;
-}
-
-function isValidTickPrice(price: number): boolean {
-  if (price <= 0) return false;
-  const remainder = price % CONFIG.TICK_SIZE;
-  return remainder < 0.0000001 || remainder > CONFIG.TICK_SIZE - 0.0000001;
-}
 
 interface MatchResult {
   trade: {
@@ -155,8 +139,7 @@ class ProgressiveMatchingEngine {
         
         // ====== EXECUTE MATCH ======
         const matchAmount = Math.min(remainingToBuy, sellRemaining);
-        // Round match price to tick size
-        const matchPrice = roundToTick(sellOrder.price);
+        const matchPrice = sellOrder.price; // Fill at the sell price (best for buyer)
         
         matches.push({
           trade: {
@@ -359,8 +342,7 @@ async function processToken(supabase: any, token: any): Promise<number> {
   
   const buyOrders = (buyResult.data || []).map((o: any) => ({
     id: o.id,
-    // Round price to tick size
-    price: roundToTick(parseFloat(String(o.price || 0))),
+    price: parseFloat(String(o.price || 0)),
     amount: parseFloat(String(o.amount)),
     filled_amount: parseFloat(String(o.filled_amount || 0)),
     user_id: o.user_id || '',
@@ -368,8 +350,7 @@ async function processToken(supabase: any, token: any): Promise<number> {
   
   const sellOrders = (sellResult.data || []).map((o: any) => ({
     id: o.id,
-    // Round price to tick size
-    price: roundToTick(parseFloat(String(o.price || 0))),
+    price: parseFloat(String(o.price || 0)),
     amount: parseFloat(String(o.amount)),
     filled_amount: parseFloat(String(o.filled_amount || 0)),
     user_id: o.user_id || '',
@@ -399,7 +380,7 @@ async function processToken(supabase: any, token: any): Promise<number> {
   // Process matches in batches
   const trades: any[] = [];
   const orderUpdates: { id: number; filled: number; amount: number }[] = [];
-  let lastTradePrice = roundToTick(engine.getLastPrice()); // Use engine's tracked price, tick aligned
+  let lastTradePrice = engine.getLastPrice(); // Use engine's tracked price
   let totalVolume = 0;
   const cumulativeFills = new Map<number, number>();
   
@@ -426,8 +407,7 @@ async function processToken(supabase: any, token: any): Promise<number> {
     const sellPrev = cumulativeFills.get(match.sellOrderId) || 0;
     cumulativeFills.set(match.sellOrderId, sellPrev + match.trade.amount);
     
-    // Track order fills with tick-aligned price
-    lastTradePrice = roundToTick(match.trade.price);
+    lastTradePrice = match.trade.price;
     totalVolume += match.trade.total;
   }
   
