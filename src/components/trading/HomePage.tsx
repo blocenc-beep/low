@@ -6,7 +6,7 @@ import {
   Flame, TrendingDown, Sparkles, Zap, Shield, Heart, Star,
   Trophy, Target, Gamepad2, Crown, Gem, Lock, Clock, Percent,
   CreditCard, BadgeDollarSign, Banknote, HandCoins, CircleDollarSign,
-  Bitcoin, X, User
+  Bitcoin, X, User, Bell
 } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -235,11 +235,9 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             </button>
           ) : (
             <button 
-              onClick={onDepositClick}
-              className="bg-gradient-to-r from-emerald-500 to-green-500 text-white px-4 py-2 rounded-full text-xs font-semibold shadow-lg shadow-emerald-500/25 hover:shadow-xl hover:shadow-emerald-500/30 transition-shadow flex items-center gap-1.5"
+              className="p-2 rounded-full bg-muted/50 hover:bg-muted transition-colors"
             >
-              <DollarSign className="w-3.5 h-3.5" />
-              Deposit
+              <Bell className="w-5 h-5 text-muted-foreground" />
             </button>
           )}
         </div>
