@@ -1,247 +1,112 @@
 
-# সম্পূর্ণ Error Fix Plan - GitHub Build Fix + Desktop Banking Access
 
-## চিহ্নিত সমস্যাগুলো
+# সম্পূর্ণ Accessibility Fix Plan - GitHub Build Pass করানো
 
-### 1. Accessibility Errors (DialogTitle Missing) - GitHub Build Fail করাচ্ছে
+## চিহ্নিত সমস্যা (3টি)
 
-Console warning যা CI/CD checks এ error হিসেবে ধরা পড়ছে:
+Code scan করে **3টি files এ SheetTitle missing** পাওয়া গেছে যা Radix UI accessibility warnings তৈরি করছে এবং GitHub CI checks fail করাচ্ছে।
 
-| File | Line | Dialog | Fix Required |
-|------|------|--------|--------------|
-| `ChatBubble.tsx` | 655-659 | Fullscreen chat dialog | DialogTitle missing |
-| `command.tsx` | 27-35 | CommandDialog | DialogTitle missing |
-| `EarnPage.tsx` | 1354-1373 | Winner Popup | DialogTitle missing |
-| `EarnPage.tsx` | 1377-1393 | CAPTCHA Dialog | DialogTitle missing |
-| `EarnPage.tsx` | 1747-1787 | Coin Flip Result | DialogTitle missing |
-| `EarnPage.tsx` | 1789-1846 | Coin Flip Cancelled | DialogTitle missing |
-| `EarnPage.tsx` | 1848-1954 | Tickets Modal | DialogTitle missing |
-| `EarnPage.tsx` | 2378-2438 | Card War Result | DialogTitle missing |
-| `EarnPage.tsx` | 2440-2481 | Card War Cancelled | DialogTitle missing |
-| `UserProfileModal.tsx` | 242-243 | Profile Modal | DialogTitle missing |
+### সমস্যা বিবরণ
 
-### 2. Desktop Banking Access নেই
+| # | File | Issue | Line |
+|---|------|-------|------|
+| 1 | `src/components/trading/ProfileSettingsSheet.tsx` | SheetContent আছে কিন্তু SheetTitle নেই | Line 82-85 |
+| 2 | `src/components/trading/HomePage.tsx` | Invite Sheet এ SheetTitle নেই | Line 765-770 |
+| 3 | `src/components/ui/sidebar.tsx` | Mobile sidebar SheetContent এ SheetTitle নেই | Line 155-168 |
 
-বর্তমানে `DesktopTradingLayout.tsx` এ Banking access button নেই। শুধু mobile এ HomePage থেকে accessible।
+### কেন এটা সমস্যা?
 
-### 3. CSS Compatibility (Already Fixed)
-
-`-webkit-backdrop-filter` আগের commit এ add করা হয়েছে।
+- Radix UI এর `Sheet` component আসলে `@radix-ui/react-dialog` এর উপরে built
+- প্রতিটি `SheetContent` এর ভিতরে `SheetTitle` থাকা আবশ্যক (accessibility requirement)
+- CI/CD pipeline এই warnings কে errors হিসেবে ধরে এবং build fail করায়
 
 ---
 
 ## সমাধান পদক্ষেপ
 
-### ধাপ 1: ChatBubble.tsx Fix
+### Fix 1: ProfileSettingsSheet.tsx
 
+**বর্তমান (Line 80-85):**
 ```tsx
-// Line 5: Import update
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-
-// Line 655-659: Add DialogTitle
-<Dialog open={true} onOpenChange={() => setIsFullscreen(false)}>
-  <DialogContent className="max-w-lg h-[70vh] p-0">
-    <DialogTitle className="sr-only">Chat Window</DialogTitle>
-    {chatContent}
-  </DialogContent>
-</Dialog>
+return (
+  <Sheet open={open} onOpenChange={setOpen}>
+    <SheetContent 
+      side="bottom" 
+      className="h-[92vh] rounded-t-[2.5rem] px-0 pt-0 pb-10 bg-background border-t border-border/30 overflow-y-auto"
+    >
+      {/* Handle bar */}
 ```
 
-### ধাপ 2: command.tsx Fix
-
-```tsx
-// Line 6: Import update
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-
-// Line 27-35: Add DialogTitle to CommandDialog
-const CommandDialog = ({ children, ...props }: CommandDialogProps) => {
-  return (
-    <Dialog {...props}>
-      <DialogContent className="overflow-hidden p-0 shadow-lg">
-        <DialogTitle className="sr-only">Command Palette</DialogTitle>
-        <Command className="...">
-          {children}
-        </Command>
-      </DialogContent>
-    </Dialog>
-  );
-};
-```
-
-### ধাপ 3: EarnPage.tsx Fix (9 টি Dialog)
-
-```tsx
-// Line 5: Import update
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-
-// Each dialog needs DialogTitle added:
-
-// 1. Winner Popup (Line 1354-1373)
-<Dialog open={showWinPopup} onOpenChange={setShowWinPopup}>
-  <DialogContent className="...">
-    <DialogTitle className="sr-only">Lottery Winner</DialogTitle>
-    <div className="py-6">...</div>
-  </DialogContent>
-</Dialog>
-
-// 2. CAPTCHA Dialog (Line 1377-1393)
-<Dialog open={showCaptcha} onOpenChange={setShowCaptcha}>
-  <DialogContent className="...">
-    <DialogTitle className="sr-only">Verification Required</DialogTitle>
-    <div className="py-4">...</div>
-  </DialogContent>
-</Dialog>
-
-// 3. Coin Flip Result (Line 1747-1787)
-<Dialog open={showCoinFlipResult} onOpenChange={setShowCoinFlipResult}>
-  <DialogContent className="...">
-    <DialogTitle className="sr-only">Coin Flip Result</DialogTitle>
-    <div className="py-6">...</div>
-  </DialogContent>
-</Dialog>
-
-// 4. Coin Flip Cancelled (Line 1789-1846)
-<Dialog open={showCoinFlipCancelled} onOpenChange={setShowCoinFlipCancelled}>
-  <DialogContent className="...">
-    <DialogTitle className="sr-only">Game Timeout</DialogTitle>
-    <div className="py-6">...</div>
-  </DialogContent>
-</Dialog>
-
-// 5. Tickets Modal (Line 1848-1954)
-<Dialog open={showTicketsModal} onOpenChange={setShowTicketsModal}>
-  <DialogContent className="...">
-    <DialogTitle className="sr-only">Your Lottery Tickets</DialogTitle>
-    <div className="relative">...</div>
-  </DialogContent>
-</Dialog>
-
-// 6. Card War Result (Line 2378-2438)
-<Dialog open={showCardWarResult} onOpenChange={setShowCardWarResult}>
-  <DialogContent className="...">
-    <DialogTitle className="sr-only">Card War Result</DialogTitle>
-    <div className="py-6">...</div>
-  </DialogContent>
-</Dialog>
-
-// 7. Card War Cancelled (Line 2440-2481)
-<Dialog open={showCardWarCancelled} onOpenChange={setShowCardWarCancelled}>
-  <DialogContent className="...">
-    <DialogTitle className="sr-only">Game Timeout</DialogTitle>
-    <div className="py-6">...</div>
-  </DialogContent>
-</Dialog>
-```
-
-### ধাপ 4: UserProfileModal.tsx Fix
+**Fix:**
+1. Import এ `SheetTitle` যোগ করা
+2. SheetContent এর ভিতরে visually hidden SheetTitle যোগ করা
 
 ```tsx
 // Line 3: Import update
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
-// Line 242-243: Add DialogTitle
-<Dialog open={open} onOpenChange={setOpen}>
-  <DialogContent className="w-[95vw] max-w-4xl h-[90vh] max-h-[90vh] ...">
-    <DialogTitle className="sr-only">My Portfolio</DialogTitle>
-    {/* Close button */}
-    <button onClick={() => setOpen(false)} className="absolute right-4 top-4 ...">
-      ...
-    </button>
-    ...
-  </DialogContent>
-</Dialog>
+// Line 85 এর পরে SheetTitle যোগ
+<SheetTitle className="sr-only">Profile Settings</SheetTitle>
 ```
 
-### ধাপ 5: Desktop Banking Access - DesktopTradingLayout.tsx
+---
 
+### Fix 2: HomePage.tsx - Invite Sheet
+
+**বর্তমান (Line 764-770):**
 ```tsx
-// Interface update - Line 13-27
-interface DesktopTradingLayoutProps {
-  selectedToken: any;
-  onSelectToken: (token: any) => void;
-  userId: string;
-  balance: number;
-  holding: any;
-  session: any;
-  profitLoss: { amount: number; percent: number } | null;
-  onLogout: () => void;
-  onProfileOpen: () => void;
-  onSendMoneyOpen: () => void;
-  onCreateTokenOpen: () => void;
-  onUserOrdersOpen: () => void;
-  onNavigateAuth: () => void;
-  onBankingClick?: (section: "savings" | "credit") => void; // NEW
-}
-
-// Props destructure update - Line 29-43
-export const DesktopTradingLayout = ({
-  ...existing props,
-  onBankingClick, // NEW
-}: DesktopTradingLayoutProps) => {
-
-// Header nav - Line 89-93
-<nav className="flex items-center gap-1 text-sm">
-  <Button variant="ghost" size="sm" className="text-foreground font-medium">Exchange</Button>
-  <Button variant="ghost" size="sm" className="text-muted-foreground">Markets</Button>
-  <Button 
-    variant="ghost" 
-    size="sm" 
-    className="text-muted-foreground"
-    onClick={() => onBankingClick?.("savings")}
-  >
-    Banking
-  </Button>
-  <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onCreateTokenOpen}>Create Token</Button>
-</nav>
+{/* Invite Sheet */}
+<Sheet open={showInviteSheet} onOpenChange={setShowInviteSheet}>
+  <SheetContent side="bottom" className="h-auto max-h-[85vh] rounded-t-[2.5rem] px-0 pt-0 pb-8 bg-background border-t border-border/30">
+    {/* Handle bar */}
+    <div className="flex justify-center pt-4 pb-2">
+      <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30" />
+    </div>
 ```
 
-### ধাপ 6: Trade.tsx - Desktop Banking Overlay
+**Fix:**
+1. Import এ `SheetTitle` আছে কিনা verify করা
+2. Handle bar এর পরে visually hidden SheetTitle যোগ করা
 
 ```tsx
-// Line 230-255: Desktop layout update
-if (!isMobile) {
+// Line 769 এর পরে SheetTitle যোগ
+<SheetTitle className="sr-only">Invite Friends</SheetTitle>
+```
+
+---
+
+### Fix 3: sidebar.tsx - Mobile Sidebar
+
+**বর্তমান (Line 153-168):**
+```tsx
+if (isMobile) {
   return (
-    <>
-      {showOnboarding && <OnboardingTutorial onComplete={() => setShowOnboarding(false)} />}
-      
-      {/* Desktop Banking Overlay - NEW */}
-      {showBanking && (
-        <div className="fixed inset-0 z-50 bg-background">
-          <BankingDashboard 
-            onBack={() => setShowBanking(false)} 
-            userId={userId} 
-            section={bankingSection} 
-          />
-        </div>
-      )}
-      
-      <CreateTokenModal userId={userId} open={createTokenOpen} setOpen={setCreateTokenOpen} />
-      <SendMoneyModal userId={userId} open={sendMoneyOpen} setOpen={setSendMoneyOpen} />
-      <UserOrdersModal open={userOrdersOpen} setOpen={setUserOrdersOpen} userId={userId} tokenId={selectedToken?.id || ""} />
-      <UserProfileModal open={profileOpen} setOpen={setProfileOpen} userId={userId} balance={balance} />
-      
-      <DesktopTradingLayout
-        selectedToken={selectedToken}
-        onSelectToken={handleSelectToken}
-        userId={userId}
-        balance={balance}
-        holding={currentHolding}
-        session={session}
-        profitLoss={profitLoss}
-        onLogout={handleLogout}
-        onProfileOpen={() => setProfileOpen(true)}
-        onSendMoneyOpen={() => setSendMoneyOpen(true)}
-        onCreateTokenOpen={() => setCreateTokenOpen(true)}
-        onUserOrdersOpen={() => setUserOrdersOpen(true)}
-        onNavigateAuth={() => navigate("/auth")}
-        onBankingClick={(section) => {  // NEW
-          setBankingSection(section);
-          setShowBanking(true);
-        }}
-      />
-    </>
+    <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
+      <SheetContent
+        data-sidebar="sidebar"
+        data-mobile="true"
+        className="w-[--sidebar-width] bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+        style={{...}}
+        side={side}
+      >
+        <div className="flex h-full w-full flex-col">{children}</div>
+      </SheetContent>
+    </Sheet>
   );
 }
+```
+
+**Fix:**
+1. Import এ `SheetTitle` যোগ করা
+2. SheetContent এর ভিতরে visually hidden SheetTitle যোগ করা
+
+```tsx
+// Line 11: Import update
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+
+// Line 167 এর আগে SheetTitle যোগ
+<SheetTitle className="sr-only">Navigation Menu</SheetTitle>
+<div className="flex h-full w-full flex-col">{children}</div>
 ```
 
 ---
@@ -250,19 +115,25 @@ if (!isMobile) {
 
 | File | Changes |
 |------|---------|
-| `src/components/ChatBubble.tsx` | Add DialogTitle import + sr-only title |
-| `src/components/ui/command.tsx` | Add DialogTitle import + sr-only title |
-| `src/components/trading/EarnPage.tsx` | Add DialogTitle import + 7 sr-only titles |
-| `src/components/trading/UserProfileModal.tsx` | Add DialogTitle import + sr-only title |
-| `src/components/trading/DesktopTradingLayout.tsx` | Add onBankingClick prop + Banking button |
-| `src/pages/Trade.tsx` | Add Desktop Banking overlay |
+| `src/components/trading/ProfileSettingsSheet.tsx` | Import SheetTitle + Add sr-only SheetTitle |
+| `src/components/trading/HomePage.tsx` | Add sr-only SheetTitle to Invite Sheet |
+| `src/components/ui/sidebar.tsx` | Import SheetTitle + Add sr-only SheetTitle |
+
+---
+
+## Technical Notes
+
+- `className="sr-only"` CSS class visually hides the element কিন্তু screen readers এটি পড়তে পারে
+- এই pattern Radix UI এর accessibility requirements পূরণ করে
+- Build warnings গুলো errors হিসেবে treat করা হচ্ছে যা CI fail করাচ্ছে
+- এই fixes এর পরে GitHub CI checks pass করবে
 
 ---
 
 ## Expected Outcome
 
-1. **GitHub CI Checks Pass** - সব accessibility warnings fix হবে
-2. **Console Warnings Gone** - "DialogContent requires DialogTitle" warnings সব শেষ
-3. **Desktop Banking Access** - Desktop header এ Banking button থাকবে
-4. **Screen Reader Compatible** - সব dialogs properly accessible হবে
-5. **Clean Build** - কোনো TypeScript error বা warning থাকবে না
+1. GitHub CI checks pass হবে (green checkmarks)
+2. Console এ কোনো accessibility warning থাকবে না
+3. Screen readers properly সব Sheet/Dialog announce করবে
+4. Code কোনো visual বা functional পরিবর্তন ছাড়াই accessible হবে
+
