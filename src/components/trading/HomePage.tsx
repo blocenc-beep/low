@@ -297,10 +297,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <button
                 key={feature.id}
                 onClick={() => {
-                  if (feature.id === "savings" && onWalletClick) {
-                    onWalletClick();
-                  } else if (feature.id === "bank" && onWalletClick) {
-                    onWalletClick();
+                  if (feature.id === "savings" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("savings");
+                  } else if (feature.id === "bank" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("bank");
                   } else if (feature.id === "rain" && onEarnSectionNavigate) {
                     onEarnSectionNavigate("rain");
                   } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
