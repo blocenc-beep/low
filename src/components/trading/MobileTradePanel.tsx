@@ -589,18 +589,44 @@ export const MobileTradePanel = ({
             {/* Limit Price Input */}
             <div className="bg-secondary/30 rounded-lg p-2">
               <div className="text-sm font-medium text-foreground mb-1.5 px-1">Limit Price (USDT)</div>
-              <Input 
-                type="text" 
-                inputMode="decimal" 
-                value={price} 
-                onChange={e => {
-                  const val = e.target.value;
-                  if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
-                    setPrice(val);
-                  }
-                }} 
-                className={`w-full h-12 text-center font-mono text-lg bg-secondary/50 border-0 rounded-lg ${isPriceRisky ? "text-danger border-danger" : ""}`} 
-              />
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const currentPrice = parseFloat(price) || parseFloat(String(token?.current_price || 0));
+                    const step = currentPrice * 0.001; // 0.1% step
+                    const newPrice = Math.max(0.00000001, currentPrice - step);
+                    setPrice(newPrice.toFixed(8).replace(/\.?0+$/, ''));
+                  }}
+                  className="w-10 h-12 flex items-center justify-center bg-secondary hover:bg-secondary/80 rounded-lg transition-colors shrink-0"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <Input 
+                  type="text" 
+                  inputMode="decimal" 
+                  value={price} 
+                  onChange={e => {
+                    const val = e.target.value;
+                    if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
+                      setPrice(val);
+                    }
+                  }} 
+                  className={`flex-1 h-12 text-center font-mono text-lg bg-secondary/50 border-0 rounded-lg ${isPriceRisky ? "text-danger border-danger" : ""}`} 
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const currentPrice = parseFloat(price) || parseFloat(String(token?.current_price || 0));
+                    const step = currentPrice * 0.001; // 0.1% step
+                    const newPrice = currentPrice + step;
+                    setPrice(newPrice.toFixed(8).replace(/\.?0+$/, ''));
+                  }}
+                  className="w-10 h-12 flex items-center justify-center bg-secondary hover:bg-secondary/80 rounded-lg transition-colors shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* TP & SL Side by Side */}
