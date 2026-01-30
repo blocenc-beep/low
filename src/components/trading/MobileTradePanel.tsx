@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { X, Loader2, Plus, Minus, Info } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 import { Slider } from "@/components/ui/slider";
-
 interface MobileTradePanelProps {
   token: any;
   userId: string;
@@ -28,13 +27,13 @@ export const MobileTradePanel = ({
   const [sliderValue, setSliderValue] = useState([0]);
   const [isLoading, setIsLoading] = useState(false);
   const lastOrderTime = useRef<number>(0);
-  
+
   // TP/SL specific states
   const [tpPrice, setTpPrice] = useState("");
   const [slPrice, setSlPrice] = useState("");
   const [tpEnabled, setTpEnabled] = useState(false);
   const [slEnabled, setSlEnabled] = useState(false);
-  
+
   // Track which TP/SL input is active for OrderBook price click
   const [activeTPSLInput, setActiveTPSLInput] = useState<'tp' | 'sl' | null>(null);
 
@@ -43,19 +42,13 @@ export const MobileTradePanel = ({
     if (token?.current_price && !price) {
       const tokenPrice = parseFloat(token.current_price);
       // Smart decimal formatting based on price range
-      if (tokenPrice > 1000) setPrice(tokenPrice.toFixed(2));
-      else if (tokenPrice >= 1) setPrice(tokenPrice.toFixed(4));
-      else if (tokenPrice >= 0.1) setPrice(tokenPrice.toFixed(6));
-      else setPrice(tokenPrice.toFixed(8));
+      if (tokenPrice > 1000) setPrice(tokenPrice.toFixed(2));else if (tokenPrice >= 1) setPrice(tokenPrice.toFixed(4));else if (tokenPrice >= 0.1) setPrice(tokenPrice.toFixed(6));else setPrice(tokenPrice.toFixed(8));
     }
   }, [token?.current_price]);
 
   // Helper function for smart price formatting
   const formatPriceByRange = (priceValue: number): string => {
-    if (priceValue > 1000) return priceValue.toFixed(2);
-    else if (priceValue >= 1) return priceValue.toFixed(4);
-    else if (priceValue >= 0.1) return priceValue.toFixed(6);
-    else return priceValue.toFixed(8);
+    if (priceValue > 1000) return priceValue.toFixed(2);else if (priceValue >= 1) return priceValue.toFixed(4);else if (priceValue >= 0.1) return priceValue.toFixed(6);else return priceValue.toFixed(8);
   };
 
   // Listen for orderbook price clicks - routes to TP/SL if active
@@ -63,7 +56,7 @@ export const MobileTradePanel = ({
     const handlePriceClick = (e: any) => {
       const clickedPrice = e.detail;
       const formatted = formatPriceByRange(clickedPrice);
-      
+
       // Check if TP or SL input is active
       if (activeTPSLInput === 'tp' && orderType === 'tp_sl') {
         setTpPrice(formatted);
@@ -89,24 +82,19 @@ export const MobileTradePanel = ({
   const handleSliderChange = (value: number[]) => {
     setSliderValue(value);
     const percent = value[0] / 100;
-    
     if (side === "buy") {
       const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
       if (tokenPrice > 0 && balance > 0) {
         const availableUsd = balance * percent;
         const tokenAmount = availableUsd / tokenPrice;
         // Smart formatting: fewer decimals for larger amounts
-        if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
-        else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
-        else setAmount(tokenAmount.toFixed(6));
+        if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));else setAmount(tokenAmount.toFixed(6));
       }
     } else {
       // SELL: Use local holding prop - already synced via realtime
       const availableTokens = holding?.amount || 0;
       const tokenAmount = availableTokens * percent;
-      if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
-      else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
-      else setAmount(tokenAmount.toFixed(6));
+      if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));else setAmount(tokenAmount.toFixed(6));
     }
   };
 
@@ -126,27 +114,21 @@ export const MobileTradePanel = ({
   // SELL: block if price < market * 0.95 (underselling 5%+)
   const marketPrice = parseFloat(token?.current_price || token?.market_price || "0");
   const limitPrice = parseFloat(price || "0");
-  
+
   // Calculate exact deviation percentage for accuracy
-  const priceDeviation = marketPrice > 0 && limitPrice > 0 
-    ? ((limitPrice - marketPrice) / marketPrice) * 100 
-    : 0;
-  
-  const isPriceRisky = orderType === "limit" && limitPrice > 0 && marketPrice > 0 && (
-    (side === "buy" && priceDeviation > 5) ||   // Buying >5% above market
-    (side === "sell" && priceDeviation < -5)    // Selling >5% below market
+  const priceDeviation = marketPrice > 0 && limitPrice > 0 ? (limitPrice - marketPrice) / marketPrice * 100 : 0;
+  const isPriceRisky = orderType === "limit" && limitPrice > 0 && marketPrice > 0 && (side === "buy" && priceDeviation > 5 ||
+  // Buying >5% above market
+  side === "sell" && priceDeviation < -5 // Selling >5% below market
   );
 
   // Handle total USD input - reverse calculate amount from USD
   const handleTotalChange = (value: string) => {
     const usdValue = parseFloat(value || "0");
     const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
-    
     if (tokenPrice > 0) {
       const tokenAmount = usdValue / tokenPrice;
-      if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
-      else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
-      else setAmount(tokenAmount.toFixed(6));
+      if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));else setAmount(tokenAmount.toFixed(6));
     }
   };
 
@@ -156,14 +138,10 @@ export const MobileTradePanel = ({
     const current = parseFloat(price || "0");
     const step = current * 0.001; // 0.1% step
     let newPrice = current + (delta > 0 ? step : -step);
-    
     newPrice = Math.max(0.00000001, newPrice);
-    
+
     // Smart formatting
-    if (newPrice > 1000) setPrice(newPrice.toFixed(2));
-    else if (newPrice >= 1) setPrice(newPrice.toFixed(4));
-    else if (newPrice >= 0.1) setPrice(newPrice.toFixed(6));
-    else setPrice(newPrice.toFixed(8));
+    if (newPrice > 1000) setPrice(newPrice.toFixed(2));else if (newPrice >= 1) setPrice(newPrice.toFixed(4));else if (newPrice >= 0.1) setPrice(newPrice.toFixed(6));else setPrice(newPrice.toFixed(8));
   };
 
   // Adjust amount with smart decimals
@@ -172,9 +150,7 @@ export const MobileTradePanel = ({
     const step = current * 0.1 || 1;
     const newAmount = Math.max(0, current + (delta > 0 ? step : -step));
     // Smart formatting
-    if (newAmount >= 1000) setAmount(newAmount.toFixed(2));
-    else if (newAmount >= 1) setAmount(newAmount.toFixed(4));
-    else setAmount(newAmount.toFixed(6));
+    if (newAmount >= 1000) setAmount(newAmount.toFixed(2));else if (newAmount >= 1) setAmount(newAmount.toFixed(4));else setAmount(newAmount.toFixed(6));
   };
   const handleTrade = async () => {
     const now = Date.now();
@@ -479,10 +455,12 @@ export const MobileTradePanel = ({
         toast.success(`Limit ${side} order placed @ $${orderPrice.toFixed(8)}`);
       }
       // Dispatch trade-completed event for instant UI refresh
-      window.dispatchEvent(new CustomEvent("trade-completed", { 
-        detail: { userId, tokenId: token.id } 
+      window.dispatchEvent(new CustomEvent("trade-completed", {
+        detail: {
+          userId,
+          tokenId: token.id
+        }
       }));
-
     } catch (error) {
       console.error("Trade error:", error);
       toast.error("Trade failed. Please try again.");
@@ -522,34 +500,13 @@ export const MobileTradePanel = ({
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {/* Order Type Selector */}
         <div className="flex items-center gap-1">
-          <button
-            onClick={() => setOrderType("limit")}
-            className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${
-              orderType === "limit"
-                ? "bg-primary text-primary-foreground"
-                : "bg-secondary/50 text-muted-foreground hover:bg-secondary"
-            }`}
-          >
+          <button onClick={() => setOrderType("limit")} className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${orderType === "limit" ? "bg-primary text-primary-foreground" : "bg-secondary/50 text-muted-foreground hover:bg-secondary"}`}>
             Limit
           </button>
-          <button
-            onClick={() => setOrderType("market")}
-            className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${
-              orderType === "market"
-                ? "bg-primary text-primary-foreground"
-                : "bg-secondary/50 text-muted-foreground hover:bg-secondary"
-            }`}
-          >
+          <button onClick={() => setOrderType("market")} className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${orderType === "market" ? "bg-primary text-primary-foreground" : "bg-secondary/50 text-muted-foreground hover:bg-secondary"}`}>
             Market
           </button>
-          <button
-            onClick={() => setOrderType("tp_sl")}
-            className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${
-              orderType === "tp_sl"
-                ? "bg-primary text-primary-foreground"
-                : "bg-secondary/50 text-muted-foreground hover:bg-secondary"
-            }`}
-          >
+          <button onClick={() => setOrderType("tp_sl")} className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${orderType === "tp_sl" ? "bg-primary text-primary-foreground" : "bg-secondary/50 text-muted-foreground hover:bg-secondary"}`}>
             TP/SL
           </button>
         </div>
@@ -561,10 +518,7 @@ export const MobileTradePanel = ({
             </div>
             <div className="flex items-center gap-2">
               {/* Minus button - always enabled */}
-              <button 
-                onClick={() => adjustPrice(-1)} 
-                className="w-8 h-8 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground"
-              >
+              <button onClick={() => adjustPrice(-1)} className="w-8 h-8 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground">
                 <Minus className="w-4 h-4" />
               </button>
               <Input type="text" inputMode="decimal" value={price} onChange={e => {
@@ -574,105 +528,120 @@ export const MobileTradePanel = ({
             }
           }} className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 ${isPriceRisky ? "text-danger border-danger" : ""}`} />
               {/* Plus button - always enabled */}
-              <button 
-                onClick={() => adjustPrice(1)} 
-                className="w-8 h-8 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground"
-              >
+              <button onClick={() => adjustPrice(1)} className="w-8 h-8 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground">
                 <Plus className="w-4 h-4" />
               </button>
             </div>
           </div>}
 
         {/* TP/SL Configuration Panel */}
-        {orderType === "tp_sl" && (
-          <div className="space-y-2">
+        {orderType === "tp_sl" && <div className="space-y-2">
             {/* Limit Price Input */}
             <div className="bg-secondary/30 rounded-lg p-2">
-              <div className="text-sm font-medium text-foreground mb-1.5 px-1">Limit Price (USDT)</div>
-              <Input 
-                type="text" 
-                inputMode="decimal" 
-                value={price} 
-                onChange={e => {
-                  const val = e.target.value;
-                  if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
-                    setPrice(val);
-                  }
-                }} 
-                className={`w-full h-12 text-center font-mono text-lg bg-secondary/50 border-0 rounded-lg ${isPriceRisky ? "text-danger border-danger" : ""}`} 
-              />
+              <div className="text-xs text-muted-foreground mb-1 px-1">Limit Price (USDT)</div>
+              <div className="flex items-center gap-1">
+                <button onClick={() => adjustPrice(-1)} className="w-7 h-7 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground">
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <Input type="text" inputMode="decimal" value={price} onChange={e => {
+              const val = e.target.value;
+              if (/^\d*\.?\d{0,12}$/.test(val) || val === "") {
+                setPrice(val);
+              }
+            }} className={`flex-1 h-8 text-center font-mono text-sm bg-transparent border-0 px-0 ${isPriceRisky ? "text-danger border-danger" : ""}`} />
+                <button onClick={() => adjustPrice(1)} className="w-7 h-7 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground">
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
             {/* TP & SL Side by Side */}
             <div className="grid grid-cols-2 gap-2">
               {/* Take Profit */}
               <div className="bg-secondary/30 rounded-lg p-2">
-                <div className="text-sm font-medium text-success mb-1.5 px-1">Take Profit</div>
-                <Input 
-                  type="text" 
-                  inputMode="decimal"
-                  value={tpPrice}
-                  onChange={e => {
-                    const val = e.target.value;
-                    if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setTpPrice(val);
-                  }}
-                  onFocus={() => setActiveTPSLInput('tp')}
-                  onClick={() => setActiveTPSLInput('tp')}
-                  placeholder="0.00"
-                  className={`w-full h-12 text-center font-mono text-lg bg-secondary/50 border-0 rounded-lg text-success ${activeTPSLInput === 'tp' ? 'ring-2 ring-success' : ''}`}
-                />
-                <div className="flex gap-1 mt-2">
-                  {[2, 5, 10].map(pct => (
-                    <button
-                      key={pct}
-                      onClick={() => {
-                        const mp = parseFloat(token?.current_price || "0");
-                        const newTp = side === "buy" ? mp * (1 + pct/100) : mp * (1 - pct/100);
-                        setTpPrice(newTp > 1000 ? newTp.toFixed(2) : newTp.toFixed(6));
-                      }}
-                      className="flex-1 py-1.5 text-xs bg-success/20 hover:bg-success/30 rounded text-success font-medium transition-colors"
-                    >
-                      {side === "buy" ? '+' : '-'}{pct}%
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center gap-1">
+                    
+                    <span className="text-[10px] text-muted-foreground">TP</span>
+                  </div>
+                  <button onClick={() => setTpEnabled(!tpEnabled)} className={`w-7 h-4 rounded-full transition-colors flex items-center ${tpEnabled ? 'bg-success' : 'bg-muted'}`}>
+                    <div className={`w-2.5 h-2.5 rounded-full bg-white shadow-sm transition-transform ${tpEnabled ? 'translate-x-[14px]' : 'translate-x-0.5'}`}></div>
+                  </button>
                 </div>
+                <div className="flex items-center gap-1">
+                  <button onClick={() => {
+                const val = parseFloat(tpPrice || "0");
+                const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
+                setTpPrice(Math.max(0, val - step).toFixed(val > 1000 ? 2 : 6));
+              }} disabled={!tpEnabled} className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40">
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <Input type="text" inputMode="decimal" value={tpPrice} onChange={e => {
+                const val = e.target.value;
+                if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setTpPrice(val);
+              }} onFocus={() => setActiveTPSLInput('tp')} onClick={() => setActiveTPSLInput('tp')} disabled={!tpEnabled} placeholder="0.00" className={`flex-1 h-7 text-center font-mono text-xs bg-transparent border-0 px-0 disabled:opacity-40 ${tpEnabled ? 'text-success' : ''} ${activeTPSLInput === 'tp' ? 'ring-1 ring-success rounded' : ''}`} />
+                  <button onClick={() => {
+                const val = parseFloat(tpPrice || "0");
+                const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
+                setTpPrice((val + step).toFixed(val > 1000 ? 2 : 6));
+              }} disabled={!tpEnabled} className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40">
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
+                {tpEnabled && <div className="flex gap-0.5 mt-1">
+                    {[2, 5, 10].map(pct => <button key={pct} onClick={() => {
+                const mp = parseFloat(token?.current_price || "0");
+                const newTp = side === "buy" ? mp * (1 + pct / 100) : mp * (1 - pct / 100);
+                setTpPrice(newTp > 1000 ? newTp.toFixed(2) : newTp.toFixed(6));
+              }} className="flex-1 py-1 text-[10px] bg-success/15 hover:bg-success/25 rounded text-success font-medium transition-colors">
+                        {side === "buy" ? '+' : '-'}{pct}%
+                      </button>)}
+                  </div>}
               </div>
 
               {/* Stop Loss */}
               <div className="bg-secondary/30 rounded-lg p-2">
-                <div className="text-sm font-medium text-danger mb-1.5 px-1">Stop Loss</div>
-                <Input 
-                  type="text" 
-                  inputMode="decimal"
-                  value={slPrice}
-                  onChange={e => {
-                    const val = e.target.value;
-                    if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setSlPrice(val);
-                  }}
-                  onFocus={() => setActiveTPSLInput('sl')}
-                  onClick={() => setActiveTPSLInput('sl')}
-                  placeholder="0.00"
-                  className={`w-full h-12 text-center font-mono text-lg bg-secondary/50 border-0 rounded-lg text-danger ${activeTPSLInput === 'sl' ? 'ring-2 ring-danger' : ''}`}
-                />
-                <div className="flex gap-1 mt-2">
-                  {[2, 5, 10].map(pct => (
-                    <button
-                      key={pct}
-                      onClick={() => {
-                        const mp = parseFloat(token?.current_price || "0");
-                        const newSl = side === "buy" ? mp * (1 - pct/100) : mp * (1 + pct/100);
-                        setSlPrice(newSl > 1000 ? newSl.toFixed(2) : newSl.toFixed(6));
-                      }}
-                      className="flex-1 py-1.5 text-xs bg-danger/20 hover:bg-danger/30 rounded text-danger font-medium transition-colors"
-                    >
-                      {side === "buy" ? '-' : '+'}{pct}%
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center gap-1">
+                    <div className="w-1.5 h-1.5 rounded-full bg-danger"></div>
+                    <span className="text-[10px] text-muted-foreground">SL</span>
+                  </div>
+                  <button onClick={() => setSlEnabled(!slEnabled)} className={`w-7 h-4 rounded-full transition-colors flex items-center ${slEnabled ? 'bg-danger' : 'bg-muted'}`}>
+                    <div className={`w-2.5 h-2.5 rounded-full bg-white shadow-sm transition-transform ${slEnabled ? 'translate-x-[14px]' : 'translate-x-0.5'}`}></div>
+                  </button>
                 </div>
+                <div className="flex items-center gap-1">
+                  <button onClick={() => {
+                const val = parseFloat(slPrice || "0");
+                const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
+                setSlPrice(Math.max(0, val - step).toFixed(val > 1000 ? 2 : 6));
+              }} disabled={!slEnabled} className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40">
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <Input type="text" inputMode="decimal" value={slPrice} onChange={e => {
+                const val = e.target.value;
+                if (/^\d*\.?\d{0,8}$/.test(val) || val === "") setSlPrice(val);
+              }} onFocus={() => setActiveTPSLInput('sl')} onClick={() => setActiveTPSLInput('sl')} disabled={!slEnabled} placeholder="0.00" className={`flex-1 h-7 text-center font-mono text-xs bg-transparent border-0 px-0 disabled:opacity-40 ${slEnabled ? 'text-danger' : ''} ${activeTPSLInput === 'sl' ? 'ring-1 ring-danger rounded' : ''}`} />
+                  <button onClick={() => {
+                const val = parseFloat(slPrice || "0");
+                const step = val > 1000 ? 1 : val > 1 ? 0.01 : 0.0001;
+                setSlPrice((val + step).toFixed(val > 1000 ? 2 : 6));
+              }} disabled={!slEnabled} className="w-6 h-6 flex items-center justify-center rounded transition-all bg-secondary hover:bg-secondary/80 text-foreground disabled:opacity-40">
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
+                {slEnabled && <div className="flex gap-0.5 mt-1">
+                    {[2, 5, 10].map(pct => <button key={pct} onClick={() => {
+                const mp = parseFloat(token?.current_price || "0");
+                const newSl = side === "buy" ? mp * (1 - pct / 100) : mp * (1 + pct / 100);
+                setSlPrice(newSl > 1000 ? newSl.toFixed(2) : newSl.toFixed(6));
+              }} className="flex-1 py-1 text-[10px] bg-danger/15 hover:bg-danger/25 rounded text-danger font-medium transition-colors">
+                        {side === "buy" ? '-' : '+'}{pct}%
+                      </button>)}
+                  </div>}
               </div>
             </div>
-          </div>
-        )}
+          </div>}
 
         {/* Amount Input */}
         <div className="bg-secondary/30 rounded-lg p-3 py-0 px-0">
@@ -704,14 +673,7 @@ export const MobileTradePanel = ({
           <div className="text-xs text-muted-foreground mb-1">Total (USDT)</div>
           <div className="flex items-center justify-center">
             <span className="text-muted-foreground mr-1">$</span>
-            <Input 
-              type="text" 
-              inputMode="decimal" 
-              value={totalUsd > 0 ? totalUsd.toFixed(2) : ""} 
-              onChange={e => handleTotalChange(e.target.value)} 
-              placeholder="0.00" 
-              className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 ${exceedsBalance ? "text-danger" : ""}`} 
-            />
+            <Input type="text" inputMode="decimal" value={totalUsd > 0 ? totalUsd.toFixed(2) : ""} onChange={e => handleTotalChange(e.target.value)} placeholder="0.00" className={`flex-1 h-10 text-center font-mono text-lg bg-transparent border-0 px-0 ${exceedsBalance ? "text-danger" : ""}`} />
           </div>
         </div>
 
