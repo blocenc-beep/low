@@ -285,27 +285,30 @@ export const ChatBubble = memo(() => {
     localStorage.setItem('chat-transparency', String(value[0]));
   };
 
-  // Get theme classes - matches app theme
+  // Get theme classes - matches app theme with premium glass effects
   const getThemeStyles = () => {
     switch (chatTheme) {
       case 'dark':
         return {
-          bg: 'bg-background/98 backdrop-blur-xl',
+          bg: 'bg-background/98 backdrop-blur-2xl',
           text: 'text-foreground',
-          border: 'border-border'
+          border: 'border-border/60',
+          header: 'bg-gradient-to-r from-card/80 to-card/60'
         };
       case 'transparent':
         return {
           bg: '',
           text: 'text-foreground',
           border: 'border-border/30',
-          customBg: `hsla(0, 0%, 8%, ${transparency / 100})`
+          customBg: `hsla(0, 0%, 8%, ${transparency / 100})`,
+          header: 'bg-white/5'
         };
       default:
         return {
-          bg: 'bg-card/95 backdrop-blur-xl',
+          bg: 'bg-gradient-to-b from-card to-card/95 backdrop-blur-2xl',
           text: 'text-foreground',
-          border: 'border-border/50'
+          border: 'border-border/40',
+          header: 'bg-gradient-to-r from-card/60 to-transparent'
         };
     }
   };
@@ -423,71 +426,97 @@ export const ChatBubble = memo(() => {
           left: `${position.left}px`, 
           bottom: `${position.bottom}px`,
         }}
-        className={`fixed z-50 w-12 h-12 rounded-2xl flex items-center justify-center shadow-xl touch-none select-none transition-all duration-200
+        className={`fixed z-50 w-14 h-14 rounded-2xl flex items-center justify-center touch-none select-none transition-all duration-300 group
           ${isDragging 
-            ? 'scale-110 bg-primary shadow-2xl shadow-primary/40 cursor-grabbing' 
-            : 'bg-gradient-to-br from-primary via-primary to-primary/80 hover:scale-105 hover:shadow-2xl hover:shadow-primary/30 cursor-pointer'
+            ? 'scale-110 shadow-2xl cursor-grabbing' 
+            : 'hover:scale-105 cursor-pointer'
           }
-          before:absolute before:inset-0 before:rounded-2xl before:bg-gradient-to-br before:from-white/20 before:to-transparent before:opacity-60
         `}
       >
-        <MessageCircle className="w-5 h-5 text-primary-foreground drop-shadow-sm relative z-10" />
+        {/* Premium gradient background */}
+        <div className={`absolute inset-0 rounded-2xl transition-all duration-300 ${
+          isDragging 
+            ? 'bg-gradient-to-br from-primary via-primary to-primary/90 shadow-xl shadow-primary/50' 
+            : 'bg-gradient-to-br from-card via-card/95 to-card/90 border border-border/60 shadow-lg shadow-black/20 group-hover:border-primary/40 group-hover:shadow-xl group-hover:shadow-primary/20'
+        }`} />
+        
+        {/* Glass overlay */}
+        <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-white/10 via-transparent to-transparent opacity-60" />
+        
+        {/* Icon container */}
+        <div className={`relative z-10 w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-300 ${
+          isDragging 
+            ? 'bg-white/20' 
+            : 'bg-primary/15 group-hover:bg-primary/25 group-hover:scale-110'
+        }`}>
+          <MessageCircle className={`w-5 h-5 transition-colors duration-200 ${
+            isDragging ? 'text-primary-foreground' : 'text-primary'
+          }`} />
+        </div>
+        
+        {/* Message count badge */}
         {messages.length > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 bg-gradient-to-br from-red-500 to-red-600 rounded-full text-[10px] flex items-center justify-center text-white font-bold shadow-lg shadow-red-500/40 border-2 border-background">
+          <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1.5 bg-gradient-to-br from-red-500 to-red-600 rounded-full text-[10px] flex items-center justify-center text-white font-bold shadow-lg shadow-red-500/40 border-2 border-background tabular-nums">
             {Math.min(messages.length, 99)}
           </span>
         )}
-        {/* Pulse ring effect */}
-        <span className="absolute inset-0 rounded-2xl bg-primary/30 animate-ping opacity-30" style={{ animationDuration: '2s' }} />
+        
+        {/* Subtle pulse ring - only when not dragging */}
+        {!isDragging && (
+          <span className="absolute inset-0 rounded-2xl border-2 border-primary/20 animate-ping opacity-20" style={{ animationDuration: '3s' }} />
+        )}
       </button>
     );
   }
 
   const chatContent = (
     <div 
-      className={`flex flex-col ${themeStyles.bg} ${themeStyles.text} ${isFullscreen ? 'h-full' : 'h-[380px]'}`}
+      className={`flex flex-col ${themeStyles.bg} ${themeStyles.text} ${isFullscreen ? 'h-full' : 'h-[400px]'}`}
       style={chatTheme === 'transparent' ? { backgroundColor: themeStyles.customBg } : undefined}
     >
-      {/* Header - Draggable Area */}
+      {/* Header - Premium Glass Effect */}
       <div 
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
-        className={`flex items-center justify-between px-3 py-2.5 border-b ${themeStyles.border} cursor-grab active:cursor-grabbing select-none`}
+        className={`flex items-center justify-between px-3 py-3 border-b ${themeStyles.border} ${themeStyles.header} cursor-grab active:cursor-grabbing select-none backdrop-blur-sm`}
       >
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center">
-            <MessageCircle className="w-3.5 h-3.5 text-primary" />
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/20 flex items-center justify-center shadow-inner">
+            <MessageCircle className="w-4 h-4 text-primary" />
           </div>
           <div>
             <button 
               onClick={(e) => { e.stopPropagation(); handleThemeClick(); }}
-              className="font-semibold text-sm hover:text-primary transition-colors"
+              className="font-semibold text-sm hover:text-primary transition-colors flex items-center gap-1.5"
               title="Click to change theme"
             >
-              Chat
+              Live Chat
               {chatTheme !== 'default' && (
-                <span className="ml-1 text-[9px] opacity-60">
-                  {chatTheme === 'dark' ? '◐' : `${transparency}%`}
+                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-muted/50 text-muted-foreground">
+                  {chatTheme === 'dark' ? 'Dark' : `${transparency}%`}
                 </span>
               )}
             </button>
-            <p className="text-[9px] text-muted-foreground -mt-0.5">$1 per message</p>
+            <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              $1 per message
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="px-2.5 py-1.5 rounded-lg bg-primary/10 border border-primary/20">
-            <span className="text-[11px] font-semibold text-primary tabular-nums">${formatNumber(userBalance, 2)}</span>
+        <div className="flex items-center gap-1.5">
+          <div className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-primary/15 to-primary/5 border border-primary/20">
+            <span className="text-[11px] font-bold text-primary tabular-nums">${formatNumber(userBalance, 2)}</span>
           </div>
           <button 
             onClick={(e) => { e.stopPropagation(); setIsFullscreen(!isFullscreen); }} 
-            className="w-8 h-8 flex items-center justify-center rounded-lg bg-muted/50 hover:bg-muted active:scale-95 transition-all" 
+            className="w-8 h-8 flex items-center justify-center rounded-xl bg-muted/30 hover:bg-muted/60 active:scale-95 transition-all border border-border/30" 
             aria-label="Toggle fullscreen"
           >
-            {isFullscreen ? <Minimize2 className="w-4 h-4 text-foreground/70" /> : <Maximize2 className="w-4 h-4 text-foreground/70" />}
+            {isFullscreen ? <Minimize2 className="w-4 h-4 text-muted-foreground" /> : <Maximize2 className="w-4 h-4 text-muted-foreground" />}
           </button>
           <button 
             onClick={(e) => { e.stopPropagation(); setIsOpen(false); }} 
-            className="w-8 h-8 flex items-center justify-center rounded-lg bg-muted/50 hover:bg-destructive/20 hover:text-destructive active:scale-95 transition-all" 
+            className="w-8 h-8 flex items-center justify-center rounded-xl bg-muted/30 hover:bg-destructive/20 hover:text-destructive active:scale-95 transition-all border border-border/30" 
             aria-label="Close chat"
           >
             <X className="w-4 h-4" />
@@ -513,39 +542,41 @@ export const ChatBubble = memo(() => {
         </div>
       )}
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+      {/* Messages - Enhanced styling */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center py-8">
-            <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center mb-3">
-              <MessageCircle className="w-6 h-6 text-primary/60" />
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex items-center justify-center mb-4 shadow-inner">
+              <MessageCircle className="w-7 h-7 text-primary/50" />
             </div>
-            <p className="text-sm font-medium text-muted-foreground">No messages yet</p>
-            <p className="text-xs text-muted-foreground/70 mt-1">Start the conversation!</p>
+            <p className="text-sm font-semibold text-foreground/80">No messages yet</p>
+            <p className="text-xs text-muted-foreground mt-1">Be the first to say hello!</p>
           </div>
         ) : (
           messages.map((msg) => (
             <div
               key={msg.id}
-              className={`flex flex-col ${msg.sender_id === userId ? 'items-end' : 'items-start'}`}
+              className={`flex flex-col ${msg.sender_id === userId ? 'items-end' : 'items-start'} animate-in fade-in slide-in-from-bottom-1 duration-200`}
             >
-              <div className={`max-w-[85%] rounded-xl px-3 py-2 ${
+              <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 shadow-sm ${
                 msg.sender_id === userId 
-                  ? 'bg-primary text-primary-foreground rounded-br-sm' 
+                  ? 'bg-gradient-to-br from-primary to-primary/90 text-primary-foreground rounded-br-md shadow-primary/20' 
                   : msg.gift_amount > 0 
-                    ? 'bg-amber-500/15 border border-amber-500/25 rounded-bl-sm' 
-                    : 'bg-muted/60 rounded-bl-sm'
+                    ? 'bg-gradient-to-br from-amber-500/15 to-amber-600/5 border border-amber-500/25 rounded-bl-md' 
+                    : 'bg-gradient-to-br from-muted/80 to-muted/40 border border-border/30 rounded-bl-md'
               }`}>
                 {msg.gift_amount > 0 && (
-                  <div className="flex items-center gap-1 text-amber-400 text-[10px] font-medium mb-0.5">
-                    <Gift className="w-2.5 h-2.5" />
-                    ${formatNumber(msg.gift_amount, 2)}
+                  <div className="flex items-center gap-1.5 text-amber-400 text-[10px] font-semibold mb-1">
+                    <Gift className="w-3 h-3" />
+                    ${formatNumber(msg.gift_amount, 2)} Gift
                   </div>
                 )}
-                <p className="text-xs break-words leading-relaxed">{msg.message}</p>
+                <p className="text-[13px] break-words leading-relaxed">{msg.message}</p>
               </div>
-              <span className="text-[9px] text-muted-foreground/70 mt-1 px-1">
-                {msg.sender_id.slice(0, 4)}... • {formatTime(msg.created_at)}
+              <span className="text-[9px] text-muted-foreground/60 mt-1.5 px-1 flex items-center gap-1">
+                <span className="font-medium">{msg.sender_id.slice(0, 6)}</span>
+                <span>•</span>
+                {formatTime(msg.created_at)}
               </span>
             </div>
           ))
@@ -588,31 +619,37 @@ export const ChatBubble = memo(() => {
         </div>
       )}
 
-      {/* Input */}
-      <div className="p-2.5 border-t border-border/30">
+      {/* Input - Enhanced design */}
+      <div className="p-3 border-t border-border/30 bg-gradient-to-t from-card/50 to-transparent">
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowGiftForm(!showGiftForm)}
             aria-label="Toggle gift form"
-            className={`p-2 rounded-xl transition-all ${showGiftForm ? 'bg-amber-500/20 text-amber-400' : 'bg-muted/50 hover:bg-muted text-muted-foreground'}`}
+            className={`p-2.5 rounded-xl transition-all border ${
+              showGiftForm 
+                ? 'bg-gradient-to-br from-amber-500/20 to-amber-600/10 text-amber-400 border-amber-500/30 shadow-inner' 
+                : 'bg-muted/30 hover:bg-muted/50 text-muted-foreground border-border/30'
+            }`}
           >
             <Gift className="w-4 h-4" />
           </button>
-          <Input
-            placeholder="Type a message..."
-            value={newMessage}
-            onChange={(e) => setNewMessage(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
-            className="flex-1 h-9 text-xs bg-muted/30 border-0 rounded-xl focus:ring-1 focus:ring-primary/50"
-          />
+          <div className="flex-1 relative">
+            <Input
+              placeholder="Type a message..."
+              value={newMessage}
+              onChange={(e) => setNewMessage(e.target.value)}
+              onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
+              className="h-10 text-sm bg-muted/20 border-border/40 rounded-xl focus:ring-2 focus:ring-primary/30 focus:border-primary/50 pr-12 transition-all"
+            />
+          </div>
           <Button 
             onClick={handleSendMessage} 
             disabled={sending || !newMessage.trim()} 
             size="icon" 
-            className="h-9 w-9 rounded-xl bg-primary hover:bg-primary/90 disabled:opacity-40" 
+            className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary to-primary/90 hover:from-primary/90 hover:to-primary shadow-lg shadow-primary/25 disabled:opacity-40 disabled:shadow-none transition-all" 
             aria-label="Send message"
           >
-            <Send className="w-3.5 h-3.5" />
+            <Send className="w-4 h-4" />
           </Button>
         </div>
       </div>
@@ -643,7 +680,7 @@ export const ChatBubble = memo(() => {
         left: `${Math.max(MARGIN, safeLeft)}px`, 
         bottom: `${Math.max(MARGIN, safeBottom)}px` 
       }}
-      className={`fixed z-50 w-72 rounded-2xl overflow-hidden shadow-2xl shadow-black/20 border ${themeStyles.border}`}
+      className={`fixed z-50 w-80 rounded-2xl overflow-hidden shadow-2xl shadow-black/30 border ${themeStyles.border} animate-in fade-in slide-in-from-bottom-3 duration-300`}
     >
       {chatContent}
     </div>
