@@ -798,16 +798,46 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                           <span className="text-success">{activeBotCount}</span>/{totalBots} active
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-2 gap-3 mb-3">
                         <div className="bg-background/30 rounded-lg p-2.5 text-center">
-                          <p className="text-lg font-bold tabular-nums">${formatNumber(virtualBots.reduce((sum, b) => sum + b.totalVolume, 0))}</p>
-                          <p className="text-[10px] text-muted-foreground">Total Volume</p>
+                          <p className="text-lg font-bold tabular-nums text-success">${formatNumber(totalPoolValue)}</p>
+                          <p className="text-[10px] text-muted-foreground">Total Balance</p>
                         </div>
                         <div className="bg-background/30 rounded-lg p-2.5 text-center">
-                          <p className="text-lg font-bold tabular-nums">
-                            {virtualBots.reduce((sum, b) => sum + b.buyOrders + b.sellOrders, 0)}
+                          <p className="text-lg font-bold tabular-nums text-blue-400">
+                            {formatNumber(tokenAmount)} <span className="text-xs">{token?.symbol}</span>
                           </p>
-                          <p className="text-[10px] text-muted-foreground">Total Orders</p>
+                          <p className="text-[10px] text-muted-foreground">Total Tokens</p>
+                        </div>
+                      </div>
+                      
+                      {/* P/L Percentage - Real-time */}
+                      <div className={`rounded-lg p-3 ${tradingGrowthPercent >= 0 ? 'bg-success/10 border border-success/20' : 'bg-danger/10 border border-danger/20'}`}>
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            {tradingGrowthPercent >= 0 ? (
+                              <TrendingUp className="w-4 h-4 text-success" />
+                            ) : (
+                              <TrendingDown className="w-4 h-4 text-danger" />
+                            )}
+                            <span className="text-sm font-medium">Trading P/L</span>
+                          </div>
+                          <span className={`text-lg font-bold tabular-nums ${tradingGrowthPercent >= 0 ? 'text-success' : 'text-danger'}`}>
+                            {tradingGrowthPercent >= 0 ? '+' : ''}{tradingGrowthPercent.toFixed(2)}%
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between mt-2 text-xs">
+                          <div className="flex items-center gap-3">
+                            <span className="text-success">
+                              <ArrowUpRight className="w-3 h-3 inline mr-0.5" />
+                              ${formatNumber(realUserBotStats.botSoldToUsers)}
+                            </span>
+                            <span className="text-danger">
+                              <ArrowDownRight className="w-3 h-3 inline mr-0.5" />
+                              ${formatNumber(realUserBotStats.botBoughtFromUsers)}
+                            </span>
+                          </div>
+                          <span className="text-muted-foreground">{realUserBotStats.tradesWithUsers} trades</span>
                         </div>
                       </div>
                     </div>
