@@ -6,6 +6,14 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+// ============== TICK SIZE CONFIG ==============
+const TICK_SIZE = 0.0010;
+
+function roundToTick(price: number): number {
+  if (price <= 0) return 0;
+  return Math.round(price / TICK_SIZE) * TICK_SIZE;
+}
+
 // ============== TRADER PERSONALITIES ==============
 interface TraderPersonality {
   name: string;
@@ -316,7 +324,8 @@ function calculateOrderPrice(
   
   if (orderType === 'market') {
     const slippage = (Math.random() * 0.002) * (side === 'buy' ? 1 : -1);
-    return { price: currentPrice * (1 + slippage), orderType: 'market' };
+    const rawPrice = currentPrice * (1 + slippage);
+    return { price: roundToTick(rawPrice), orderType: 'market' };
   }
   
   // CRITICAL: Spread-crossing logic for aggressive traders
@@ -326,12 +335,12 @@ function calculateOrderPrice(
     
     if (side === 'buy') {
       // Buy order: Place ABOVE best ask to ensure match with sell orders
-      const crossPrice = bestAsk > 0 ? bestAsk * (1 + crossAmount) : currentPrice * 1.002;
-      return { price: crossPrice, orderType: 'limit' };
+      const rawPrice = bestAsk > 0 ? bestAsk * (1 + crossAmount) : currentPrice * 1.002;
+      return { price: roundToTick(rawPrice), orderType: 'limit' };
     } else {
       // Sell order: Place BELOW best bid to ensure match with buy orders
-      const crossPrice = bestBid > 0 ? bestBid * (1 - crossAmount) : currentPrice * 0.998;
-      return { price: crossPrice, orderType: 'limit' };
+      const rawPrice = bestBid > 0 ? bestBid * (1 - crossAmount) : currentPrice * 0.998;
+      return { price: roundToTick(rawPrice), orderType: 'limit' };
     }
   }
   
@@ -342,11 +351,12 @@ function calculateOrderPrice(
   const spread = (baseSpread + volatilityAdjust) * patienceFactor;
   const variance = (Math.random() - 0.5) * spread * 0.5;
   
-  const price = side === 'buy'
+  const rawPrice = side === 'buy'
     ? currentPrice * (1 - spread + variance)
     : currentPrice * (1 + spread + variance);
   
-  return { price, orderType: 'limit' };
+  // Round to tick size for clean orderbook
+  return { price: roundToTick(rawPrice), orderType: 'limit' };
 }
 
 // ============== CALCULATE POSITION SIZE ==============

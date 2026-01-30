@@ -10,6 +10,7 @@ import {
   checkPriceImpact,
   PRICE_SAFETY_CONFIG 
 } from "@/lib/priceValidation";
+import { roundToTick, formatTickPrice, TICK_SIZE } from "@/lib/tickSize";
 
 export const TradePanel = ({ 
   token, 
@@ -50,10 +51,11 @@ export const TradePanel = ({
     }
   }, [price, token?.current_price, orderType, side]);
 
-  // Listen for orderbook price clicks
+  // Listen for orderbook price clicks - apply tick size rounding
   useEffect(() => {
     const handlePriceClick = (e: any) => {
-      setPrice(e.detail.toFixed(8));
+      const tickedPrice = roundToTick(e.detail);
+      setPrice(formatTickPrice(tickedPrice));
       if (orderType === "market") {
         setOrderType("limit");
       }
@@ -148,9 +150,11 @@ export const TradePanel = ({
       return;
     }
 
+    // Round limit price to tick size before validation
+    const orderPrice = orderType === "limit" ? roundToTick(parseFloat(price)) : 0;
+
     // ===== FLASH CRASH PREVENTION: Price Band Validation =====
     if (orderType === "limit") {
-      const orderPrice = parseFloat(price);
       const marketPrice = parseFloat(token.current_price);
       
       if (marketPrice > 0) {
@@ -517,9 +521,9 @@ export const TradePanel = ({
         }
 
       } else {
-        // LIMIT ORDER - place in orderbook
-        const orderPrice = parseFloat(price);
-        const total = orderPrice * tokenAmount;
+        // LIMIT ORDER - place in orderbook (orderPrice already set with tick rounding)
+        const limitPrice = orderPrice; // Use the tick-rounded price from above
+        const total = limitPrice * tokenAmount;
 
         if (side === "buy" && total > balance) {
           toast.error("Insufficient balance");
@@ -583,13 +587,13 @@ export const TradePanel = ({
           token_id: token.id,
           order_type: "limit",
           side,
-          price: orderPrice,
+          price: limitPrice,
           amount: tokenAmount,
           status: "open",
           is_bot: false,
         });
 
-        toast.success(`Limit ${side} order placed @ $${orderPrice.toFixed(8)}`);
+        toast.success(`Limit ${side} order placed @ $${formatTickPrice(limitPrice)}`);
       }
 
       // Cleanup old trades (keep last 500 per token)
@@ -690,15 +694,22 @@ export const TradePanel = ({
 
       {orderType === "limit" && (
         <div className="mb-4">
-          <label className="text-xs text-muted-foreground mb-1 block">Price (USD)</label>
+          <label className="text-xs text-muted-foreground mb-1 block">Price (USD) - Tick: {TICK_SIZE}</label>
           <div className="relative">
             <Input
               type="number"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              placeholder="0.00000000"
-              className={`bg-secondary border-border pr-8 ${priceWarning ? 'border-danger text-danger' : ''}`}
-              step="0.00000001"
+              onBlur={() => {
+                // Round to tick size on blur
+                const val = parseFloat(price);
+                if (!isNaN(val) && val > 0) {
+                  setPrice(formatTickPrice(roundToTick(val)));
+                }
+              }}
+              placeholder="0.0000"
+              className={`bg-secondary border-border pr-8 tabular-nums ${priceWarning ? 'border-danger text-danger' : ''}`}
+              step={TICK_SIZE}
             />
             {price && (
               <button
