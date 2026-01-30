@@ -882,18 +882,69 @@ export type Database = {
           created_at: string | null
           email: string
           id: string
+          level: number | null
+          referral_code: string | null
+          referral_earnings: number | null
+          referred_by: string | null
+          total_referrals: number | null
+          xp: number | null
         }
         Insert: {
           balance?: number | null
           created_at?: string | null
           email: string
           id: string
+          level?: number | null
+          referral_code?: string | null
+          referral_earnings?: number | null
+          referred_by?: string | null
+          total_referrals?: number | null
+          xp?: number | null
         }
         Update: {
           balance?: number | null
           created_at?: string | null
           email?: string
           id?: string
+          level?: number | null
+          referral_code?: string | null
+          referral_earnings?: number | null
+          referred_by?: string | null
+          total_referrals?: number | null
+          xp?: number | null
+        }
+        Relationships: []
+      }
+      referrals: {
+        Row: {
+          bonus_amount: number | null
+          completed_at: string | null
+          created_at: string | null
+          id: string
+          referral_code: string
+          referred_id: string
+          referrer_id: string
+          status: string | null
+        }
+        Insert: {
+          bonus_amount?: number | null
+          completed_at?: string | null
+          created_at?: string | null
+          id?: string
+          referral_code: string
+          referred_id: string
+          referrer_id: string
+          status?: string | null
+        }
+        Update: {
+          bonus_amount?: number | null
+          completed_at?: string | null
+          created_at?: string | null
+          id?: string
+          referral_code?: string
+          referred_id?: string
+          referrer_id?: string
+          status?: string | null
         }
         Relationships: []
       }

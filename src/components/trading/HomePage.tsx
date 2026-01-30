@@ -12,6 +12,7 @@ import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ProfileSettingsSheet } from "./ProfileSettingsSheet";
+import { ReferralCard } from "./ReferralCard";
 
 interface HomePageProps {
   onSelectToken: (token: any) => void;
@@ -400,6 +401,9 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             );
           })}
         </div>
+
+        {/* Referral Card - Premium Invite Section */}
+        <ReferralCard userId={userId} />
 
         {/* Markets Section */}
         <div className="mt-6 px-4">
