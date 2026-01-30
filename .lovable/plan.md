@@ -1,159 +1,210 @@
 
-# Trading Algorithm Stability Fix: Realistic Market Behavior
+
+# Banking UI/UX Improvement: Clean & Professional Design
 
 ## সমস্যা চিহ্নিত হয়েছে
 
-### বর্তমান সমস্যাগুলো:
+বর্তমান UI তে যে সমস্যাগুলো আছে:
 
-| সমস্যা | বর্তমান মান | প্রভাব |
-|--------|-------------|--------|
-| **Pattern Target Move** | 3-16% per pattern | এক cycle এ অনেক বড় move |
-| **Volatility Cap** | 10% (0.1) | অত্যধিক swing তৈরি করে |
-| **Single Order Impact** | 2% | একটি order অনেক বেশি move করতে পারে |
-| **Cumulative Impact** | 5% per cycle | এক tick এ 5% move সম্ভব |
-| **Bot Order Size** | $50-$5000 | Thin liquidity তে বড় impact |
-| **Price Step Limit** | 0.5% | অনেক বেশি, gap তৈরি করে |
-
-### প্রমাণ (ডাটাবেস থেকে):
-- FGD token: 1 ঘণ্টায় **19% volatility** (high-low gap)
-- 24h change: **+35%** (অবাস্তব rapid pump)
-- BTC: 24h change **-7.8%** (open_24h $90,265 → current $83,133)
+| সমস্যা | বিবরণ |
+|--------|-------|
+| **Tab Confusion** | Savings ও Bank একসাথে switch করতে গেলে confusing |
+| **Information Overload** | একসাথে অনেক তথ্য দেখাচ্ছে - user বুঝতে পারছে না |
+| **Poor Visual Hierarchy** | কোনটা গুরুত্বপূর্ণ, কোনটা না - clear না |
+| **Mixed Styling** | Savings ও Bank এর design একটু similar লাগছে |
+| **Technical Jargon** | APY, LTV, Collateral - সাধারণ user বুঝবে না |
+| **Button Styling** | একই রকম button, priority বোঝা যাচ্ছে না |
 
 ---
 
-## সমাধান: Ultra-Tight Market Controls
+## নতুন Design Approach
 
-### Phase 1: Pattern Movement Reduction
-
-**`smart-market-maker/index.ts` - TAPatternEngine:**
-
-| Pattern | বর্তমান | নতুন (75% হ্রাস) |
-|---------|---------|------------------|
-| ascending_triangle | 3-8% | 0.5-2% |
-| breakout_up | 6-16% | 1-3% |
-| double_bottom | 5-13% | 1-3% |
-| channel | ±3% | ±0.5% |
-| consolidation | ±2% | ±0.3% |
-
-**পরিবর্তন:**
-```typescript
-// বর্তমান (line 821)
-case 'ascending_triangle': return (0.03 + Math.random() * 0.05) * randomizer;
-
-// নতুন - 75% হ্রাস
-case 'ascending_triangle': return (0.005 + Math.random() * 0.015) * randomizer;
-```
-
-### Phase 2: Volatility Clamping
-
-**`smart-market-maker/index.ts` - Line 1070:**
-
-```typescript
-// বর্তমান
-marketState.volatility = clamp(0.01 + Math.abs(priceChange) * 2, 0.005, 0.1);
-
-// নতুন - Max 1.5% volatility
-marketState.volatility = clamp(0.005 + Math.abs(priceChange) * 0.5, 0.002, 0.015);
-```
-
-### Phase 3: Price Impact Limits (Trading Engine)
-
-**`trading-engine/index.ts` - CONFIG:**
-
-| Parameter | বর্তমান | নতুন |
-|-----------|---------|------|
-| MAX_SINGLE_ORDER_IMPACT | 2% | 0.3% |
-| MAX_CUMULATIVE_IMPACT | 5% | 1% |
-| PRICE_STEP_LIMIT | 0.5% | 0.1% |
-
-```typescript
-const CONFIG = {
-  MAX_SINGLE_ORDER_IMPACT: 0.003,   // 0.3% (was 2%)
-  MAX_CUMULATIVE_IMPACT: 0.01,      // 1% (was 5%)
-  PRICE_STEP_LIMIT: 0.001,          // 0.1% (was 0.5%)
-  // ... rest unchanged
-};
-```
-
-### Phase 4: Bot Order Size Reduction
-
-**`smart-market-maker/index.ts` - SPREAD_CONFIG:**
-
-| Parameter | বর্তমান | নতুন |
-|-----------|---------|------|
-| BASE_ORDER_USD | $200 | $50 |
-| MIN_ORDER_USD | $50 | $10 |
-| MAX_ORDER_USD | $2000 | $200 |
-| WHALE_ORDER_USD | $5000 | $500 |
-
-```typescript
-const SPREAD_CONFIG = {
-  // ...existing spread params...
-  
-  // নতুন - ছোট order size
-  BASE_ORDER_USD: 50,
-  MIN_ORDER_USD: 10,
-  MAX_ORDER_USD: 200,
-  WHALE_ORDER_USD: 500,
-  // ...
-};
-```
-
-### Phase 5: Bot Personality Rebalancing
-
-**`smart-market-maker/index.ts` - BOT_PERSONALITIES:**
-
-| Bot | বর্তমান Range | নতুন Range |
-|-----|---------------|------------|
-| Whale | $500-$5000 | $100-$500 |
-| Day Trader | $100-$800 | $20-$150 |
-| Scalper | $50-$300 | $10-$50 |
-| FOMO Buyer | $80-$600 | $20-$100 |
-
-### Phase 6: Mean Reversion Guard
-
-নতুন mechanism যোগ করব যেখানে:
-- যদি price 5% এর বেশি move করে কয়েক ঘণ্টায়, তাহলে **mean reversion pressure** শুরু হবে
-- Bots automatically counter-trade করবে oversized moves এ
-
-```typescript
-// নতুন function - smart-market-maker এ যোগ হবে
-static calculateMeanReversionPressure(
-  currentPrice: number,
-  recentAvgPrice: number
-): { buyPressure: number; sellPressure: number } {
-  const deviation = (currentPrice - recentAvgPrice) / recentAvgPrice;
-  
-  // যদি price 3% এর বেশি উপরে, sell pressure বাড়াও
-  if (deviation > 0.03) {
-    return { buyPressure: 0.3, sellPressure: 1.5 };
-  }
-  // যদি price 3% এর বেশি নিচে, buy pressure বাড়াও
-  if (deviation < -0.03) {
-    return { buyPressure: 1.5, sellPressure: 0.3 };
-  }
-  
-  return { buyPressure: 1, sellPressure: 1 };
-}
-```
-
-### Phase 7: Liquidity-Based Price Movement
-
-নতুন logic যোগ করব:
-- Order book depth অনুযায়ী price movement সীমিত হবে
-- Thin liquidity = slower/smaller moves
-- Deep liquidity = normal moves allowed
+### Principle: "One Thing at a Time"
+- প্রতিটি section স্বতন্ত্র এবং self-explanatory
+- সহজ ভাষায় explanation
+- Visual cues দিয়ে guide করা
 
 ---
 
-## Expected Results
+## Savings Sanctuary - নতুন Design
 
-| Metric | বর্তমান | প্রত্যাশিত |
-|--------|---------|-----------|
-| 1h Volatility | 15-20% | 2-4% |
-| 24h Price Change | ±35% | ±5-10% |
-| Per-tick Movement | 0.5-1% | 0.05-0.15% |
-| Large Pumps/Dumps | সাধারণ | বিরল |
+```text
+┌──────────────────────────────────────────────────────────────┐
+│                                                              │
+│  ╔════════════════════════════════════════════════════════╗  │
+│  ║  💎 YOUR SAVINGS                                       ║  │
+│  ║  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ║  │
+│  ║                                                        ║  │
+│  ║        $5,000.00                                       ║  │
+│  ║    ─────────────────                                   ║  │
+│  ║    +$125.50 earned   🔒 SECURED                        ║  │
+│  ║                                                        ║  │
+│  ╚════════════════════════════════════════════════════════╝  │
+│                                                              │
+│  ┌────────────────────────────────────────────────────────┐  │
+│  │  💰 DEPOSIT MORE                                       │  │
+│  │                                                        │  │
+│  │  "টাকা রাখুন, নিরাপদে বাড়ান"                          │  │
+│  │                                                        │  │
+│  │  Amount: [$_______1000_______] [MAX]                  │  │
+│  │                                                        │  │
+│  │  কতদিনের জন্য?                                         │  │
+│  │  ┌─────────┐ ┌─────────┐ ┌─────────┐                  │  │
+│  │  │  7 দিন  │ │ 30 দিন  │ │ 90 দিন  │                  │  │
+│  │  │  5%/yr  │ │ 5.5%/yr │ │  6%/yr  │                  │  │
+│  │  └─────────┘ └─────────┘ └─────────┘                  │  │
+│  │                                                        │  │
+│  │  ┌──────────────────────────────────────────────────┐ │  │
+│  │  │  আপনি পাবেন:                                     │ │  │
+│  │  │  $1,000 + $4.50 profit = $1,004.50               │ │  │
+│  │  │  তারিখ: Mar 1, 2026                              │ │  │
+│  │  └──────────────────────────────────────────────────┘ │  │
+│  │                                                        │  │
+│  │  [       💚 DEPOSIT NOW       ]                        │  │
+│  └────────────────────────────────────────────────────────┘  │
+│                                                              │
+│  ┌────────────────────────────────────────────────────────┐  │
+│  │  📊 আপনার Deposits                                    │  │
+│  │                                                        │  │
+│  │  ┌──────────────────────────────────────────────────┐ │  │
+│  │  │ $3,000 │ 30 দিন │ +$45 profit │ 15 দিন বাকি       │ │  │
+│  │  │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░ 60%                   │ │  │
+│  │  │ [আগে তুলে নিন -2%]                               │ │  │
+│  │  └──────────────────────────────────────────────────┘ │  │
+│  └────────────────────────────────────────────────────────┘  │
+│                                                              │
+│  ℹ️ সাহায্য: আপনার টাকা ১০০% সুরক্ষিত। সময়ের আগে           │
+│  তুলে নিলে ২% কেটে নেওয়া হবে।                              │
+│                                                              │
+└──────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Credit Line (Bank) - নতুন Design
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│                                                              │
+│  ╔════════════════════════════════════════════════════════╗  │
+│  ║  🏦 আপনার CREDIT                                       ║  │
+│  ║  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ║  │
+│  ║                                                        ║  │
+│  ║        Credit Score: 750                               ║  │
+│  ║        ══════════════●═══════════                      ║  │
+│  ║       Poor     Fair     Good   Excellent               ║  │
+│  ║                                                        ║  │
+│  ╚════════════════════════════════════════════════════════╝  │
+│                                                              │
+│  ┌────────────────────────────────────────────────────────┐  │
+│  │  🔐 STEP 1: জামানত দিন                                 │  │
+│  │                                                        │  │
+│  │  "ধার নিতে আগে কিছু রাখতে হবে"                         │  │
+│  │                                                        │  │
+│  │  আপনার ব্যালেন্স: $12,500                              │  │
+│  │                                                        │  │
+│  │  কত রাখবেন জামানত হিসেবে?                              │  │
+│  │  ├─────────────────●─────────────────────────┤         │  │
+│  │  $0              $5,000                $12,500         │  │
+│  │                                                        │  │
+│  │  ┌──────────────────────────────────────────────────┐ │  │
+│  │  │  জামানত: $5,000                                  │ │  │
+│  │  │  → আপনি ধার নিতে পারবেন: $3,750 (75%)           │ │  │
+│  │  └──────────────────────────────────────────────────┘ │  │
+│  └────────────────────────────────────────────────────────┘  │
+│                                                              │
+│  ┌────────────────────────────────────────────────────────┐  │
+│  │  💵 STEP 2: কত ধার নেবেন?                              │  │
+│  │                                                        │  │
+│  │  Amount: [$_______3000_______] [MAX $3,750]           │  │
+│  │                                                        │  │
+│  │  কবে ফেরত দেবেন?                                       │  │
+│  │  [7 দিন]  [30 দিন ✓]  [90 দিন]                         │  │
+│  │                                                        │  │
+│  │  ┌──────────────────────────────────────────────────┐ │  │
+│  │  │  ধার:              $3,000                        │ │  │
+│  │  │  সুদ (12%/year):    +$29.59                      │ │  │
+│  │  │  ─────────────────────────────                   │ │  │
+│  │  │  মোট ফেরত দিতে হবে: $3,029.59                    │ │  │
+│  │  │  শেষ তারিখ:        Mar 1, 2026                   │ │  │
+│  │  └──────────────────────────────────────────────────┘ │  │
+│  │                                                        │  │
+│  │  ⚠️ সতর্কতা: সময়মতো না দিলে আপনার $5,000            │  │
+│  │  জামানত কেটে নেওয়া হবে!                               │  │
+│  │                                                        │  │
+│  │  [       🔵 BORROW NOW       ]                         │  │
+│  └────────────────────────────────────────────────────────┘  │
+│                                                              │
+│  ┌────────────────────────────────────────────────────────┐  │
+│  │  📋 চলমান ঋণ (1টি)                                     │  │
+│  │                                                        │  │
+│  │  $2,000 ধার নিয়েছেন                                    │  │
+│  │  $2,667 জামানত লক আছে 🔒                              │  │
+│  │  ফেরত দিতে হবে: $2,050                                 │  │
+│  │  বাকি সময়: 14 দিন 5 ঘণ্টা ⏱️                          │  │
+│  │                                                        │  │
+│  │  [    💚 সব ফেরত দিন $2,050    ]                       │  │
+│  └────────────────────────────────────────────────────────┘  │
+│                                                              │
+└──────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Key UI/UX Improvements
+
+### 1. Tab Button Redesign
+
+| বর্তমান | নতুন |
+|---------|------|
+| Generic icons | Clear icons with colors |
+| Same styling | Distinct color themes |
+| No state indication | Active tab glows |
+
+```typescript
+// Savings Tab: Blue-Green gradient
+"bg-gradient-to-r from-emerald-500/30 to-blue-500/20 border-emerald-400"
+
+// Bank Tab: Indigo-Purple gradient  
+"bg-gradient-to-r from-indigo-500/30 to-purple-500/20 border-indigo-400"
+```
+
+### 2. Clear Section Headers
+
+প্রতিটি section এ:
+- **Bold Title** (English + Bangla)
+- **Simple explanation** একটি line এ
+- **Icon** যেটা function বোঝায়
+
+### 3. Step-by-Step Flow (Bank)
+
+Bank/Loan section এ clear steps:
+- **STEP 1**: জামানত দিন (Collateral)
+- **STEP 2**: কত ধার নেবেন (Amount)
+- **STEP 3**: ফেরত দিন (Active Loans)
+
+### 4. Simplified Language
+
+| Technical | Simple |
+|-----------|--------|
+| APY 5% | 5% profit/year |
+| LTV 75% | "আপনি 75% পাবেন" |
+| Collateral | জামানত |
+| Liquidated | "কেটে নেওয়া হবে" |
+| Maturity | "শেষ তারিখ" |
+
+### 5. Better Visual Hierarchy
+
+**Primary Actions**: Large gradient buttons
+**Secondary Actions**: Outline/ghost buttons  
+**Info Cards**: Subtle backgrounds
+**Warnings**: Amber/Red borders with icons
+
+### 6. Remove Clutter
+
+- APY Banner সরিয়ে দেব (savings card এ দেখাব)
+- Credit Score শুধু Bank tab এ
+- Partial repayment input সরাব (confusing)
 
 ---
 
@@ -161,18 +212,56 @@ static calculateMeanReversionPressure(
 
 | File | পরিবর্তন |
 |------|---------|
-| `supabase/functions/smart-market-maker/index.ts` | Pattern moves, volatility caps, bot sizes, mean reversion |
-| `supabase/functions/trading-engine/index.ts` | Price impact limits |
-| `supabase/functions/ai-traders/index.ts` | Position sizing reduction |
+| `src/components/trading/BankingDashboard.tsx` | Tab styling, header simplification |
+| `src/components/banking/SavingsSanctuary.tsx` | Cleaner layout, Bangla tooltips, simplified cards |
+| `src/components/banking/CreditLine.tsx` | Step-by-step flow, Bangla labels, cleaner loan cards |
+| `src/components/banking/GrowthCalculator.tsx` | Simpler projection display |
+| `src/components/banking/CollateralSlider.tsx` | Clearer labels, Bangla explanation |
 
 ---
 
-## Technical Summary
+## Component Changes Summary
 
-মূল সমস্যা হলো algorithm গুলো **অতিরিক্ত aggressive**:
-1. Pattern engine 3-16% moves দেয় - real market এ এটা কয়েক দিন/সপ্তাহ লাগে
-2. Volatility cap 10% যা অস্বাভাবিক swings create করে
-3. Bot order sizes $50-$5000 যা thin liquidity তে massive impact করে
-4. Price step 0.5% যা gaps তৈরি করে
+### BankingDashboard.tsx
+- APY Banner remove করব
+- Tab buttons বড় ও distinct করব
+- Header সরল করব
 
-সমাধান হলো সব parameter 5-10x কমানো এবং mean reversion mechanism যোগ করা যাতে oversized moves automatically correct হয়।
+### SavingsSanctuary.tsx
+- Security Badge ছোট করব
+- Balance card বড় ও prominent
+- GrowthCalculator এ Bangla labels
+- Active Deposits এ simple progress
+- Help text নিচে যোগ করব
+
+### CreditLine.tsx
+- Step-based layout (Step 1, Step 2)
+- Credit Score ছোট করব
+- Collateral slider এ clear explanation
+- Loan form এ Bangla labels
+- Active Loans এ শুধু "Full Repay" button (partial remove)
+- Warning clearer করব
+
+### GrowthCalculator.tsx
+- Duration buttons এ Bangla দিন
+- Projection card সরল করব
+- "আপনি পাবেন" format এ দেখাব
+
+### CollateralSlider.tsx
+- Bangla heading ও explanation
+- "আপনি ধার নিতে পারবেন" format
+- Warning simpler করব
+
+---
+
+## Expected Results
+
+| Before | After |
+|--------|-------|
+| Confusing tabs | Clear, distinct tabs |
+| Information overload | Step-by-step guide |
+| Technical jargon | Simple Bangla explanation |
+| Mixed styling | Consistent theme per tab |
+| Too many buttons | Focused actions |
+| No guidance | Help text at bottom |
+
