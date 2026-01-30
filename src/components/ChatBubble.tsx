@@ -36,6 +36,7 @@ export const ChatBubble = memo(() => {
   // Draggable state - use left/bottom for proper positioning
   const [position, setPosition] = useState({ left: 16, bottom: 80 });
   const [isDragging, setIsDragging] = useState(false);
+  const [hasDragged, setHasDragged] = useState(false);
   const dragStartRef = useRef<{ mouseX: number; mouseY: number; left: number; bottom: number } | null>(null);
   
   // Theme state: default → milky → black → transparent (with slider)
@@ -316,6 +317,7 @@ export const ChatBubble = memo(() => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(true);
+    setHasDragged(false);
     dragStartRef.current = {
       mouseX: e.clientX,
       mouseY: e.clientY,
@@ -327,12 +329,22 @@ export const ChatBubble = memo(() => {
   const handleTouchStart = (e: React.TouchEvent) => {
     const touch = e.touches[0];
     setIsDragging(true);
+    setHasDragged(false);
     dragStartRef.current = {
       mouseX: touch.clientX,
       mouseY: touch.clientY,
       left: position.left,
       bottom: position.bottom
     };
+  };
+
+  const handleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    // Only open if we didn't drag
+    if (!hasDragged) {
+      setIsOpen(true);
+    }
+    setHasDragged(false);
   };
 
   useEffect(() => {
@@ -347,6 +359,11 @@ export const ChatBubble = memo(() => {
       // Calculate delta (how much mouse moved)
       const deltaX = clientX - dragStartRef.current.mouseX;
       const deltaY = clientY - dragStartRef.current.mouseY;
+      
+      // Mark as dragged if moved more than 5px
+      if (Math.abs(deltaX) > 5 || Math.abs(deltaY) > 5) {
+        setHasDragged(true);
+      }
       
       // New position: left increases when moving right, bottom decreases when moving down
       let newLeft = dragStartRef.current.left + deltaX;
@@ -398,23 +415,30 @@ export const ChatBubble = memo(() => {
   if (!isOpen) {
     return (
       <button
-        onClick={() => !isDragging && setIsOpen(true)}
+        onClick={handleClick}
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
         aria-label="Open chat"
         style={{ 
           left: `${position.left}px`, 
           bottom: `${position.bottom}px`,
-          cursor: isDragging ? 'grabbing' : 'grab'
         }}
-        className="fixed z-50 w-10 h-10 bg-primary/80 backdrop-blur-sm rounded-full flex items-center justify-center shadow-lg hover:bg-primary/90 touch-none select-none"
+        className={`fixed z-50 w-12 h-12 rounded-2xl flex items-center justify-center shadow-xl touch-none select-none transition-all duration-200
+          ${isDragging 
+            ? 'scale-110 bg-primary shadow-2xl shadow-primary/40 cursor-grabbing' 
+            : 'bg-gradient-to-br from-primary via-primary to-primary/80 hover:scale-105 hover:shadow-2xl hover:shadow-primary/30 cursor-pointer'
+          }
+          before:absolute before:inset-0 before:rounded-2xl before:bg-gradient-to-br before:from-white/20 before:to-transparent before:opacity-60
+        `}
       >
-        <MessageCircle className="w-5 h-5 text-primary-foreground" />
+        <MessageCircle className="w-5 h-5 text-primary-foreground drop-shadow-sm relative z-10" />
         {messages.length > 0 && (
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-danger rounded-full text-[9px] flex items-center justify-center text-white font-bold">
+          <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 bg-gradient-to-br from-red-500 to-red-600 rounded-full text-[10px] flex items-center justify-center text-white font-bold shadow-lg shadow-red-500/40 border-2 border-background">
             {Math.min(messages.length, 99)}
           </span>
         )}
+        {/* Pulse ring effect */}
+        <span className="absolute inset-0 rounded-2xl bg-primary/30 animate-ping opacity-30" style={{ animationDuration: '2s' }} />
       </button>
     );
   }
