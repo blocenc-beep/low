@@ -20,21 +20,25 @@ const VIRTUAL_BOT_IDS = new Set([
   '00000000-0001-0000-0000-000000000010',
 ]);
 
-// ============== OPTIMIZED CONFIGURATION ==============
+// ============== PROGRESSIVE PRICE DISCOVERY CONFIG ==============
 const CONFIG = {
-  // Price safety
-  MAX_PRICE_DEVIATION: 0.10,
-  MAX_SLIPPAGE: 0.05,
+  // Price safety - ANTI-MANIPULATION
+  MAX_SINGLE_ORDER_IMPACT: 0.02,   // Max 2% price impact per single order
+  MAX_CUMULATIVE_IMPACT: 0.05,     // Max 5% cumulative impact per cycle
+  PRICE_STEP_LIMIT: 0.005,         // Max 0.5% price step between fills
   MIN_PRICE: 0.00000001,
-  GAP_THRESHOLD: 0.02,
+  
+  // Progressive fill settings
+  FILL_PRIORITY_LEVELS: 10,        // Fill through 10 price levels max
+  MIN_LIQUIDITY_RATIO: 0.1,        // Minimum 10% of order must be fillable
   
   // Performance tuning
-  BATCH_SIZE: 25,              // Process matches in batches
-  MAX_ORDERS_PER_SIDE: 75,     // Reduced from 100 for faster processing
+  BATCH_SIZE: 25,
+  MAX_ORDERS_PER_SIDE: 100,
   MIN_MATCH_AMOUNT: 0.00000001,
   
   // Parallel execution
-  PARALLEL_TOKEN_LIMIT: 3,     // Process 3 tokens simultaneously
+  PARALLEL_TOKEN_LIMIT: 3,
 };
 
 interface MatchResult {
@@ -59,37 +63,40 @@ interface OrderData {
   user_id: string;
 }
 
-// ============== OPTIMIZED MATCHING ENGINE ==============
-class MatchingEngine {
+// ============== PROGRESSIVE MATCHING ENGINE ==============
+class ProgressiveMatchingEngine {
   private fillState = new Map<number, number>();
+  private priceMovement = 0; // Track cumulative price movement
+  private lastMatchPrice: number;
   
   constructor(
     private buyOrders: OrderData[],
     private sellOrders: OrderData[],
     private currentPrice: number
-  ) {}
+  ) {
+    this.lastMatchPrice = currentPrice;
+  }
   
-  // Main matching loop - O(n) complexity with early exits
+  // Progressive matching - fills through price levels gradually
   findMatches(): MatchResult[] {
     const matches: MatchResult[] = [];
+    
+    // Sort sell orders by price (lowest first) - best prices first
+    const sortedSells = [...this.sellOrders].sort((a, b) => a.price - b.price);
     
     for (const buyOrder of this.buyOrders) {
       const buyRemaining = this.getRemainingAmount(buyOrder);
       if (buyRemaining < CONFIG.MIN_MATCH_AMOUNT) continue;
       
-      // Skip orders too far from market
-      if (this.isOutOfBounds(buyOrder.price)) continue;
-      
       let remainingToBuy = buyRemaining;
+      let orderPriceImpact = 0;
       
-      for (const sellOrder of this.sellOrders) {
+      // Progressive fill through price levels
+      for (const sellOrder of sortedSells) {
         if (remainingToBuy < CONFIG.MIN_MATCH_AMOUNT) break;
         
-        // Price check - buyers must pay >= seller's ask
+        // Price check - buyer must be willing to pay seller's price
         if (buyOrder.price < sellOrder.price) continue;
-        
-        // Skip out of bounds
-        if (this.isOutOfBounds(sellOrder.price)) continue;
         
         // No self-trading for real users
         if (this.isSelfTrade(buyOrder.user_id, sellOrder.user_id)) continue;
@@ -97,12 +104,42 @@ class MatchingEngine {
         const sellRemaining = this.getRemainingAmount(sellOrder);
         if (sellRemaining < CONFIG.MIN_MATCH_AMOUNT) continue;
         
-        // Slippage check
-        if (this.wouldCauseSlippage(sellOrder.price)) continue;
+        // ====== PROGRESSIVE PRICE PROTECTION ======
         
-        // Execute match
+        // Check if this fill would cause too large a price step
+        const priceStep = this.currentPrice > 0 
+          ? Math.abs(sellOrder.price - this.lastMatchPrice) / this.currentPrice 
+          : 0;
+        
+        if (priceStep > CONFIG.PRICE_STEP_LIMIT && matches.length > 0) {
+          // Skip this level - too big of a jump
+          console.log(`[Engine] Skipping price level ${sellOrder.price} - step too large (${(priceStep * 100).toFixed(2)}%)`);
+          continue;
+        }
+        
+        // Check cumulative impact
+        const potentialNewImpact = this.currentPrice > 0
+          ? Math.abs(sellOrder.price - this.currentPrice) / this.currentPrice
+          : 0;
+        
+        if (this.priceMovement + potentialNewImpact > CONFIG.MAX_CUMULATIVE_IMPACT) {
+          console.log(`[Engine] Cumulative impact limit reached (${(this.priceMovement * 100).toFixed(2)}%)`);
+          break; // Stop matching this order - cumulative limit reached
+        }
+        
+        // Check single order impact limit
+        const newOrderImpact = this.currentPrice > 0
+          ? Math.abs(sellOrder.price - this.currentPrice) / this.currentPrice
+          : 0;
+        
+        if (orderPriceImpact + newOrderImpact > CONFIG.MAX_SINGLE_ORDER_IMPACT) {
+          console.log(`[Engine] Single order impact limit for order ${buyOrder.id}`);
+          break; // This order has moved price enough
+        }
+        
+        // ====== EXECUTE MATCH ======
         const matchAmount = Math.min(remainingToBuy, sellRemaining);
-        const matchPrice = sellOrder.price; // Best execution for buyer
+        const matchPrice = sellOrder.price; // Fill at the sell price (best for buyer)
         
         matches.push({
           trade: {
@@ -122,6 +159,11 @@ class MatchingEngine {
         this.fillState.set(buyOrder.id, (this.fillState.get(buyOrder.id) || 0) + matchAmount);
         this.fillState.set(sellOrder.id, (this.fillState.get(sellOrder.id) || 0) + matchAmount);
         remainingToBuy -= matchAmount;
+        
+        // Update price movement tracking
+        orderPriceImpact += newOrderImpact;
+        this.priceMovement = Math.max(this.priceMovement, potentialNewImpact);
+        this.lastMatchPrice = matchPrice;
       }
     }
     
@@ -133,20 +175,16 @@ class MatchingEngine {
     return order.amount - order.filled_amount - additionalFill;
   }
   
-  private isOutOfBounds(price: number): boolean {
-    if (this.currentPrice <= 0) return false;
-    const deviation = Math.abs(price - this.currentPrice) / this.currentPrice;
-    return deviation > CONFIG.MAX_PRICE_DEVIATION;
-  }
-  
   private isSelfTrade(buyerId: string, sellerId: string): boolean {
     return buyerId === sellerId && !VIRTUAL_BOT_IDS.has(buyerId);
   }
   
-  private wouldCauseSlippage(price: number): boolean {
-    if (this.currentPrice <= 0) return false;
-    const impact = Math.abs(price - this.currentPrice) / this.currentPrice;
-    return impact > CONFIG.MAX_SLIPPAGE;
+  getLastPrice(): number {
+    return this.lastMatchPrice;
+  }
+  
+  getTotalPriceImpact(): number {
+    return this.priceMovement;
   }
 }
 
@@ -323,9 +361,9 @@ async function processToken(supabase: any, token: any): Promise<number> {
     return 0;
   }
   
-  // Run matching engine
+  // Run progressive matching engine
   const currentPrice = parseFloat(String(token.current_price || 0));
-  const engine = new MatchingEngine(buyOrders, sellOrders, currentPrice);
+  const engine = new ProgressiveMatchingEngine(buyOrders, sellOrders, currentPrice);
   const matches = engine.findMatches();
   
   if (matches.length === 0) {
@@ -333,7 +371,8 @@ async function processToken(supabase: any, token: any): Promise<number> {
     return 0;
   }
   
-  console.log(`[Engine] ${token.symbol}: Found ${matches.length} matches`);
+  const priceImpact = engine.getTotalPriceImpact();
+  console.log(`[Engine] ${token.symbol}: Found ${matches.length} matches, price impact: ${(priceImpact * 100).toFixed(2)}%`);
   
   // Initialize settlement engine
   const settlement = new SettlementEngine(supabase, token.id);
@@ -341,10 +380,8 @@ async function processToken(supabase: any, token: any): Promise<number> {
   // Process matches in batches
   const trades: any[] = [];
   const orderUpdates: { id: number; filled: number; amount: number }[] = [];
-  let lastTradePrice = currentPrice;
+  let lastTradePrice = engine.getLastPrice(); // Use engine's tracked price
   let totalVolume = 0;
-  
-  // Track cumulative fills
   const cumulativeFills = new Map<number, number>();
   
   for (const match of matches) {
