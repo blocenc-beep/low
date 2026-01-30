@@ -308,6 +308,9 @@ export const SavingsPage = ({ userId, balance, onBack, onBalanceUpdate }: Saving
                   <div className="flex items-center gap-2">
                     <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                     <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Your Savings</span>
+                    <span className="px-1.5 py-0.5 rounded text-[9px] bg-blue-500/20 text-blue-400 font-medium">
+                      Funds Loan Pool
+                    </span>
                   </div>
                   <div className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-400">
                     {effectiveAPY}% APY
@@ -325,18 +328,22 @@ export const SavingsPage = ({ userId, balance, onBack, onBalanceUpdate }: Saving
               </div>
               
               {/* Stats Grid */}
-              <div className="grid grid-cols-3 divide-x divide-white/5">
+              <div className="grid grid-cols-4 divide-x divide-white/5">
                 <div className="p-3 text-center">
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Pool Size</div>
-                  <div className="text-lg font-bold text-white tabular-nums">${formatNumber(pool?.total_deposits || 0)}</div>
+                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider mb-1">Pool</div>
+                  <div className="text-sm font-bold text-white tabular-nums">${formatNumber(pool?.total_deposits || 0)}</div>
                 </div>
                 <div className="p-3 text-center">
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Base APY</div>
-                  <div className="text-lg font-bold text-emerald-400 tabular-nums">{(baseAPY * 100).toFixed(0)}%</div>
+                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider mb-1">Save APY</div>
+                  <div className="text-sm font-bold text-emerald-400 tabular-nums">{(baseAPY * 100).toFixed(0)}%</div>
                 </div>
                 <div className="p-3 text-center">
-                  <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Active</div>
-                  <div className="text-lg font-bold text-purple-400 tabular-nums">{deposits.length}</div>
+                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider mb-1">Loan APR</div>
+                  <div className="text-sm font-bold text-blue-400 tabular-nums">{((pool?.loan_interest_rate || 0.12) * 100).toFixed(0)}%</div>
+                </div>
+                <div className="p-3 text-center">
+                  <div className="text-[9px] text-muted-foreground uppercase tracking-wider mb-1">Active</div>
+                  <div className="text-sm font-bold text-purple-400 tabular-nums">{deposits.length}</div>
                 </div>
               </div>
             </CardContent>
