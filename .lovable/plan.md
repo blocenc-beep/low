@@ -1,253 +1,162 @@
 
 
-# Credit Center - Unique & User-Friendly Redesign
+# Profile Button ও Modal - Premium UI/UX Upgrade
 
-## Current Problems
+## বর্তমান সমস্যা
 
-| Issue | Impact |
-|-------|--------|
-| Duration selector looks too similar to Savings | Confusing for users |
-| APR not shown clearly with each duration | Users can't compare easily |
-| Collateral flow feels complex | New users get lost |
-| Two separate cards (collateral + borrow) | Extra scrolling, broken flow |
-| Header is copy of Savings style | Not unique identity |
+| Profile Button | Profile Modal |
+|---------------|---------------|
+| Basic gradient style - অন্য buttons এর সাথে match করে না | Header gradient too simple |
+| No glow effect | Summary cards lack depth |
+| Smaller than notification button | Tabs style doesn't match theme |
+| No premium feel | Content cards need more polish |
 
----
+## সমাধান
 
-## New Design Philosophy
+### 1. Profile Button - Premium Glass-Morphism Style
 
-**Goal**: Make borrowing so easy that ANYONE can get a loan in seconds
-
-**Key Principles**:
-1. Single-screen loan flow (no scrolling between sections)
-2. Duration cards with BIG clear APR/interest display
-3. Visual loan calculator that updates in real-time
-4. Unique Purple/Violet identity (not copy of Savings green)
-5. Step-by-step visual guidance
-
----
-
-## New Design Preview
-
-```text
-┌───────────────────────────────────────────────────────────────┐
-│                                                               │
-│  ╭─────────────────────────────────────────────────────────╮  │
-│  │         ╭──────────╮                                   │  │
-│  │         │   💳    │  Credit Hub                       │  │
-│  │         ╰──────────╯                                   │  │
-│  │           $7,500 Credit · 750 Excellent                │  │
-│  ╰─────────────────────────────────────────────────────────╯  │
-│                                                               │
-│  ┌─────────────────────────────────────────────────────────┐  │
-│  │                                                         │  │
-│  │  💰 How much do you need?                               │  │
-│  │  ┌──────────────────────────────────────────────────┐  │  │
-│  │  │  $[___________2000___________]           [MAX]   │  │  │
-│  │  └──────────────────────────────────────────────────┘  │  │
-│  │  ○────────────────●─────────────────────────○          │  │
-│  │  $100                                      $7,500      │  │
-│  │                                                         │  │
-│  │  ────────────────────────────────────────────────────  │  │
-│  │                                                         │  │
-│  │  ⏱️ Choose repayment period:                            │  │
-│  │                                                         │  │
-│  │  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐       │  │
-│  │  │             │ │ ● POPULAR   │ │             │       │  │
-│  │  │   7 DAYS    │ │   30 DAYS   │ │   90 DAYS   │       │  │
-│  │  │             │ │             │ │             │       │  │
-│  │  │  12% APR    │ │  12% APR    │ │  12% APR    │       │  │
-│  │  │  ─────────  │ │  ─────────  │ │  ─────────  │       │  │
-│  │  │             │ │             │ │             │       │  │
-│  │  │ +$4.60 int  │ │ +$19.73 int │ │ +$59.18 int │       │  │
-│  │  │             │ │             │ │             │       │  │
-│  │  │ Pay: $2,005 │ │ Pay: $2,020 │ │ Pay: $2,059 │       │  │
-│  │  │  by Feb 6   │ │  by Mar 1   │ │  by Apr 30  │       │  │
-│  │  │             │ │             │ │             │       │  │
-│  │  └─────────────┘ └─────────────┘ └─────────────┘       │  │
-│  │        ↑                ↑               ↑              │  │
-│  │     LOWEST          BALANCED        FLEXIBLE           │  │
-│  │     INTEREST                                           │  │
-│  │                                                         │  │
-│  │  ────────────────────────────────────────────────────  │  │
-│  │                                                         │  │
-│  │  🔒 Required Collateral: $2,667                        │  │
-│  │     (Your balance: $12,450 ✓)                          │  │
-│  │                                                         │  │
-│  │  ┌──────────────────────────────────────────────────┐  │  │
-│  │  │              GET $2,000 NOW                      │  │  │
-│  │  │           Repay $2,020 by Mar 1                  │  │  │
-│  │  └──────────────────────────────────────────────────┘  │  │
-│  │                                                         │  │
-│  └─────────────────────────────────────────────────────────┘  │
-│                                                               │
-└───────────────────────────────────────────────────────────────┘
+**Before:**
+```tsx
+// Current - Basic gradient
+<button className="w-9 h-9 rounded-full bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/30 ...">
+  <User className="w-4 h-4 text-primary" />
+</button>
 ```
 
----
-
-## Key UI/UX Improvements
-
-### 1. Amount First Approach
-- User enters how much they NEED first (not collateral)
-- Slider for quick selection
-- Collateral calculated automatically
-
-### 2. Duration Cards - Full Info Display
-Each card shows:
-- Days prominently
-- APR percentage
-- Interest amount for entered loan
-- Total repayment
-- Due date
-- Label hint (Lowest Interest / Popular / Flexible)
-
-```text
-┌─────────────────┐
-│   ● POPULAR     │  ← Badge for recommended
-│                 │
-│    30 DAYS      │  ← Big, bold
-│                 │
-│    12% APR      │  ← Clear rate
-│   ───────────   │
-│   +$19.73 int   │  ← Interest you pay
-│                 │
-│  Pay: $2,019.73 │  ← Total
-│   by Mar 1      │  ← Due date
-│                 │
-└─────────────────┘
-      BALANCED      ← Hint label
+**After:**
+```tsx
+// New - Matches notification button style with avatar ring
+<button className="group relative w-10 h-10 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 flex items-center justify-center hover:bg-card hover:border-border hover:shadow-lg hover:shadow-black/10 transition-all duration-200">
+  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary/30 to-primary/50 border border-primary/40 flex items-center justify-center">
+    <User className="w-3.5 h-3.5 text-primary" />
+  </div>
+</button>
 ```
 
-### 3. Auto-Calculate Collateral
-- Shows required collateral based on loan amount
-- Confirms if user has enough balance
-- No separate collateral input needed
+### 2. Profile Modal - Enhanced Premium Design
 
-### 4. Single CTA Button
-- Shows exact amounts: "GET $2,000 NOW"
-- Subtext: "Repay $2,020 by Mar 1"
+**Header Upgrade:**
+- SavingsVault-style centered icon with glow ring
+- Gradient header matching app theme
+- Better stat cards with glass effect
 
----
+**Tabs Upgrade:**
+- Pill-style tabs instead of underline
+- Glass-morphism background
 
-## Visual Identity - Unique Purple Theme
-
-**Color Palette:**
-- Primary: `violet-500` / `purple-500`
-- Accent: `fuchsia-400` for highlights
-- Danger/Warning: Keep `amber` and `red`
-
-**Different from Savings:**
-- Savings = Green/Emerald = Growth/Safety
-- Credit = Purple/Violet = Premium/Trust
+**Content Cards:**
+- Consistent with HomePage card styles
+- Better shadows and hover effects
 
 ---
 
 ## Technical Changes
 
-### File: `src/components/banking/CreditCenter.tsx`
+### File: `src/components/trading/HomePage.tsx`
 
-**Structure:**
-
+**Profile Button (Lines 212-217):**
 ```tsx
-<div className="space-y-5">
-  {/* Compact Header */}
-  <header with credit icon, limit, score />
-
-  {/* Main Loan Form - Single Card */}
-  <div className="loan-form-card">
-    {/* Amount Input + Slider */}
-    <AmountSection />
-    
-    {/* Duration Cards with full info */}
-    <DurationGrid>
-      {durations.map(d => (
-        <DurationCard
-          days={d.days}
-          apr={loanAPR}
-          interest={calculateInterest(amount, d.days)}
-          total={amount + interest}
-          dueDate={calculateDate(d.days)}
-          isPopular={d.days === 30}
-          label={getLabel(d.days)}
-        />
-      ))}
-    </DurationGrid>
-    
-    {/* Collateral Requirement (auto-calculated) */}
-    <CollateralInfo />
-    
-    {/* CTA Button */}
-    <BorrowButton />
+<button 
+  onClick={() => setShowProfileModal(true)}
+  className="group relative w-10 h-10 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 flex items-center justify-center hover:bg-card hover:border-border hover:shadow-lg hover:shadow-black/10 transition-all duration-200"
+>
+  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary/30 to-primary/50 border border-primary/40 flex items-center justify-center group-hover:scale-105 transition-transform">
+    <User className="w-3.5 h-3.5 text-primary" />
   </div>
+</button>
+```
 
-  {/* Active Loans */}
-  <ActiveLoans />
+### File: `src/components/trading/UserProfileModal.tsx`
+
+**Header Section:**
+```tsx
+<div className="relative p-6 pb-4 overflow-hidden">
+  {/* Gradient Background */}
+  <div className="absolute inset-0 bg-gradient-to-br from-primary/15 via-primary/5 to-transparent" />
+  {/* Glow Effect */}
+  <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(var(--primary),0.2),transparent_70%)]" />
+  
+  <div className="relative flex items-center gap-4">
+    {/* Avatar with Ring */}
+    <div className="relative">
+      <div className="absolute inset-0 rounded-full bg-primary/20 blur-lg scale-150" />
+      <div className="relative w-16 h-16 rounded-full bg-gradient-to-br from-primary/30 to-primary/50 border-2 border-primary/50 flex items-center justify-center">
+        <Wallet className="w-7 h-7 text-primary" />
+      </div>
+    </div>
+    
+    {/* Info */}
+    <div>
+      <h2 className="text-2xl font-bold">My Portfolio</h2>
+      <p className="text-sm text-muted-foreground">Real-time updates</p>
+    </div>
+  </div>
 </div>
 ```
 
-**Duration Card Component:**
-
+**Summary Cards:**
 ```tsx
-const DurationCard = ({ days, apr, interest, total, dueDate, isPopular, isSelected, label }) => (
-  <button className={cn(
-    "relative p-4 rounded-2xl border-2 transition-all text-left",
-    isSelected 
-      ? "bg-violet-500/15 border-violet-500 shadow-lg shadow-violet-500/20" 
-      : "bg-card border-border hover:border-violet-500/40"
-  )}>
-    {/* Popular badge */}
-    {isPopular && (
-      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 bg-violet-500 text-white text-[10px] font-bold rounded-full">
-        POPULAR
-      </span>
-    )}
-    
-    {/* Days */}
-    <p className="text-2xl font-bold text-center">{days}</p>
-    <p className="text-xs text-muted-foreground text-center mb-2">DAYS</p>
-    
-    {/* APR */}
-    <p className="text-sm text-violet-400 font-semibold text-center">{apr}% APR</p>
-    
-    <div className="h-px bg-border my-2" />
-    
-    {/* Interest */}
-    <div className="text-center">
-      <p className="text-xs text-muted-foreground">Interest</p>
-      <p className="text-sm font-bold text-amber-400">+${formatNumber(interest)}</p>
-    </div>
-    
-    <div className="h-px bg-border my-2" />
-    
-    {/* Total */}
-    <div className="text-center">
-      <p className="text-lg font-bold">${formatNumber(total)}</p>
-      <p className="text-[10px] text-muted-foreground">by {dueDate}</p>
-    </div>
-    
-    {/* Label */}
-    <p className="text-[10px] text-center text-violet-400 mt-2 font-medium uppercase">
-      {label}
-    </p>
-  </button>
-);
+<div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+  <div className="rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 p-4 shadow-lg shadow-black/5">
+    <div className="text-xs text-muted-foreground mb-1">Cash Balance</div>
+    <div className="text-xl font-bold text-primary tabular-nums">${formatNumber(balance)}</div>
+  </div>
+  ...
+</div>
+```
+
+**Tabs - Pill Style:**
+```tsx
+<div className="flex gap-1 px-6 py-2 overflow-x-auto">
+  <div className="flex bg-secondary/50 rounded-lg p-1">
+    {tabs.map(tab => (
+      <button
+        key={tab}
+        onClick={() => setActiveTab(tab)}
+        className={cn(
+          "px-4 py-2 text-sm font-medium rounded-md transition-all whitespace-nowrap",
+          activeTab === tab 
+            ? "bg-primary text-primary-foreground shadow-sm" 
+            : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+        )}
+      >
+        {tab === 'pnl' ? 'P&L' : tab.charAt(0).toUpperCase() + tab.slice(1)}
+      </button>
+    ))}
+  </div>
+</div>
+```
+
+**Holdings Cards:**
+```tsx
+<div className="p-4 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 shadow-md hover:shadow-lg hover:border-primary/30 transition-all">
+  ...
+</div>
 ```
 
 ---
 
-## Complete Flow Comparison
+## Visual Comparison
 
-| Before | After |
-|--------|-------|
-| 1. Lock collateral first | 1. Enter loan amount |
-| 2. See borrowing power | 2. Pick duration (see all costs) |
-| 3. Enter loan amount | 3. Auto-calculate collateral |
-| 4. Pick duration (no APR shown) | 4. One-tap borrow |
-| 5. See summary | - |
-| 6. Confirm | - |
+```text
+Before Profile Button:        After Profile Button:
+┌─────────┐                  ┌───────────┐
+│  ○      │  Small circle    │  ┌───┐    │  Glass card
+│  👤     │  Basic gradient  │  │👤 │    │  + Inner avatar ring
+└─────────┘                  │  └───┘    │  + Hover effects
+                             └───────────┘
 
-**Steps reduced: 6 → 4**
+Before Modal Header:          After Modal Header:
+┌─────────────────┐          ┌─────────────────┐
+│ [🔵] My Port... │          │    ╭─────╮      │
+│ ┌──┬──┬──┬──┐  │          │    │ 🔵  │      │  Centered
+│ │$ │$ │P │# │  │          │    ╰─────╯      │  with glow
+│ └──┴──┴──┴──┘  │          │  My Portfolio   │
+└─────────────────┘          │ ┌──┬──┬──┬──┐   │
+                             │ │$ │$ │P │# │   │  Glass cards
+                             │ └──┴──┴──┴──┘   │
+                             └─────────────────┘
+```
 
 ---
 
@@ -255,11 +164,11 @@ const DurationCard = ({ days, apr, interest, total, dueDate, isPopular, isSelect
 
 | Aspect | Before | After |
 |--------|--------|-------|
-| Flow | Collateral first | Amount first |
-| Duration display | Just days | Days + APR + Interest + Total + Date |
-| Collateral input | Manual | Auto-calculated |
-| Color theme | Indigo (similar to savings) | Violet/Purple (unique) |
-| Cards per duration | Small pill buttons | Full info cards |
-| Steps to borrow | 6 | 4 |
-| Visual clarity | Medium | High |
+| Profile button size | 36px (w-9) | 40px (w-10) - matches notification |
+| Button style | Basic gradient | Glass-morphism + inner ring |
+| Modal header | Simple gradient | Centered icon with glow |
+| Stat cards | bg-secondary/50 | bg-card/80 backdrop-blur + shadow |
+| Tabs | Underline style | Pill/toggle style |
+| Content cards | Basic | Glass + hover effects |
+| Overall feel | Generic | Premium, matches app theme |
 
