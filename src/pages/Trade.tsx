@@ -79,7 +79,7 @@ const Trade = () => {
     }
   };
 
-  // Token subscription ONLY for price updates (not 24h stats - those are client-calculated now)
+  // Token subscription for real-time price and stats updates
   useEffect(() => {
     if (!selectedToken?.id) return;
     
@@ -91,12 +91,15 @@ const Trade = () => {
         table: 'tokens',
         filter: `id=eq.${selectedToken.id}`,
       }, (payload) => {
-        // Update selectedToken with new price data only
+        // Update selectedToken with new price AND 24h stats data
         setSelectedToken((prev: any) => prev ? { 
           ...prev, 
           current_price: payload.new.current_price,
           market_cap: payload.new.market_cap,
           volume_24h: payload.new.volume_24h,
+          price_change_24h: payload.new.price_change_24h,
+          high_24h: payload.new.high_24h,
+          low_24h: payload.new.low_24h,
         } : prev);
       })
       .subscribe();
@@ -106,12 +109,11 @@ const Trade = () => {
     };
   }, [selectedToken?.id]);
 
-  // 24h stats from database (tokens table) - always 1D timeframe regardless of chart selection
-  // This ensures header stats remain consistent when user changes chart timeframe
+  // 24h stats from database (tokens table) - real-time updated via subscription
   const stats24h = {
-    change: parseFloat(selectedToken?.price_change_24h || 0),
-    high: parseFloat(selectedToken?.high_24h || selectedToken?.current_price || 0),
-    low: parseFloat(selectedToken?.low_24h || selectedToken?.current_price || 0),
+    change: parseFloat(String(selectedToken?.price_change_24h || 0)),
+    high: parseFloat(String(selectedToken?.high_24h || selectedToken?.current_price || 0)),
+    low: parseFloat(String(selectedToken?.low_24h || selectedToken?.current_price || 0)),
   };
   useEffect(() => {
     supabase.auth.getSession().then(({
