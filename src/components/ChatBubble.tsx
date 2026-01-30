@@ -480,29 +480,27 @@ export const ChatBubble = memo(() => {
         onTouchStart={handleTouchStart}
         className={`flex items-center justify-between px-3 py-3 border-b ${themeStyles.border} ${themeStyles.header} cursor-grab active:cursor-grabbing select-none backdrop-blur-sm`}
       >
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/20 flex items-center justify-center shadow-inner">
-            <MessageCircle className="w-4 h-4 text-primary" />
+        <button 
+          onClick={(e) => { e.stopPropagation(); handleThemeClick(); }}
+          className="flex items-center gap-2 group"
+          title="Click to change theme"
+        >
+          {/* Icon with $1 badge */}
+          <div className="relative">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/20 flex items-center justify-center shadow-inner group-hover:from-primary/30 group-hover:to-primary/15 transition-all">
+              <MessageCircle className="w-5 h-5 text-primary" />
+            </div>
+            {/* $1 Badge */}
+            <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-md text-[8px] font-bold text-white shadow-lg shadow-emerald-500/30 border border-emerald-400/30">
+              $1
+            </span>
           </div>
-          <div>
-            <button 
-              onClick={(e) => { e.stopPropagation(); handleThemeClick(); }}
-              className="font-semibold text-sm hover:text-primary transition-colors flex items-center gap-1.5"
-              title="Click to change theme"
-            >
-              Live Chat
-              {chatTheme !== 'default' && (
-                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-muted/50 text-muted-foreground">
-                  {chatTheme === 'dark' ? 'Dark' : `${transparency}%`}
-                </span>
-              )}
-            </button>
-            <p className="text-[10px] text-muted-foreground flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              $1 per message
-            </p>
-          </div>
-        </div>
+          
+          {/* Theme indicator dot */}
+          {chatTheme !== 'default' && (
+            <div className={`w-2 h-2 rounded-full ${chatTheme === 'dark' ? 'bg-violet-400' : 'bg-amber-400'}`} />
+          )}
+        </button>
         <div className="flex items-center gap-1.5">
           <div className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-primary/15 to-primary/5 border border-primary/20">
             <span className="text-[11px] font-bold text-primary tabular-nums">${formatNumber(userBalance, 2)}</span>
