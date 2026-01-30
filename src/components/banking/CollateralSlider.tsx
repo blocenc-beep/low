@@ -6,7 +6,7 @@ interface CollateralSliderProps {
   maxBalance: number;
   collateralAmount: number;
   setCollateralAmount: (value: number) => void;
-  ltvRatio?: number; // Default 75%
+  ltvRatio?: number;
 }
 
 export const CollateralSlider = ({
@@ -19,18 +19,17 @@ export const CollateralSlider = ({
 
   return (
     <div className="space-y-4">
-      {/* Balance Info */}
+      {/* Available Balance */}
       <div className="flex items-center justify-between text-sm">
         <span className="text-muted-foreground flex items-center gap-1.5">
           <Wallet className="w-3.5 h-3.5" />
-          আপনার ব্যালেন্স
+          Available
         </span>
-        <span className="font-bold">${formatNumber(maxBalance)}</span>
+        <span className="font-bold tabular-nums">${formatNumber(maxBalance)}</span>
       </div>
 
-      {/* Slider with Label */}
+      {/* Slider */}
       <div className="space-y-2">
-        <label className="text-sm font-medium text-foreground">কত রাখবেন জামানত হিসেবে?</label>
         <Slider
           value={[collateralAmount]}
           onValueChange={([value]) => setCollateralAmount(value)}
@@ -40,44 +39,44 @@ export const CollateralSlider = ({
         />
         
         {/* Scale */}
-        <div className="flex justify-between text-xs text-muted-foreground px-1">
+        <div className="flex justify-between text-[10px] text-muted-foreground px-1">
           <span>$0</span>
           <span>${formatNumber(maxBalance / 2)}</span>
           <span>${formatNumber(maxBalance)}</span>
         </div>
       </div>
 
-      {/* Result Card - Simple */}
-      <div className="p-4 rounded-xl bg-gradient-to-br from-indigo-500/10 to-purple-500/10 border border-indigo-500/30 space-y-3">
+      {/* Result */}
+      <div className="p-4 rounded-lg bg-indigo-500/10 border border-indigo-500/20 space-y-3">
         <div className="flex justify-between items-center">
-          <span className="text-muted-foreground flex items-center gap-2">
+          <span className="text-sm text-muted-foreground flex items-center gap-2">
             <Lock className="w-3.5 h-3.5" />
-            জামানত
+            Collateral
           </span>
-          <span className="font-bold text-lg">${formatNumber(collateralAmount)}</span>
+          <span className="font-bold tabular-nums">${formatNumber(collateralAmount)}</span>
         </div>
         
         <div className="h-px bg-border/50" />
         
         <div className="flex justify-between items-center">
-          <span className="font-medium flex items-center gap-2 text-emerald-400">
+          <span className="text-sm font-medium flex items-center gap-2 text-emerald-400">
             <Unlock className="w-3.5 h-3.5" />
-            আপনি ধার নিতে পারবেন
+            Borrow Limit
           </span>
-          <span className="text-2xl font-bold text-emerald-400">${formatNumber(availableLoan)}</span>
+          <span className="text-xl font-bold text-emerald-400 tabular-nums">${formatNumber(availableLoan)}</span>
         </div>
         
-        <p className="text-xs text-muted-foreground text-center">
-          ({(ltvRatio * 100).toFixed(0)}% of জামানত)
+        <p className="text-[10px] text-muted-foreground text-center">
+          {(ltvRatio * 100).toFixed(0)}% LTV
         </p>
       </div>
 
-      {/* Warning - Simpler */}
+      {/* Warning */}
       {collateralAmount > 0 && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+        <div className="flex items-center gap-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <p className="text-xs text-muted-foreground">
-            <span className="text-amber-400 font-semibold">সতর্ক:</span> সময়মতো ফেরত না দিলে আপনার জামানত কেটে নেওয়া হবে।
+            Late repayment forfeits collateral
           </p>
         </div>
       )}

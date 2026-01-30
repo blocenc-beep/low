@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowLeft, Wallet, Shield, Building2, PiggyBank, Landmark, HelpCircle } from "lucide-react";
+import { ArrowLeft, Wallet, PiggyBank, Landmark, CreditCard } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
@@ -24,7 +24,6 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
   const [isLoading, setIsLoading] = useState(false);
   const [poolStats, setPoolStats] = useState<any>(null);
 
-  // Dynamic APY based on pool health (5-8%)
   const LTV_RATIO = 0.75;
   const BASE_SAVINGS_APY = 5;
   const LOAN_APR = 12;
@@ -35,7 +34,6 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
     { days: 90, bonus: 1 },
   ];
 
-  // Calculate dynamic APY based on pool liquidity
   const currentAPY = useMemo(() => {
     if (!poolStats) return BASE_SAVINGS_APY;
     const { total_deposits, total_loans } = poolStats;
@@ -48,31 +46,21 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
     return 8;
   }, [poolStats]);
 
-  // Calculate credit score (300-850)
   const creditScore = useMemo(() => {
-    let score = 550; // Base score
-    
-    // Savings balance boost (25%)
+    let score = 550;
     const totalSavings = userSavings.reduce((sum, s) => sum + s.amount, 0);
     score += Math.min(75, totalSavings / 100);
-    
-    // Repayment history (35%) - for now, no defaults = good
     const hasNoActiveLoans = userLoans.length === 0;
     if (hasNoActiveLoans || userLoans.every(l => l.status !== 'defaulted')) {
       score += 100;
     }
-    
-    // Account balance (20%)
     score += Math.min(60, userBalance / 200);
-    
-    // Active utilization (20%)
     const totalActiveLoans = userLoans.reduce((sum, l) => sum + l.amount, 0);
     if (totalSavings > 0) {
       const utilization = totalActiveLoans / (totalSavings * LTV_RATIO);
       if (utilization < 0.3) score += 60;
       else if (utilization < 0.6) score += 30;
     }
-    
     return Math.min(850, Math.max(300, Math.round(score)));
   }, [userSavings, userLoans, userBalance]);
 
@@ -174,7 +162,7 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         .update({ total_deposits: (poolStats?.total_deposits || 0) + amount })
         .eq("id", poolStats?.id);
 
-      toast({ title: "✅ জমা সফল!", description: `$${formatNumber(amount)} জমা হয়েছে ${selectedDuration} দিনের জন্য` });
+      toast({ title: "Deposit successful", description: `$${formatNumber(amount)} deposited for ${selectedDuration} days` });
       setSavingsAmount("");
       loadData();
     } catch (error) {
@@ -212,8 +200,8 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         .eq("id", poolStats?.id);
 
       toast({ 
-        title: "তোলা সম্পন্ন", 
-        description: `$${formatNumber(returnAmount)} ফেরত এসেছে (${formatNumber(penalty)} জরিমানা কাটা হয়েছে)` 
+        title: "Withdrawal complete", 
+        description: `$${formatNumber(returnAmount)} returned ($${formatNumber(penalty)} penalty deducted)` 
       });
       loadData();
     } catch (error) {
@@ -239,14 +227,12 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
       const repaymentDate = new Date();
       repaymentDate.setDate(repaymentDate.getDate() + selectedDuration);
 
-      // Deduct collateral from balance, add loan amount
       const newBalance = userBalance - collateralAmount + amount;
       await supabase
         .from("profiles")
         .update({ balance: newBalance })
         .eq("id", userId);
 
-      // Create loan with collateral
       const { data: loan } = await supabase
         .from("loans")
         .insert({
@@ -263,7 +249,6 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         .select()
         .single();
 
-      // Create collateral lock record
       if (loan) {
         await supabase
           .from("collateral_locks")
@@ -276,15 +261,14 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
           });
       }
 
-      // Update pool
       await supabase
         .from("savings_pool")
         .update({ total_loans: (poolStats?.total_loans || 0) + amount })
         .eq("id", poolStats?.id);
 
       toast({ 
-        title: "✅ ধার অনুমোদিত!", 
-        description: `$${formatNumber(amount)} আপনার ওয়ালেটে যোগ হয়েছে। জামানত: $${formatNumber(collateralAmount)} লক করা হয়েছে।` 
+        title: "Loan approved", 
+        description: `$${formatNumber(amount)} added to wallet. $${formatNumber(collateralAmount)} collateral locked.` 
       });
       setLoanAmount("");
       setCollateralAmount(0);
@@ -301,20 +285,18 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
 
     const remaining = loan.total_repayment - (loan.amount_repaid || 0);
     if (remaining > userBalance) {
-      toast({ title: "ব্যালেন্স অপর্যাপ্ত", variant: "destructive" });
+      toast({ title: "Insufficient balance", variant: "destructive" });
       return;
     }
 
     setIsLoading(true);
     try {
-      // Deduct repayment, return collateral
       const newBalance = userBalance - remaining + (loan.collateral_amount || 0);
       await supabase
         .from("profiles")
         .update({ balance: newBalance })
         .eq("id", userId);
 
-      // Update loan status
       await supabase
         .from("loans")
         .update({ 
@@ -323,21 +305,19 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         })
         .eq("id", loanId);
 
-      // Update collateral lock
       await supabase
         .from("collateral_locks")
         .update({ status: 'released' })
         .eq("loan_id", loanId);
 
-      // Update pool
       await supabase
         .from("savings_pool")
         .update({ total_loans: Math.max(0, (poolStats?.total_loans || 0) - loan.amount) })
         .eq("id", poolStats?.id);
 
       toast({ 
-        title: "✅ ঋণ পরিশোধ সম্পন্ন!", 
-        description: `আপনার $${formatNumber(loan.collateral_amount || 0)} জামানত ফেরত দেওয়া হয়েছে।` 
+        title: "Loan repaid", 
+        description: `$${formatNumber(loan.collateral_amount || 0)} collateral released.` 
       });
       loadData();
     } catch (error) {
@@ -365,7 +345,7 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         .update({ balance: userBalance - amount })
         .eq("id", userId);
 
-      toast({ title: "পেমেন্ট সম্পন্ন", description: `$${formatNumber(amount)} আপনার ঋণে প্রয়োগ করা হয়েছে।` });
+      toast({ title: "Payment complete", description: `$${formatNumber(amount)} applied to loan.` });
       loadData();
     } catch (error) {
       toast({ title: "Error", description: "Failed to process payment", variant: "destructive" });
@@ -375,7 +355,7 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header - Simplified */}
+      {/* Header */}
       <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-xl border-b border-border px-4 py-3">
         <div className="flex items-center gap-3">
           <button onClick={onBack} className="p-2 -ml-2 hover:bg-muted/50 rounded-xl transition-colors">
@@ -385,35 +365,34 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
             <div className="p-1.5 rounded-lg bg-gradient-to-br from-emerald-500/20 to-indigo-500/20">
               <Landmark className="w-4 h-4 text-emerald-400" />
             </div>
-            <h1 className="text-lg font-bold">নেক্সাস ব্যাংক</h1>
+            <h1 className="text-lg font-bold">Nexus Bank</h1>
           </div>
           <div className="ml-auto flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted/50">
             <Wallet className="w-4 h-4 text-muted-foreground" />
-            <span className="font-bold text-sm">${formatNumber(userBalance)}</span>
+            <span className="font-bold text-sm tabular-nums">${formatNumber(userBalance)}</span>
           </div>
         </div>
       </div>
 
-      {/* Tabs - Distinct & Clear */}
+      {/* Tabs */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "savings" | "credit")} className="mt-4">
-        <TabsList className="mx-4 w-[calc(100%-2rem)] grid grid-cols-2 h-16 p-1.5 bg-muted/30 backdrop-blur-sm rounded-2xl">
+        <TabsList className="mx-4 w-[calc(100%-2rem)] grid grid-cols-2 h-14 p-1 bg-muted/30 backdrop-blur-sm rounded-xl">
           <TabsTrigger 
             value="savings" 
-            className="rounded-xl h-full flex flex-col items-center justify-center gap-1 data-[state=active]:bg-gradient-to-br data-[state=active]:from-emerald-500/25 data-[state=active]:to-blue-500/15 data-[state=active]:border data-[state=active]:border-emerald-500/40 data-[state=active]:shadow-lg data-[state=active]:shadow-emerald-500/10 font-semibold transition-all"
+            className="rounded-lg h-full flex items-center justify-center gap-2 data-[state=active]:bg-emerald-500/15 data-[state=active]:border data-[state=active]:border-emerald-500/30 font-semibold transition-all"
           >
-            <PiggyBank className="w-5 h-5 text-emerald-400" />
-            <span className="text-xs">সেভিংস</span>
+            <PiggyBank className="w-4 h-4 text-emerald-400" />
+            <span>Savings</span>
           </TabsTrigger>
           <TabsTrigger 
             value="credit" 
-            className="rounded-xl h-full flex flex-col items-center justify-center gap-1 data-[state=active]:bg-gradient-to-br data-[state=active]:from-indigo-500/25 data-[state=active]:to-purple-500/15 data-[state=active]:border data-[state=active]:border-indigo-500/40 data-[state=active]:shadow-lg data-[state=active]:shadow-indigo-500/10 font-semibold transition-all"
+            className="rounded-lg h-full flex items-center justify-center gap-2 data-[state=active]:bg-indigo-500/15 data-[state=active]:border data-[state=active]:border-indigo-500/30 font-semibold transition-all"
           >
-            <Building2 className="w-5 h-5 text-indigo-400" />
-            <span className="text-xs">ব্যাংক/ধার</span>
+            <CreditCard className="w-4 h-4 text-indigo-400" />
+            <span>Credit</span>
           </TabsTrigger>
         </TabsList>
 
-        {/* Savings Tab */}
         <TabsContent value="savings" className="mt-4 px-4 pb-8">
           <SavingsSanctuary
             userBalance={userBalance}
@@ -430,7 +409,6 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
           />
         </TabsContent>
 
-        {/* Credit Tab */}
         <TabsContent value="credit" className="mt-4 px-4 pb-8">
           <CreditLine
             userBalance={userBalance}
