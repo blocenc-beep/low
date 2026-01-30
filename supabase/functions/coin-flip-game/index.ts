@@ -11,6 +11,9 @@ interface GameRequest {
   game_id?: string;
 }
 
+const ENTRY_FEE = 5;
+const MAX_PLAYERS = 3;
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -47,7 +50,7 @@ Deno.serve(async (req) => {
     console.log(`[CoinFlip] Action: ${action}, User: ${user.id}, Side: ${side}`);
 
     if (action === 'get_status') {
-      // IMPORTANT: Always return the game the user is actually in (prevents UI showing a newer unrelated game)
+      // First priority: Return the game user is ACTIVELY in
       const { data: pendingEntry } = await supabase
         .from('coin_flip_entries')
         .select('*')
@@ -70,17 +73,18 @@ Deno.serve(async (req) => {
         game = userGame;
       }
 
-      // Fallback: show latest active game if user isn't in a game
+      // Fallback: Show latest WAITING game if user isn't in a game
+      // (Don't show playing/completed games to users not in them)
       if (!game) {
-        const { data: activeGame } = await supabase
+        const { data: waitingGame } = await supabase
           .from('coin_flip_games')
           .select('*')
-          .in('status', ['waiting', 'matching', 'playing'])
+          .eq('status', 'waiting')
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
 
-        game = activeGame;
+        game = waitingGame;
 
         if (game) {
           const { data: entry } = await supabase
@@ -109,7 +113,7 @@ Deno.serve(async (req) => {
       if (game && game.status === 'waiting' && game.matching_deadline) {
         const deadline = new Date(game.matching_deadline).getTime();
         const now = Date.now();
-        if (now > deadline && playerCount < 3) {
+        if (now > deadline && playerCount < MAX_PLAYERS) {
           console.log(`[CoinFlip] Game ${game.id} expired, refunding players`);
 
           const { data: entries } = await supabase
@@ -254,8 +258,6 @@ Deno.serve(async (req) => {
         });
       }
 
-      const ENTRY_FEE = 5;
-
       // Check user balance
       const { data: profile } = await supabase
         .from('profiles')
@@ -285,25 +287,41 @@ Deno.serve(async (req) => {
         });
       }
 
-      // Find active waiting game
-      let { data: activeGame } = await supabase
+      // MULTI-ROOM LOGIC: Find or create a waiting game with less than MAX_PLAYERS
+      let activeGame: any = null;
+
+      // Find ALL waiting games and get one with available slots
+      const { data: waitingGames } = await supabase
         .from('coin_flip_games')
         .select('*')
         .eq('status', 'waiting')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .single();
+        .order('created_at', { ascending: true }); // Oldest first (fill older rooms)
 
-      // Check if game deadline passed
-      if (activeGame && activeGame.matching_deadline) {
-        const deadline = new Date(activeGame.matching_deadline).getTime();
-        if (Date.now() > deadline) {
-          activeGame = null; // Create new game
+      for (const game of waitingGames || []) {
+        // Check if deadline passed
+        if (game.matching_deadline) {
+          const deadline = new Date(game.matching_deadline).getTime();
+          if (Date.now() > deadline) {
+            continue; // Skip expired games
+          }
+        }
+
+        // Count current players in this game
+        const { count } = await supabase
+          .from('coin_flip_entries')
+          .select('*', { count: 'exact', head: true })
+          .eq('game_id', game.id)
+          .eq('status', 'pending');
+
+        if ((count || 0) < MAX_PLAYERS) {
+          activeGame = game;
+          console.log(`[CoinFlip] Found existing room ${game.id} with ${count}/${MAX_PLAYERS} players`);
+          break;
         }
       }
 
+      // No available room found - create new one
       if (!activeGame) {
-        // Create new game with 60 second matching deadline
         const matchingDeadline = new Date(Date.now() + 60 * 1000).toISOString();
         const { data: newGame, error: createError } = await supabase
           .from('coin_flip_games')
@@ -326,6 +344,7 @@ Deno.serve(async (req) => {
           });
         }
         activeGame = newGame;
+        console.log(`[CoinFlip] Created new room ${newGame.id}`);
       }
 
       // Deduct entry fee from user
@@ -390,11 +409,11 @@ Deno.serve(async (req) => {
         .eq('game_id', activeGame.id)
         .eq('status', 'pending');
 
-      console.log(`[CoinFlip] Player ${user.id} joined on ${side}. Total players: ${playerCount}`);
+      console.log(`[CoinFlip] Player ${user.id} joined room ${activeGame.id} on ${side}. Total players: ${playerCount}/${MAX_PLAYERS}`);
 
-      // Check if we have 3 players - start the game!
-      if (playerCount === 3) {
-        console.log('[CoinFlip] 3 players joined! Starting 30s selection phase...');
+      // Check if we have MAX_PLAYERS - start the game!
+      if (playerCount === MAX_PLAYERS) {
+        console.log(`[CoinFlip] Room ${activeGame.id} is FULL! Starting 30s selection phase...`);
         
         // Update game to playing status with 30 second deadline
         const gameDeadline = new Date(Date.now() + 30 * 1000).toISOString();
@@ -428,7 +447,7 @@ Deno.serve(async (req) => {
         game_id: activeGame.id,
         game: updatedGame || activeGame,
         playerCount,
-        message: playerCount === 3 ? 'Game starting! 30 seconds to confirm your side!' : 'Waiting for players...',
+        message: playerCount === MAX_PLAYERS ? 'Game starting! 30 seconds to confirm your side!' : `Waiting for players (${playerCount}/${MAX_PLAYERS})...`,
       }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -491,7 +510,23 @@ Deno.serve(async (req) => {
         })
         .eq('id', game.id);
 
-      console.log(`[CoinFlip] Player ${user.id} left game ${game.id}`);
+      // Get remaining player count
+      const { count: remainingPlayers } = await supabase
+        .from('coin_flip_entries')
+        .select('*', { count: 'exact', head: true })
+        .eq('game_id', game.id)
+        .eq('status', 'pending');
+
+      console.log(`[CoinFlip] Player ${user.id} left room ${game.id}. Remaining: ${remainingPlayers}/${MAX_PLAYERS}`);
+
+      // If room becomes empty, cancel it
+      if (remainingPlayers === 0) {
+        await supabase
+          .from('coin_flip_games')
+          .update({ status: 'cancelled' })
+          .eq('id', game.id);
+        console.log(`[CoinFlip] Room ${game.id} is now empty, cancelled.`);
+      }
 
       return new Response(JSON.stringify({
         success: true,
@@ -520,7 +555,7 @@ async function calculateResult(supabase: any, gameId: string) {
   // Wait 30 seconds for selection phase
   await new Promise(resolve => setTimeout(resolve, 30000));
 
-  console.log(`[CoinFlip] Calculating result for game ${gameId}`);
+  console.log(`[CoinFlip] Calculating result for room ${gameId}`);
 
   // Get fresh game data
   const { data: game } = await supabase
@@ -530,27 +565,21 @@ async function calculateResult(supabase: any, gameId: string) {
     .single();
 
   if (!game || game.status !== 'playing') {
-    console.log(`[CoinFlip] Game ${gameId} no longer in playing state`);
+    console.log(`[CoinFlip] Room ${gameId} no longer in playing state`);
     return;
   }
 
   const headsPlayers = game.heads_players || [];
   const tailsPlayers = game.tails_players || [];
-  const totalPlayers = headsPlayers.length + tailsPlayers.length;
 
-  // Check if all 3 players have valid selections
+  // Get fresh entries
   const { data: entries } = await supabase
     .from('coin_flip_entries')
     .select('*')
     .eq('game_id', gameId)
     .eq('status', 'pending');
 
-  const playerSides = new Map<string, string>();
-  for (const entry of entries || []) {
-    playerSides.set(entry.user_id, entry.side);
-  }
-
-  // If anyone has no side selected (shouldn't happen but safety check), auto-assign random
+  // Safety check: assign random side if no side selected
   for (const entry of entries || []) {
     if (!entry.side) {
       const randomSide = Math.random() < 0.5 ? 'heads' : 'tails';
@@ -559,7 +588,6 @@ async function calculateResult(supabase: any, gameId: string) {
         .update({ side: randomSide })
         .eq('id', entry.id);
       
-      // Update game arrays
       if (randomSide === 'heads') {
         headsPlayers.push(entry.user_id);
       } else {
@@ -568,11 +596,11 @@ async function calculateResult(supabase: any, gameId: string) {
     }
   }
 
-  console.log(`[CoinFlip] Heads: ${headsPlayers.length}, Tails: ${tailsPlayers.length}`);
+  console.log(`[CoinFlip] Room ${gameId} - Heads: ${headsPlayers.length}, Tails: ${tailsPlayers.length}`);
 
   // Special case: If ALL players on same side (3-0 split)
-  if (headsPlayers.length === 3 || tailsPlayers.length === 3) {
-    console.log('[CoinFlip] All players on same side! Exchange keeps the pot.');
+  if (headsPlayers.length === MAX_PLAYERS || tailsPlayers.length === MAX_PLAYERS) {
+    console.log(`[CoinFlip] All players on same side! Exchange keeps the pot.`);
     
     // All lose - exchange keeps pot
     for (const entry of entries || []) {
@@ -610,7 +638,7 @@ async function calculateResult(supabase: any, gameId: string) {
     loserIds = headsPlayers;
   }
 
-  console.log(`[CoinFlip] Winner side: ${winnerSide}, Winners: ${winnerIds.length}, Losers: ${loserIds.length}`);
+  console.log(`[CoinFlip] Room ${gameId} Winner side: ${winnerSide}, Winners: ${winnerIds.length}, Losers: ${loserIds.length}`);
 
   // Calculate payouts
   // Total pot is $15 (3 players x $5)
@@ -639,7 +667,7 @@ async function calculateResult(supabase: any, gameId: string) {
       .update({ balance: (profile?.balance || 0) + payoutPerWinner })
       .eq('id', winnerId);
 
-    console.log(`[CoinFlip] Winner ${winnerId} receives $${payoutPerWinner}`);
+    console.log(`[CoinFlip] Winner ${winnerId} receives $${payoutPerWinner.toFixed(2)}`);
   }
 
   // Update loser entries
@@ -665,5 +693,5 @@ async function calculateResult(supabase: any, gameId: string) {
     })
     .eq('id', gameId);
 
-  console.log(`[CoinFlip] Game ${gameId} completed! Winner: ${winnerSide}`);
+  console.log(`[CoinFlip] Room ${gameId} completed! Winner: ${winnerSide}`);
 }
