@@ -19,6 +19,7 @@ interface TraderPersonality {
   spreadTolerance: number; // how far from current price they'll place limits
 }
 
+// REDUCED POSITION SIZES for realistic market stability (5-10x smaller)
 const TRADER_TYPES: Record<string, TraderPersonality> = {
   whale: {
     name: 'Institutional Whale',
@@ -28,7 +29,7 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.2,
     preferredOrderType: 'limit',
     tradeFrequency: 0.3,
-    positionSizing: { min: 500, max: 5000 },
+    positionSizing: { min: 100, max: 500 },   // Was 500-5000
     spreadTolerance: 0.02,
   },
   scalper: {
@@ -39,7 +40,7 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.4,
     preferredOrderType: 'market',
     tradeFrequency: 0.8,
-    positionSizing: { min: 10, max: 100 },
+    positionSizing: { min: 5, max: 30 },      // Was 10-100
     spreadTolerance: 0.005,
   },
   swing: {
@@ -50,7 +51,7 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.5,
     preferredOrderType: 'limit',
     tradeFrequency: 0.4,
-    positionSizing: { min: 50, max: 500 },
+    positionSizing: { min: 20, max: 100 },    // Was 50-500
     spreadTolerance: 0.015,
   },
   hodler: {
@@ -61,7 +62,7 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.1,
     preferredOrderType: 'limit',
     tradeFrequency: 0.1,
-    positionSizing: { min: 100, max: 1000 },
+    positionSizing: { min: 30, max: 200 },    // Was 100-1000
     spreadTolerance: 0.03,
   },
   fomo: {
@@ -72,7 +73,7 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.95,
     preferredOrderType: 'market',
     tradeFrequency: 0.6,
-    positionSizing: { min: 20, max: 200 },
+    positionSizing: { min: 10, max: 50 },     // Was 20-200
     spreadTolerance: 0.001,
   },
   panic_seller: {
@@ -83,7 +84,7 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.9,
     preferredOrderType: 'market',
     tradeFrequency: 0.5,
-    positionSizing: { min: 30, max: 300 },
+    positionSizing: { min: 10, max: 60 },     // Was 30-300
     spreadTolerance: 0.001,
   },
   smart_money: {
@@ -94,7 +95,7 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.15,
     preferredOrderType: 'limit',
     tradeFrequency: 0.35,
-    positionSizing: { min: 200, max: 2000 },
+    positionSizing: { min: 50, max: 300 },    // Was 200-2000
     spreadTolerance: 0.025,
   },
   retail: {
@@ -105,7 +106,7 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.7,
     preferredOrderType: 'mixed',
     tradeFrequency: 0.5,
-    positionSizing: { min: 10, max: 100 },
+    positionSizing: { min: 5, max: 30 },      // Was 10-100
     spreadTolerance: 0.01,
   },
 };

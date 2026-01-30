@@ -35,13 +35,14 @@ interface BotPersonality {
   riskTolerance: number; // 0-1
 }
 
+// ============== REDUCED BOT PERSONALITIES (Smaller Orders for Stability) ==============
 const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[0],
     name: 'Whale',
-    minOrderUsd: 500,
-    maxOrderUsd: 5000,
-    avgOrderUsd: 1500,
+    minOrderUsd: 100,      // Was 500
+    maxOrderUsd: 500,      // Was 5000
+    avgOrderUsd: 250,      // Was 1500
     tradingStyle: 'conservative',
     preferredSide: 'both',
     activityLevel: 0.2,
@@ -52,9 +53,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[1],
     name: 'Day Trader',
-    minOrderUsd: 100,
-    maxOrderUsd: 800,
-    avgOrderUsd: 350,
+    minOrderUsd: 20,       // Was 100
+    maxOrderUsd: 150,      // Was 800
+    avgOrderUsd: 60,       // Was 350
     tradingStyle: 'aggressive',
     preferredSide: 'both',
     activityLevel: 0.7,
@@ -65,9 +66,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[2],
     name: 'Scalper',
-    minOrderUsd: 50,
-    maxOrderUsd: 300,
-    avgOrderUsd: 120,
+    minOrderUsd: 10,       // Was 50
+    maxOrderUsd: 50,       // Was 300
+    avgOrderUsd: 25,       // Was 120
     tradingStyle: 'aggressive',
     preferredSide: 'both',
     activityLevel: 0.9,
@@ -78,9 +79,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[3],
     name: 'Swing Trader',
-    minOrderUsd: 200,
-    maxOrderUsd: 1500,
-    avgOrderUsd: 600,
+    minOrderUsd: 40,       // Was 200
+    maxOrderUsd: 300,      // Was 1500
+    avgOrderUsd: 120,      // Was 600
     tradingStyle: 'neutral',
     preferredSide: 'both',
     activityLevel: 0.3,
@@ -91,9 +92,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[4],
     name: 'FOMO Buyer',
-    minOrderUsd: 80,
-    maxOrderUsd: 600,
-    avgOrderUsd: 250,
+    minOrderUsd: 20,       // Was 80
+    maxOrderUsd: 100,      // Was 600
+    avgOrderUsd: 50,       // Was 250
     tradingStyle: 'aggressive',
     preferredSide: 'buy',
     activityLevel: 0.6,
@@ -104,9 +105,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[5],
     name: 'Value Hunter',
-    minOrderUsd: 150,
-    maxOrderUsd: 1000,
-    avgOrderUsd: 400,
+    minOrderUsd: 30,       // Was 150
+    maxOrderUsd: 200,      // Was 1000
+    avgOrderUsd: 80,       // Was 400
     tradingStyle: 'conservative',
     preferredSide: 'buy',
     activityLevel: 0.4,
@@ -117,9 +118,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[6],
     name: 'Profit Taker',
-    minOrderUsd: 100,
-    maxOrderUsd: 800,
-    avgOrderUsd: 350,
+    minOrderUsd: 20,       // Was 100
+    maxOrderUsd: 150,      // Was 800
+    avgOrderUsd: 60,       // Was 350
     tradingStyle: 'conservative',
     preferredSide: 'sell',
     activityLevel: 0.5,
@@ -130,9 +131,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[7],
     name: 'Accumulator',
-    minOrderUsd: 100,
-    maxOrderUsd: 500,
-    avgOrderUsd: 250,
+    minOrderUsd: 20,       // Was 100
+    maxOrderUsd: 100,      // Was 500
+    avgOrderUsd: 50,       // Was 250
     tradingStyle: 'neutral',
     preferredSide: 'buy',
     activityLevel: 0.5,
@@ -143,9 +144,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[8],
     name: 'Distributor',
-    minOrderUsd: 100,
-    maxOrderUsd: 500,
-    avgOrderUsd: 250,
+    minOrderUsd: 20,       // Was 100
+    maxOrderUsd: 100,      // Was 500
+    avgOrderUsd: 50,       // Was 250
     tradingStyle: 'neutral',
     preferredSide: 'sell',
     activityLevel: 0.5,
@@ -156,9 +157,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[9],
     name: 'Random Retail',
-    minOrderUsd: 30,
-    maxOrderUsd: 400,
-    avgOrderUsd: 150,
+    minOrderUsd: 10,       // Was 30
+    maxOrderUsd: 80,       // Was 400
+    avgOrderUsd: 30,       // Was 150
     tradingStyle: 'neutral',
     preferredSide: 'both',
     activityLevel: 0.6,
@@ -238,6 +239,7 @@ class HumanOrderSizer {
 }
 
 // ============== ADAPTIVE TIGHT SPREAD CONFIGURATION ==============
+// REDUCED ORDER SIZES for realistic market stability
 const SPREAD_CONFIG = {
   // Ultra-tight spread mode for realistic trading
   TIGHT_SPREAD_ENABLED: true,
@@ -249,10 +251,10 @@ const SPREAD_CONFIG = {
   CLEANUP_BATCH_SIZE: 100,
   
   // Deviation guard - ultra-tight to prevent gaps
-  MAX_GAP_PERCENT: 0.001, // 0.1% max gap (was 0.3%)
+  MAX_GAP_PERCENT: 0.001, // 0.1% max gap
   
   // Legacy spread parameters
-  MAX_SPREAD_PERCENT: 0.005, // Reduced from 2%
+  MAX_SPREAD_PERCENT: 0.005,
   MIN_SPREAD_PERCENT: 0.0001,
   EXCHANGE_FEE_PERCENT: 0.0001,
   MIN_PROFIT_MARGIN: 0.00005,
@@ -262,15 +264,15 @@ const SPREAD_CONFIG = {
   KAPPA: 1.5,
   
   // Order book - ULTRA-PRECISE TICK SIZE
-  TICK_SIZE: 0.0001,        // 4 decimal precision (was 0.01)
+  TICK_SIZE: 0.0001,        // 4 decimal precision
   LEVELS_PER_SIDE: 30,      // More levels for dense book
-  LEVEL_INCREMENT_PERCENT: 0.0001, // 0.01% between levels (ultra-tight)
+  LEVEL_INCREMENT_PERCENT: 0.0001, // 0.01% between levels
   
-  // Human-like order sizes (much larger than before)
-  BASE_ORDER_USD: 200,
-  MIN_ORDER_USD: 50,
-  MAX_ORDER_USD: 2000,
-  WHALE_ORDER_USD: 5000,
+  // REDUCED order sizes (was 5-10x larger)
+  BASE_ORDER_USD: 50,       // Was 200
+  MIN_ORDER_USD: 10,        // Was 50
+  MAX_ORDER_USD: 200,       // Was 2000
+  WHALE_ORDER_USD: 500,     // Was 5000
   
   // Volatility lookback
   VOLATILITY_WINDOW_MS: 60_000,
@@ -759,7 +761,77 @@ class AvellanedaStoikovEngine {
   }
 }
 
-// ============== TA PATTERN ENGINE (Simplified) ==============
+// ============== MEAN REVERSION GUARD (NEW) ==============
+// Prevents oversized moves by applying counter-pressure
+class MeanReversionGuard {
+  /**
+   * Calculate pressure to apply when price deviates too far from recent average
+   * This prevents unrealistic pumps/dumps by making bots counter-trade
+   */
+  static calculateMeanReversionPressure(
+    currentPrice: number,
+    recentAvgPrice: number
+  ): { buyPressure: number; sellPressure: number; shouldCounter: boolean } {
+    if (recentAvgPrice <= 0) {
+      return { buyPressure: 1, sellPressure: 1, shouldCounter: false };
+    }
+    
+    const deviation = (currentPrice - recentAvgPrice) / recentAvgPrice;
+    
+    // If price is more than 3% above recent average, increase sell pressure
+    if (deviation > 0.03) {
+      const pressure = Math.min(2.5, 1 + (deviation - 0.03) * 20);
+      return { 
+        buyPressure: 1 / pressure, 
+        sellPressure: pressure, 
+        shouldCounter: true 
+      };
+    }
+    
+    // If price is more than 3% below recent average, increase buy pressure
+    if (deviation < -0.03) {
+      const pressure = Math.min(2.5, 1 + (Math.abs(deviation) - 0.03) * 20);
+      return { 
+        buyPressure: pressure, 
+        sellPressure: 1 / pressure, 
+        shouldCounter: true 
+      };
+    }
+    
+    return { buyPressure: 1, sellPressure: 1, shouldCounter: false };
+  }
+  
+  /**
+   * Clamp the target price to prevent oversized moves
+   * Max move per tick: 0.15%
+   */
+  static clampPriceMove(
+    currentPrice: number,
+    targetPrice: number,
+    maxMovePercent: number = 0.0015 // 0.15% max move per tick
+  ): number {
+    const maxMove = currentPrice * maxMovePercent;
+    const actualMove = targetPrice - currentPrice;
+    
+    if (Math.abs(actualMove) > maxMove) {
+      return currentPrice + (actualMove > 0 ? maxMove : -maxMove);
+    }
+    
+    return targetPrice;
+  }
+  
+  /**
+   * Get the recent average price from history
+   */
+  static getRecentAvgPrice(priceHistory: number[], lookback: number = 20): number {
+    if (!priceHistory || priceHistory.length === 0) return 0;
+    
+    const recent = priceHistory.slice(-lookback);
+    return recent.reduce((sum, p) => sum + p, 0) / recent.length;
+  }
+}
+
+
 type TAPattern = 
   | 'ascending_triangle' | 'descending_triangle' | 'symmetrical_triangle'
   | 'double_bottom' | 'double_top' | 'head_and_shoulders'
@@ -814,24 +886,38 @@ class TAPatternEngine {
     };
   }
 
+  // REDUCED PATTERN MOVES (75% smaller for realistic market behavior)
   static getPatternTargetMove(pattern: TAPattern): number {
     const randomizer = 0.8 + Math.random() * 0.4;
     
     switch (pattern) {
-      case 'ascending_triangle': return (0.03 + Math.random() * 0.05) * randomizer;
-      case 'descending_triangle': return -(0.03 + Math.random() * 0.05) * randomizer;
-      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.03 + Math.random() * 0.04) * randomizer;
-      case 'double_bottom': return (0.05 + Math.random() * 0.08) * randomizer;
-      case 'double_top': return -(0.05 + Math.random() * 0.08) * randomizer;
-      case 'head_and_shoulders': return -(0.06 + Math.random() * 0.10) * randomizer;
-      case 'bull_flag': return (0.02 + Math.random() * 0.04) * randomizer;
-      case 'bear_flag': return -(0.02 + Math.random() * 0.04) * randomizer;
-      case 'channel': return (Math.random() - 0.5) * 0.03 * randomizer;
-      case 'consolidation': return (Math.random() - 0.5) * 0.02 * randomizer;
-      case 'breakout_up': return (0.06 + Math.random() * 0.10) * randomizer;
-      case 'breakout_down': return -(0.06 + Math.random() * 0.10) * randomizer;
-      case 'accumulation': return (0.04 + Math.random() * 0.06) * randomizer;
-      case 'distribution': return -(0.04 + Math.random() * 0.06) * randomizer;
+      // Was 3-8%, now 0.5-2%
+      case 'ascending_triangle': return (0.005 + Math.random() * 0.015) * randomizer;
+      case 'descending_triangle': return -(0.005 + Math.random() * 0.015) * randomizer;
+      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.005 + Math.random() * 0.01) * randomizer;
+      
+      // Was 5-13%, now 1-3%
+      case 'double_bottom': return (0.01 + Math.random() * 0.02) * randomizer;
+      case 'double_top': return -(0.01 + Math.random() * 0.02) * randomizer;
+      case 'head_and_shoulders': return -(0.01 + Math.random() * 0.02) * randomizer;
+      
+      // Was 2-6%, now 0.3-1%
+      case 'bull_flag': return (0.003 + Math.random() * 0.007) * randomizer;
+      case 'bear_flag': return -(0.003 + Math.random() * 0.007) * randomizer;
+      
+      // Was ±3%, now ±0.5%
+      case 'channel': return (Math.random() - 0.5) * 0.005 * randomizer;
+      // Was ±2%, now ±0.3%
+      case 'consolidation': return (Math.random() - 0.5) * 0.003 * randomizer;
+      
+      // Was 6-16%, now 1-3%
+      case 'breakout_up': return (0.01 + Math.random() * 0.02) * randomizer;
+      case 'breakout_down': return -(0.01 + Math.random() * 0.02) * randomizer;
+      
+      // Was 4-10%, now 0.5-1.5%
+      case 'accumulation': return (0.005 + Math.random() * 0.01) * randomizer;
+      case 'distribution': return -(0.005 + Math.random() * 0.01) * randomizer;
+      
       default: return 0;
     }
   }
@@ -1063,11 +1149,12 @@ serve(async (req) => {
       let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise);
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // Update market state
+      // Update market state with TIGHTER volatility controls
       const priceChange = (patternPrice - anchorPrice) / anchorPrice;
       marketState.sentiment = clamp(marketState.sentiment * 0.9 + priceChange * 5, -1, 1);
       marketState.trend = clamp(marketState.trend * 0.95 + priceChange * 2, -1, 1);
-      marketState.volatility = clamp(0.01 + Math.abs(priceChange) * 2, 0.005, 0.1);
+      // REDUCED volatility cap: max 1.5% instead of 10%
+      marketState.volatility = clamp(0.005 + Math.abs(priceChange) * 0.5, 0.002, 0.015);
 
       // Delete old bot orders
       await supabase
