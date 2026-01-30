@@ -321,6 +321,8 @@ const Trade = () => {
               setMobileTab("earn");
             }}
             onWalletClick={() => setProfileOpen(true)}
+            userId={userId}
+            balance={balance}
           />
         </div>
         {/* Exchange Tab */}

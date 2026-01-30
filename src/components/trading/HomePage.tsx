@@ -11,6 +11,8 @@ import {
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { BankLoanSection } from "./BankLoanSection";
+import { SavingsSection } from "./SavingsSection";
 
 interface HomePageProps {
   onSelectToken: (token: any) => void;
@@ -19,9 +21,11 @@ interface HomePageProps {
   onRewardsClick?: () => void;
   onEarnSectionNavigate?: (section: string) => void;
   onWalletClick?: () => void;
+  userId?: string;
+  balance?: number;
 }
 
-export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick }: HomePageProps) => {
+export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick, userId, balance = 0 }: HomePageProps) => {
   const [tokens, setTokens] = useState<any[]>([]);
   const [priceChanges, setPriceChanges] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -32,6 +36,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [totalProfit, setTotalProfit] = useState(0);
   const [activeBanner, setActiveBanner] = useState(0);
   const [showMoreSheet, setShowMoreSheet] = useState(false);
+  const [showBankSheet, setShowBankSheet] = useState(false);
+  const [showSavingsSheet, setShowSavingsSheet] = useState(false);
 
   // More features list - Coming Soon items
   const moreFeatures = [
@@ -297,10 +303,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <button
                 key={feature.id}
                 onClick={() => {
-                  if (feature.id === "savings" && onEarnSectionNavigate) {
-                    onEarnSectionNavigate("savings");
-                  } else if (feature.id === "bank" && onEarnSectionNavigate) {
-                    onEarnSectionNavigate("bank");
+                  if (feature.id === "savings") {
+                    setShowSavingsSheet(true);
+                  } else if (feature.id === "bank") {
+                    setShowBankSheet(true);
                   } else if (feature.id === "rain" && onEarnSectionNavigate) {
                     onEarnSectionNavigate("rain");
                   } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
@@ -546,6 +552,44 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <span className="text-xs text-primary font-medium">More features coming soon!</span>
             </div>
           </div>
+        </ScrollArea>
+      </SheetContent>
+    </Sheet>
+
+    {/* Bank Sheet */}
+    <Sheet open={showBankSheet} onOpenChange={setShowBankSheet}>
+      <SheetContent side="bottom" className="h-[85vh] rounded-t-3xl p-0">
+        <SheetHeader className="px-4 pt-4 pb-2">
+          <SheetTitle className="flex items-center gap-2">
+            <Building2 className="w-5 h-5 text-cyan-400" />
+            Bank Loan
+          </SheetTitle>
+        </SheetHeader>
+        <ScrollArea className="h-[calc(85vh-60px)] px-4">
+          <BankLoanSection 
+            userId={userId || null} 
+            balance={balance}
+            onBalanceUpdate={() => {}}
+          />
+        </ScrollArea>
+      </SheetContent>
+    </Sheet>
+
+    {/* Savings Sheet */}
+    <Sheet open={showSavingsSheet} onOpenChange={setShowSavingsSheet}>
+      <SheetContent side="bottom" className="h-[85vh] rounded-t-3xl p-0">
+        <SheetHeader className="px-4 pt-4 pb-2">
+          <SheetTitle className="flex items-center gap-2">
+            <PiggyBank className="w-5 h-5 text-emerald-400" />
+            Savings
+          </SheetTitle>
+        </SheetHeader>
+        <ScrollArea className="h-[calc(85vh-60px)] px-4">
+          <SavingsSection 
+            userId={userId || null} 
+            balance={balance}
+            onBalanceUpdate={() => {}}
+          />
         </ScrollArea>
       </SheetContent>
     </Sheet>
