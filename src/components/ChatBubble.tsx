@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, memo } from "react";
 import { MessageCircle, X, Send, Gift, Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Slider } from "@/components/ui/slider";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -654,6 +654,7 @@ export const ChatBubble = memo(() => {
     return (
       <Dialog open={true} onOpenChange={() => setIsFullscreen(false)}>
         <DialogContent className="max-w-lg h-[70vh] p-0">
+          <DialogTitle className="sr-only">Chat Window</DialogTitle>
           {chatContent}
         </DialogContent>
       </Dialog>

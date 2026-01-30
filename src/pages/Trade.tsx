@@ -231,6 +231,18 @@ const Trade = () => {
     return (
       <>
         {showOnboarding && <OnboardingTutorial onComplete={() => setShowOnboarding(false)} />}
+        
+        {/* Desktop Banking Overlay */}
+        {showBanking && (
+          <div className="fixed inset-0 z-50 bg-background">
+            <BankingDashboard 
+              onBack={() => setShowBanking(false)} 
+              userId={userId} 
+              section={bankingSection} 
+            />
+          </div>
+        )}
+        
         <CreateTokenModal userId={userId} open={createTokenOpen} setOpen={setCreateTokenOpen} />
         <SendMoneyModal userId={userId} open={sendMoneyOpen} setOpen={setSendMoneyOpen} />
         <UserOrdersModal open={userOrdersOpen} setOpen={setUserOrdersOpen} userId={userId} tokenId={selectedToken?.id || ""} />
@@ -250,6 +262,10 @@ const Trade = () => {
           onCreateTokenOpen={() => setCreateTokenOpen(true)}
           onUserOrdersOpen={() => setUserOrdersOpen(true)}
           onNavigateAuth={() => navigate("/auth")}
+          onBankingClick={(section) => {
+            setBankingSection(section);
+            setShowBanking(true);
+          }}
         />
       </>
     );

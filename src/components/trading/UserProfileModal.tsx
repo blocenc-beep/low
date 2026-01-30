@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { Wallet, TrendingUp, TrendingDown, BarChart3, Clock, X, Send, QrCode, PieChart, Loader2 } from "lucide-react";
@@ -241,6 +241,7 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="w-[95vw] max-w-4xl h-[90vh] max-h-[90vh] bg-card/95 backdrop-blur-xl border-border p-0 overflow-hidden flex flex-col">
+        <DialogTitle className="sr-only">My Portfolio</DialogTitle>
         {/* Close button */}
         <button 
           onClick={() => setOpen(false)}
