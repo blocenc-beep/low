@@ -134,24 +134,24 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
     };
   }, [userId, loadData]);
 
-  // Calculate pool metrics
-  const totalPoolDeposits = pool?.total_deposits || 0;
+  // Calculate pool metrics - Central Bank Balance
+  const totalPoolDeposits = pool?.total_deposits || 0;  // bankBalance from Savings
   const totalPoolLoans = pool?.total_loans || 0;
-  const availableLiquidity = totalPoolDeposits * 0.8 - totalPoolLoans; // 80% of deposits available
-  const loanCapacity = totalPoolDeposits * 0.8;
-  const utilizationRate = loanCapacity > 0 ? (totalPoolLoans / loanCapacity) * 100 : 0;
-  const isPoolEmpty = availableLiquidity <= 0;
+  const bankBalance = totalPoolDeposits - totalPoolLoans;  // Available for loans
+  const loanCapacity = totalPoolDeposits;  // 100% of deposits can be loaned out
+  const utilizationRate = totalPoolDeposits > 0 ? (totalPoolLoans / totalPoolDeposits) * 100 : 0;
+  const isPoolEmpty = bankBalance <= 0;
 
-  // User eligibility
-  const maxBorrowAmount = userTotalDeposits * 0.5;
+  // User eligibility - must have savings to borrow
+  const maxBorrowAmount = Math.min(userTotalDeposits * 0.5, bankBalance);  // Can't borrow more than pool has
   const currentLoansTotal = loans.reduce((sum, l) => sum + l.amount, 0);
-  const remainingBorrowLimit = Math.max(0, Math.min(maxBorrowAmount - currentLoansTotal, availableLiquidity));
+  const remainingBorrowLimit = Math.max(0, maxBorrowAmount - currentLoansTotal);
   const isEligible = userTotalDeposits > 0;
 
-  // Interest rates
-  const savingsRate = pool?.saving_interest_rate || 0.05;
-  const loanRate = pool?.loan_interest_rate || 0.12;
-  const platformSpread = loanRate - savingsRate;
+  // Interest rates from pool (5% savings, 10% loan)
+  const savingsRate = pool?.saving_interest_rate || 0.05;  // 5% User Interest
+  const loanRate = pool?.loan_interest_rate || 0.10;  // 10% Loan Interest
+  const platformSpread = loanRate - savingsRate;  // 5% Profit
 
   // Calculate loan details
   const calculateLoanDetails = (amount: number, days: number) => {
@@ -423,7 +423,7 @@ export const BankPage = ({ userId, balance, onBack, onBalanceUpdate }: BankPageP
                 <span className="text-xs text-muted-foreground">Available Loans</span>
               </div>
               <div className={`text-xl font-bold ${isPoolEmpty ? "text-red-400" : "text-blue-400"}`}>
-                ${formatNumber(Math.max(0, availableLiquidity))}
+                ${formatNumber(Math.max(0, bankBalance))}
               </div>
             </CardContent>
           </Card>

@@ -189,7 +189,7 @@ export const BankLoanSection = ({ userId, balance, onBalanceUpdate }: BankLoanSe
         .insert({
           user_id: userId,
           amount: loanAmount,
-          interest_rate: pool?.loan_interest_rate || 0.12,
+          interest_rate: pool?.loan_interest_rate || 0.10,
           daily_interest: dailyInterest,
           duration_days: selectedDuration,
           repayment_date: repaymentDate.toISOString(),
@@ -303,12 +303,12 @@ export const BankLoanSection = ({ userId, balance, onBalanceUpdate }: BankLoanSe
         </div>
         <div className="bg-blue-500/10 rounded-lg p-3 border border-blue-500/20">
           <div className="text-xs text-muted-foreground">Loan APR</div>
-          <div className="text-lg font-bold text-blue-400">{((pool?.loan_interest_rate || 0.12) * 100).toFixed(0)}%</div>
+          <div className="text-lg font-bold text-blue-400">{((pool?.loan_interest_rate || 0.10) * 100).toFixed(0)}%</div>
         </div>
         <div className="bg-purple-500/10 rounded-lg p-3 border border-purple-500/20">
           <div className="text-xs text-muted-foreground">Platform Margin</div>
           <div className="text-lg font-bold text-purple-400">
-            {(((pool?.loan_interest_rate || 0.12) - (pool?.saving_interest_rate || 0.05)) * 100).toFixed(0)}%
+            {(((pool?.loan_interest_rate || 0.10) - (pool?.saving_interest_rate || 0.05)) * 100).toFixed(0)}%
           </div>
         </div>
       </div>
@@ -370,7 +370,7 @@ export const BankLoanSection = ({ userId, balance, onBalanceUpdate }: BankLoanSe
           <div className="bg-background/50 rounded-lg p-3 space-y-2">
             <div className="flex justify-between text-xs">
               <span className="text-muted-foreground">Interest Rate (APR)</span>
-              <span className="text-blue-400 font-medium">{((pool?.loan_interest_rate || 0.12) * 100).toFixed(0)}%</span>
+              <span className="text-blue-400 font-medium">{((pool?.loan_interest_rate || 0.10) * 100).toFixed(0)}%</span>
             </div>
             <div className="flex justify-between text-sm border-t border-border/30 pt-2">
               <span className="text-muted-foreground flex items-center gap-1">
