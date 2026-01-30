@@ -399,12 +399,29 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
       })
       .subscribe();
     
+    // Real-time for owner's token holdings
+    const holdingsChannel = supabase
+      .channel(`admin-holdings-${token.id}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'holdings',
+        filter: `token_id=eq.${token.id}`,
+      }, async (payload) => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user && payload.new && (payload.new as any).user_id === user.id) {
+          setOwnerTokenBalance(parseFloat(String((payload.new as any).amount || 0)));
+        }
+      })
+      .subscribe();
+    
     return () => {
       ordersChannel.unsubscribe();
       tokenChannel.unsubscribe();
       poolChannel.unsubscribe();
       tradesChannel.unsubscribe();
       profileChannel.unsubscribe();
+      holdingsChannel.unsubscribe();
     };
   }, [open, token?.id, loadData]);
 
