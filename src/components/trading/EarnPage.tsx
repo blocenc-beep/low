@@ -69,6 +69,30 @@ interface CoinFlipGame {
   loser_ids: string[];
 }
 
+// Card War Game Types
+interface CardWarGame {
+  id: string;
+  status: string;
+  entry_fee: number;
+  total_pot: number;
+  max_players: number;
+  min_players: number;
+  winner_id: string | null;
+  winner_card: string | null;
+  game_deadline: string | null;
+  completed_at: string | null;
+}
+
+interface CardWarEntry {
+  id: string;
+  game_id: string;
+  user_id: string;
+  card_value: number | null;
+  card_display: string | null;
+  status: string;
+  payout: number;
+}
+
 // Game Phase Timer Component - Shows real-time countdown after joining
 const GamePhaseTimer = memo(({
   deadline,
@@ -244,7 +268,23 @@ const EarnPageComponent = () => {
   const [userBalance, setUserBalance] = useState(0);
   const [showTicketsModal, setShowTicketsModal] = useState(false);
   const ENTRY_FEE = 5;
+  const CARD_WAR_ENTRY_FEE = 5;
   const hasEnoughBalance = userBalance >= ENTRY_FEE;
+
+  // Card War Multiplayer state
+  const [cardWarGame, setCardWarGame] = useState<CardWarGame | null>(null);
+  const [cardWarEntry, setCardWarEntry] = useState<CardWarEntry | null>(null);
+  const [cardWarPlayerCount, setCardWarPlayerCount] = useState(0);
+  const [cardWarJoined, setCardWarJoined] = useState(false);
+  const [cardWarJoining, setCardWarJoining] = useState(false);
+  const [cardWarJoinedAt, setCardWarJoinedAt] = useState<number | null>(null);
+  const [showCardWarResult, setShowCardWarResult] = useState(false);
+  const [cardWarWon, setCardWarWon] = useState(false);
+  const [cardWarWinAmount, setCardWarWinAmount] = useState(0);
+  const [cardWarResultCard, setCardWarResultCard] = useState<string | null>(null);
+  const [cardWarWinnerCard, setCardWarWinnerCard] = useState<string | null>(null);
+  const cardWarCancelledRef = useRef(false);
+  const [showCardWarCancelled, setShowCardWarCancelled] = useState(false);
 
   // Load lottery data with aggregated ticket counts
   const loadLotteryData = useCallback(async () => {
@@ -853,7 +893,173 @@ const EarnPageComponent = () => {
     }
   }, [userId, loadUserCoinFlipStats, showCoinFlipResult]);
 
-  // Update countdown timers
+  // ==================== CARD WAR FUNCTIONS ====================
+  
+  const loadCardWarStatus = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const { data, error } = await supabase.functions.invoke('card-war-game', {
+        body: { action: 'get_status' }
+      });
+      
+      if (error) {
+        console.error('Card War status error:', error);
+        return;
+      }
+      
+      setCardWarGame(data?.game || null);
+      setCardWarEntry(data?.userEntry || null);
+      setCardWarPlayerCount(data?.playerCount || 0);
+      setCardWarJoined(!!data?.isJoined);
+      
+      // Check if game completed and user was in it
+      if (data?.userEntry?.status === 'won') {
+        setCardWarWon(true);
+        setCardWarWinAmount(data.userEntry.payout || 0);
+        setCardWarResultCard(data.userEntry.card_display);
+        setCardWarWinnerCard(data.game?.winner_card);
+        setShowCardWarResult(true);
+      } else if (data?.userEntry?.status === 'lost') {
+        setCardWarWon(false);
+        setCardWarWinAmount(0);
+        setCardWarResultCard(data.userEntry.card_display);
+        setCardWarWinnerCard(data.game?.winner_card);
+        setShowCardWarResult(true);
+      }
+    } catch (err) {
+      console.error('Load Card War status error:', err);
+    }
+  }, [userId]);
+
+  const handleJoinCardWar = async () => {
+    if (!userId) {
+      toast.error('Please log in to play');
+      return;
+    }
+    
+    if (userBalance < CARD_WAR_ENTRY_FEE) {
+      toast.error(`Insufficient balance. You need $${CARD_WAR_ENTRY_FEE} to play.`);
+      return;
+    }
+    
+    setCardWarJoining(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('card-war-game', {
+        body: { action: 'join' }
+      });
+      
+      if (error || data?.error) {
+        toast.error(data?.error || 'Failed to join game');
+        return;
+      }
+      
+      toast.success('Joined Card War! Waiting for players...');
+      setCardWarJoined(true);
+      setCardWarJoinedAt(Date.now());
+      loadCardWarStatus();
+      if (userId) loadUserBalance(userId);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to join game');
+    } finally {
+      setCardWarJoining(false);
+    }
+  };
+
+  const handleLeaveCardWar = async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke('card-war-game', {
+        body: { action: 'leave' }
+      });
+      
+      if (error) {
+        toast.error('Failed to leave game');
+        return;
+      }
+      
+      toast.success('Left game, balance refunded!');
+      setCardWarJoined(false);
+      setCardWarJoinedAt(null);
+      loadCardWarStatus();
+      if (userId) loadUserBalance(userId);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to leave game');
+    }
+  };
+
+  const handleCardWarTimerExpire = useCallback(async () => {
+    if (cardWarCancelledRef.current) return;
+    
+    if (cardWarJoined && userId) {
+      cardWarCancelledRef.current = true;
+      
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      try {
+        const { data } = await supabase.functions.invoke('card-war-game', {
+          body: { action: 'get_status' }
+        });
+        
+        if (!data?.game || data?.userEntry?.status !== 'joined') {
+          setCardWarGame(null);
+          setCardWarJoined(false);
+          setCardWarJoinedAt(null);
+          setCardWarPlayerCount(0);
+          if (userId) loadUserBalance(userId);
+          
+          if (data?.userEntry?.status === 'won' || data?.userEntry?.status === 'lost') {
+            // Game finished, result will be shown
+          } else {
+            toast.success('🔄 Game cancelled - $5 refunded!');
+          }
+          cardWarCancelledRef.current = false;
+          return;
+        }
+        
+        setCardWarGame(data.game);
+        setCardWarPlayerCount(data.playerCount || 0);
+        
+        if (data.game?.status === 'waiting' && data.playerCount < 2) {
+          setShowCardWarCancelled(true);
+        }
+        
+        cardWarCancelledRef.current = false;
+      } catch (err) {
+        console.error('Error checking Card War status:', err);
+        cardWarCancelledRef.current = false;
+      }
+    }
+  }, [cardWarJoined, userId, loadUserBalance]);
+
+  // Subscribe to Card War realtime updates
+  useEffect(() => {
+    if (!userId) return;
+    loadCardWarStatus();
+    
+    const debouncedLoad = debounce(loadCardWarStatus, 300);
+    
+    const cardWarChannel = supabase.channel('card-war-unified')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'card_war_games' }, debouncedLoad)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'card_war_entries' }, debouncedLoad)
+      .subscribe();
+    
+    return () => {
+      supabase.removeChannel(cardWarChannel);
+    };
+  }, [userId, loadCardWarStatus]);
+
+  // Fallback polling for Card War
+  useEffect(() => {
+    if (!userId || !cardWarJoined) return;
+    
+    const interval = setInterval(() => {
+      loadCardWarStatus();
+    }, 5000);
+    
+    return () => clearInterval(interval);
+  }, [userId, cardWarJoined, loadCardWarStatus]);
+
+  // ==================== END CARD WAR FUNCTIONS ====================
+
   useEffect(() => {
     if (!currentRound?.end_time) return;
     const updateCountdown = async () => {
@@ -1992,39 +2198,222 @@ const EarnPageComponent = () => {
         `}</style>
       </div>
 
-      {/* Coming Soon Section */}
-      <div className="bg-secondary/30 rounded-xl p-4 border border-border">
-        <h3 className="font-semibold mb-3 flex items-center gap-2">
-          <Gift className="w-5 h-5 text-primary" />
-          More Ways to Earn
-        </h3>
-        <div className="space-y-3">
-          <div className="flex items-center justify-between p-3 bg-black/20 rounded-lg opacity-60">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-blue-500/20">
-                <Check className="w-5 h-5 text-blue-400" />
-              </div>
-              <div>
-                <div className="font-medium">Referral Bonus</div>
-                <div className="text-xs text-muted-foreground">Invite friends</div>
-              </div>
+      {/* ==================== CARD WAR SECTION ==================== */}
+      <div className="relative overflow-hidden rounded-2xl p-5 mb-4" style={{
+        background: "linear-gradient(180deg, #1e1b4b 0%, #312e81 50%, #1e1b4b 100%)",
+        border: "1px solid rgba(129,140,248,0.4)",
+        boxShadow: "0 10px 40px rgba(0,0,0,0.3), 0 0 60px rgba(129,140,248,0.15)",
+      }}>
+        {/* Decorative card icons */}
+        <div className="absolute top-2 right-2 text-4xl opacity-20">🃏</div>
+        <div className="absolute bottom-2 left-2 text-3xl opacity-15 rotate-12">♠️</div>
+        <div className="absolute top-1/2 right-8 text-2xl opacity-10">♥️</div>
+        
+        {/* Header */}
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl"
+              style={{ 
+                background: "linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)",
+                boxShadow: "0 4px 15px rgba(99,102,241,0.4)"
+              }}>
+              🎴
             </div>
-            <span className="text-xs px-2 py-1 rounded text-blue-400 bg-secondary">Coming Soon</span>
+            <div>
+              <h3 className="font-bold text-lg text-white">Card War</h3>
+              <p className="text-xs text-indigo-300/80">Highest card wins the pot!</p>
+            </div>
           </div>
-          <div className="flex items-center justify-between p-3 bg-black/20 rounded-lg opacity-60">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-background text-primary">
-                <Clock className="w-5 h-5 text-purple-400" />
-              </div>
-              <div>
-                <div className="font-medium">Staking Rewards</div>
-                <div className="text-xs text-muted-foreground">Stake tokens</div>
-              </div>
+          
+          {/* Player count badge */}
+          {cardWarGame?.status === 'waiting' && (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full"
+              style={{ background: "rgba(99,102,241,0.2)", border: "1px solid rgba(99,102,241,0.4)" }}>
+              <Users className="w-4 h-4 text-indigo-400" />
+              <span className="text-sm font-bold text-indigo-300">{cardWarPlayerCount}/4</span>
             </div>
-            <span className="text-xs px-2 py-1 rounded text-primary bg-slate-900">Coming Soon</span>
+          )}
+        </div>
+        
+        {/* Game Info */}
+        <div className="grid grid-cols-2 gap-3 mb-4">
+          <div className="bg-black/30 rounded-xl p-3 text-center border border-indigo-500/20">
+            <div className="text-xs text-indigo-300/70 mb-1">Entry Fee</div>
+            <div className="text-xl font-bold text-indigo-400">${CARD_WAR_ENTRY_FEE}</div>
+          </div>
+          <div className="bg-black/30 rounded-xl p-3 text-center border border-green-500/20">
+            <div className="text-xs text-green-300/70 mb-1">Current Pot</div>
+            <div className="text-xl font-bold text-green-400">${cardWarGame?.total_pot || 0}</div>
           </div>
         </div>
+        
+        {/* How it works */}
+        <div className="bg-black/20 rounded-lg p-3 mb-4 border border-indigo-500/10">
+          <div className="text-xs text-indigo-300/80 space-y-1">
+            <p>🎴 2-4 players join the game</p>
+            <p>🃏 Each player draws a random card</p>
+            <p>👑 Highest card wins the pot (minus 5% fee)</p>
+          </div>
+        </div>
+        
+        {/* Timer when joined */}
+        {cardWarJoined && cardWarGame?.status === 'waiting' && (
+          <div className="flex items-center justify-center gap-2 mb-4 py-2 px-4 rounded-lg bg-indigo-500/20 border border-indigo-400/30">
+            <Timer className="w-4 h-4 text-indigo-400" />
+            <span className="text-sm text-indigo-300">Waiting for players...</span>
+            <GamePhaseTimer
+              deadline={cardWarGame?.game_deadline || null}
+              isGamePhase={false}
+              isJoined={cardWarJoined}
+              joinedAt={cardWarJoinedAt}
+              onExpire={handleCardWarTimerExpire}
+            />
+          </div>
+        )}
+        
+        {/* Action Button */}
+        {!cardWarJoined ? (
+          <Button
+            onClick={handleJoinCardWar}
+            disabled={cardWarJoining || userBalance < CARD_WAR_ENTRY_FEE}
+            className="w-full font-semibold h-12 text-base rounded-lg transition-all duration-200 hover:brightness-110"
+            style={{
+              background: userBalance >= CARD_WAR_ENTRY_FEE 
+                ? "linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)" 
+                : "#71717a",
+              color: "white",
+              boxShadow: userBalance >= CARD_WAR_ENTRY_FEE 
+                ? "0 0 20px rgba(99,102,241,0.4)" 
+                : "none",
+            }}
+          >
+            {cardWarJoining ? (
+              <span className="flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Joining...
+              </span>
+            ) : (
+              <span className="flex items-center gap-2">
+                🎴
+                <span>JOIN CARD WAR (${CARD_WAR_ENTRY_FEE})</span>
+              </span>
+            )}
+          </Button>
+        ) : (
+          <Button
+            onClick={handleLeaveCardWar}
+            variant="outline"
+            className="w-full font-semibold h-12 text-base rounded-lg border-red-500/50 text-red-400 hover:bg-red-500/10"
+          >
+            Leave & Refund ${CARD_WAR_ENTRY_FEE}
+          </Button>
+        )}
       </div>
+
+      {/* Card War Result Dialog */}
+      <Dialog open={showCardWarResult} onOpenChange={setShowCardWarResult}>
+        <DialogContent className={`max-w-sm text-center ${cardWarWon ? 'border-green-500/50' : 'border-red-500/50'}`}>
+          <div className="py-6">
+            <div className="flex justify-center mb-4">
+              {cardWarWon ? (
+                <div className="w-24 h-24 rounded-full bg-green-500/20 flex items-center justify-center">
+                  <PartyPopper className="w-12 h-12 text-green-400" />
+                </div>
+              ) : (
+                <div className="w-24 h-24 rounded-full bg-red-500/20 flex items-center justify-center">
+                  <AlertCircle className="w-12 h-12 text-red-400" />
+                </div>
+              )}
+            </div>
+            <h2 className={`text-2xl font-bold mb-2 ${cardWarWon ? 'text-green-400' : 'text-red-400'}`}>
+              {cardWarWon ? '🎉 You Won!' : '❌ You Lost'}
+            </h2>
+            
+            {/* Cards Display */}
+            <div className="flex justify-center gap-4 my-4">
+              <div className="text-center">
+                <div className="text-5xl mb-2">{cardWarResultCard || '🃏'}</div>
+                <div className="text-xs text-muted-foreground">Your Card</div>
+              </div>
+              {!cardWarWon && (
+                <div className="text-center">
+                  <div className="text-5xl mb-2">{cardWarWinnerCard || '🃏'}</div>
+                  <div className="text-xs text-muted-foreground">Winning Card</div>
+                </div>
+              )}
+            </div>
+            
+            {cardWarWon ? (
+              <div className="bg-green-500/20 rounded-xl p-4 mb-4">
+                <div className="text-sm text-muted-foreground mb-1">Your Winnings</div>
+                <div className="text-3xl font-bold text-green-400">
+                  +${cardWarWinAmount.toFixed(2)}
+                </div>
+              </div>
+            ) : (
+              <div className="bg-red-500/20 rounded-xl p-4 mb-4">
+                <div className="text-sm text-muted-foreground mb-1">You Lost</div>
+                <div className="text-3xl font-bold text-red-400">
+                  -${CARD_WAR_ENTRY_FEE}
+                </div>
+              </div>
+            )}
+            
+            <Button onClick={() => {
+              setShowCardWarResult(false);
+              setCardWarJoined(false);
+              setCardWarJoinedAt(null);
+              setCardWarEntry(null);
+              loadCardWarStatus();
+            }} className="w-full bg-indigo-500 hover:bg-indigo-600">
+              Play Again
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Card War Time's Up Dialog */}
+      <Dialog open={showCardWarCancelled} onOpenChange={setShowCardWarCancelled}>
+        <DialogContent className="max-w-sm text-center border-indigo-500/50">
+          <div className="py-6">
+            <div className="flex justify-center mb-4">
+              <div className="w-20 h-20 rounded-full bg-indigo-500/20 flex items-center justify-center text-4xl">
+                🎴
+              </div>
+            </div>
+            <h2 className="text-2xl font-bold mb-2 text-indigo-400">
+              Time's Up!
+            </h2>
+            <p className="text-muted-foreground mb-4">
+              Not enough players. Keep searching or get a refund?
+            </p>
+            <div className="flex gap-3">
+              <Button 
+                onClick={async () => {
+                  cardWarCancelledRef.current = false;
+                  setShowCardWarCancelled(false);
+                  setCardWarJoinedAt(Date.now());
+                  await loadCardWarStatus();
+                }} 
+                className="flex-1 bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-semibold hover:brightness-110"
+              >
+                Keep Searching
+              </Button>
+              <Button 
+                onClick={async () => {
+                  cardWarCancelledRef.current = false;
+                  setShowCardWarCancelled(false);
+                  await handleLeaveCardWar();
+                }} 
+                variant="outline"
+                className="flex-1 border-muted-foreground/30"
+              >
+                Refund ${CARD_WAR_ENTRY_FEE}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>;
 };
 export const EarnPage = memo(EarnPageComponent);
