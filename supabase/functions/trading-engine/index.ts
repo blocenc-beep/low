@@ -355,8 +355,10 @@ serve(async (req) => {
         // Calculate new low (min of current low and last trade price, but only if low > 0)
         const newLow = currentLow > 0 ? Math.min(currentLow, lastTradePrice) : lastTradePrice;
         
-        // Calculate 24h price change percentage based on low
-        const priceChange24h = newLow > 0 ? ((lastTradePrice - newLow) / newLow) * 100 : 0;
+        // FIX: Calculate 24h price change percentage based on open_24h (midnight price)
+        // Not from low - this gives accurate "change since start of day" calculation
+        const openPrice24h = parseFloat(String(token.open_24h || token.current_price || lastTradePrice));
+        const priceChange24h = openPrice24h > 0 ? ((lastTradePrice - openPrice24h) / openPrice24h) * 100 : 0;
         
         await supabase
           .from('tokens')

@@ -605,6 +605,7 @@ export type Database = {
           market_cap: number | null
           market_price: number | null
           name: string
+          open_24h: number | null
           owner_reserve: number | null
           price_change_24h: number | null
           status: string | null
@@ -628,6 +629,7 @@ export type Database = {
           market_cap?: number | null
           market_price?: number | null
           name: string
+          open_24h?: number | null
           owner_reserve?: number | null
           price_change_24h?: number | null
           status?: string | null
@@ -651,6 +653,7 @@ export type Database = {
           market_cap?: number | null
           market_price?: number | null
           name?: string
+          open_24h?: number | null
           owner_reserve?: number | null
           price_change_24h?: number | null
           status?: string | null

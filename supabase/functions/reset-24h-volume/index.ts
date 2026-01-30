@@ -26,31 +26,20 @@ serve(async (req) => {
       });
     }
 
-    // For each token, calculate 24h price change and reset volume
+    // For each token, reset 24h stats at midnight
+    // open_24h = current_price (baseline for new day's percentage calculation)
+    // price_change_24h = 0 (will be updated by trading-engine as trades happen)
     const updates = [];
     for (const token of tokens) {
       const currentPrice = parseFloat(String(token.current_price || 0));
-      
-      // Get price from 24 hours ago (first candle older than 24h)
-      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { data: oldCandle } = await supabaseClient
-        .from('candles')
-        .select('close_price')
-        .eq('token_id', token.id)
-        .lte('timestamp', twentyFourHoursAgo)
-        .order('timestamp', { ascending: false })
-        .limit(1)
-        .single();
-
-      const oldPrice = oldCandle ? parseFloat(String(oldCandle.close_price)) : currentPrice;
-      const priceChange24h = oldPrice > 0 ? ((currentPrice - oldPrice) / oldPrice) * 100 : 0;
 
       updates.push({
         id: token.id,
-        price_change_24h: priceChange24h,
-        volume_24h: 0, // Reset volume to zero
-        high_24h: currentPrice, // Reset high to current price
-        low_24h: currentPrice,  // Reset low to current price
+        open_24h: currentPrice,      // NEW: Set opening price for the new day
+        price_change_24h: 0,         // Reset to 0, trading-engine will update
+        volume_24h: 0,               // Reset volume to zero
+        high_24h: currentPrice,      // Reset high to current price
+        low_24h: currentPrice,       // Reset low to current price
       });
     }
 
@@ -59,6 +48,7 @@ serve(async (req) => {
       await supabaseClient
         .from('tokens')
         .update({
+          open_24h: update.open_24h,
           price_change_24h: update.price_change_24h,
           volume_24h: update.volume_24h,
           high_24h: update.high_24h,
