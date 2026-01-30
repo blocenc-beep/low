@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowLeft, Wallet, Shield, Building2, Sparkles } from "lucide-react";
+import { ArrowLeft, Wallet, Shield, Building2, PiggyBank, Landmark, HelpCircle } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
@@ -174,7 +174,7 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         .update({ total_deposits: (poolStats?.total_deposits || 0) + amount })
         .eq("id", poolStats?.id);
 
-      toast({ title: "✅ Deposit successful!", description: `$${formatNumber(amount)} deposited for ${selectedDuration} days at ${totalAPY}% APY` });
+      toast({ title: "✅ জমা সফল!", description: `$${formatNumber(amount)} জমা হয়েছে ${selectedDuration} দিনের জন্য` });
       setSavingsAmount("");
       loadData();
     } catch (error) {
@@ -212,8 +212,8 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         .eq("id", poolStats?.id);
 
       toast({ 
-        title: "Withdrawal complete", 
-        description: `$${formatNumber(returnAmount)} returned (${formatNumber(penalty)} penalty deducted)` 
+        title: "তোলা সম্পন্ন", 
+        description: `$${formatNumber(returnAmount)} ফেরত এসেছে (${formatNumber(penalty)} জরিমানা কাটা হয়েছে)` 
       });
       loadData();
     } catch (error) {
@@ -283,8 +283,8 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         .eq("id", poolStats?.id);
 
       toast({ 
-        title: "✅ Loan approved!", 
-        description: `$${formatNumber(amount)} added to your wallet. Collateral: $${formatNumber(collateralAmount)} locked.` 
+        title: "✅ ধার অনুমোদিত!", 
+        description: `$${formatNumber(amount)} আপনার ওয়ালেটে যোগ হয়েছে। জামানত: $${formatNumber(collateralAmount)} লক করা হয়েছে।` 
       });
       setLoanAmount("");
       setCollateralAmount(0);
@@ -301,7 +301,7 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
 
     const remaining = loan.total_repayment - (loan.amount_repaid || 0);
     if (remaining > userBalance) {
-      toast({ title: "Insufficient balance", variant: "destructive" });
+      toast({ title: "ব্যালেন্স অপর্যাপ্ত", variant: "destructive" });
       return;
     }
 
@@ -336,8 +336,8 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         .eq("id", poolStats?.id);
 
       toast({ 
-        title: "✅ Loan repaid!", 
-        description: `Collateral of $${formatNumber(loan.collateral_amount || 0)} has been returned.` 
+        title: "✅ ঋণ পরিশোধ সম্পন্ন!", 
+        description: `আপনার $${formatNumber(loan.collateral_amount || 0)} জামানত ফেরত দেওয়া হয়েছে।` 
       });
       loadData();
     } catch (error) {
@@ -365,10 +365,7 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         .update({ balance: userBalance - amount })
         .eq("id", userId);
 
-      // Note: partial repayment tracked via balance reduction
-      // Full loan repayment logic handles the rest
-
-      toast({ title: "Payment received", description: `$${formatNumber(amount)} applied to your loan.` });
+      toast({ title: "পেমেন্ট সম্পন্ন", description: `$${formatNumber(amount)} আপনার ঋণে প্রয়োগ করা হয়েছে।` });
       loadData();
     } catch (error) {
       toast({ title: "Error", description: "Failed to process payment", variant: "destructive" });
@@ -378,17 +375,17 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
+      {/* Header - Simplified */}
       <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-xl border-b border-border px-4 py-3">
         <div className="flex items-center gap-3">
           <button onClick={onBack} className="p-2 -ml-2 hover:bg-muted/50 rounded-xl transition-colors">
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-gradient-to-br from-blue-500/20 to-emerald-500/20">
-              <Sparkles className="w-4 h-4 text-blue-400" />
+            <div className="p-1.5 rounded-lg bg-gradient-to-br from-emerald-500/20 to-indigo-500/20">
+              <Landmark className="w-4 h-4 text-emerald-400" />
             </div>
-            <h1 className="text-lg font-bold">Nexus Bank</h1>
+            <h1 className="text-lg font-bold">নেক্সাস ব্যাংক</h1>
           </div>
           <div className="ml-auto flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted/50">
             <Wallet className="w-4 h-4 text-muted-foreground" />
@@ -397,33 +394,22 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         </div>
       </div>
 
-      {/* Dynamic APY Banner */}
-      <div className="mx-4 mt-4 p-3 rounded-xl bg-gradient-to-r from-emerald-500/10 via-blue-500/10 to-indigo-500/10 border border-emerald-500/20">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-sm font-medium text-muted-foreground">Dynamic APY</span>
-          </div>
-          <span className="font-bold text-emerald-400">{currentAPY}-{currentAPY + 1}%</span>
-        </div>
-      </div>
-
-      {/* Tabs */}
+      {/* Tabs - Distinct & Clear */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "savings" | "credit")} className="mt-4">
-        <TabsList className="mx-4 w-[calc(100%-2rem)] grid grid-cols-2 h-14 p-1.5 bg-muted/30 backdrop-blur-sm rounded-2xl">
+        <TabsList className="mx-4 w-[calc(100%-2rem)] grid grid-cols-2 h-16 p-1.5 bg-muted/30 backdrop-blur-sm rounded-2xl">
           <TabsTrigger 
             value="savings" 
-            className="rounded-xl h-full data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-500/20 data-[state=active]:to-emerald-500/20 data-[state=active]:border data-[state=active]:border-emerald-500/30 data-[state=active]:shadow-lg font-semibold transition-all"
+            className="rounded-xl h-full flex flex-col items-center justify-center gap-1 data-[state=active]:bg-gradient-to-br data-[state=active]:from-emerald-500/25 data-[state=active]:to-blue-500/15 data-[state=active]:border data-[state=active]:border-emerald-500/40 data-[state=active]:shadow-lg data-[state=active]:shadow-emerald-500/10 font-semibold transition-all"
           >
-            <Shield className="w-4 h-4 mr-2 text-emerald-400" />
-            Savings Sanctuary
+            <PiggyBank className="w-5 h-5 text-emerald-400" />
+            <span className="text-xs">সেভিংস</span>
           </TabsTrigger>
           <TabsTrigger 
             value="credit" 
-            className="rounded-xl h-full data-[state=active]:bg-gradient-to-r data-[state=active]:from-indigo-500/20 data-[state=active]:to-purple-500/20 data-[state=active]:border data-[state=active]:border-indigo-500/30 data-[state=active]:shadow-lg font-semibold transition-all"
+            className="rounded-xl h-full flex flex-col items-center justify-center gap-1 data-[state=active]:bg-gradient-to-br data-[state=active]:from-indigo-500/25 data-[state=active]:to-purple-500/15 data-[state=active]:border data-[state=active]:border-indigo-500/40 data-[state=active]:shadow-lg data-[state=active]:shadow-indigo-500/10 font-semibold transition-all"
           >
-            <Building2 className="w-4 h-4 mr-2 text-indigo-400" />
-            Credit Line
+            <Building2 className="w-5 h-5 text-indigo-400" />
+            <span className="text-xs">ব্যাংক/ধার</span>
           </TabsTrigger>
         </TabsList>
 

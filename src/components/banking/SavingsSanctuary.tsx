@@ -1,8 +1,7 @@
-import { Shield, Lock, TrendingUp, Clock, AlertCircle } from "lucide-react";
+import { Shield, Lock, TrendingUp, Clock, AlertCircle, Info, Sparkles } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
 import { GrowthCalculator } from "./GrowthCalculator";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/hooks/use-toast";
 
 interface SavingsDeposit {
   id: string;
@@ -44,51 +43,40 @@ export const SavingsSanctuary = ({
   const totalSaved = userSavings.reduce((sum, s) => sum + s.amount, 0);
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-left-4 duration-300">
-      {/* Security Badge */}
-      <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-500/10 via-emerald-500/10 to-blue-500/5 border border-blue-500/20 backdrop-blur-sm">
-        <div className="flex items-center gap-3">
-          <div className="p-3 rounded-xl bg-gradient-to-br from-blue-500/30 to-emerald-500/20 border border-blue-400/30">
-            <Shield className="w-6 h-6 text-blue-400" />
+    <div className="space-y-5 animate-in fade-in slide-in-from-left-4 duration-300">
+      {/* Main Balance Card - BIG & CLEAR */}
+      <div className="p-6 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-blue-500/5 to-transparent border border-emerald-500/30">
+        <div className="flex items-center gap-2 mb-1">
+          <Shield className="w-4 h-4 text-emerald-400" />
+          <span className="text-sm text-muted-foreground">💎 আপনার সেভিংস</span>
+          <span className="ml-auto px-2 py-0.5 bg-emerald-500/20 text-emerald-400 text-[10px] font-bold rounded-full">
+            🔒 সুরক্ষিত
+          </span>
+        </div>
+        
+        <p className="text-4xl font-bold tracking-tight mb-2">${formatNumber(totalSaved)}</p>
+        
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-emerald-400" />
+            <span className="text-sm text-emerald-400 font-semibold">+${formatNumber(totalEarned)} অর্জিত</span>
           </div>
-          <div>
-            <h3 className="font-bold text-foreground flex items-center gap-2">
-              Your Funds Are Protected
-              <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 text-[10px] font-bold rounded-full">SECURED</span>
-            </h3>
-            <p className="text-sm text-muted-foreground">100% Principal Guaranteed • Dynamic APY</p>
-          </div>
+          <span className="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-1 rounded-full font-medium">
+            {currentAPY}% profit/year
+          </span>
         </div>
       </div>
 
-      {/* Balance Overview */}
-      <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-500/5 via-blue-500/5 to-transparent border border-emerald-500/20">
-        <div className="flex items-center justify-between mb-4">
-          <span className="text-sm text-muted-foreground">Your Savings Balance</span>
-          <span className="text-xs text-emerald-400 font-medium">{currentAPY}% APY</span>
-        </div>
-        <div className="flex items-end justify-between">
-          <div>
-            <p className="text-4xl font-bold tracking-tight">${formatNumber(totalSaved)}</p>
-            <div className="flex items-center gap-2 mt-1">
-              <TrendingUp className="w-4 h-4 text-emerald-400" />
-              <span className="text-sm text-emerald-400 font-semibold">+${formatNumber(totalEarned)} earned</span>
-            </div>
-          </div>
-          <div className="text-right">
-            <p className="text-xs text-muted-foreground">Active Deposits</p>
-            <p className="text-2xl font-bold">{userSavings.length}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Growth Calculator */}
+      {/* Deposit Section - SINGLE FOCUS */}
       <div className="p-5 rounded-2xl bg-card/50 border border-border backdrop-blur-sm">
-        <div className="flex items-center gap-2 mb-5">
+        <div className="flex items-center gap-2 mb-2">
           <div className="p-2 rounded-lg bg-emerald-500/20">
-            <TrendingUp className="w-5 h-5 text-emerald-400" />
+            <Sparkles className="w-5 h-5 text-emerald-400" />
           </div>
-          <h3 className="font-bold text-lg text-foreground">Growth Calculator</h3>
+          <div>
+            <h3 className="font-bold text-foreground">💰 টাকা জমা করুন</h3>
+            <p className="text-xs text-muted-foreground">টাকা রাখুন, নিরাপদে বাড়ান</p>
+          </div>
         </div>
         
         <GrowthCalculator
@@ -103,13 +91,13 @@ export const SavingsSanctuary = ({
         />
       </div>
 
-      {/* Active Deposits */}
+      {/* Active Deposits - SIMPLE LIST */}
       {userSavings.length > 0 && (
         <div className="space-y-3">
-          <h3 className="font-bold text-foreground flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <Lock className="w-4 h-4 text-emerald-400" />
-            Active Deposits ({userSavings.length})
-          </h3>
+            <h3 className="font-bold text-foreground">📊 আপনার জমা ({userSavings.length}টি)</h3>
+          </div>
           
           <div className="space-y-3">
             {userSavings.map((saving) => {
@@ -123,26 +111,29 @@ export const SavingsSanctuary = ({
 
               return (
                 <div key={saving.id} className="p-4 rounded-xl bg-card border border-border hover:border-emerald-500/30 transition-colors">
+                  {/* Main Info Row */}
                   <div className="flex items-center justify-between mb-3">
                     <div>
                       <p className="font-bold text-lg">${formatNumber(saving.amount)}</p>
-                      <p className="text-xs text-muted-foreground">{saving.duration_days} days @ {saving.interest_rate}% APY</p>
+                      <p className="text-xs text-muted-foreground">{saving.duration_days} দিন</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-bold text-emerald-400">+${formatNumber(saving.expected_profit)}</p>
-                      <p className="text-xs text-muted-foreground flex items-center gap-1 justify-end">
-                        <Clock className="w-3 h-3" />
-                        {daysLeft} days left
-                      </p>
+                      <p className="text-sm font-bold text-emerald-400">+${formatNumber(saving.expected_profit)} profit</p>
+                      <p className="text-xs text-muted-foreground">{daysLeft} দিন বাকি</p>
                     </div>
                   </div>
                   
-                  {/* Progress Bar */}
-                  <div className="h-2 rounded-full bg-muted/50 overflow-hidden mb-3">
-                    <div 
-                      className="h-full bg-gradient-to-r from-emerald-500 to-blue-500 transition-all duration-500"
-                      style={{ width: `${progress}%` }}
-                    />
+                  {/* Progress Bar with Percentage */}
+                  <div className="mb-3">
+                    <div className="h-2.5 rounded-full bg-muted/50 overflow-hidden relative">
+                      <div 
+                        className="h-full bg-gradient-to-r from-emerald-500 to-blue-500 transition-all duration-500"
+                        style={{ width: `${progress}%` }}
+                      />
+                      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-white mix-blend-difference">
+                        {Math.round(progress)}%
+                      </span>
+                    </div>
                   </div>
                   
                   <Button
@@ -152,7 +143,7 @@ export const SavingsSanctuary = ({
                     className="w-full text-xs border-amber-500/30 text-amber-400 hover:bg-amber-500/10 hover:text-amber-400"
                   >
                     <AlertCircle className="w-3 h-3 mr-1" />
-                    Withdraw Early (-2% penalty)
+                    আগে তুলে নিন (-2% জরিমানা)
                   </Button>
                 </div>
               );
@@ -160,6 +151,15 @@ export const SavingsSanctuary = ({
           </div>
         </div>
       )}
+
+      {/* Help Text - Bottom */}
+      <div className="flex items-start gap-2 p-3 rounded-xl bg-muted/30 border border-border">
+        <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          <span className="font-semibold text-foreground">ℹ️ সাহায্য:</span> আপনার টাকা ১০০% সুরক্ষিত। 
+          সময়ের আগে তুলে নিলে ২% কেটে নেওয়া হবে।
+        </p>
+      </div>
     </div>
   );
 };
