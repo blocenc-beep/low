@@ -304,7 +304,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
     }
   }, [scrollToSection]);
 
-  // Load lottery data with aggregated ticket counts
+  // Load lottery data with aggregated ticket counts from lottery_entries (optimized)
   const loadLotteryData = useCallback(async () => {
     // Get active round
     const {
@@ -316,25 +316,17 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
     if (round) {
       setCurrentRound(round as LotteryRound);
 
-      // Get aggregated ticket counts per user (sum of tickets per user)
-      const { data: ticketData } = await supabase
-        .from('lottery_tickets')
-        .select('user_id, ticket_number')
+      // Get pre-aggregated entries from lottery_entries (1 row per user per round)
+      const { data: entries } = await supabase
+        .from('lottery_entries')
+        .select('user_id, ticket_count')
         .eq('round_id', round.id);
       
-      if (ticketData) {
-        // Aggregate tickets per user
-        const userTicketMap = new Map<string, number>();
-        ticketData.forEach(ticket => {
-          const current = userTicketMap.get(ticket.user_id) || 0;
-          userTicketMap.set(ticket.user_id, current + 1);
-        });
-        
-        // Convert to array for display
-        const holders: TicketHolder[] = Array.from(userTicketMap.entries()).map(([user_id, ticket_count]) => ({
-          user_id,
-          ticket_count
-        })).sort((a, b) => b.ticket_count - a.ticket_count);
+      if (entries && entries.length > 0) {
+        // Direct mapping - no client-side aggregation needed!
+        const holders: TicketHolder[] = entries
+          .map(e => ({ user_id: e.user_id, ticket_count: e.ticket_count }))
+          .sort((a, b) => b.ticket_count - a.ticket_count);
         
         setTicketHolders(holders);
         
@@ -442,13 +434,40 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
     const debouncedLotteryLoad = debounce(loadLotteryData, 300);
     const debouncedPredictionLoad = debounce(loadPredictionData, 300);
     
-    // CONSOLIDATED channel for lottery + rewards
+    // CONSOLIDATED channel for lottery + rewards (uses lottery_entries instead of lottery_tickets)
     const lotteryChannel = supabase.channel('earn-lottery-unified')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_rounds' }, () => {
         debouncedLotteryLoad();
         if (userId) checkUnclaimedPrize(userId);
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_tickets' }, debouncedLotteryLoad)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_entries' }, (payload) => {
+        // Direct state update from realtime payload - no refetch needed for INSERT/UPDATE
+        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const newEntry = payload.new as { user_id: string; ticket_count: number; round_id: string };
+          if (currentRound && newEntry.round_id === currentRound.id) {
+            setTicketHolders(prev => {
+              const updated = [...prev];
+              const idx = updated.findIndex(h => h.user_id === newEntry.user_id);
+              if (idx >= 0) {
+                const diff = newEntry.ticket_count - updated[idx].ticket_count;
+                updated[idx].ticket_count = newEntry.ticket_count;
+                setTotalTickets(t => t + diff);
+              } else {
+                updated.push({ user_id: newEntry.user_id, ticket_count: newEntry.ticket_count });
+                setTotalTickets(t => t + newEntry.ticket_count);
+              }
+              // Update user's own ticket count
+              if (userId && newEntry.user_id === userId) {
+                setUserTickets(newEntry.ticket_count);
+              }
+              return updated.sort((a, b) => b.ticket_count - a.ticket_count);
+            });
+          }
+        } else {
+          // DELETE event - do a full reload
+          debouncedLotteryLoad();
+        }
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'user_rewards' }, () => {
         if (userId) loadUnclaimedRewards(userId);
       })
@@ -1169,8 +1188,8 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       toast.error("No active lottery round");
       return;
     }
-    if (ticketAmount < 1 || ticketAmount > 100) {
-      toast.error("Buy 1-100 tickets at a time");
+    if (ticketAmount < 1 || ticketAmount > 1000) {
+      toast.error("Buy 1-1000 tickets at a time");
       return;
     }
     setBuyingTicket(true);
@@ -1192,15 +1211,19 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
         balance: newBalance
       }).eq('id', session.user.id);
 
-      // Create tickets in bulk (batch insert)
-      const ticketsToInsert = Array.from({
-        length: ticketAmount
-      }, (_, i) => ({
-        round_id: currentRound.id,
-        user_id: session.user.id,
-        ticket_number: totalTickets + i + 1
-      }));
-      await supabase.from('lottery_tickets').insert(ticketsToInsert);
+      // OPTIMIZED: Use RPC for atomic upsert (1 row per user per round)
+      // If user already has entry, increments ticket_count; otherwise inserts new row
+      const { error: rpcError } = await supabase.rpc('buy_lottery_tickets', {
+        p_round_id: currentRound.id,
+        p_user_id: session.user.id,
+        p_ticket_count: ticketAmount,
+        p_amount_paid: totalCost
+      });
+
+      if (rpcError) {
+        console.error('RPC error:', rpcError);
+        throw rpcError;
+      }
 
       // Update pot amount
       const newPot = parseFloat(String(currentRound.pot_amount)) + totalCost;

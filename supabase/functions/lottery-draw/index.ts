@@ -26,34 +26,39 @@ interface Winner {
   ticketCount: number;
 }
 
-function calculatePayouts(potAmount: number, uniqueUsers: number, userTicketCounts: Record<string, { count: number; tickets: string[] }>): { winners: Winner[], adminProfit: number, appFee: number } {
+interface LotteryEntry {
+  user_id: string;
+  ticket_count: number;
+}
+
+function calculatePayouts(potAmount: number, uniqueUsers: number, userTicketCounts: Record<string, number>): { winners: Winner[], adminProfit: number, appFee: number } {
   const winners: Winner[] = [];
   let adminProfit = 0;
   let appFee = 0;
 
   // Get sorted list of users by ticket count (more tickets = higher chance)
   const sortedUsers = Object.entries(userTicketCounts)
-    .sort((a, b) => b[1].count - a[1].count);
+    .sort((a, b) => b[1] - a[1]);
 
-  const totalTickets = sortedUsers.reduce((sum, [_, data]) => sum + data.count, 0);
+  const totalTickets = sortedUsers.reduce((sum, [_, count]) => sum + count, 0);
 
   // Weighted random selection function
   const selectRandomWinner = (excludeIds: string[] = []): { userId: string; ticketCount: number } | null => {
     const eligibleUsers = sortedUsers.filter(([id]) => !excludeIds.includes(id));
     if (eligibleUsers.length === 0) return null;
 
-    const eligibleTickets = eligibleUsers.reduce((sum, [_, data]) => sum + data.count, 0);
+    const eligibleTickets = eligibleUsers.reduce((sum, [_, count]) => sum + count, 0);
     const randomIndex = Math.floor(Math.random() * eligibleTickets);
     
     let currentIndex = 0;
-    for (const [userId, data] of eligibleUsers) {
-      if (randomIndex < currentIndex + data.count) {
-        return { userId, ticketCount: data.count };
+    for (const [userId, count] of eligibleUsers) {
+      if (randomIndex < currentIndex + count) {
+        return { userId, ticketCount: count };
       }
-      currentIndex += data.count;
+      currentIndex += count;
     }
     return eligibleUsers.length > 0 
-      ? { userId: eligibleUsers[0][0], ticketCount: eligibleUsers[0][1].count } 
+      ? { userId: eligibleUsers[0][0], ticketCount: eligibleUsers[0][1] } 
       : null;
   };
 
@@ -61,12 +66,11 @@ function calculatePayouts(potAmount: number, uniqueUsers: number, userTicketCoun
 
   if (uniqueUsers >= 100) {
     // ============= LARGE GROUP (100+ users) =============
-    // 20 winners total (20% of participants)
     console.log('[Lottery] Large group payout (100+ users)');
 
-    adminProfit = potAmount * 0.20; // 20% admin profit
-    appFee = potAmount * 0.10;      // 10% app maintenance
-    const prizePool = potAmount * 0.70; // 70% to winners
+    adminProfit = potAmount * 0.20;
+    appFee = potAmount * 0.10;
+    const prizePool = potAmount * 0.70;
 
     const selectedWinners: string[] = [];
 
@@ -126,7 +130,6 @@ function calculatePayouts(potAmount: number, uniqueUsers: number, userTicketCoun
 
   } else if (uniqueUsers >= 10) {
     // ============= MEDIUM GROUP (10-99 users) =============
-    // Winner gets 70%, App Fee 10%, Admin Profit 20%
     console.log('[Lottery] Medium group payout (10-99 users)');
 
     adminProfit = potAmount * 0.20;
@@ -144,10 +147,9 @@ function calculatePayouts(potAmount: number, uniqueUsers: number, userTicketCoun
 
   } else if (uniqueUsers >= 5) {
     // ============= SMALL GROUP (5-9 users) =============
-    // Winner gets 80%, Admin Profit + Fee 20%
     console.log('[Lottery] Small group payout (5-9 users)');
 
-    adminProfit = potAmount * 0.20; // Combined admin + fee
+    adminProfit = potAmount * 0.20;
 
     const winner = selectRandomWinner();
     if (winner) {
@@ -161,7 +163,6 @@ function calculatePayouts(potAmount: number, uniqueUsers: number, userTicketCoun
 
   } else if (uniqueUsers >= 2) {
     // ============= MICRO GROUP (2-4 users) =============
-    // Winner gets 85%, Admin 15%
     console.log('[Lottery] Micro group payout (2-4 users)');
 
     adminProfit = potAmount * 0.15;
@@ -178,7 +179,6 @@ function calculatePayouts(potAmount: number, uniqueUsers: number, userTicketCoun
 
   } else if (uniqueUsers === 1) {
     // ============= SINGLE USER =============
-    // Refund 90%, Admin keeps 10%
     console.log('[Lottery] Single user - refund mode');
 
     adminProfit = potAmount * 0.10;
@@ -187,7 +187,7 @@ function calculatePayouts(potAmount: number, uniqueUsers: number, userTicketCoun
       userId,
       prize: potAmount * 0.90,
       rank: 'Refund',
-      ticketCount: sortedUsers[0][1].count
+      ticketCount: sortedUsers[0][1]
     });
   }
 
@@ -315,26 +315,27 @@ serve(async (req) => {
 
     console.log('Processing round:', activeRound.round_number);
 
-    // Step 2: Get all tickets for this round
-    const { data: tickets, error: ticketsError } = await supabaseClient
-      .from('lottery_tickets')
-      .select('user_id, id')
+    // Step 2: Get aggregated entries from lottery_entries (OPTIMIZED - 1 row per user)
+    const { data: entries, error: entriesError } = await supabaseClient
+      .from('lottery_entries')
+      .select('user_id, ticket_count')
       .eq('round_id', activeRound.id);
 
-    if (ticketsError) {
-      console.error('Error fetching tickets:', ticketsError);
-      throw ticketsError;
+    if (entriesError) {
+      console.error('Error fetching entries:', entriesError);
+      throw entriesError;
     }
 
     const potAmount = parseFloat(String(activeRound.pot_amount || 0));
+    const totalTicketCount = entries?.reduce((sum, e) => sum + e.ticket_count, 0) || 0;
 
     let result: any = {
       round: activeRound.round_number,
-      totalTickets: tickets?.length || 0,
+      totalTickets: totalTicketCount,
       potAmount: potAmount,
     };
 
-    if (!tickets || tickets.length === 0) {
+    if (!entries || entries.length === 0) {
       // No tickets sold - carry over pot to next round
       console.log('No tickets sold, carrying over pot...');
       
@@ -363,19 +364,14 @@ serve(async (req) => {
       result.newRound = activeRound.round_number + 1;
       result.carryOverPot = potAmount;
     } else {
-      // Build user ticket counts
-      const userTicketCounts: Record<string, { count: number; tickets: string[] }> = {};
+      // Build user ticket counts from aggregated entries (already 1 row per user!)
+      const userTicketCounts: Record<string, number> = {};
       
-      tickets.forEach(ticket => {
-        if (!userTicketCounts[ticket.user_id]) {
-          userTicketCounts[ticket.user_id] = { count: 0, tickets: [] };
-        }
-        userTicketCounts[ticket.user_id].count++;
-        userTicketCounts[ticket.user_id].tickets.push(ticket.id);
+      entries.forEach((entry: LotteryEntry) => {
+        userTicketCounts[entry.user_id] = entry.ticket_count;
       });
 
       const uniqueUsers = Object.keys(userTicketCounts).length;
-      const totalTicketCount = tickets.length;
 
       console.log(`[Lottery] Round ${activeRound.round_number}: ${uniqueUsers} users, ${totalTicketCount} tickets, pot: $${potAmount}`);
 
@@ -417,13 +413,13 @@ serve(async (req) => {
         })
         .eq('id', activeRound.id);
 
-      // Auto-Cleanup tickets
+      // Auto-Cleanup entries (delete aggregated entries for this round)
       await supabaseClient
-        .from('lottery_tickets')
+        .from('lottery_entries')
         .delete()
         .eq('round_id', activeRound.id);
 
-      console.log(`[Lottery] Cleaned up ${totalTicketCount} tickets`);
+      console.log(`[Lottery] Cleaned up ${entries.length} entries (${totalTicketCount} total tickets)`);
 
       // Start New Round
       await supabaseClient

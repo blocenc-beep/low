@@ -545,6 +545,44 @@ export type Database = {
         }
         Relationships: []
       }
+      lottery_entries: {
+        Row: {
+          created_at: string | null
+          id: string
+          round_id: string | null
+          ticket_count: number
+          total_paid: number
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          round_id?: string | null
+          ticket_count?: number
+          total_paid?: number
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          round_id?: string | null
+          ticket_count?: number
+          total_paid?: number
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lottery_entries_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "lottery_rounds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lottery_rounds: {
         Row: {
           created_at: string | null
@@ -1130,6 +1168,15 @@ export type Database = {
             }
             Returns: Json
           }
+      buy_lottery_tickets: {
+        Args: {
+          p_amount_paid: number
+          p_round_id: string
+          p_ticket_count: number
+          p_user_id: string
+        }
+        Returns: Json
+      }
       initialize_market_makers: {
         Args: {
           p_initial_price: number
