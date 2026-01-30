@@ -38,6 +38,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [activeBanner, setActiveBanner] = useState(0);
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showInviteSheet, setShowInviteSheet] = useState(false);
   const [hasNewTokens, setHasNewTokens] = useState(false);
 
   // More features list - Coming Soon items
@@ -374,6 +375,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 onClick={() => {
                   if (feature.id === "more") {
                     setShowMoreSheet(true);
+                  } else if (feature.id === "invite") {
+                    setShowInviteSheet(true);
                   } else if (feature.id === "rewards" && onRewardsClick) {
                     onRewardsClick();
                   } else if (feature.id === "lottery" && onEarnSectionNavigate) {
@@ -409,9 +412,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             );
           })}
         </div>
-
-        {/* Referral Card - Premium Invite Section */}
-        <ReferralCard userId={userId} />
 
         {/* Markets Section */}
         <div className="mt-6 px-4">
@@ -619,6 +619,20 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         onLogout={onLogout || (() => {})}
       />
     )}
+
+    {/* Invite Sheet */}
+    <Sheet open={showInviteSheet} onOpenChange={setShowInviteSheet}>
+      <SheetContent side="bottom" className="h-auto max-h-[85vh] rounded-t-[2.5rem] px-0 pt-0 pb-8 bg-background border-t border-border/30">
+        {/* Handle bar */}
+        <div className="flex justify-center pt-4 pb-2">
+          <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30" />
+        </div>
+        
+        <div className="px-5">
+          <ReferralCard userId={userId} />
+        </div>
+      </SheetContent>
+    </Sheet>
     </>
   );
 };
