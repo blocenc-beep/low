@@ -24,6 +24,7 @@ interface DesktopTradingLayoutProps {
   onCreateTokenOpen: () => void;
   onUserOrdersOpen: () => void;
   onNavigateAuth: () => void;
+  onBankingClick?: (section: "savings" | "credit") => void;
 }
 
 export const DesktopTradingLayout = ({
@@ -40,6 +41,7 @@ export const DesktopTradingLayout = ({
   onCreateTokenOpen,
   onUserOrdersOpen,
   onNavigateAuth,
+  onBankingClick,
 }: DesktopTradingLayoutProps) => {
   const [tokens, setTokens] = useState<any[]>([]);
   const [activeBottomTab, setActiveBottomTab] = useState("orders");
@@ -89,6 +91,7 @@ export const DesktopTradingLayout = ({
           <nav className="flex items-center gap-1 text-sm">
             <Button variant="ghost" size="sm" className="text-foreground font-medium">Exchange</Button>
             <Button variant="ghost" size="sm" className="text-muted-foreground">Markets</Button>
+            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onBankingClick?.("savings")}>Banking</Button>
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onCreateTokenOpen}>Create Token</Button>
           </nav>
         </div>

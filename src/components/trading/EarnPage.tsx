@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, memo, useRef } from "react";
 import { Ticket, Gift, Clock, Play, Trophy, Timer, Minus, Plus, Award, Crown, PartyPopper, ShieldCheck, TrendingUp, TrendingDown, Users, Check, Coins, Twitter, Send, AlertCircle, Loader2, DollarSign } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
@@ -1353,6 +1353,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       {/* Winner Congratulations Popup */}
       <Dialog open={showWinPopup} onOpenChange={setShowWinPopup}>
         <DialogContent className="bg-gradient-to-b from-amber-900/90 to-background border-amber-500/50 max-w-sm text-center">
+          <DialogTitle className="sr-only">Lottery Winner</DialogTitle>
           <div className="py-6">
             <div className="flex justify-center mb-4">
               <div className="relative">
@@ -1376,6 +1377,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       {/* CAPTCHA Dialog for Reward Hub */}
       <Dialog open={showCaptcha} onOpenChange={setShowCaptcha}>
         <DialogContent className="max-w-sm text-center">
+          <DialogTitle className="sr-only">Verification Required</DialogTitle>
           <div className="py-4">
             <div className="flex justify-center mb-4">
               <ShieldCheck className="w-12 h-12 text-primary" />
@@ -1747,6 +1749,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       {/* Coin Flip Result Dialog */}
       <Dialog open={showCoinFlipResult} onOpenChange={setShowCoinFlipResult}>
         <DialogContent className={`max-w-sm text-center ${coinFlipWon ? 'border-green-500/50' : 'border-red-500/50'}`}>
+          <DialogTitle className="sr-only">Coin Flip Result</DialogTitle>
           <div className="py-6">
             <div className="flex justify-center mb-4">
               {coinFlipWon ? <div className="w-24 h-24 rounded-full bg-green-500/20 flex items-center justify-center">
@@ -1789,6 +1792,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       {/* Time's Up - Choose Next or Refund */}
       <Dialog open={showCoinFlipCancelled} onOpenChange={setShowCoinFlipCancelled}>
         <DialogContent className="max-w-sm text-center border-amber-500/50">
+          <DialogTitle className="sr-only">Game Timeout</DialogTitle>
           <div className="py-6">
             <div className="flex justify-center mb-4">
               <div className="w-20 h-20 rounded-full bg-amber-500/20 flex items-center justify-center">
@@ -1848,6 +1852,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       {/* Your Tickets Modal */}
       <Dialog open={showTicketsModal} onOpenChange={setShowTicketsModal}>
         <DialogContent className="max-w-sm border-purple-500/50 bg-gradient-to-b from-purple-900/90 to-background p-0 overflow-hidden">
+          <DialogTitle className="sr-only">Your Lottery Tickets</DialogTitle>
           <div className="relative">
             {/* Header with glow effect */}
             <div className="relative p-6 pb-4 text-center">
@@ -2378,6 +2383,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       {/* Card War Result Dialog */}
       <Dialog open={showCardWarResult} onOpenChange={setShowCardWarResult}>
         <DialogContent className={`max-w-sm text-center ${cardWarWon ? 'border-green-500/50' : 'border-red-500/50'}`}>
+          <DialogTitle className="sr-only">Card War Result</DialogTitle>
           <div className="py-6">
             <div className="flex justify-center mb-4">
               {cardWarWon ? (
@@ -2440,6 +2446,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       {/* Card War Time's Up Dialog */}
       <Dialog open={showCardWarCancelled} onOpenChange={setShowCardWarCancelled}>
         <DialogContent className="max-w-sm text-center border-indigo-500/50">
+          <DialogTitle className="sr-only">Game Timeout</DialogTitle>
           <div className="py-6">
             <div className="flex justify-center mb-4">
               <div className="w-20 h-20 rounded-full bg-indigo-500/20 flex items-center justify-center text-4xl">
