@@ -10,7 +10,6 @@ import { CubeLoader } from "@/components/ui/cube-loader";
 // Lazy load pages for code splitting
 const Trade = lazy(() => import("./pages/Trade"));
 const Auth = lazy(() => import("./pages/Auth"));
-const TokenAdmin = lazy(() => import("./pages/TokenAdmin"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 // Loading component with cube animation
@@ -40,7 +39,6 @@ const App = () => (
           <Routes>
             <Route path="/" element={<Trade />} />
             <Route path="/auth" element={<Auth />} />
-            <Route path="/admin/token/:tokenId" element={<TokenAdmin />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

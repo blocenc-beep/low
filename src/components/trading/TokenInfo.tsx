@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { Info, Lock, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +9,7 @@ import {
 } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { TokenAdminModal } from "./TokenAdminModal";
 
 export const TokenInfo = ({ 
   token: initialToken, 
@@ -20,10 +20,10 @@ export const TokenInfo = ({
   holding?: any; 
   isOwner?: boolean;
 }) => {
-  const navigate = useNavigate();
   const [token, setToken] = useState(initialToken);
   const [liquidity, setLiquidity] = useState(0);
   const [showOwnerPanel, setShowOwnerPanel] = useState(false);
+  const [showAdminModal, setShowAdminModal] = useState(false);
   const [sellAmount, setSellAmount] = useState("");
   const [sellPrice, setSellPrice] = useState("");
   const [loading, setLoading] = useState(false);
@@ -159,10 +159,19 @@ export const TokenInfo = ({
           variant="ghost" 
           size="icon" 
           className="h-8 w-8 rounded-full bg-primary/30 hover:bg-primary/50"
-          onClick={() => navigate(`/admin/token/${token.id}`)}
+          onClick={() => setShowAdminModal(true)}
         >
           <Settings2 className="h-4 w-4 text-primary" />
         </Button>
+      )}
+
+      {/* Admin Modal */}
+      {isOwner && (
+        <TokenAdminModal 
+          open={showAdminModal} 
+          onClose={() => setShowAdminModal(false)} 
+          token={token} 
+        />
       )}
 
       {isOwner && currentHolding > 0 && (
