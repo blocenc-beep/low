@@ -15,7 +15,7 @@ export interface TokenListItem {
   symbol: string;
   name: string;
   current_price: number | null;
-  market_price: number | null;
+  market_price?: number | null;
   price_change_24h: number | null;
   volume_24h: number | null;
   market_cap: number | null;
@@ -27,6 +27,10 @@ export interface TokenListItem {
   open_24h?: number | null;
   total_supply?: number | null;
   circulating_supply?: number | null;
+  owner_reserve?: number | null;
+  // Optional fields for admin modals
+  bot_initial_liquidity_usdt?: number | null;
+  bot_token_allocation_percent?: number | null;
 }
 
 // Extended Token with optional fields for UI state
@@ -161,4 +165,53 @@ export interface TokenSelectorToken {
   price_change_24h: number | null;
   logo_url: string | null;
   volume_24h: number | null;
+}
+
+// Realtime payload types
+export interface TokenRealtimePayload {
+  new: {
+    id: string;
+    current_price: number | null;
+    market_price: number | null;
+    market_cap: number | null;
+    volume_24h: number | null;
+    price_change_24h: number | null;
+    high_24h: number | null;
+    low_24h: number | null;
+  };
+}
+
+export interface CandleRealtimePayload {
+  new: {
+    timestamp: string;
+    open_price: number;
+    high_price: number;
+    low_price: number;
+    close_price: number;
+    volume: number;
+    timeframe: string;
+    token_id: string;
+  };
+}
+
+export interface OrderRealtimePayload {
+  new: {
+    id: number;
+    user_id: string;
+    token_id: string;
+    side: string;
+    order_type: string;
+    price: number | null;
+    amount: number;
+    filled_amount: number | null;
+    status: string | null;
+    created_at: string | null;
+    is_bot: boolean | null;
+  };
+}
+
+// Crosshair move params for lightweight-charts
+export interface CrosshairMoveParam {
+  time?: number;
+  seriesData?: Map<unknown, { open: number; high: number; low: number; close: number }>;
 }

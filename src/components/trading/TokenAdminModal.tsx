@@ -8,11 +8,12 @@ import { toast } from "@/hooks/use-toast";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Progress } from "@/components/ui/progress";
+import type { TokenListItem } from "@/types/trading";
 
 interface TokenAdminModalProps {
   open: boolean;
   onClose: () => void;
-  token: any;
+  token: TokenListItem | null;
 }
 
 interface BotPool {
@@ -86,7 +87,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   const [recentBotTrades, setRecentBotTrades] = useState<BotTrade[]>([]);
   const [userBalance, setUserBalance] = useState(0);
   const [activeTab, setActiveTab] = useState<'pool' | 'bots' | 'activity'>('pool');
-  const [currentTokenData, setCurrentTokenData] = useState<any>(null);
+  const [currentTokenData, setCurrentTokenData] = useState<TokenListItem | null>(null);
   
   // Real user trade stats with bots
   const [realUserBotStats, setRealUserBotStats] = useState({
@@ -199,8 +200,8 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
       });
 
       if (botOrders) {
-        botOrders.forEach((order: any) => {
-          const stats = botStatsMap.get(order.user_id);
+        botOrders.forEach((order) => {
+          const stats = botStatsMap.get(order.user_id || '');
           if (stats) {
             const orderValue = parseFloat(String(order.amount * (order.price || 0)));
             const isOpen = order.status === 'open' || order.status === 'partial';
@@ -257,9 +258,9 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
       let tradesWithUsers = 0;
 
       if (realUserTrades) {
-        realUserTrades.forEach((trade: any) => {
-          const buyerIsBot = VIRTUAL_BOT_IDS.includes(trade.buyer_id);
-          const sellerIsBot = VIRTUAL_BOT_IDS.includes(trade.seller_id);
+        realUserTrades.forEach((trade) => {
+          const buyerIsBot = VIRTUAL_BOT_IDS.includes(trade.buyer_id || '');
+          const sellerIsBot = VIRTUAL_BOT_IDS.includes(trade.seller_id || '');
           
           // Trade between bot and real user
           if (buyerIsBot && !sellerIsBot) {
@@ -333,7 +334,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
         table: 'orders',
         filter: `token_id=eq.${token.id}`,
       }, (payload) => {
-        const order = payload.new as any;
+        const order = payload.new as { id: number; user_id: string; side: string; price: number | null; amount: number; created_at: string | null; status: string | null };
         if (order && VIRTUAL_BOT_IDS.includes(order.user_id)) {
           // Update recent trades
           setRecentBotTrades(prev => [{
@@ -375,10 +376,11 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
         table: 'tokens',
         filter: `id=eq.${token.id}`,
       }, (payload) => {
-        setCurrentTokenData((prev: any) => prev ? {
+        const newData = payload.new as { current_price?: number | null; market_cap?: number | null };
+        setCurrentTokenData((prev) => prev ? {
           ...prev,
-          current_price: payload.new.current_price,
-          market_cap: payload.new.market_cap,
+          current_price: newData.current_price ?? prev.current_price,
+          market_cap: newData.market_cap ?? prev.market_cap,
         } : prev);
       })
       .subscribe();

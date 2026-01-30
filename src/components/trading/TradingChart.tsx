@@ -4,6 +4,7 @@ import { formatPrice } from "@/lib/formatNumber";
 import { Maximize2 } from "lucide-react";
 import { clamp, getLayout, getVisibleCandleCount } from "@/components/trading/chart/layout";
 import { CubeLoader } from "@/components/ui/cube-loader";
+import type { TokenListItem, TradeCompletedEventDetail } from "@/types/trading";
 
 // Helper to calculate max scroll offset based on visible slots (accounts for virtual right padding)
 const getMaxOffset = (candleCount: number, layout: { candleSlots: number; rightPadSlots: number }) => {
@@ -78,7 +79,7 @@ export const TradingChart = memo(({
   token,
   showCountdown
 }: {
-  token: any;
+  token: TokenListItem | null;
   showCountdown?: boolean;
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -304,7 +305,7 @@ export const TradingChart = memo(({
     loadCandles(0, false);
     
     // Listen for trade-completed events - refresh candles after short delay
-    const handleTradeCompleted = (e: CustomEvent) => {
+    const handleTradeCompleted = (e: CustomEvent<TradeCompletedEventDetail>) => {
       if (e.detail?.tokenId === token.id && !loadingRef.current) {
         // Delay based on timeframe to allow server to generate candle
         const delay = timeframe === '1m' ? 2000 : timeframe === '5m' ? 3000 : 5000;

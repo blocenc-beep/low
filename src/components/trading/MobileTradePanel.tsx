@@ -6,13 +6,23 @@ import { toast } from "sonner";
 import { X, Loader2, Plus, Minus, Info } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 import { Slider } from "@/components/ui/slider";
+import type { TokenListItem, ProcessedHolding, OrderbookPriceClickEventDetail } from "@/types/trading";
 
 interface MobileTradePanelProps {
-  token: any;
+  token: TokenListItem | null;
   userId: string;
   balance: number;
-  holding: any;
+  holding: ProcessedHolding | null;
   onOpenOrders?: () => void;
+}
+
+interface TradeRecord {
+  token_id: string;
+  buyer_id: string;
+  seller_id: string;
+  price: number;
+  amount: number;
+  total: number;
 }
 export const MobileTradePanel = ({
   token,
@@ -41,7 +51,7 @@ export const MobileTradePanel = ({
   // Set initial price from market
   useEffect(() => {
     if (token?.current_price && !price) {
-      const tokenPrice = parseFloat(token.current_price);
+      const tokenPrice = Number(token.current_price);
       // Smart decimal formatting based on price range
       if (tokenPrice > 1000) setPrice(tokenPrice.toFixed(2));
       else if (tokenPrice >= 1) setPrice(tokenPrice.toFixed(4));
@@ -60,8 +70,8 @@ export const MobileTradePanel = ({
 
   // Listen for orderbook price clicks - routes to TP/SL if active
   useEffect(() => {
-    const handlePriceClick = (e: any) => {
-      const clickedPrice = e.detail;
+    const handlePriceClick = (e: CustomEvent<OrderbookPriceClickEventDetail>) => {
+      const clickedPrice = e.detail as unknown as number;
       const formatted = formatPriceByRange(clickedPrice);
       
       // Check if TP or SL input is active
@@ -81,8 +91,8 @@ export const MobileTradePanel = ({
         }
       }
     };
-    window.addEventListener("orderbook-price-click", handlePriceClick);
-    return () => window.removeEventListener("orderbook-price-click", handlePriceClick);
+    window.addEventListener("orderbook-price-click", handlePriceClick as EventListener);
+    return () => window.removeEventListener("orderbook-price-click", handlePriceClick as EventListener);
   }, [orderType, activeTPSLInput]);
 
   // Calculate amount from slider - use local holding prop (no DB calls!)
@@ -91,7 +101,7 @@ export const MobileTradePanel = ({
     const percent = value[0] / 100;
     
     if (side === "buy") {
-      const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
+      const tokenPrice = orderType === "market" ? Number(token?.current_price || 0) : parseFloat(price || "0");
       if (tokenPrice > 0 && balance > 0) {
         const availableUsd = balance * percent;
         const tokenAmount = availableUsd / tokenPrice;
@@ -112,7 +122,7 @@ export const MobileTradePanel = ({
 
   // Calculate total USD
   const totalUsd = (() => {
-    const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
+    const tokenPrice = orderType === "market" ? Number(token?.current_price || 0) : parseFloat(price || "0");
     const tokenAmount = parseFloat(amount || "0");
     return tokenPrice * tokenAmount;
   })();
@@ -124,7 +134,7 @@ export const MobileTradePanel = ({
   // Use current_price (last traded) as primary, market_price as fallback
   // BUY: block if price > market * 1.05 (overpaying 5%+)
   // SELL: block if price < market * 0.95 (underselling 5%+)
-  const marketPrice = parseFloat(token?.current_price || token?.market_price || "0");
+  const marketPrice = Number(token?.current_price || token?.market_price || 0);
   const limitPrice = parseFloat(price || "0");
   
   // Calculate exact deviation percentage for accuracy
@@ -150,7 +160,7 @@ export const MobileTradePanel = ({
     setTotalInputValue(value);
     
     const usdValue = parseFloat(value || "0");
-    const tokenPrice = orderType === "market" ? parseFloat(token?.current_price || "0") : parseFloat(price || "0");
+    const tokenPrice = orderType === "market" ? Number(token?.current_price || 0) : parseFloat(price || "0");
     
     if (tokenPrice > 0 && usdValue > 0) {
       const tokenAmount = usdValue / tokenPrice;
@@ -223,7 +233,7 @@ export const MobileTradePanel = ({
     lastOrderTime.current = now;
     try {
       const fee = 0; // No trading fee
-      const orderPrice = orderType === "market" ? parseFloat(token.current_price) : parseFloat(price);
+      const orderPrice = orderType === "market" ? Number(token.current_price) : parseFloat(price);
       if (orderType === "market") {
         // MARKET ORDER - Sweep the orderbook with price-time priority
         if (side === "buy") {
@@ -242,7 +252,7 @@ export const MobileTradePanel = ({
           let remainingAmount = tokenAmount;
           let totalCost = 0;
           let lastFilledPrice = 0;
-          const tradesCreated: any[] = [];
+          const tradesCreated: TradeRecord[] = [];
           for (const order of sellOrders) {
             if (remainingAmount <= 0) break;
             const oPrice = parseFloat(String(order.price));
@@ -361,7 +371,7 @@ export const MobileTradePanel = ({
           let remainingAmount = actualTokenAmount; // FIXED: Use capped amount, not original tokenAmount
           let totalReceived = 0;
           let lastFilledPrice = 0;
-          const tradesCreated: any[] = [];
+          const tradesCreated: TradeRecord[] = [];
           for (const order of buyOrders) {
             if (remainingAmount <= 0) break;
             const oPrice = parseFloat(String(order.price));
@@ -671,7 +681,7 @@ export const MobileTradePanel = ({
                     <button
                       key={pct}
                       onClick={() => {
-                        const mp = parseFloat(token?.current_price || "0");
+                        const mp = Number(token?.current_price || 0);
                         const newTp = side === "buy" ? mp * (1 + pct/100) : mp * (1 - pct/100);
                         setTpPrice(newTp > 1000 ? newTp.toFixed(2) : newTp.toFixed(6));
                       }}
@@ -704,7 +714,7 @@ export const MobileTradePanel = ({
                     <button
                       key={pct}
                       onClick={() => {
-                        const mp = parseFloat(token?.current_price || "0");
+                        const mp = Number(token?.current_price || 0);
                         const newSl = side === "buy" ? mp * (1 - pct/100) : mp * (1 + pct/100);
                         setSlPrice(newSl > 1000 ? newSl.toFixed(2) : newSl.toFixed(6));
                       }}

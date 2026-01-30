@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, useCallback, memo } from "react";
-import { createChart, IChartApi, ISeriesApi, CandlestickData, Time, CandlestickSeries } from 'lightweight-charts';
+import { createChart, IChartApi, ISeriesApi, CandlestickData, Time, CandlestickSeries, MouseEventParams } from 'lightweight-charts';
 import { supabase } from "@/integrations/supabase/client";
 import { cacheCandles, getCachedCandles } from "@/lib/indexedDB";
 import { debounce } from "@/lib/debounce";
 import { CubeLoader } from "@/components/ui/cube-loader";
+import type { TokenListItem, TokenRealtimePayload, CandleRealtimePayload } from "@/types/trading";
 
 const POLLING_INTERVAL_CONNECTED = 30000; // 30s when realtime connected
 const POLLING_INTERVAL_DISCONNECTED = 10000; // 10s fallback
 
 interface LightweightChartProps {
-  token: any;
+  token: TokenListItem | null;
 }
 
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1D'];
@@ -169,12 +170,12 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     containerRef.current?.addEventListener('click', handleChartClick);
 
     // Crosshair move handler to show OHLC
-    const handleCrosshairMove = (param: any) => {
+    const handleCrosshairMove = (param: MouseEventParams) => {
       if (!param.time || !param.seriesData) {
         setHoverOHLC(null);
         return;
       }
-      const data = param.seriesData.get(series);
+      const data = param.seriesData.get(series) as { open: number; high: number; low: number; close: number } | undefined;
       if (data) {
         setHoverOHLC({
           o: data.open,
@@ -290,7 +291,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   }, []);
 
   // Handle new candle from realtime (INSERT event)
-  const handleNewCandle = useCallback((payload: any) => {
+  const handleNewCandle = useCallback((payload: CandleRealtimePayload) => {
     if (!seriesRef.current) return;
     
     const candle = payload.new;
@@ -324,7 +325,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   }, []);
 
   // Handle candle update from realtime (UPDATE event)
-  const handleCandleUpdate = useCallback((payload: any) => {
+  const handleCandleUpdate = useCallback((payload: CandleRealtimePayload) => {
     if (!seriesRef.current) return;
     
     const candle = payload.new;
@@ -407,7 +408,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
         schema: 'public',
         table: 'tokens',
         filter: `id=eq.${token.id}`,
-      }, (payload) => {
+      }, (payload: TokenRealtimePayload) => {
         const newPrice = parseFloat(String(payload.new.current_price));
         if (newPrice > 0) {
           updateLiveCandle(newPrice);

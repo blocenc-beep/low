@@ -9,14 +9,15 @@ import { TrendingUp, TrendingDown, Wallet, Send, LogOut, BarChart3, Clock, ListO
 import { Button } from "@/components/ui/button";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import type { TokenListItem, ProcessedHolding, AuthSession, TokenRealtimePayload } from "@/types/trading";
 
 interface DesktopTradingLayoutProps {
-  selectedToken: any;
-  onSelectToken: (token: any) => void;
+  selectedToken: TokenListItem | null;
+  onSelectToken: (token: TokenListItem | null) => void;
   userId: string;
   balance: number;
-  holding: any;
-  session: any;
+  holding: ProcessedHolding | null;
+  session: AuthSession | null;
   profitLoss: { amount: number; percent: number } | null;
   onLogout: () => void;
   onProfileOpen: () => void;
@@ -43,7 +44,7 @@ export const DesktopTradingLayout = ({
   onNavigateAuth,
   onBankingClick,
 }: DesktopTradingLayoutProps) => {
-  const [tokens, setTokens] = useState<any[]>([]);
+  const [tokens, setTokens] = useState<TokenListItem[]>([]);
   const [activeBottomTab, setActiveBottomTab] = useState("orders");
 
   // Fetch tokens for ticker
@@ -51,10 +52,10 @@ export const DesktopTradingLayout = ({
     const loadTokens = async () => {
       const { data } = await supabase
         .from("tokens")
-        .select("id, symbol, name, current_price, price_change_24h, volume_24h, high_24h, low_24h")
+        .select("id, symbol, name, current_price, price_change_24h, volume_24h, high_24h, low_24h, market_cap, created_at")
         .order("volume_24h", { ascending: false })
         .limit(10);
-      if (data) setTokens(data);
+      if (data) setTokens(data as TokenListItem[]);
     };
     loadTokens();
 
@@ -66,8 +67,9 @@ export const DesktopTradingLayout = ({
         schema: 'public',
         table: 'tokens',
       }, (payload) => {
+        const newData = payload.new as TokenListItem;
         setTokens(prev => prev.map(t => 
-          t.id === payload.new.id ? { ...t, ...payload.new } : t
+          t.id === newData.id ? { ...t, ...newData } : t
         ));
       })
       .subscribe();
@@ -76,10 +78,10 @@ export const DesktopTradingLayout = ({
   }, []);
 
   const stats24h = selectedToken ? {
-    change: parseFloat(selectedToken.price_change_24h || 0),
-    high: parseFloat(selectedToken.high_24h || selectedToken.current_price || 0),
-    low: parseFloat(selectedToken.low_24h || selectedToken.current_price || 0),
-    volume: parseFloat(selectedToken.volume_24h || 0),
+    change: Number(selectedToken.price_change_24h || 0),
+    high: Number(selectedToken.high_24h || selectedToken.current_price || 0),
+    low: Number(selectedToken.low_24h || selectedToken.current_price || 0),
+    volume: Number(selectedToken.volume_24h || 0),
   } : { change: 0, high: 0, low: 0, volume: 0 };
 
   return (
@@ -130,7 +132,7 @@ export const DesktopTradingLayout = ({
           <>
             <div className="flex flex-col">
               <span className={`text-xl font-bold tabular-nums ${stats24h.change >= 0 ? 'text-success' : 'text-danger'}`}>
-                ${formatPrice(parseFloat(selectedToken.current_price || 0))}
+                ${formatPrice(Number(selectedToken.current_price || 0))}
               </span>
               <span className={`text-xs tabular-nums ${stats24h.change >= 0 ? 'text-success' : 'text-danger'}`}>
                 {stats24h.change >= 0 ? '+' : ''}{stats24h.change.toFixed(2)}%
@@ -171,8 +173,8 @@ export const DesktopTradingLayout = ({
       <div className="h-8 border-b border-border bg-card/30 shrink-0 overflow-x-auto scrollbar-hide">
         <div className="flex items-center h-full px-2 gap-4 min-w-max">
             {tokens.map((t) => {
-              const price = parseFloat(t.current_price || 0);
-              const change = parseFloat(t.price_change_24h || 0);
+              const price = Number(t.current_price || 0);
+              const change = Number(t.price_change_24h || 0);
               const isPositive = change >= 0;
               
               return (
