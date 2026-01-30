@@ -239,44 +239,44 @@ class HumanOrderSizer {
 
 // ============== ADAPTIVE TIGHT SPREAD CONFIGURATION ==============
 const SPREAD_CONFIG = {
-  // Fixed tight spread mode
+  // Fixed ULTRA tight spread mode - like professional exchanges
   TIGHT_SPREAD_ENABLED: true,
-  HALF_SPREAD_PERCENT: 0.001,
-  TOTAL_SPREAD_PERCENT: 0.002,
+  HALF_SPREAD_PERCENT: 0.0001,   // 0.01% half spread (was 0.1%)
+  TOTAL_SPREAD_PERCENT: 0.0002,  // 0.02% total spread (was 0.2%)
   
-  // Price drift guard
-  PRICE_DRIFT_THRESHOLD: 0.002,
+  // Price drift guard - TIGHTER
+  PRICE_DRIFT_THRESHOLD: 0.0005, // 0.05% max drift (was 0.2%)
   CLEANUP_BATCH_SIZE: 100,
   
-  // Deviation guard
-  MAX_GAP_PERCENT: 0.003,
+  // Deviation guard - TIGHTER
+  MAX_GAP_PERCENT: 0.0005,       // 0.05% max gap (was 0.3%)
   
   // Legacy spread parameters
-  MAX_SPREAD_PERCENT: 0.02,
-  MIN_SPREAD_PERCENT: 0.0002,
-  EXCHANGE_FEE_PERCENT: 0.0001,
-  MIN_PROFIT_MARGIN: 0.0001,
+  MAX_SPREAD_PERCENT: 0.005,     // 0.5% max (was 2%)
+  MIN_SPREAD_PERCENT: 0.00005,   // 0.005% min
+  EXCHANGE_FEE_PERCENT: 0.00005,
+  MIN_PROFIT_MARGIN: 0.00005,
   
-  // A-S parameters
-  GAMMA: 0.05,
-  KAPPA: 1.5,
+  // A-S parameters - more stable
+  GAMMA: 0.01,   // Lower = less price reaction
+  KAPPA: 0.5,    // Lower = tighter spreads
   
-  // Order book - HUMAN LIKE SIZES
-  TICK_SIZE: 0.01,
-  LEVELS_PER_SIDE: 20, // Reduced levels for cleaner book
-  LEVEL_INCREMENT_PERCENT: 0.0002,
+  // Order book - ULTRA DENSE like reference image
+  TICK_SIZE: 0.00001,            // Much finer tick size
+  LEVELS_PER_SIDE: 50,           // Many more levels (was 20)
+  LEVEL_INCREMENT_PERCENT: 0.00002, // 0.002% between levels (was 0.02%)
   
-  // Human-like order sizes (much larger than before)
-  BASE_ORDER_USD: 200, // Increased from 50
-  MIN_ORDER_USD: 50,   // Increased from 5
-  MAX_ORDER_USD: 2000, // Cap for regular orders
-  WHALE_ORDER_USD: 5000, // Whale orders
+  // Human-like order sizes
+  BASE_ORDER_USD: 200,
+  MIN_ORDER_USD: 50,
+  MAX_ORDER_USD: 2000,
+  WHALE_ORDER_USD: 5000,
   
   // Volatility lookback
   VOLATILITY_WINDOW_MS: 60_000,
   
-  // Safety
-  SAFETY_SPREAD_LIMIT: 0.02,
+  // Safety - TIGHTER
+  SAFETY_SPREAD_LIMIT: 0.005,    // 0.5% max (was 2%)
 };
 
 // ============== INVENTORY MANIPULATION CONFIGURATION ==============
