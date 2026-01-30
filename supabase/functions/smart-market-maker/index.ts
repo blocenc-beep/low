@@ -237,43 +237,27 @@ class HumanOrderSizer {
   }
 }
 
-// ============== ADAPTIVE TIGHT SPREAD CONFIGURATION ==============
+// ============== DENSE ORDERBOOK CONFIGURATION ==============
 const SPREAD_CONFIG = {
-  // Fixed tight spread mode
-  TIGHT_SPREAD_ENABLED: true,
-  HALF_SPREAD_PERCENT: 0.001,
-  TOTAL_SPREAD_PERCENT: 0.002,
+  // CRITICAL: Tick size for dense orderbook (matching frontend tickSize.ts)
+  TICK_SIZE: 0.0010, // 0.001 = orders at every 0.001 increment
+  
+  // Tight spread for active trading
+  HALF_SPREAD_TICKS: 1, // 1 tick = 0.001 spread from mid
+  HALF_SPREAD_PERCENT: 0.001, // For legacy compatibility
+  
+  // Dense orderbook depth
+  LEVELS_PER_SIDE: 10, // 10 price levels on each side
+  
+  // Order sizes
+  BASE_ORDER_USD: 150,
+  MIN_ORDER_USD: 50,
+  MAX_ORDER_USD: 500,
+  WHALE_ORDER_USD: 1000, // Large support/resistance orders
   
   // Price drift guard
   PRICE_DRIFT_THRESHOLD: 0.002,
-  CLEANUP_BATCH_SIZE: 100,
-  
-  // Deviation guard
   MAX_GAP_PERCENT: 0.003,
-  
-  // Legacy spread parameters
-  MAX_SPREAD_PERCENT: 0.02,
-  MIN_SPREAD_PERCENT: 0.0002,
-  EXCHANGE_FEE_PERCENT: 0.0001,
-  MIN_PROFIT_MARGIN: 0.0001,
-  
-  // A-S parameters
-  GAMMA: 0.05,
-  KAPPA: 1.5,
-  
-  // Order book - HUMAN LIKE SIZES
-  TICK_SIZE: 0.01,
-  LEVELS_PER_SIDE: 20, // Reduced levels for cleaner book
-  LEVEL_INCREMENT_PERCENT: 0.0002,
-  
-  // Human-like order sizes (much larger than before)
-  BASE_ORDER_USD: 200, // Increased from 50
-  MIN_ORDER_USD: 50,   // Increased from 5
-  MAX_ORDER_USD: 2000, // Cap for regular orders
-  WHALE_ORDER_USD: 5000, // Whale orders
-  
-  // Volatility lookback
-  VOLATILITY_WINDOW_MS: 60_000,
   
   // Safety
   SAFETY_SPREAD_LIMIT: 0.02,
@@ -437,10 +421,12 @@ class HumanTradingBehavior {
   }
 }
 
-// ============== SMART ORDER BOOK GENERATOR ==============
+// ============== DENSE ORDER BOOK GENERATOR ==============
+// Creates continuous orderbook with orders at EVERY tick level - no gaps!
 class SmartOrderBook {
   /**
-   * Build a realistic order book with human-like characteristics
+   * Build a DENSE order book with orders at every tick level
+   * This ensures no visual gaps in the orderbook display
    */
   static build(
     currentPrice: number,
@@ -452,59 +438,74 @@ class SmartOrderBook {
     const sellOrders: any[] = [];
     
     const tickSize = SPREAD_CONFIG.TICK_SIZE;
-    const spread = currentPrice * SPREAD_CONFIG.TOTAL_SPREAD_PERCENT;
+    const levels = SPREAD_CONFIG.LEVELS_PER_SIDE;
     
-    const bestBid = roundToTick(currentPrice - spread / 2, tickSize);
-    const bestAsk = roundToTick(currentPrice + spread / 2, tickSize);
+    // Round current price to tick
+    const midPrice = roundToTick(currentPrice, tickSize);
     
-    // Determine market condition
+    // Calculate best bid/ask (1 tick away from mid)
+    const bestBid = midPrice - tickSize * SPREAD_CONFIG.HALF_SPREAD_TICKS;
+    const bestAsk = midPrice + tickSize * SPREAD_CONFIG.HALF_SPREAD_TICKS;
+    
+    // Determine market condition for sizing
     const marketCondition: 'normal' | 'volatile' | 'calm' = 
       volatility > 0.03 ? 'volatile' : volatility < 0.01 ? 'calm' : 'normal';
     
-    // Each active bot places 1-3 orders
-    for (const bot of activeBots) {
-      const orderCount = bot.tradingStyle === 'aggressive' ? 
-        Math.floor(1 + Math.random() * 3) : 
-        Math.floor(1 + Math.random() * 2);
+    // Distribute bots across levels
+    const botsPerLevel = Math.max(1, Math.floor(activeBots.length / levels));
+    
+    // CREATE DENSE BUY ORDERS - one at EVERY tick level below mid
+    for (let level = 0; level < levels; level++) {
+      const price = roundToTick(bestBid - (level * tickSize), tickSize);
+      if (price <= 0) continue;
       
-      for (let i = 0; i < orderCount; i++) {
-        const side = HumanTradingBehavior.determineOrderSide(bot, sentiment, 0);
-        const orderSizeUsd = HumanOrderSizer.generateOrderSize(bot, marketCondition);
-        
-        // Price offset from best bid/ask
-        const priceOffset = HumanTradingBehavior.calculatePriceOffset(bot, side, currentPrice, spread);
-        const basePrice = side === 'buy' ? bestBid : bestAsk;
-        const orderPrice = roundToTick(basePrice + priceOffset, tickSize);
-        
-        // Some orders go deeper in the book
-        const depthMultiplier = 1 + Math.random() * (bot.riskTolerance * 2);
-        const finalPrice = side === 'buy' ?
-          roundToTick(orderPrice - spread * i * depthMultiplier, tickSize) :
-          roundToTick(orderPrice + spread * i * depthMultiplier, tickSize);
-        
-        const order = {
-          user_id: bot.id,
-          side,
-          order_type: 'limit',
-          price: finalPrice,
-          amount: orderSizeUsd / finalPrice,
-          filled_amount: 0,
-          is_bot: true,
-          status: 'open',
-        };
-        
-        if (side === 'buy') {
-          buyOrders.push(order);
-        } else {
-          sellOrders.push(order);
-        }
-      }
+      // Assign bot(s) to this level
+      const botIndex = level % activeBots.length;
+      const bot = activeBots[botIndex] || activeBots[0];
+      
+      // Size decreases slightly as we go deeper (more liquidity near top)
+      const depthFactor = 1 - (level / levels) * 0.3;
+      const baseSize = HumanOrderSizer.generateOrderSize(bot, marketCondition);
+      const orderSizeUsd = baseSize * depthFactor;
+      
+      buyOrders.push({
+        user_id: bot.id,
+        side: 'buy',
+        order_type: 'limit',
+        price: price,
+        amount: orderSizeUsd / price,
+        filled_amount: 0,
+        is_bot: true,
+        status: 'open',
+      });
     }
     
-    // Add support/resistance levels with large orders
-    this.addSupportResistanceLevels(buyOrders, sellOrders, currentPrice, tickSize);
+    // CREATE DENSE SELL ORDERS - one at EVERY tick level above mid
+    for (let level = 0; level < levels; level++) {
+      const price = roundToTick(bestAsk + (level * tickSize), tickSize);
+      
+      // Assign bot(s) to this level
+      const botIndex = level % activeBots.length;
+      const bot = activeBots[botIndex] || activeBots[0];
+      
+      // Size decreases slightly as we go deeper
+      const depthFactor = 1 - (level / levels) * 0.3;
+      const baseSize = HumanOrderSizer.generateOrderSize(bot, marketCondition);
+      const orderSizeUsd = baseSize * depthFactor;
+      
+      sellOrders.push({
+        user_id: bot.id,
+        side: 'sell',
+        order_type: 'limit',
+        price: price,
+        amount: orderSizeUsd / price,
+        filled_amount: 0,
+        is_bot: true,
+        status: 'open',
+      });
+    }
     
-    // Sort orders
+    // Sort orders (buy: highest first, sell: lowest first)
     buyOrders.sort((a, b) => b.price - a.price);
     sellOrders.sort((a, b) => a.price - b.price);
     
