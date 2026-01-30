@@ -387,13 +387,14 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 }}
                 className="flex flex-col items-center gap-1.5 py-2 relative group"
               >
-                {/* Hot Badge */}
+                {/* Hot Badge - Animated */}
                 {'hot' in feature && feature.hot && (
                   <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
-                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/40">
-                      <div className="absolute inset-0 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-sm opacity-60" />
+                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/50 animate-pulse">
+                      {/* Glow effect */}
+                      <div className="absolute -inset-1 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-md opacity-70 animate-pulse" />
                       <div className="relative flex items-center gap-0.5">
-                        <Flame className="w-2 h-2 text-white" />
+                        <Flame className="w-2.5 h-2.5 text-white animate-bounce" style={{ animationDuration: '1s' }} />
                         <span className="text-[7px] font-bold text-white uppercase tracking-wide">Hot</span>
                       </div>
                     </div>
