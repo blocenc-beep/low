@@ -85,6 +85,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   const [depositAmount, setDepositAmount] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [depositTokenAmount, setDepositTokenAmount] = useState("");
+  const [ownerTokenBalance, setOwnerTokenBalance] = useState(0);
 
   // Initial allocation from token
   const initialUsdtLiquidity = parseFloat(String(token?.bot_initial_liquidity_usdt || 0));
@@ -106,7 +107,8 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
         poolResult,
         botOrdersResult,
         recentOrdersResult,
-        tradesResult
+        tradesResult,
+        holdingResult
       ] = await Promise.all([
         // 1. User balance
         supabase.auth.getUser().then(async ({ data: { user } }) => {
@@ -140,11 +142,24 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
           .from("trades")
           .select("buyer_id, seller_id, total")
           .eq("token_id", token.id)
-          .limit(200)
+          .limit(200),
+        
+        // 6. Owner's token holdings
+        supabase.auth.getUser().then(async ({ data: { user } }) => {
+          if (!user) return 0;
+          const { data } = await supabase
+            .from("holdings")
+            .select("amount")
+            .eq("user_id", user.id)
+            .eq("token_id", token.id)
+            .maybeSingle();
+          return parseFloat(String(data?.amount || 0));
+        })
       ]);
       
       // Process results
       if (userResult) setUserBalance(userResult);
+      setOwnerTokenBalance(holdingResult || 0);
       
       // Pool
       let poolData = poolResult.data;
@@ -654,20 +669,41 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                       
                       {/* Token Deposit */}
                       <div className="border-t border-border/50 pt-3">
-                        <Label className="text-xs text-blue-400 mb-1.5 block">Add Tokens to Pool</Label>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <Label className="text-xs text-blue-400">Add Tokens to Pool</Label>
+                          <span className="text-xs text-muted-foreground">
+                            Your balance: <span className="text-blue-400 font-medium">{formatNumber(ownerTokenBalance)} {token?.symbol}</span>
+                          </span>
+                        </div>
                         <div className="flex gap-2">
-                          <Input
-                            type="number"
-                            placeholder={`0.00 ${token?.symbol || ''}`}
-                            value={depositTokenAmount}
-                            onChange={(e) => setDepositTokenAmount(e.target.value)}
-                            className="flex-1 h-9 bg-background/50 border-blue-500/30 text-sm"
-                          />
+                          <div className="flex-1 relative">
+                            <Input
+                              type="number"
+                              placeholder={`0.00 ${token?.symbol || ''}`}
+                              value={depositTokenAmount}
+                              onChange={(e) => setDepositTokenAmount(e.target.value)}
+                              className="w-full h-9 bg-background/50 border-blue-500/30 text-sm pr-14"
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="absolute right-1 top-1/2 -translate-y-1/2 h-6 px-2 text-[10px] text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
+                              onClick={() => setDepositTokenAmount(ownerTokenBalance.toString())}
+                              disabled={ownerTokenBalance <= 0}
+                            >
+                              MAX
+                            </Button>
+                          </div>
                           <Button 
                             onClick={async () => {
                               const amount = parseFloat(depositTokenAmount);
                               if (!amount || amount <= 0) {
                                 toast({ title: "Invalid token amount", variant: "destructive" });
+                                return;
+                              }
+                              if (amount > ownerTokenBalance) {
+                                toast({ title: `You only have ${formatNumber(ownerTokenBalance)} ${token?.symbol}`, variant: "destructive" });
                                 return;
                               }
                               try {
@@ -685,11 +721,17 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                             }} 
                             size="sm" 
                             className="h-9 bg-blue-500 hover:bg-blue-600 px-3"
+                            disabled={ownerTokenBalance <= 0}
                           >
                             <Plus className="w-4 h-4" />
                           </Button>
                         </div>
-                        <p className="text-[10px] text-muted-foreground mt-1">Transfer tokens from your holdings to the bot pool</p>
+                        {ownerTokenBalance <= 0 && (
+                          <p className="text-[10px] text-amber-500 mt-1">You don't have any {token?.symbol} tokens to add</p>
+                        )}
+                        {ownerTokenBalance > 0 && (
+                          <p className="text-[10px] text-muted-foreground mt-1">Transfer tokens from your holdings to the bot pool</p>
+                        )}
                       </div>
                     </div>
 
