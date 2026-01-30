@@ -206,44 +206,64 @@ serve(async (req) => {
   );
 
   try {
-    console.log('Starting lottery draw process...');
+    console.log('[Lottery] Starting lottery draw process...');
     
-    // Step 0: Close any stale active rounds that have ended but weren't processed
-    const { data: staleRounds } = await supabaseClient
+    // ============= STEP 0: CLEANUP & RACE CONDITION PREVENTION =============
+    
+    // 0.1: Check if we JUST created a round (within 5 seconds) to prevent race condition
+    const fiveSecondsAgo = new Date(Date.now() - 5000).toISOString();
+    const { data: recentlyCreatedRound } = await supabaseClient
       .from('lottery_rounds')
       .select('id, round_number')
       .eq('status', 'active')
-      .lte('end_time', new Date().toISOString());
+      .gte('end_time', new Date().toISOString()) // Still has time left
+      .gte('created_at', fiveSecondsAgo) // Created within last 5 seconds
+      .limit(1)
+      .maybeSingle();
 
-    if (staleRounds && staleRounds.length > 1) {
-      console.log(`Found ${staleRounds.length} stale rounds, keeping newest only`);
-      const sortedStale = staleRounds.sort((a, b) => b.round_number - a.round_number);
-      for (let i = 1; i < sortedStale.length; i++) {
-        await supabaseClient
-          .from('lottery_rounds')
-          .update({ status: 'finished' })
-          .eq('id', sortedStale[i].id);
-      }
+    if (recentlyCreatedRound) {
+      console.log(`[Lottery] Round ${recentlyCreatedRound.round_number} was just created, skipping to prevent duplicate`);
+      return new Response(JSON.stringify({
+        success: true,
+        message: 'Round already created recently',
+        round: recentlyCreatedRound.round_number
+      }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
-
-    // Ensure only ONE active round exists at a time
+    
+    // 0.2: Close ALL duplicate active rounds, keep only the newest one
     const { data: allActiveRounds } = await supabaseClient
       .from('lottery_rounds')
-      .select('id, round_number')
+      .select('id, round_number, created_at')
       .eq('status', 'active')
-      .order('round_number', { ascending: false });
+      .order('created_at', { ascending: false });
 
     if (allActiveRounds && allActiveRounds.length > 1) {
-      console.log(`Multiple active rounds detected (${allActiveRounds.length}), fixing...`);
-      for (let i = 1; i < allActiveRounds.length; i++) {
-        await supabaseClient
-          .from('lottery_rounds')
-          .update({ status: 'finished' })
-          .eq('id', allActiveRounds[i].id);
-      }
+      console.log(`[Lottery] Found ${allActiveRounds.length} active rounds, keeping only newest`);
+      const toFinish = allActiveRounds.slice(1).map(r => r.id);
+      await supabaseClient
+        .from('lottery_rounds')
+        .update({ status: 'finished' })
+        .in('id', toFinish);
+      console.log(`[Lottery] Closed ${toFinish.length} duplicate active rounds`);
+    }
+
+    // 0.3: Close any round that ended > 10 minutes ago (stale cleanup)
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { data: staleRounds } = await supabaseClient
+      .from('lottery_rounds')
+      .select('id')
+      .eq('status', 'active')
+      .lt('end_time', tenMinutesAgo);
+    
+    if (staleRounds && staleRounds.length > 0) {
+      console.log(`[Lottery] Closing ${staleRounds.length} stale rounds (ended > 10 min ago)`);
+      await supabaseClient
+        .from('lottery_rounds')
+        .update({ status: 'finished' })
+        .in('id', staleRounds.map(r => r.id));
     }
     
-    // Step 1: Identify Active Round that has ended
+    // ============= STEP 1: IDENTIFY ACTIVE ROUND THAT HAS ENDED =============
     const { data: activeRound, error: roundError } = await supabaseClient
       .from('lottery_rounds')
       .select('*')
@@ -254,7 +274,7 @@ serve(async (req) => {
       .maybeSingle();
 
     if (roundError) {
-      console.error('Error fetching active round:', roundError);
+      console.error('[Lottery] Error fetching active round:', roundError);
       throw roundError;
     }
 
@@ -269,7 +289,7 @@ serve(async (req) => {
         .maybeSingle();
 
       if (ongoingRound) {
-        console.log('Round still active, not yet time to draw');
+        console.log(`[Lottery] Round ${ongoingRound.round_number} still active, not yet time to draw`);
         return new Response(JSON.stringify({ 
           success: true, 
           message: 'Round still active',
@@ -283,19 +303,19 @@ serve(async (req) => {
       // No active round at all, create one
       const { data: lastRound } = await supabaseClient
         .from('lottery_rounds')
-        .select('round_number, pot_amount')
+        .select('round_number')
         .order('round_number', { ascending: false })
         .limit(1)
         .maybeSingle();
 
       const newRoundNumber = (lastRound?.round_number || 0) + 1;
-      const carryOverPot = lastRound?.pot_amount || 0;
       
-      await supabaseClient
+      // Create new round with pot = 0 (fresh start, no carry-over for new rounds)
+      const { error: insertError } = await supabaseClient
         .from('lottery_rounds')
         .insert({
           round_number: newRoundNumber,
-          pot_amount: carryOverPot,
+          pot_amount: 0, // CRITICAL: New rounds start with $0
           ticket_price: 2,
           end_time: new Date(Date.now() + 60 * 60 * 1000).toISOString(), // 1 hour
           status: 'active',
@@ -303,7 +323,19 @@ serve(async (req) => {
           prize_amount: 0,
         });
 
-      console.log('Created new round:', newRoundNumber);
+      // Handle duplicate round_number error (race condition)
+      if (insertError?.code === '23505') {
+        console.log('[Lottery] Round already created by another process (duplicate key)');
+        return new Response(JSON.stringify({ 
+          success: true, 
+          message: 'Round already exists',
+          round: newRoundNumber
+        }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+      
+      if (insertError) throw insertError;
+
+      console.log(`[Lottery] Created new round: ${newRoundNumber}`);
       return new Response(JSON.stringify({ 
         success: true, 
         message: 'Created new round',
@@ -313,16 +345,16 @@ serve(async (req) => {
       });
     }
 
-    console.log('Processing round:', activeRound.round_number);
+    console.log(`[Lottery] Processing round: ${activeRound.round_number}`);
 
-    // Step 2: Get aggregated entries from lottery_entries (OPTIMIZED - 1 row per user)
+    // ============= STEP 2: GET ENTRIES =============
     const { data: entries, error: entriesError } = await supabaseClient
       .from('lottery_entries')
       .select('user_id, ticket_count')
       .eq('round_id', activeRound.id);
 
     if (entriesError) {
-      console.error('Error fetching entries:', entriesError);
+      console.error('[Lottery] Error fetching entries:', entriesError);
       throw entriesError;
     }
 
@@ -335,9 +367,10 @@ serve(async (req) => {
       potAmount: potAmount,
     };
 
+    // ============= STEP 3: PROCESS ROUND =============
     if (!entries || entries.length === 0) {
       // No tickets sold - carry over pot to next round
-      console.log('No tickets sold, carrying over pot...');
+      console.log('[Lottery] No tickets sold, carrying over pot...');
       
       await supabaseClient
         .from('lottery_rounds')
@@ -347,12 +380,13 @@ serve(async (req) => {
         })
         .eq('id', activeRound.id);
 
-      // Start New Round with carried over pot
-      await supabaseClient
+      // Start new round with carried over pot
+      const newRoundNumber = activeRound.round_number + 1;
+      const { error: insertError } = await supabaseClient
         .from('lottery_rounds')
         .insert({
-          round_number: activeRound.round_number + 1,
-          pot_amount: potAmount,
+          round_number: newRoundNumber,
+          pot_amount: potAmount, // Carry over when no tickets were sold
           ticket_price: 2,
           end_time: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
           status: 'active',
@@ -360,11 +394,18 @@ serve(async (req) => {
           prize_amount: 0,
         });
 
+      // Handle race condition
+      if (insertError?.code === '23505') {
+        console.log('[Lottery] New round already created by another process');
+      } else if (insertError) {
+        throw insertError;
+      }
+
       result.message = 'No tickets sold, pot carried over';
-      result.newRound = activeRound.round_number + 1;
+      result.newRound = newRoundNumber;
       result.carryOverPot = potAmount;
     } else {
-      // Build user ticket counts from aggregated entries (already 1 row per user!)
+      // Build user ticket counts from aggregated entries
       const userTicketCounts: Record<string, number> = {};
       
       entries.forEach((entry: LotteryEntry) => {
@@ -382,7 +423,6 @@ serve(async (req) => {
       for (const winner of winners) {
         console.log(`[Lottery] Awarding ${winner.rank} prize: $${winner.prize.toFixed(2)} to ${winner.userId.slice(0, 8)}...`);
         
-        // Create reward entry for winner to claim
         await supabaseClient
           .from('user_rewards')
           .insert({
@@ -409,11 +449,11 @@ serve(async (req) => {
           winner_ticket_number: mainWinner?.ticketCount || 0,
           total_tickets: totalTicketCount,
           prize_amount: mainWinner?.prize || 0,
-          prize_claimed: true // Prizes are now in user_rewards, so mark as "distributed"
+          prize_claimed: true
         })
         .eq('id', activeRound.id);
 
-      // Auto-Cleanup entries (delete aggregated entries for this round)
+      // Cleanup entries for this round
       await supabaseClient
         .from('lottery_entries')
         .delete()
@@ -421,18 +461,26 @@ serve(async (req) => {
 
       console.log(`[Lottery] Cleaned up ${entries.length} entries (${totalTicketCount} total tickets)`);
 
-      // Start New Round
-      await supabaseClient
+      // Start new round with $0 pot (prizes were distributed)
+      const newRoundNumber = activeRound.round_number + 1;
+      const { error: insertError } = await supabaseClient
         .from('lottery_rounds')
         .insert({
-          round_number: activeRound.round_number + 1,
-          pot_amount: 0,
+          round_number: newRoundNumber,
+          pot_amount: 0, // CRITICAL: Fresh round starts at $0
           ticket_price: 2,
           end_time: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
           status: 'active',
           prize_claimed: false,
           prize_amount: 0,
         });
+
+      // Handle race condition
+      if (insertError?.code === '23505') {
+        console.log('[Lottery] New round already created by another process');
+      } else if (insertError) {
+        throw insertError;
+      }
 
       result.message = winners.length > 1 ? `${winners.length} winners selected!` : 'Winner selected!';
       result.winnerId = mainWinner?.userId;
@@ -447,17 +495,17 @@ serve(async (req) => {
       }));
       result.adminProfit = adminProfit;
       result.appFee = appFee;
-      result.newRound = activeRound.round_number + 1;
+      result.newRound = newRoundNumber;
       result.payoutTier = uniqueUsers >= 100 ? 'large' : uniqueUsers >= 10 ? 'medium' : uniqueUsers >= 5 ? 'small' : uniqueUsers >= 2 ? 'micro' : 'single';
     }
 
-    console.log('Lottery draw completed:', result);
+    console.log('[Lottery] Draw completed:', result);
 
     return new Response(JSON.stringify({ success: true, ...result }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (error) {
-    console.error('Lottery draw error:', error);
+    console.error('[Lottery] Draw error:', error);
     return new Response(JSON.stringify({ 
       error: error instanceof Error ? error.message : 'Unknown error' 
     }), {
