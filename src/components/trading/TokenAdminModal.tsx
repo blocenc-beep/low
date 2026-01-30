@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { X, Bot, TrendingUp, TrendingDown, Plus, Minus, RefreshCw, Settings2, Activity, Wallet, ArrowUpRight, ArrowDownRight, Zap, BarChart3, Users, PieChart } from "lucide-react";
+import { X, Bot, TrendingUp, TrendingDown, Plus, Minus, RefreshCw, Settings2, Activity, Wallet, ArrowUpRight, ArrowDownRight, Users, PieChart } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -28,20 +28,9 @@ interface VirtualBotStats {
   botIndex: number;
   buyOrders: number;
   sellOrders: number;
-  totalBuyVolume: number;
-  totalSellVolume: number;
-  openBuyOrders: number;
-  openSellOrders: number;
-  lastActivity: string | null;
+  totalVolume: number;
+  openOrders: number;
   status: 'active' | 'idle';
-}
-
-interface PoolTransaction {
-  id: string;
-  transaction_type: string;
-  amount: number;
-  description: string;
-  created_at: string;
 }
 
 interface BotTrade {
@@ -52,16 +41,6 @@ interface BotTrade {
   created_at: string;
   user_id: string;
   status: string;
-}
-
-interface RealUserTrade {
-  id: number;
-  buyer_id: string;
-  seller_id: string;
-  price: number;
-  amount: number;
-  total: number;
-  created_at: string;
 }
 
 // Virtual bot IDs used by the system
@@ -82,16 +61,15 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   const [loading, setLoading] = useState(true);
   const [pool, setPool] = useState<BotPool | null>(null);
   const [virtualBots, setVirtualBots] = useState<VirtualBotStats[]>([]);
-  const [transactions, setTransactions] = useState<PoolTransaction[]>([]);
   const [recentBotTrades, setRecentBotTrades] = useState<BotTrade[]>([]);
   const [userBalance, setUserBalance] = useState(0);
   const [activeTab, setActiveTab] = useState<'pool' | 'bots' | 'activity'>('pool');
-  const [currentTokenData, setCurrentTokenData] = useState<any>(null);
+  const [currentPrice, setCurrentPrice] = useState(0);
   
   // Real user trade stats with bots
   const [realUserBotStats, setRealUserBotStats] = useState({
-    botSoldToUsers: 0,     // USD bots earned from selling to users
-    botBoughtFromUsers: 0, // USD bots spent buying from users
+    botSoldToUsers: 0,
+    botBoughtFromUsers: 0,
     tradesWithUsers: 0,
   });
   
@@ -103,59 +81,72 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
     sellVolume: 0,
   });
   
-  // Initial allocation from token listing
-  const [initialAllocation, setInitialAllocation] = useState({
-    usdtLiquidity: 0,
-    tokenPercent: 0,
-    tokenAmount: 0,
-    initialPrice: 0,
-  });
-  
   // Pool actions
   const [depositAmount, setDepositAmount] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
 
-  // Real-time data loading
+  // Initial allocation from token
+  const initialUsdtLiquidity = parseFloat(String(token?.bot_initial_liquidity_usdt || 0));
+  const tokenPercent = parseFloat(String(token?.bot_token_allocation_percent || 0));
+  const totalSupply = parseFloat(String(token?.total_supply || 0));
+  const tokenAmount = (totalSupply * tokenPercent) / 100;
+
+  // FAST parallel data loading
   const loadData = useCallback(async () => {
     if (!token?.id) return;
     
-    setLoading(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      // Get user balance
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("balance")
-        .eq("id", user.id)
-        .single();
-      if (profile) setUserBalance(profile.balance || 0);
-
-      // Set current token data
-      setCurrentTokenData(token);
-
-      // Set initial allocation from token data
-      const initialUsdtLiquidity = parseFloat(String(token.bot_initial_liquidity_usdt || 0));
-      const tokenPercent = parseFloat(String(token.bot_token_allocation_percent || 0));
-      const totalSupply = parseFloat(String(token.total_supply || 0));
-      const tokenAmount = (totalSupply * tokenPercent) / 100;
-      const initialPrice = tokenAmount > 0 ? initialUsdtLiquidity / tokenAmount : 0;
+      // Get current price immediately
+      setCurrentPrice(parseFloat(String(token.current_price || 0)));
       
-      setInitialAllocation({
-        usdtLiquidity: initialUsdtLiquidity,
-        tokenPercent,
-        tokenAmount,
-        initialPrice,
-      });
-
-      // Get or create bot pool
-      let { data: poolData } = await supabase
-        .from("bot_pools")
-        .select("*")
-        .eq("token_id", token.id)
-        .maybeSingle();
-
+      // Run ALL queries in parallel for speed
+      const [
+        userResult,
+        poolResult,
+        botOrdersResult,
+        recentOrdersResult,
+        tradesResult
+      ] = await Promise.all([
+        // 1. User balance
+        supabase.auth.getUser().then(async ({ data: { user } }) => {
+          if (!user) return null;
+          const { data } = await supabase.from("profiles").select("balance").eq("id", user.id).single();
+          return data?.balance || 0;
+        }),
+        
+        // 2. Bot pool
+        supabase.from("bot_pools").select("*").eq("token_id", token.id).maybeSingle(),
+        
+        // 3. Bot orders (limit to recent 500 for speed)
+        supabase
+          .from("orders")
+          .select("user_id, side, price, amount, status")
+          .eq("token_id", token.id)
+          .in("user_id", VIRTUAL_BOT_IDS)
+          .limit(500),
+        
+        // 4. Recent orders for activity feed (just 20)
+        supabase
+          .from("orders")
+          .select("id, side, price, amount, created_at, user_id, status")
+          .eq("token_id", token.id)
+          .in("user_id", VIRTUAL_BOT_IDS)
+          .order("created_at", { ascending: false })
+          .limit(20),
+        
+        // 5. Trades for P/L (limit to recent 200)
+        supabase
+          .from("trades")
+          .select("buyer_id, seller_id, total")
+          .eq("token_id", token.id)
+          .limit(200)
+      ]);
+      
+      // Process results
+      if (userResult) setUserBalance(userResult);
+      
+      // Pool
+      let poolData = poolResult.data;
       if (!poolData) {
         const { data: newPool } = await supabase
           .from("bot_pools")
@@ -169,16 +160,9 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
         poolData = newPool;
       }
       setPool(poolData);
-
-      // Get ALL bot orders for statistics
-      const { data: botOrders } = await supabase
-        .from("orders")
-        .select("user_id, side, price, amount, created_at, status, filled_amount")
-        .eq("token_id", token.id)
-        .in("user_id", VIRTUAL_BOT_IDS)
-        .order("created_at", { ascending: false });
-
-      // Aggregate bot stats and order book distribution
+      
+      // Process bot orders quickly
+      const botOrders = botOrdersResult.data || [];
       const botStatsMap = new Map<string, VirtualBotStats>();
       let totalOpenBuy = 0, totalOpenSell = 0;
       let totalOpenBuyVolume = 0, totalOpenSellVolume = 0;
@@ -189,153 +173,108 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
           botIndex: idx + 1,
           buyOrders: 0,
           sellOrders: 0,
-          totalBuyVolume: 0,
-          totalSellVolume: 0,
-          openBuyOrders: 0,
-          openSellOrders: 0,
-          lastActivity: null,
+          totalVolume: 0,
+          openOrders: 0,
           status: 'idle'
         });
       });
-
-      if (botOrders) {
-        botOrders.forEach((order: any) => {
-          const stats = botStatsMap.get(order.user_id);
-          if (stats) {
-            const orderValue = parseFloat(String(order.amount * (order.price || 0)));
-            const isOpen = order.status === 'open' || order.status === 'partial';
-            
-            if (order.side === 'buy') {
-              stats.buyOrders++;
-              stats.totalBuyVolume += orderValue;
-              if (isOpen) {
-                stats.openBuyOrders++;
-                totalOpenBuy++;
-                totalOpenBuyVolume += orderValue;
-              }
-            } else {
-              stats.sellOrders++;
-              stats.totalSellVolume += orderValue;
-              if (isOpen) {
-                stats.openSellOrders++;
-                totalOpenSell++;
-                totalOpenSellVolume += orderValue;
-              }
+      
+      botOrders.forEach((order: any) => {
+        const stats = botStatsMap.get(order.user_id);
+        if (stats) {
+          const orderValue = parseFloat(String(order.amount * (order.price || 0)));
+          const isOpen = order.status === 'open' || order.status === 'partial';
+          
+          if (order.side === 'buy') {
+            stats.buyOrders++;
+            if (isOpen) {
+              totalOpenBuy++;
+              totalOpenBuyVolume += orderValue;
+              stats.openOrders++;
             }
-            
-            if (!stats.lastActivity || new Date(order.created_at) > new Date(stats.lastActivity)) {
-              stats.lastActivity = order.created_at;
-              const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-              stats.status = new Date(order.created_at) > fiveMinutesAgo ? 'active' : 'idle';
+          } else {
+            stats.sellOrders++;
+            if (isOpen) {
+              totalOpenSell++;
+              totalOpenSellVolume += orderValue;
+              stats.openOrders++;
             }
           }
-        });
-      }
-
+          stats.totalVolume += orderValue;
+          if (stats.buyOrders + stats.sellOrders > 0) stats.status = 'active';
+        }
+      });
+      
       setOrderBookDistribution({
         openBuyOrders: totalOpenBuy,
         openSellOrders: totalOpenSell,
         buyVolume: totalOpenBuyVolume,
         sellVolume: totalOpenSellVolume,
       });
-
-      // Filter only bots with activity
+      
       const activeBotStats = Array.from(botStatsMap.values())
         .filter(b => b.buyOrders > 0 || b.sellOrders > 0)
         .sort((a, b) => b.buyOrders + b.sellOrders - a.buyOrders - a.sellOrders);
-      
       setVirtualBots(activeBotStats);
-
-      // Get trades between bots and real users
-      const { data: realUserTrades } = await supabase
-        .from("trades")
-        .select("buyer_id, seller_id, price, amount, total")
-        .eq("token_id", token.id);
-
+      
+      // Recent orders
+      const recentOrders = recentOrdersResult.data || [];
+      setRecentBotTrades(recentOrders.map((o: any) => ({
+        id: o.id,
+        side: o.side,
+        price: o.price || 0,
+        amount: o.amount,
+        created_at: o.created_at || '',
+        user_id: o.user_id,
+        status: o.status || 'open'
+      })));
+      
+      // Real user trades P/L
+      const trades = tradesResult.data || [];
       let botSoldToUsers = 0;
       let botBoughtFromUsers = 0;
       let tradesWithUsers = 0;
-
-      if (realUserTrades) {
-        realUserTrades.forEach((trade: any) => {
-          const buyerIsBot = VIRTUAL_BOT_IDS.includes(trade.buyer_id);
-          const sellerIsBot = VIRTUAL_BOT_IDS.includes(trade.seller_id);
-          
-          // Trade between bot and real user
-          if (buyerIsBot && !sellerIsBot) {
-            // Bot bought from real user
-            botBoughtFromUsers += parseFloat(String(trade.total || 0));
-            tradesWithUsers++;
-          } else if (!buyerIsBot && sellerIsBot) {
-            // Bot sold to real user
-            botSoldToUsers += parseFloat(String(trade.total || 0));
-            tradesWithUsers++;
-          }
-        });
-      }
-
-      setRealUserBotStats({
-        botSoldToUsers,
-        botBoughtFromUsers,
-        tradesWithUsers,
-      });
-
-      // Get recent bot orders for activity feed
-      const { data: recentOrders } = await supabase
-        .from("orders")
-        .select("id, side, price, amount, created_at, user_id, status")
-        .eq("token_id", token.id)
-        .in("user_id", VIRTUAL_BOT_IDS)
-        .order("created_at", { ascending: false })
-        .limit(30);
       
-      if (recentOrders) {
-        setRecentBotTrades(recentOrders.map(o => ({
-          id: o.id,
-          side: o.side,
-          price: o.price || 0,
-          amount: o.amount,
-          created_at: o.created_at || '',
-          user_id: o.user_id,
-          status: o.status || 'open'
-        })));
-      }
-
-      // Get pool transactions
-      if (poolData) {
-        const { data: txData } = await supabase
-          .from("bot_pool_transactions")
-          .select("*")
-          .eq("pool_id", poolData.id)
-          .order("created_at", { ascending: false })
-          .limit(15);
-        setTransactions(txData || []);
-      }
+      trades.forEach((trade: any) => {
+        const buyerIsBot = VIRTUAL_BOT_IDS.includes(trade.buyer_id);
+        const sellerIsBot = VIRTUAL_BOT_IDS.includes(trade.seller_id);
+        
+        if (buyerIsBot && !sellerIsBot) {
+          botBoughtFromUsers += parseFloat(String(trade.total || 0));
+          tradesWithUsers++;
+        } else if (!buyerIsBot && sellerIsBot) {
+          botSoldToUsers += parseFloat(String(trade.total || 0));
+          tradesWithUsers++;
+        }
+      });
+      
+      setRealUserBotStats({ botSoldToUsers, botBoughtFromUsers, tradesWithUsers });
+      
     } catch (error) {
       console.error("Error loading admin data:", error);
     } finally {
       setLoading(false);
     }
-  }, [token?.id]);
+  }, [token?.id, initialUsdtLiquidity]);
 
-  // Set up real-time subscriptions
+  // Load on open - set loading false quickly
   useEffect(() => {
     if (!open || !token?.id) return;
     
+    setLoading(true);
     loadData();
     
-    // Real-time subscription for orders (bot activity)
+    // Real-time for orders only
     const ordersChannel = supabase
       .channel(`admin-orders-${token.id}`)
       .on('postgres_changes', {
-        event: '*',
+        event: 'INSERT',
         schema: 'public',
         table: 'orders',
         filter: `token_id=eq.${token.id}`,
       }, (payload) => {
         const order = payload.new as any;
         if (order && VIRTUAL_BOT_IDS.includes(order.user_id)) {
-          // Update recent trades
           setRecentBotTrades(prev => [{
             id: order.id,
             side: order.side,
@@ -344,29 +283,12 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
             created_at: order.created_at || new Date().toISOString(),
             user_id: order.user_id,
             status: order.status || 'open'
-          }, ...prev].slice(0, 30));
-          
-          // Reload full data for accurate stats
-          loadData();
+          }, ...prev].slice(0, 20));
         }
       })
       .subscribe();
     
-    // Real-time subscription for trades (for real user stats)
-    const tradesChannel = supabase
-      .channel(`admin-trades-${token.id}`)
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'trades',
-        filter: `token_id=eq.${token.id}`,
-      }, () => {
-        // Reload stats when new trades occur
-        loadData();
-      })
-      .subscribe();
-    
-    // Real-time subscription for token price
+    // Real-time for token price
     const tokenChannel = supabase
       .channel(`admin-token-${token.id}`)
       .on('postgres_changes', {
@@ -375,15 +297,11 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
         table: 'tokens',
         filter: `id=eq.${token.id}`,
       }, (payload) => {
-        setCurrentTokenData((prev: any) => prev ? {
-          ...prev,
-          current_price: payload.new.current_price,
-          market_cap: payload.new.market_cap,
-        } : prev);
+        setCurrentPrice(parseFloat(String(payload.new.current_price || 0)));
       })
       .subscribe();
     
-    // Real-time subscription for bot pool
+    // Real-time for pool
     const poolChannel = supabase
       .channel(`admin-pool-${token.id}`)
       .on('postgres_changes', {
@@ -392,15 +310,12 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
         table: 'bot_pools',
         filter: `token_id=eq.${token.id}`,
       }, (payload) => {
-        if (payload.new) {
-          setPool(payload.new as BotPool);
-        }
+        if (payload.new) setPool(payload.new as BotPool);
       })
       .subscribe();
     
     return () => {
       ordersChannel.unsubscribe();
-      tradesChannel.unsubscribe();
       tokenChannel.unsubscribe();
       poolChannel.unsubscribe();
     };
@@ -455,19 +370,15 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   // Calculate stats
   const activeBotCount = virtualBots.filter(b => b.status === 'active').length;
   const totalBots = virtualBots.length;
-  const totalBuyVolume = virtualBots.reduce((sum, b) => sum + b.totalBuyVolume, 0);
-  const totalSellVolume = virtualBots.reduce((sum, b) => sum + b.totalSellVolume, 0);
   
-  // Current price and pool calculations
-  const currentPrice = parseFloat(String(currentTokenData?.current_price || token?.current_price || 0));
-  const currentTokenValue = initialAllocation.tokenAmount * currentPrice;
+  // Pool calculations
+  const currentTokenValue = tokenAmount * currentPrice;
   const currentPoolUSD = pool?.usdt_balance || 0;
   const totalPoolValue = currentPoolUSD + currentTokenValue;
   
-  // Growth calculation from initial
-  const initialTotalValue = initialAllocation.usdtLiquidity;
-  const growthAmount = totalPoolValue - initialTotalValue;
-  const growthPercent = initialTotalValue > 0 ? (growthAmount / initialTotalValue) * 100 : 0;
+  // Growth calculation
+  const growthAmount = totalPoolValue - initialUsdtLiquidity;
+  const growthPercent = initialUsdtLiquidity > 0 ? (growthAmount / initialUsdtLiquidity) * 100 : 0;
   
   // Real user trading P/L
   const realUserTradingPL = realUserBotStats.botSoldToUsers - realUserBotStats.botBoughtFromUsers;
@@ -475,11 +386,10 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
     ? (realUserTradingPL / realUserBotStats.botBoughtFromUsers) * 100 
     : (realUserBotStats.botSoldToUsers > 0 ? 100 : 0);
   
-  // Order book distribution percentages
+  // Order distribution
   const totalOpenOrders = orderBookDistribution.openBuyOrders + orderBookDistribution.openSellOrders;
   const buyOrderPercent = totalOpenOrders > 0 ? (orderBookDistribution.openBuyOrders / totalOpenOrders) * 100 : 50;
   const sellOrderPercent = totalOpenOrders > 0 ? (orderBookDistribution.openSellOrders / totalOpenOrders) * 100 : 50;
-  
   const totalOpenVolume = orderBookDistribution.buyVolume + orderBookDistribution.sellVolume;
   const buyVolumePercent = totalOpenVolume > 0 ? (orderBookDistribution.buyVolume / totalOpenVolume) * 100 : 50;
 
@@ -545,14 +455,14 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                 {/* Pool Tab */}
                 {activeTab === 'pool' && (
                   <>
-                    {/* Pool Visualization - USD & Token Side by Side */}
+                    {/* Pool Visualization */}
                     <div className="bg-gradient-to-br from-primary/20 to-primary/5 rounded-xl p-4 border border-primary/20">
                       <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center gap-2">
                           <Wallet className="w-5 h-5 text-primary" />
                           <span className="font-medium">Bot Pool</span>
                         </div>
-                        <span className="text-lg font-bold">${formatNumber(totalPoolValue)}</span>
+                        <span className="text-lg font-bold tabular-nums">${formatNumber(totalPoolValue)}</span>
                       </div>
                       
                       {/* USD & Token Side by Side */}
@@ -562,15 +472,15 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                             <div className="w-2 h-2 rounded-full bg-success" />
                             <span className="text-xs text-muted-foreground">USD Balance</span>
                           </div>
-                          <p className="text-xl font-bold text-success">${formatNumber(currentPoolUSD)}</p>
+                          <p className="text-xl font-bold text-success tabular-nums">${formatNumber(currentPoolUSD)}</p>
                         </div>
                         <div className="bg-background/50 rounded-xl p-3 border border-blue-500/20">
                           <div className="flex items-center gap-1.5 mb-1">
                             <div className="w-2 h-2 rounded-full bg-blue-500" />
                             <span className="text-xs text-muted-foreground">Token Value</span>
                           </div>
-                          <p className="text-xl font-bold text-blue-400">${formatNumber(currentTokenValue)}</p>
-                          <p className="text-[10px] text-muted-foreground">{formatNumber(initialAllocation.tokenAmount)} {token?.symbol}</p>
+                          <p className="text-xl font-bold text-blue-400 tabular-nums">${formatNumber(currentTokenValue)}</p>
+                          <p className="text-[10px] text-muted-foreground">{formatNumber(tokenAmount)} {token?.symbol}</p>
                         </div>
                       </div>
                       
@@ -586,7 +496,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                             <span className="text-sm font-medium">Pool Growth</span>
                           </div>
                           <div className="text-right">
-                            <p className={`text-lg font-bold ${growthPercent >= 0 ? 'text-success' : 'text-danger'}`}>
+                            <p className={`text-lg font-bold tabular-nums ${growthPercent >= 0 ? 'text-success' : 'text-danger'}`}>
                               {growthPercent >= 0 ? '+' : ''}{growthPercent.toFixed(2)}%
                             </p>
                             <p className="text-[10px] text-muted-foreground">
@@ -607,15 +517,15 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                       <div className="grid grid-cols-3 gap-2">
                         <div className="bg-background/50 rounded-lg p-2 text-center">
                           <p className="text-[10px] text-muted-foreground">Sold to Users</p>
-                          <p className="text-sm font-bold text-success">+${formatNumber(realUserBotStats.botSoldToUsers)}</p>
+                          <p className="text-sm font-bold text-success tabular-nums">+${formatNumber(realUserBotStats.botSoldToUsers)}</p>
                         </div>
                         <div className="bg-background/50 rounded-lg p-2 text-center">
                           <p className="text-[10px] text-muted-foreground">Bought from Users</p>
-                          <p className="text-sm font-bold text-danger">-${formatNumber(realUserBotStats.botBoughtFromUsers)}</p>
+                          <p className="text-sm font-bold text-danger tabular-nums">-${formatNumber(realUserBotStats.botBoughtFromUsers)}</p>
                         </div>
                         <div className={`rounded-lg p-2 text-center ${realUserTradingPL >= 0 ? 'bg-success/20' : 'bg-danger/20'}`}>
                           <p className="text-[10px] text-muted-foreground">Net P/L</p>
-                          <p className={`text-sm font-bold ${realUserTradingPL >= 0 ? 'text-success' : 'text-danger'}`}>
+                          <p className={`text-sm font-bold tabular-nums ${realUserTradingPL >= 0 ? 'text-success' : 'text-danger'}`}>
                             {realUserTradingPL >= 0 ? '+' : ''}{realUserPLPercent.toFixed(1)}%
                           </p>
                         </div>
@@ -632,8 +542,8 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                       {/* Order Count Distribution */}
                       <div className="mb-4">
                         <div className="flex justify-between text-xs mb-1.5">
-                          <span className="text-success">Buy Orders: {orderBookDistribution.openBuyOrders}</span>
-                          <span className="text-danger">Sell Orders: {orderBookDistribution.openSellOrders}</span>
+                          <span className="text-success">Buy: {orderBookDistribution.openBuyOrders}</span>
+                          <span className="text-danger">Sell: {orderBookDistribution.openSellOrders}</span>
                         </div>
                         <div className="h-3 rounded-full overflow-hidden flex bg-secondary">
                           <div 
@@ -646,8 +556,8 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                           />
                         </div>
                         <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
-                          <span>{buyOrderPercent.toFixed(1)}% Buy Side</span>
-                          <span>{sellOrderPercent.toFixed(1)}% Sell Side</span>
+                          <span>{buyOrderPercent.toFixed(1)}% Buy</span>
+                          <span>{sellOrderPercent.toFixed(1)}% Sell</span>
                         </div>
                       </div>
                       
@@ -658,9 +568,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                           <span className="text-danger">${formatNumber(orderBookDistribution.sellVolume)}</span>
                         </div>
                         <Progress value={buyVolumePercent} className="h-2" />
-                        <p className="text-center text-[10px] text-muted-foreground mt-1">
-                          Volume Distribution
-                        </p>
+                        <p className="text-center text-[10px] text-muted-foreground mt-1">Volume</p>
                       </div>
                     </div>
 
@@ -722,7 +630,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div className="bg-background/30 rounded-lg p-2.5 text-center">
-                          <p className="text-lg font-bold tabular-nums">${formatNumber(totalBuyVolume + totalSellVolume)}</p>
+                          <p className="text-lg font-bold tabular-nums">${formatNumber(virtualBots.reduce((sum, b) => sum + b.totalVolume, 0))}</p>
                           <p className="text-[10px] text-muted-foreground">Total Volume</p>
                         </div>
                         <div className="bg-background/30 rounded-lg p-2.5 text-center">
@@ -752,17 +660,17 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                                   <span className="text-success">{bot.buyOrders} buys</span>
                                   <span>•</span>
                                   <span className="text-danger">{bot.sellOrders} sells</span>
-                                  {bot.openBuyOrders + bot.openSellOrders > 0 && (
+                                  {bot.openOrders > 0 && (
                                     <>
                                       <span>•</span>
-                                      <span className="text-primary">{bot.openBuyOrders + bot.openSellOrders} open</span>
+                                      <span className="text-primary">{bot.openOrders} open</span>
                                     </>
                                   )}
                                 </div>
                               </div>
                             </div>
                             <div className="text-right">
-                              <p className="text-xs font-mono">${formatNumber(bot.totalBuyVolume + bot.totalSellVolume)}</p>
+                              <p className="text-xs font-mono tabular-nums">${formatNumber(bot.totalVolume)}</p>
                               <div className={`text-[10px] px-1.5 py-0.5 rounded ${
                                 bot.status === 'active' 
                                   ? 'bg-success/20 text-success' 
@@ -826,9 +734,9 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                                   </div>
                                 </div>
                                 <div className="text-right">
-                                  <p className="text-xs font-mono">{formatNumber(trade.amount)} {token?.symbol}</p>
+                                  <p className="text-xs font-mono tabular-nums">{formatNumber(trade.amount)} {token?.symbol}</p>
                                   <div className="flex items-center gap-1">
-                                    <p className="text-[10px] text-muted-foreground">@ ${formatPrice(trade.price)}</p>
+                                    <p className="text-[10px] text-muted-foreground tabular-nums">@ ${formatPrice(trade.price)}</p>
                                     <span className={`text-[8px] px-1 rounded ${
                                       trade.status === 'filled' ? 'bg-success/20 text-success' :
                                       trade.status === 'open' ? 'bg-primary/20 text-primary' :
@@ -849,41 +757,6 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                         )}
                       </div>
                     </div>
-
-                    {/* Pool Transactions */}
-                    {transactions.length > 0 && (
-                      <div className="bg-secondary/20 rounded-xl p-4">
-                        <p className="text-sm font-medium mb-3">Pool Transactions</p>
-                        <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                          {transactions.map((tx) => (
-                            <div key={tx.id} className="flex items-center justify-between bg-background/40 rounded-lg px-3 py-2">
-                              <div className="flex items-center gap-2">
-                                {tx.transaction_type === "deposit" ? (
-                                  <div className="w-6 h-6 rounded-full bg-success/20 flex items-center justify-center">
-                                    <TrendingUp className="w-3 h-3 text-success" />
-                                  </div>
-                                ) : (
-                                  <div className="w-6 h-6 rounded-full bg-danger/20 flex items-center justify-center">
-                                    <TrendingDown className="w-3 h-3 text-danger" />
-                                  </div>
-                                )}
-                                <div>
-                                  <p className="text-xs font-medium capitalize">{tx.transaction_type}</p>
-                                  <p className="text-[10px] text-muted-foreground">
-                                    {new Date(tx.created_at).toLocaleDateString()}
-                                  </p>
-                                </div>
-                              </div>
-                              <span className={`text-sm font-mono ${
-                                tx.transaction_type === "deposit" ? "text-success" : "text-danger"
-                              }`}>
-                                {tx.transaction_type === "deposit" ? "+" : "-"}${formatNumber(tx.amount)}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                   </>
                 )}
               </>
