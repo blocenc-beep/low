@@ -6,33 +6,42 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// ============== DYNAMIC CHART PATTERN CONFIG ==============
+// ============== ULTRA VOLATILE CHART PATTERN CONFIG ==============
 const CONFIG = {
-  // Price movement ranges (more volatile = harder patterns)
-  MICRO_VOLATILITY: 0.002,       // ±0.2% micro noise per order
-  TREND_VOLATILITY: 0.008,       // ±0.8% trend-based movement
-  BREAKOUT_CHANCE: 0.05,         // 5% chance of breakout move
-  BREAKOUT_MAGNITUDE: 0.025,     // 2.5% breakout move
+  // Price movement ranges - SUPER VOLATILE for dramatic charts
+  MICRO_VOLATILITY: 0.005,       // ±0.5% micro noise per order (2.5x increase)
+  TREND_VOLATILITY: 0.018,       // ±1.8% trend-based movement (2.25x increase)
+  BREAKOUT_CHANCE: 0.15,         // 15% chance of breakout move (3x increase)
+  BREAKOUT_MAGNITUDE: 0.045,     // 4.5% breakout move (1.8x increase)
   
-  // Spread and execution
-  HARD_SPREAD_CAP: 0.006,        // ±0.6% from current price for limit orders (wider)
-  AGGRESSIVE_CROSS: 0.002,       // 0.2% crossing spread for takers
+  // Momentum and cascading moves
+  MOMENTUM_CHANCE: 0.12,         // 12% chance of momentum continuation
+  MOMENTUM_MULTIPLIER: 1.5,      // 1.5x previous move for momentum
+  FLASH_CRASH_CHANCE: 0.02,      // 2% chance of flash crash/pump
+  FLASH_MAGNITUDE: 0.08,         // 8% flash move
   
-  // Trade frequencies - MORE ACTIVE
-  LIMIT_ORDER_CHANCE: 0.25,      // 25% chance for limit orders
-  AGGRESSIVE_TRADE_CHANCE: 0.15, // 15% chance for spread-crossing trades
-  TREND_TRADE_CHANCE: 0.10,      // 10% chance for trend-following trades
+  // Spread and execution - TIGHTER for more crosses
+  HARD_SPREAD_CAP: 0.012,        // ±1.2% from current price (wider range)
+  AGGRESSIVE_CROSS: 0.004,       // 0.4% crossing spread for takers (2x)
   
-  // Order sizes (varied for OHLC formation)
-  MIN_ORDER_USD: 30,
-  AVG_ORDER_USD: 150,
-  MAX_ORDER_USD: 800,
-  WHALE_ORDER_USD: 2000,
-  WHALE_CHANCE: 0.03,            // 3% chance of whale order
+  // Trade frequencies - VERY ACTIVE
+  LIMIT_ORDER_CHANCE: 0.30,      // 30% chance for limit orders
+  AGGRESSIVE_TRADE_CHANCE: 0.25, // 25% chance for spread-crossing trades (massive increase)
+  TREND_TRADE_CHANCE: 0.20,      // 20% chance for trend-following trades (2x)
   
-  // OHLC Pattern generation
-  WICK_CHANCE: 0.40,             // 40% chance to create wicks (high/low extremes)
-  REVERSAL_CHANCE: 0.15,         // 15% chance of reversal pattern
+  // Order sizes (varied for dramatic OHLC formation)
+  MIN_ORDER_USD: 50,
+  AVG_ORDER_USD: 250,
+  MAX_ORDER_USD: 1200,
+  WHALE_ORDER_USD: 5000,
+  WHALE_CHANCE: 0.08,            // 8% chance of whale order (2.6x increase)
+  
+  // OHLC Pattern generation - MORE DRAMATIC
+  WICK_CHANCE: 0.55,             // 55% chance to create wicks (long shadows)
+  LONG_WICK_CHANCE: 0.25,        // 25% chance for extra long wicks
+  REVERSAL_CHANCE: 0.25,         // 25% chance of reversal pattern (dramatic)
+  DOJI_CHANCE: 0.08,             // 8% chance of doji candle (indecision)
+  ENGULFING_CHANCE: 0.10,        // 10% chance of engulfing pattern
 };
 
 // ============== CHART PATTERN TYPES ==============
@@ -59,40 +68,40 @@ class PatternGenerator {
   
   private selectNewPattern(): PatternType {
     const roll = Math.random();
-    if (roll < 0.25) return 'range';           // 25% - sideways
-    if (roll < 0.45) return 'uptrend';         // 20% - bullish
-    if (roll < 0.65) return 'downtrend';       // 20% - bearish
-    if (roll < 0.75) return 'breakout_up';     // 10% - bullish breakout
-    if (roll < 0.85) return 'breakout_down';   // 10% - bearish breakout
-    if (roll < 0.95) return 'reversal';        // 10% - reversal pattern
-    return 'consolidation';                     // 5% - tight range
+    if (roll < 0.15) return 'range';           // 15% - sideways (reduced)
+    if (roll < 0.32) return 'uptrend';         // 17% - bullish
+    if (roll < 0.49) return 'downtrend';       // 17% - bearish
+    if (roll < 0.64) return 'breakout_up';     // 15% - bullish breakout (increased)
+    if (roll < 0.79) return 'breakout_down';   // 15% - bearish breakout (increased)
+    if (roll < 0.94) return 'reversal';        // 15% - reversal pattern (increased)
+    return 'consolidation';                     // 6% - tight range
   }
   
-  // Get directional bias based on pattern
+  // Get directional bias based on pattern - MORE EXTREME
   getBias(pattern: PatternType): number {
     switch (pattern) {
-      case 'uptrend': return 0.65;           // 65% buy bias
-      case 'downtrend': return 0.35;         // 35% buy bias (65% sell)
-      case 'breakout_up': return 0.80;       // Strong buy
-      case 'breakout_down': return 0.20;     // Strong sell
-      case 'reversal': return Math.random(); // Random - will create reversal candle
+      case 'uptrend': return 0.72;           // 72% buy bias (stronger)
+      case 'downtrend': return 0.28;         // 28% buy bias (stronger sell)
+      case 'breakout_up': return 0.88;       // Very strong buy
+      case 'breakout_down': return 0.12;     // Very strong sell
+      case 'reversal': return Math.random() < 0.5 ? 0.85 : 0.15; // Extreme reversal
       case 'consolidation': return 0.50;     // Neutral
       case 'range': 
-      default: return 0.50;                  // Neutral
+      default: return 0.48 + Math.random() * 0.04; // Slight random drift
     }
   }
   
-  // Get volatility multiplier based on pattern
+  // Get volatility multiplier based on pattern - MUCH HIGHER
   getVolatility(pattern: PatternType): number {
     switch (pattern) {
       case 'breakout_up':
-      case 'breakout_down': return 2.5;      // High volatility
-      case 'reversal': return 1.8;           // Medium-high
+      case 'breakout_down': return 4.0;      // EXTREME volatility (was 2.5)
+      case 'reversal': return 3.2;           // High volatility (was 1.8)
       case 'uptrend':
-      case 'downtrend': return 1.2;          // Normal
-      case 'consolidation': return 0.5;      // Low
+      case 'downtrend': return 2.0;          // Strong (was 1.2)
+      case 'consolidation': return 0.8;      // Low but not too tight
       case 'range':
-      default: return 1.0;                   // Normal
+      default: return 1.5;                   // Base volatility increased
     }
   }
 }
@@ -135,7 +144,7 @@ const BOT_PROFILES = [
   { name: 'wojak_sad', style: 'panic', buyBias: 0.35 },
 ];
 
-// ============== ORDER GENERATION FOR OHLC PATTERNS ==============
+// ============== ULTRA DRAMATIC ORDER GENERATION FOR REAL OHLC ==============
 function generateOrdersForPattern(
   pattern: PatternType,
   currentPrice: number,
@@ -146,46 +155,95 @@ function generateOrdersForPattern(
   const bias = patternGen.getBias(pattern);
   const volatility = patternGen.getVolatility(pattern);
   
-  // Generate 2-6 orders per cycle for realistic OHLC
-  const orderCount = 2 + Math.floor(Math.random() * 5);
+  // Generate 4-10 orders per cycle for realistic and active OHLC
+  const orderCount = 4 + Math.floor(Math.random() * 7);
+  
+  // Track the running price direction for momentum
+  let momentumDirection = 0;
   
   for (let i = 0; i < orderCount; i++) {
     const isBuy = Math.random() < bias;
     const side: 'buy' | 'sell' = isBuy ? 'buy' : 'sell';
     
-    // Calculate price offset based on volatility
+    // Calculate base price offset based on volatility
     let priceOffset = (Math.random() - 0.5) * CONFIG.MICRO_VOLATILITY * volatility;
     
-    // Add trend component
+    // Add strong trend component
     if (pattern === 'uptrend' || pattern === 'breakout_up') {
-      priceOffset += Math.random() * CONFIG.TREND_VOLATILITY * volatility * (isBuy ? 1 : 0.3);
+      priceOffset += Math.random() * CONFIG.TREND_VOLATILITY * volatility * (isBuy ? 1.5 : 0.2);
+      momentumDirection = 1;
     } else if (pattern === 'downtrend' || pattern === 'breakout_down') {
-      priceOffset -= Math.random() * CONFIG.TREND_VOLATILITY * volatility * (isBuy ? 0.3 : 1);
+      priceOffset -= Math.random() * CONFIG.TREND_VOLATILITY * volatility * (isBuy ? 0.2 : 1.5);
+      momentumDirection = -1;
     }
     
-    // Occasional wick creation (extreme price points)
+    // Momentum continuation - price moves in same direction
+    if (Math.random() < CONFIG.MOMENTUM_CHANCE && momentumDirection !== 0) {
+      priceOffset += momentumDirection * Math.random() * CONFIG.TREND_VOLATILITY * CONFIG.MOMENTUM_MULTIPLIER;
+    }
+    
+    // Flash crash/pump - sudden extreme move
+    if (Math.random() < CONFIG.FLASH_CRASH_CHANCE) {
+      const flashDirection = Math.random() < 0.5 ? 1 : -1;
+      priceOffset += flashDirection * CONFIG.FLASH_MAGNITUDE;
+    }
+    
+    // Breakout moves - big jumps
+    if (Math.random() < CONFIG.BREAKOUT_CHANCE) {
+      const breakoutDir = pattern.includes('up') ? 1 : pattern.includes('down') ? -1 : (Math.random() < 0.5 ? 1 : -1);
+      priceOffset += breakoutDir * CONFIG.BREAKOUT_MAGNITUDE * (0.5 + Math.random() * 0.5);
+    }
+    
+    // Wick creation (extreme price points for shadows)
     if (Math.random() < CONFIG.WICK_CHANCE) {
       const wickDirection = Math.random() < 0.5 ? 1 : -1;
-      priceOffset += wickDirection * Math.random() * CONFIG.HARD_SPREAD_CAP * volatility;
+      let wickSize = Math.random() * CONFIG.HARD_SPREAD_CAP * volatility;
+      
+      // Long wicks for dramatic candles
+      if (Math.random() < CONFIG.LONG_WICK_CHANCE) {
+        wickSize *= 2.5; // Extra long wick
+      }
+      priceOffset += wickDirection * wickSize;
     }
     
-    // Size multiplier for varied order sizes
-    let sizeMultiplier = 0.5 + Math.random() * 1.5;
+    // Size multiplier for varied order sizes - more whales
+    let sizeMultiplier = 0.6 + Math.random() * 2.0;
     if (Math.random() < CONFIG.WHALE_CHANCE) {
-      sizeMultiplier = 3 + Math.random() * 5; // Whale order
+      sizeMultiplier = 4 + Math.random() * 8; // Bigger whale orders
     }
     
     orders.push({ side, priceOffset, sizeMultiplier });
   }
   
-  // For reversal patterns, add opposing direction orders at the end
-  if (pattern === 'reversal' && Math.random() < CONFIG.REVERSAL_CHANCE * 3) {
-    const reversalSide: 'buy' | 'sell' = bias > 0.5 ? 'sell' : 'buy';
+  // Doji pattern - add opposing orders to create small body with long wicks
+  if (Math.random() < CONFIG.DOJI_CHANCE) {
+    const wickSize = CONFIG.HARD_SPREAD_CAP * volatility * 1.5;
+    orders.push({ side: 'buy', priceOffset: -wickSize, sizeMultiplier: 1.5 });
+    orders.push({ side: 'sell', priceOffset: wickSize, sizeMultiplier: 1.5 });
+    orders.push({ side: 'buy', priceOffset: 0.001, sizeMultiplier: 2 }); // Close near open
+  }
+  
+  // Engulfing pattern - strong reversal candle
+  if (Math.random() < CONFIG.ENGULFING_CHANCE) {
+    const engulfDir = Math.random() < 0.5 ? 1 : -1;
     orders.push({
-      side: reversalSide,
-      priceOffset: (reversalSide === 'buy' ? -1 : 1) * CONFIG.TREND_VOLATILITY * 2,
-      sizeMultiplier: 2 + Math.random() * 3,
+      side: engulfDir > 0 ? 'buy' : 'sell',
+      priceOffset: engulfDir * CONFIG.TREND_VOLATILITY * volatility * 2.5,
+      sizeMultiplier: 5 + Math.random() * 5,
     });
+  }
+  
+  // Reversal patterns - dramatic direction change
+  if (pattern === 'reversal') {
+    const reversalSide: 'buy' | 'sell' = bias > 0.5 ? 'sell' : 'buy';
+    // Multiple reversal orders for dramatic effect
+    for (let r = 0; r < 3; r++) {
+      orders.push({
+        side: reversalSide,
+        priceOffset: (reversalSide === 'buy' ? -1 : 1) * CONFIG.TREND_VOLATILITY * (2 + r),
+        sizeMultiplier: 3 + Math.random() * 4,
+      });
+    }
   }
   
   return orders;
