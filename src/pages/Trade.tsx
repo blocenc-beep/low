@@ -46,6 +46,7 @@ const Trade = () => {
   const [earnScrollTo, setEarnScrollTo] = useState<string | null>(null);
   const [showRewards, setShowRewards] = useState(false);
   const [showBanking, setShowBanking] = useState(false);
+  const [bankingSection, setBankingSection] = useState<"savings" | "credit">("savings");
   // stats24h removed - now using client-side calculation from chart candles
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
@@ -308,7 +309,7 @@ const Trade = () => {
         {/* Banking Dashboard Overlay */}
         {showBanking && (
           <div className="absolute inset-0 z-50 bg-background">
-            <BankingDashboard onBack={() => setShowBanking(false)} userId={userId} />
+            <BankingDashboard onBack={() => setShowBanking(false)} userId={userId} section={bankingSection} />
           </div>
         )}
         {/* Home Tab */}
@@ -329,7 +330,10 @@ const Trade = () => {
               setMobileTab("earn");
             }}
             onWalletClick={() => setProfileOpen(true)}
-            onBankingClick={() => setShowBanking(true)}
+            onBankingClick={(section) => {
+              setBankingSection(section);
+              setShowBanking(true);
+            }}
           />
         </div>
         {/* Exchange Tab */}

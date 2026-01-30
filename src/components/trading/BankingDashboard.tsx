@@ -1,19 +1,18 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowLeft, Wallet, PiggyBank, Landmark, CreditCard } from "lucide-react";
+import { ArrowLeft, Wallet, Shield, CreditCard } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
-import { SavingsSanctuary } from "@/components/banking/SavingsSanctuary";
-import { CreditLine } from "@/components/banking/CreditLine";
+import { SavingsVault } from "@/components/banking/SavingsVault";
+import { CreditCenter } from "@/components/banking/CreditCenter";
 
 interface BankingDashboardProps {
   onBack: () => void;
   userId?: string;
+  section?: "savings" | "credit";
 }
 
-export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
-  const [activeTab, setActiveTab] = useState<"savings" | "credit">("savings");
+export const BankingDashboard = ({ onBack, userId, section = "savings" }: BankingDashboardProps) => {
   const [userBalance, setUserBalance] = useState(0);
   const [savingsAmount, setSavingsAmount] = useState("");
   const [loanAmount, setLoanAmount] = useState("");
@@ -162,7 +161,7 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         .update({ total_deposits: (poolStats?.total_deposits || 0) + amount })
         .eq("id", poolStats?.id);
 
-      toast({ title: "Deposit successful", description: `$${formatNumber(amount)} deposited for ${selectedDuration} days` });
+      toast({ title: "Deposit successful", description: `$${formatNumber(amount)} locked for ${selectedDuration} days` });
       setSavingsAmount("");
       loadData();
     } catch (error) {
@@ -353,6 +352,8 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
     setIsLoading(false);
   };
 
+  const isSavings = section === "savings";
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -362,10 +363,14 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-gradient-to-br from-emerald-500/20 to-indigo-500/20">
-              <Landmark className="w-4 h-4 text-emerald-400" />
+            <div className={`p-1.5 rounded-lg bg-gradient-to-br ${isSavings ? 'from-emerald-500/20 to-emerald-600/20' : 'from-indigo-500/20 to-purple-500/20'}`}>
+              {isSavings ? (
+                <Shield className="w-4 h-4 text-emerald-400" />
+              ) : (
+                <CreditCard className="w-4 h-4 text-indigo-400" />
+              )}
             </div>
-            <h1 className="text-lg font-bold">Nexus Bank</h1>
+            <h1 className="text-lg font-bold">{isSavings ? 'Savings Vault' : 'Credit Center'}</h1>
           </div>
           <div className="ml-auto flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted/50">
             <Wallet className="w-4 h-4 text-muted-foreground" />
@@ -374,27 +379,10 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
         </div>
       </div>
 
-      {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "savings" | "credit")} className="mt-4">
-        <TabsList className="mx-4 w-[calc(100%-2rem)] grid grid-cols-2 h-14 p-1 bg-muted/30 backdrop-blur-sm rounded-xl">
-          <TabsTrigger 
-            value="savings" 
-            className="rounded-lg h-full flex items-center justify-center gap-2 data-[state=active]:bg-emerald-500/15 data-[state=active]:border data-[state=active]:border-emerald-500/30 font-semibold transition-all"
-          >
-            <PiggyBank className="w-4 h-4 text-emerald-400" />
-            <span>Savings</span>
-          </TabsTrigger>
-          <TabsTrigger 
-            value="credit" 
-            className="rounded-lg h-full flex items-center justify-center gap-2 data-[state=active]:bg-indigo-500/15 data-[state=active]:border data-[state=active]:border-indigo-500/30 font-semibold transition-all"
-          >
-            <CreditCard className="w-4 h-4 text-indigo-400" />
-            <span>Credit</span>
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="savings" className="mt-4 px-4 pb-8">
-          <SavingsSanctuary
+      {/* Content - No tabs, direct render based on section */}
+      <div className="px-4 py-5 pb-8">
+        {isSavings ? (
+          <SavingsVault
             userBalance={userBalance}
             userSavings={userSavings}
             totalEarned={totalEarned}
@@ -407,10 +395,8 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
             onWithdrawEarly={handleWithdrawEarly}
             isLoading={isLoading}
           />
-        </TabsContent>
-
-        <TabsContent value="credit" className="mt-4 px-4 pb-8">
-          <CreditLine
+        ) : (
+          <CreditCenter
             userBalance={userBalance}
             creditScore={creditScore}
             userLoans={userLoans}
@@ -426,8 +412,8 @@ export const BankingDashboard = ({ onBack, userId }: BankingDashboardProps) => {
             isLoading={isLoading}
             loanAPR={LOAN_APR}
           />
-        </TabsContent>
-      </Tabs>
+        )}
+      </div>
     </div>
   );
 };

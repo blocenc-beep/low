@@ -20,7 +20,7 @@ interface HomePageProps {
   onRewardsClick?: () => void;
   onEarnSectionNavigate?: (section: string) => void;
   onWalletClick?: () => void;
-  onBankingClick?: () => void;
+  onBankingClick?: (section: "savings" | "credit") => void;
 }
 
 export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick, onBankingClick }: HomePageProps) => {
@@ -315,8 +315,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <button
                 key={feature.id}
                 onClick={() => {
-                  if ((feature.id === "savings" || feature.id === "bank") && onBankingClick) {
-                    onBankingClick();
+                  if (feature.id === "savings" && onBankingClick) {
+                    onBankingClick("savings");
+                  } else if (feature.id === "bank" && onBankingClick) {
+                    onBankingClick("credit");
                   } else if (feature.id === "rain" && onEarnSectionNavigate) {
                     onEarnSectionNavigate("rain");
                   } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
