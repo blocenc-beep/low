@@ -3,10 +3,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { 
   TrendingUp, Search, Wallet, PiggyBank, DollarSign, Coins, 
   Building2, Pickaxe, Gift, Ticket, Users, Rocket, LayoutGrid,
-  Flame, TrendingDown, Sparkles
+  Flame, TrendingDown, Sparkles, Zap, Shield, Heart, Star,
+  Trophy, Target, Gamepad2, Crown, Gem, Lock, Clock, Percent,
+  CreditCard, BadgeDollarSign, Banknote, HandCoins, CircleDollarSign,
+  Bitcoin, X
 } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 interface HomePageProps {
   onSelectToken: (token: any) => void;
@@ -26,6 +30,31 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [tradesCount, setTradesCount] = useState(0);
   const [totalProfit, setTotalProfit] = useState(0);
   const [activeBanner, setActiveBanner] = useState(0);
+  const [showMoreSheet, setShowMoreSheet] = useState(false);
+
+  // More features list - Coming Soon items
+  const moreFeatures = [
+    { id: "staking", label: "Staking", icon: Lock, color: "text-blue-400", bgColor: "bg-blue-400/20", desc: "Earn passive income" },
+    { id: "nft", label: "NFT Market", icon: Gem, color: "text-purple-400", bgColor: "bg-purple-400/20", desc: "Buy & sell NFTs" },
+    { id: "futures", label: "Futures", icon: Target, color: "text-orange-400", bgColor: "bg-orange-400/20", desc: "Leverage trading" },
+    { id: "options", label: "Options", icon: Zap, color: "text-yellow-400", bgColor: "bg-yellow-400/20", desc: "Call & Put options" },
+    { id: "p2p", label: "P2P Trading", icon: Users, color: "text-green-400", bgColor: "bg-green-400/20", desc: "Trade with peers" },
+    { id: "lending", label: "Lending", icon: HandCoins, color: "text-cyan-400", bgColor: "bg-cyan-400/20", desc: "Lend & borrow" },
+    { id: "insurance", label: "Insurance", icon: Shield, color: "text-indigo-400", bgColor: "bg-indigo-400/20", desc: "Protect your assets" },
+    { id: "card", label: "Crypto Card", icon: CreditCard, color: "text-pink-400", bgColor: "bg-pink-400/20", desc: "Spend anywhere" },
+    { id: "airdrop", label: "Airdrops", icon: Gift, color: "text-rose-400", bgColor: "bg-rose-400/20", desc: "Free token drops" },
+    { id: "vip", label: "VIP Club", icon: Crown, color: "text-amber-400", bgColor: "bg-amber-400/20", desc: "Exclusive rewards" },
+    { id: "prediction", label: "Predictions", icon: Target, color: "text-violet-400", bgColor: "bg-violet-400/20", desc: "Predict & win" },
+    { id: "casino", label: "Mini Games", icon: Gamepad2, color: "text-red-400", bgColor: "bg-red-400/20", desc: "Play & earn" },
+    { id: "jackpot", label: "Jackpot", icon: Trophy, color: "text-yellow-500", bgColor: "bg-yellow-500/20", desc: "Win big prizes" },
+    { id: "referral", label: "Referrals", icon: Users, color: "text-teal-400", bgColor: "bg-teal-400/20", desc: "Invite & earn" },
+    { id: "cashback", label: "Cashback", icon: Percent, color: "text-lime-400", bgColor: "bg-lime-400/20", desc: "Get rewards back" },
+    { id: "flash", label: "Flash Loans", icon: Zap, color: "text-orange-500", bgColor: "bg-orange-500/20", desc: "Instant liquidity" },
+    { id: "dao", label: "DAO", icon: Users, color: "text-sky-400", bgColor: "bg-sky-400/20", desc: "Governance voting" },
+    { id: "copy", label: "Copy Trade", icon: TrendingUp, color: "text-emerald-400", bgColor: "bg-emerald-400/20", desc: "Follow top traders" },
+    { id: "bot", label: "Trading Bot", icon: Sparkles, color: "text-fuchsia-400", bgColor: "bg-fuchsia-400/20", desc: "Automated trading" },
+    { id: "charity", label: "Charity", icon: Heart, color: "text-pink-500", bgColor: "bg-pink-500/20", desc: "Donate & help" },
+  ];
 
   // Realtime subscription for token updates - ultra low data (signal-based)
   useEffect(() => {
@@ -168,6 +197,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const filteredTokens = getFilteredTokens();
 
   return (
+    <>
     <ScrollArea className="h-full bg-background">
       <div className="pb-24">
         {/* Header */}
@@ -293,7 +323,9 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <button
                 key={feature.id}
                 onClick={() => {
-                  if (feature.id === "rewards" && onRewardsClick) {
+                  if (feature.id === "more") {
+                    setShowMoreSheet(true);
+                  } else if (feature.id === "rewards" && onRewardsClick) {
                     onRewardsClick();
                   } else if (feature.id === "lottery" && onEarnSectionNavigate) {
                     onEarnSectionNavigate("lottery");
@@ -450,5 +482,58 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         </div>
       </div>
     </ScrollArea>
+
+    {/* More Features Sheet */}
+    <Sheet open={showMoreSheet} onOpenChange={setShowMoreSheet}>
+      <SheetContent side="bottom" className="h-[85vh] rounded-t-3xl bg-background border-t border-border">
+        <SheetHeader className="pb-4 border-b border-border">
+          <div className="flex items-center justify-between">
+            <SheetTitle className="text-xl font-bold">More Features</SheetTitle>
+            <button 
+              onClick={() => setShowMoreSheet(false)}
+              className="w-8 h-8 rounded-full bg-muted flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </SheetHeader>
+        
+        <ScrollArea className="h-[calc(85vh-80px)] mt-4">
+          <div className="grid grid-cols-4 gap-3 pb-8">
+            {moreFeatures.map((feature) => {
+              const Icon = feature.icon;
+              return (
+                <button
+                  key={feature.id}
+                  className="flex flex-col items-center gap-2 p-3 rounded-xl bg-card border border-border hover:border-primary/30 transition-all group relative"
+                >
+                  {/* Coming Soon Badge */}
+                  <div className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded text-[7px] font-bold bg-muted text-muted-foreground border border-border">
+                    SOON
+                  </div>
+                  
+                  <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all opacity-70 group-hover:opacity-100`}>
+                    <Icon className={`w-6 h-6 ${feature.color}`} />
+                  </div>
+                  <div className="text-center">
+                    <div className="text-xs font-medium text-foreground/80">{feature.label}</div>
+                    <div className="text-[9px] text-muted-foreground mt-0.5 line-clamp-1">{feature.desc}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          
+          {/* Footer note */}
+          <div className="text-center pb-6">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20">
+              <Sparkles className="w-4 h-4 text-primary" />
+              <span className="text-xs text-primary font-medium">More features coming soon!</span>
+            </div>
+          </div>
+        </ScrollArea>
+      </SheetContent>
+    </Sheet>
+    </>
   );
 };
