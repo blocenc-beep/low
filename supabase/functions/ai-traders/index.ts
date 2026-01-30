@@ -19,8 +19,8 @@ interface TraderPersonality {
   spreadTolerance: number;
 }
 
-// STRICT: Min order $200
-const MIN_ORDER_USD = 200;
+// LOWERED: Min order $50 for denser orderbook
+const MIN_ORDER_USD = 50;
 
 const TRADER_TYPES: Record<string, TraderPersonality> = {
   whale: {

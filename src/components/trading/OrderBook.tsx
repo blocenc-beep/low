@@ -159,8 +159,12 @@ const OrderBookComponent = ({
     }
   }, [token?.current_price, updatePriceWithAnimation]);
 
-  // Group orders - limit to 5 per side
+  // Group orders - limit to 5 per side, FILTER to ±1% of market price only
   const groupedOrders = useMemo(() => {
+    const currentMarketPrice = parseFloat(String(token?.current_price || token?.market_price || 0));
+    const lowerBound = currentMarketPrice * 0.99; // -1%
+    const upperBound = currentMarketPrice * 1.01; // +1%
+    
     const sellGroups = new Map<number, {
       amount: number;
       total: number;
@@ -171,7 +175,13 @@ const OrderBookComponent = ({
       total: number;
       orders: Order[];
     }>();
+    
     orders.forEach(order => {
+      // FILTER: Only show orders within ±1% of market price
+      if (currentMarketPrice > 0 && (order.price < lowerBound || order.price > upperBound)) {
+        return; // Skip orders outside ±1% range
+      }
+      
       const roundedPrice = Math.round(order.price * 100000000) / 100000000;
       const map = order.side === "sell" ? sellGroups : buyGroups;
       if (!map.has(roundedPrice)) {
@@ -202,7 +212,7 @@ const OrderBookComponent = ({
       sellOrders: sellArray,
       buyOrders: buyArray
     };
-  }, [orders]);
+  }, [orders, token?.current_price, token?.market_price]);
 
   // Calculate buyer/seller ratio
   const buyerSellerRatio = useMemo(() => {
