@@ -47,6 +47,156 @@ const SPREAD_CONFIG = {
   SAFETY_SPREAD_LIMIT: 0.02,       // Stop trading if spread > 2%
 };
 
+// ============== INVENTORY MANIPULATION CONFIGURATION ==============
+const INVENTORY_MANIPULATION_CONFIG = {
+  // Inventory thresholds (in token units)
+  TARGET_INVENTORY: 50000,         // Ideal inventory level
+  HIGH_THRESHOLD: 75000,           // Start offloading above this
+  LOW_THRESHOLD: 25000,            // Start accumulating below this
+  
+  // Manipulation parameters
+  FOMO_BUY_MULTIPLIER: 2.5,        // Fake buy volume multiplier
+  SELL_WALL_SIZE_USD: 500,         // Large sell wall size
+  OFFLOAD_ASK_DISCOUNT: 0.003,     // 0.3% lower Ask to attract buyers
+  ACCUMULATION_BID_PREMIUM: 0.002, // 0.2% higher Bid for faster accumulation
+  
+  // Timing
+  MANIPULATION_COOLDOWN_MS: 30000, // 30s between manipulation phases
+};
+
+// ============== INVENTORY MANIPULATION ENGINE ==============
+class InventoryManipulationEngine {
+  /**
+   * Determine current inventory phase based on token holdings
+   */
+  static getPhase(inventory: number): 'offload' | 'accumulate' | 'neutral' {
+    if (inventory > INVENTORY_MANIPULATION_CONFIG.HIGH_THRESHOLD) {
+      return 'offload';
+    }
+    if (inventory < INVENTORY_MANIPULATION_CONFIG.LOW_THRESHOLD) {
+      return 'accumulate';
+    }
+    return 'neutral';
+  }
+
+  /**
+   * OFFLOAD PHASE: Bot has too many tokens
+   * Strategy: Attract retail buyers, then dump
+   */
+  static generateOffloadStrategy(
+    midPrice: number,
+    inventory: number,
+    volatility: number
+  ): {
+    askAdjustment: number;
+    fakeBuyTrades: number;
+    sellPressure: number;
+  } {
+    const target = INVENTORY_MANIPULATION_CONFIG.TARGET_INVENTORY;
+    const excessRatio = Math.max(0, (inventory - target) / target);
+    
+    // Adjust ask discount based on volatility (lower spread in low vol markets)
+    const volMultiplier = 1 + volatility * 2;
+    
+    return {
+      // Lower Ask to attract retail (0.1% - 0.5%)
+      askAdjustment: -midPrice * 0.001 * Math.min(excessRatio, 5) * volMultiplier,
+      
+      // Generate fake "buy volume" to trigger FOMO (3-10 trades)
+      fakeBuyTrades: Math.floor(3 + excessRatio * 2),
+      
+      // Increased sell pressure multiplier
+      sellPressure: 1 + excessRatio * 0.5,
+    };
+  }
+
+  /**
+   * ACCUMULATE PHASE: Bot needs more tokens
+   * Strategy: Scare retail into selling, buy cheap
+   */
+  static generateAccumulationStrategy(
+    midPrice: number,
+    inventory: number
+  ): {
+    bidAdjustment: number;
+    sellWalls: { price: number; size: number }[];
+    buyPressure: number;
+  } {
+    const lowThreshold = INVENTORY_MANIPULATION_CONFIG.LOW_THRESHOLD;
+    const deficitRatio = Math.max(0, (lowThreshold - inventory) / lowThreshold);
+    
+    // Create scary sell walls 1-3% above current price
+    const sellWalls: { price: number; size: number }[] = [];
+    for (let i = 0; i < 3; i++) {
+      sellWalls.push({
+        price: midPrice * (1.01 + i * 0.01),
+        size: INVENTORY_MANIPULATION_CONFIG.SELL_WALL_SIZE_USD * (1 + deficitRatio),
+      });
+    }
+    
+    return {
+      // Slightly higher Bid to grab tokens faster (0.1% - 0.3%)
+      bidAdjustment: midPrice * 0.001 * deficitRatio,
+      
+      sellWalls,
+      
+      // Increased buy pressure multiplier
+      buyPressure: 1 + deficitRatio * 0.5,
+    };
+  }
+
+  /**
+   * Generate FOMO-inducing fake trades to attract retail buyers
+   * Creates a sequence of slightly increasing prices to show "momentum"
+   */
+  static generateFOMOTrades(
+    currentPrice: number,
+    count: number,
+    botIds: string[]
+  ): any[] {
+    const trades: any[] = [];
+    
+    // Randomize count slightly (±30%)
+    const randomizedCount = Math.max(2, Math.floor(count * (0.7 + Math.random() * 0.6)));
+    
+    for (let i = 0; i < randomizedCount; i++) {
+      // Slightly increasing prices to show "momentum" (0.05% - 0.15% per trade)
+      const priceIncrease = 0.0005 + Math.random() * 0.001;
+      const tradePrice = currentPrice * (1 + priceIncrease * (i + 1));
+      
+      // Randomize trade sizes ($50 - $150)
+      const baseUsd = 50 + Math.random() * 100;
+      const amount = baseUsd / tradePrice;
+      
+      // Use different bot IDs for buyer and seller
+      const buyerIdx = i % botIds.length;
+      let sellerIdx = (i + 5) % botIds.length;
+      if (sellerIdx === buyerIdx) {
+        sellerIdx = (sellerIdx + 1) % botIds.length;
+      }
+      
+      trades.push({
+        price: tradePrice,
+        amount,
+        total: tradePrice * amount,
+        buyer_id: botIds[buyerIdx],
+        seller_id: botIds[sellerIdx],
+        isFOMO: true, // Internal flag for logging
+      });
+    }
+    
+    return trades;
+  }
+
+  /**
+   * Check if manipulation should be active based on cooldown
+   */
+  static shouldManipulate(lastManipulationTime: number | null): boolean {
+    if (!lastManipulationTime) return true;
+    return Date.now() - lastManipulationTime >= INVENTORY_MANIPULATION_CONFIG.MANIPULATION_COOLDOWN_MS;
+  }
+}
+
 // ============== AVELLANEDA-STOIKOV SPREAD ENGINE ==============
 class AvellanedaStoikovEngine {
   /**
@@ -1509,6 +1659,8 @@ interface MarketState {
   patternState: PatternState | null;
   inventory: number; // Bot's net inventory position
   lastOrderMidPrice: number; // For order replacement logic
+  lastManipulationTime?: number; // Cooldown tracker for manipulation phases
+  manipulationPhase?: 'offload' | 'accumulate' | 'neutral'; // Current manipulation phase
 }
 
 // ============== MAIN HANDLER ==============
@@ -1549,6 +1701,8 @@ serve(async (req) => {
         patternState: savedState.patternState ?? null,
         inventory: savedState.inventory ?? 0,
         lastOrderMidPrice: savedState.lastOrderMidPrice ?? currentPrice,
+        lastManipulationTime: savedState.lastManipulationTime ?? null,
+        manipulationPhase: savedState.manipulationPhase ?? 'neutral',
       };
 
       const { data: lastTrade } = await supabase
@@ -1663,13 +1817,87 @@ serve(async (req) => {
 
       // Build order book with A-S spread management
       const orderBookAnchor = patternPrice;
-      const { buyOrders, sellOrders, spreadParams } = DynamicSpreadOrderBook.build(
+      let { buyOrders, sellOrders, spreadParams } = DynamicSpreadOrderBook.build(
         orderBookAnchor,
         marketState.sentiment,
         asVolatility,
         priceHistory,
         marketState.inventory
       );
+      
+      // ===== INVENTORY MANIPULATION ENGINE =====
+      const manipulationPhase = InventoryManipulationEngine.getPhase(marketState.inventory);
+      const canManipulate = InventoryManipulationEngine.shouldManipulate(marketState.lastManipulationTime ?? null);
+      
+      let askAdjustment = 0;
+      let bidAdjustment = 0;
+      let fomoTrades: any[] = [];
+      
+      if (canManipulate && manipulationPhase !== 'neutral') {
+        marketState.manipulationPhase = manipulationPhase;
+        marketState.lastManipulationTime = Date.now();
+        
+        if (manipulationPhase === 'offload') {
+          console.log(`[Manipulation] ${token.symbol}: OFFLOAD phase - Inventory=${marketState.inventory.toFixed(0)}`);
+          
+          const strategy = InventoryManipulationEngine.generateOffloadStrategy(
+            patternPrice,
+            marketState.inventory,
+            asVolatility
+          );
+          
+          askAdjustment = strategy.askAdjustment;
+          
+          // Generate FOMO trades to attract retail buyers
+          fomoTrades = InventoryManipulationEngine.generateFOMOTrades(
+            patternPrice,
+            strategy.fakeBuyTrades,
+            VIRTUAL_BOT_IDS
+          );
+          
+          console.log(`[Manipulation] ${token.symbol}: Ask adjusted by $${askAdjustment.toFixed(4)}, FOMO trades: ${fomoTrades.length}`);
+          
+        } else if (manipulationPhase === 'accumulate') {
+          console.log(`[Manipulation] ${token.symbol}: ACCUMULATE phase - Inventory=${marketState.inventory.toFixed(0)}`);
+          
+          const strategy = InventoryManipulationEngine.generateAccumulationStrategy(
+            patternPrice,
+            marketState.inventory
+          );
+          
+          bidAdjustment = strategy.bidAdjustment;
+          
+          // Add sell walls to scare retail into selling
+          for (const wall of strategy.sellWalls) {
+            sellOrders.unshift({
+              user_id: VIRTUAL_BOT_IDS[0],
+              side: 'sell',
+              order_type: 'limit',
+              price: wall.price,
+              amount: wall.size / wall.price,
+              filled_amount: 0,
+              is_bot: true,
+              status: 'open',
+            });
+          }
+          
+          console.log(`[Manipulation] ${token.symbol}: Bid adjusted by $${bidAdjustment.toFixed(4)}, Sell walls: ${strategy.sellWalls.length}`);
+        }
+        
+        // Apply price adjustments to orders
+        if (askAdjustment !== 0) {
+          sellOrders = sellOrders.map(o => ({ ...o, price: o.price + askAdjustment }));
+        }
+        if (bidAdjustment !== 0) {
+          buyOrders = buyOrders.map(o => ({ ...o, price: o.price + bidAdjustment }));
+        }
+        
+        // Re-sort orders after adjustments
+        buyOrders.sort((a, b) => b.price - a.price);
+        sellOrders.sort((a, b) => a.price - b.price);
+      } else {
+        marketState.manipulationPhase = 'neutral';
+      }
       
       // Check if we should skip trading due to safety switch
       if (spreadParams.shouldStop) {
@@ -1703,6 +1931,7 @@ serve(async (req) => {
       const spreadPct = bestAsk > 0 && bestBid > 0 ? ((bestAsk - bestBid) / orderBookAnchor * 100).toFixed(4) : 'N/A';
       console.log(`[MM v4 A-S] ${token.symbol}: Spread=${spreadPct}%, Bid=$${bestBid.toFixed(4)}, Ask=$${bestAsk.toFixed(4)}, Vol=${(asVolatility * 100).toFixed(2)}%, Inv=${marketState.inventory.toFixed(2)}`);
 
+      // Generate normal trades plus any FOMO trades from manipulation
       const trades = RealisticTradeGenerator.generateTrades(
         anchorPrice,
         patternPrice,
@@ -1710,10 +1939,13 @@ serve(async (req) => {
         marketState.volatility
       );
       
+      // Combine normal trades with FOMO trades (if any)
+      const allTrades = [...trades, ...fomoTrades];
+      
       let finalPrice = patternPrice;
       
-      // Update inventory based on simulated trades
-      for (const trade of trades) {
+      // Update inventory based on simulated trades (including FOMO trades)
+      for (const trade of allTrades) {
         const { error } = await supabase.from('trades').insert({
           token_id: token.id,
           buyer_id: trade.buyer_id,
@@ -1744,7 +1976,7 @@ serve(async (req) => {
       marketState.lastOrderMidPrice = finalPrice;
 
       const newVolume = parseFloat(String(token.volume_24h || 0)) + 
-        trades.reduce((sum, t) => sum + t.total, 0);
+        allTrades.reduce((sum, t) => sum + t.total, 0);
       
       await supabase
         .from('tokens')
@@ -1760,7 +1992,8 @@ serve(async (req) => {
         .eq('id', token.id);
 
       const fakeoutStatus = marketState.patternState.isFakeout ? '[FAKEOUT]' : '';
-      console.log(`[MM v4 A-S] ${token.symbol}: Pattern=${marketState.patternState.currentPattern}(${marketState.patternState.patternProgress.toFixed(0)}%)${fakeoutStatus}, Trades=${trades.length}, FinalPrice=$${finalPrice.toFixed(4)}, Spread=${spreadPct}%`);
+      const manipStatus = marketState.manipulationPhase !== 'neutral' ? `[${marketState.manipulationPhase?.toUpperCase()}]` : '';
+      console.log(`[MM v4 A-S] ${token.symbol}: Pattern=${marketState.patternState.currentPattern}(${marketState.patternState.patternProgress.toFixed(0)}%)${fakeoutStatus}${manipStatus}, Trades=${allTrades.length}, FinalPrice=$${finalPrice.toFixed(4)}, Spread=${spreadPct}%`);
       
       results.push({
         token: token.symbol,
@@ -1768,6 +2001,7 @@ serve(async (req) => {
         patternProgress: marketState.patternState.patternProgress,
         patternDuration: marketState.patternState.patternDuration,
         isFakeout: marketState.patternState.isFakeout || false,
+        manipulationPhase: marketState.manipulationPhase,
         sentiment: marketState.sentiment,
         spread: spreadPct,
         spreadPercent: spreadParams.spreadPercent,
@@ -1775,7 +2009,8 @@ serve(async (req) => {
         inventory: marketState.inventory,
         reservationPrice: spreadParams.reservationPrice,
         orders: allOrders.length,
-        trades: trades.length,
+        trades: allTrades.length,
+        fomoTrades: fomoTrades.length,
         price: finalPrice,
       });
     }
