@@ -39,6 +39,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showInviteSheet, setShowInviteSheet] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [hasNewTokens, setHasNewTokens] = useState(false);
   const [featureClicks, setFeatureClicks] = useState<Record<string, number>>(() => {
     const saved = localStorage.getItem('feature_clicks');
@@ -200,19 +201,31 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   };
 
   const getFilteredTokens = () => {
+    let result = tokens;
+    
+    // Apply search filter first
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase().trim();
+      result = result.filter(token => 
+        token.name?.toLowerCase().includes(query) || 
+        token.symbol?.toLowerCase().includes(query)
+      );
+    }
+    
+    // Then apply sorting
     if (activeFilter === "gainers") {
-      return [...tokens].sort((a, b) => {
+      return [...result].sort((a, b) => {
         const changeA = priceChanges[a.id] ?? parseFloat(a.price_change_24h || 0);
         const changeB = priceChanges[b.id] ?? parseFloat(b.price_change_24h || 0);
         return changeB - changeA;
       });
     }
     if (activeFilter === "new") {
-      return [...tokens].sort((a, b) => 
+      return [...result].sort((a, b) => 
         new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
       );
     }
-    return tokens;
+    return result;
   };
 
   const hottestFeature = getHottestFeature();
@@ -321,8 +334,18 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               <input 
                 type="text" 
                 placeholder="Search tokens..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
                 className="bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none flex-1"
               />
+              {searchQuery && (
+                <button 
+                  onClick={() => setSearchQuery("")}
+                  className="p-0.5 rounded-full hover:bg-muted/50 transition-colors"
+                >
+                  <X className="w-3.5 h-3.5 text-muted-foreground" />
+                </button>
+              )}
             </div>
           </div>
           
