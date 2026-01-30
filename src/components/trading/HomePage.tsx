@@ -227,7 +227,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   const hottestFeature = getHottestFeature();
 
-  // Only real, working features - no fake/coming soon items
+  // Row 1: Primary functional features (5 items)
   const features1 = [
     { id: "savings", label: "Savings", icon: PiggyBank, color: "text-teal-400", bgColor: "bg-teal-400/15" },
     { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-emerald-400/15" },
@@ -236,9 +236,12 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     { id: "lottery", label: "Lottery", icon: Ticket, color: "text-violet-400", bgColor: "bg-violet-400/15" },
   ];
 
+  // Row 2: Secondary features (5 items to match row 1)
   const features2 = [
     { id: "rewards", label: "Rewards", icon: Gift, color: "text-rose-400", bgColor: "bg-rose-400/15" },
+    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-orange-400", bgColor: "bg-orange-400/15", comingSoon: true },
     { id: "invite", label: "Invite", icon: Users, color: "text-indigo-400", bgColor: "bg-indigo-400/15" },
+    { id: "launchpad", label: "Launch", icon: Rocket, color: "text-cyan-400", bgColor: "bg-cyan-400/15", comingSoon: true },
     { id: "more", label: "More", icon: LayoutGrid, color: "text-muted-foreground", bgColor: "bg-muted/20" },
   ];
 
@@ -500,35 +503,40 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           })}
         </div>
 
-        {/* Features Grid Row 2 - Only 3 items */}
-        <div className="px-4 mt-2 grid grid-cols-3 gap-3">
+        {/* Features Grid Row 2 - 5 items to match row 1 */}
+        <div className="px-4 mt-2 grid grid-cols-5 gap-2">
           {features2.map((feature) => {
             const Icon = feature.icon;
             const isHot = hottestFeature === feature.id;
+            const isComingSoon = 'comingSoon' in feature && feature.comingSoon;
             return (
               <button
                 key={feature.id}
                 onClick={() => {
-                  if (feature.id !== "more") trackFeatureClick(feature.id);
+                  if (feature.id !== "more" && !isComingSoon) trackFeatureClick(feature.id);
                   if (feature.id === "more") {
                     setShowMoreSheet(true);
                   } else if (feature.id === "invite") {
                     setShowInviteSheet(true);
                   } else if (feature.id === "rewards" && onRewardsClick) {
                     onRewardsClick();
-                  } else if (feature.id === "lottery" && onEarnSectionNavigate) {
-                    onEarnSectionNavigate("lottery");
-                  } else if (feature.id === "lottery") {
-                    onTabChange("earn");
+                  } else if (isComingSoon) {
+                    // Show toast for coming soon features
+                    return;
                   }
                 }}
                 className="flex flex-col items-center gap-1.5 py-2 relative group"
               >
+                {/* Coming Soon Badge */}
+                {isComingSoon && (
+                  <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 z-10">
+                    <span className="px-1 py-0.5 text-[6px] font-bold bg-muted text-muted-foreground rounded uppercase">Soon</span>
+                  </div>
+                )}
                 {/* Hot Badge - Animated */}
-                {isHot && (
+                {isHot && !isComingSoon && (
                   <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
                     <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/50 animate-pulse">
-                      {/* Glow effect */}
                       <div className="absolute -inset-1 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-md opacity-70 animate-pulse" />
                       <div className="relative flex items-center gap-0.5">
                         <Flame className="w-2.5 h-2.5 text-white animate-bounce" style={{ animationDuration: '1s' }} />
@@ -537,10 +545,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     </div>
                   </div>
                 )}
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
+                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot && !isComingSoon ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''} ${isComingSoon ? 'opacity-60' : ''}`}>
                   <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
                 </div>
-                <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
+                <span className={`text-[10px] font-medium group-hover:text-foreground transition-colors ${isComingSoon ? 'text-muted-foreground/60' : 'text-muted-foreground'}`}>{feature.label}</span>
               </button>
             );
           })}
