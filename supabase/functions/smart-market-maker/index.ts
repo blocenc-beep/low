@@ -239,44 +239,44 @@ class HumanOrderSizer {
 
 // ============== ADAPTIVE TIGHT SPREAD CONFIGURATION ==============
 const SPREAD_CONFIG = {
-  // Fixed tight spread mode
+  // Ultra-tight spread mode for realistic trading
   TIGHT_SPREAD_ENABLED: true,
-  HALF_SPREAD_PERCENT: 0.001,
-  TOTAL_SPREAD_PERCENT: 0.002,
+  HALF_SPREAD_PERCENT: 0.0005,  // 0.05% per side (ultra-tight)
+  TOTAL_SPREAD_PERCENT: 0.001,  // 0.1% total spread
   
-  // Price drift guard
-  PRICE_DRIFT_THRESHOLD: 0.002,
+  // Price drift guard - very tight
+  PRICE_DRIFT_THRESHOLD: 0.001, // 0.1% max drift
   CLEANUP_BATCH_SIZE: 100,
   
-  // Deviation guard
-  MAX_GAP_PERCENT: 0.003,
+  // Deviation guard - ultra-tight to prevent gaps
+  MAX_GAP_PERCENT: 0.001, // 0.1% max gap (was 0.3%)
   
   // Legacy spread parameters
-  MAX_SPREAD_PERCENT: 0.02,
-  MIN_SPREAD_PERCENT: 0.0002,
+  MAX_SPREAD_PERCENT: 0.005, // Reduced from 2%
+  MIN_SPREAD_PERCENT: 0.0001,
   EXCHANGE_FEE_PERCENT: 0.0001,
-  MIN_PROFIT_MARGIN: 0.0001,
+  MIN_PROFIT_MARGIN: 0.00005,
   
   // A-S parameters
   GAMMA: 0.05,
   KAPPA: 1.5,
   
-  // Order book - HUMAN LIKE SIZES
-  TICK_SIZE: 0.01,
-  LEVELS_PER_SIDE: 20, // Reduced levels for cleaner book
-  LEVEL_INCREMENT_PERCENT: 0.0002,
+  // Order book - ULTRA-PRECISE TICK SIZE
+  TICK_SIZE: 0.0001,        // 4 decimal precision (was 0.01)
+  LEVELS_PER_SIDE: 30,      // More levels for dense book
+  LEVEL_INCREMENT_PERCENT: 0.0001, // 0.01% between levels (ultra-tight)
   
   // Human-like order sizes (much larger than before)
-  BASE_ORDER_USD: 200, // Increased from 50
-  MIN_ORDER_USD: 50,   // Increased from 5
-  MAX_ORDER_USD: 2000, // Cap for regular orders
-  WHALE_ORDER_USD: 5000, // Whale orders
+  BASE_ORDER_USD: 200,
+  MIN_ORDER_USD: 50,
+  MAX_ORDER_USD: 2000,
+  WHALE_ORDER_USD: 5000,
   
   // Volatility lookback
   VOLATILITY_WINDOW_MS: 60_000,
   
   // Safety
-  SAFETY_SPREAD_LIMIT: 0.02,
+  SAFETY_SPREAD_LIMIT: 0.01,
 };
 
 // ============== INVENTORY MANIPULATION CONFIGURATION ==============
