@@ -20,6 +20,7 @@ import { WalletPage } from "@/components/trading/WalletPage";
 import { DesktopTradingLayout } from "@/components/trading/DesktopTradingLayout";
 import { useTrading } from "@/hooks/useTrading";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useClientStats } from "@/hooks/useClientStats";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { LogOut, Send, Wallet, TrendingUp, TrendingDown } from "lucide-react";
@@ -38,13 +39,17 @@ const Trade = () => {
   // walletOpen removed - wallet is now a tab
   const [mobileTab, setMobileTab] = useState("home");
   const [showRewards, setShowRewards] = useState(false);
-  // stats24h removed - calculate directly from token to avoid extra state updates
+  // stats24h removed - now using client-side calculation from chart candles
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const clickTimeout = useRef<NodeJS.Timeout | null>(null);
   const clickCount = useRef(0);
   useTrading();
+
+  // Client-side 24h stats calculation - zero extra server calls!
+  // Stats are calculated from chart candles data via CustomEvent
+  const clientStats = useClientStats(selectedToken?.id);
 
   // Check if user needs onboarding - ONLY for truly new users (created in last 5 minutes)
   useEffect(() => {
@@ -69,20 +74,25 @@ const Trade = () => {
     }
   };
 
-  // Subscribe to selected token updates for realtime 24h stats
+  // Token subscription ONLY for price updates (not 24h stats - those are client-calculated now)
   useEffect(() => {
     if (!selectedToken?.id) return;
     
     const channel = supabase
-      .channel(`token-stats-${selectedToken.id}`)
+      .channel(`token-price-${selectedToken.id}`)
       .on('postgres_changes', {
         event: 'UPDATE',
         schema: 'public',
         table: 'tokens',
         filter: `id=eq.${selectedToken.id}`,
       }, (payload) => {
-        // Update selectedToken with new data
-        setSelectedToken((prev: any) => prev ? { ...prev, ...payload.new } : prev);
+        // Update selectedToken with new price data only
+        setSelectedToken((prev: any) => prev ? { 
+          ...prev, 
+          current_price: payload.new.current_price,
+          market_cap: payload.new.market_cap,
+          volume_24h: payload.new.volume_24h,
+        } : prev);
       })
       .subscribe();
     
@@ -91,21 +101,13 @@ const Trade = () => {
     };
   }, [selectedToken?.id]);
 
-  // Calculate 24h stats directly from token
-  const get24hStats = () => {
-    if (!selectedToken) return { change: 0, high: 0, low: 0 };
-    const currentPrice = parseFloat(selectedToken.current_price || 0);
-    const high = parseFloat(selectedToken.high_24h || 0);
-    const low = parseFloat(selectedToken.low_24h || 0);
-    // Use actual price_change_24h from DB if available, otherwise calculate
-    const change = parseFloat(selectedToken.price_change_24h || 0);
-    return { 
-      change: change, 
-      high: high > 0 ? high : currentPrice, 
-      low: low > 0 ? low : currentPrice 
-    };
+  // 24h stats now calculated client-side from chart candles
+  // Use clientStats from useClientStats hook - falls back to current price if not loaded
+  const stats24h = {
+    change: clientStats.isLoaded ? clientStats.change : 0,
+    high: clientStats.isLoaded ? clientStats.high : parseFloat(selectedToken?.current_price || 0),
+    low: clientStats.isLoaded ? clientStats.low : parseFloat(selectedToken?.current_price || 0),
   };
-  const stats24h = get24hStats();
   useEffect(() => {
     supabase.auth.getSession().then(({
       data: {
