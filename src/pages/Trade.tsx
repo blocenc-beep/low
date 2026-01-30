@@ -334,6 +334,7 @@ const Trade = () => {
               setBankingSection(section);
               setShowBanking(true);
             }}
+            onLogout={handleLogout}
           />
         </div>
         {/* Exchange Tab */}
