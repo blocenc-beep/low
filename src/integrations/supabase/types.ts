@@ -112,6 +112,89 @@ export type Database = {
           },
         ]
       }
+      card_war_entries: {
+        Row: {
+          card_display: string | null
+          card_value: number | null
+          created_at: string
+          game_id: string | null
+          id: string
+          payout: number | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          card_display?: string | null
+          card_value?: number | null
+          created_at?: string
+          game_id?: string | null
+          id?: string
+          payout?: number | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          card_display?: string | null
+          card_value?: number | null
+          created_at?: string
+          game_id?: string | null
+          id?: string
+          payout?: number | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_war_entries_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "card_war_games"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      card_war_games: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          entry_fee: number
+          game_deadline: string | null
+          id: string
+          max_players: number
+          min_players: number
+          status: string
+          total_pot: number
+          winner_card: string | null
+          winner_id: string | null
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          entry_fee?: number
+          game_deadline?: string | null
+          id?: string
+          max_players?: number
+          min_players?: number
+          status?: string
+          total_pot?: number
+          winner_card?: string | null
+          winner_id?: string | null
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          entry_fee?: number
+          game_deadline?: string | null
+          id?: string
+          max_players?: number
+          min_players?: number
+          status?: string
+          total_pot?: number
+          winner_card?: string | null
+          winner_id?: string | null
+        }
+        Relationships: []
+      }
       chat_messages: {
         Row: {
           created_at: string | null
