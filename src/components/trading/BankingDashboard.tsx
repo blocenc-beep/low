@@ -357,87 +357,105 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
   const [activeTab, setActiveTab] = useState<"savings" | "credit">(section);
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header - Clean & Minimal */}
-      <div className="sticky top-0 z-10 bg-background/80 backdrop-blur-xl border-b border-border/30">
+    <div className="min-h-screen bg-gradient-to-b from-background to-background/95">
+      {/* Header - Premium Glass Effect */}
+      <div className="sticky top-0 z-10 bg-background/60 backdrop-blur-2xl border-b border-border/20">
         <div className="px-4 py-3 flex items-center gap-3">
           <button 
             onClick={onBack} 
-            className="w-9 h-9 rounded-full bg-muted/50 flex items-center justify-center hover:bg-muted transition-colors active:scale-95"
+            className="w-10 h-10 rounded-xl bg-card/80 border border-border/40 flex items-center justify-center hover:bg-card hover:border-border/60 transition-all active:scale-95 shadow-sm"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4.5 h-4.5" />
           </button>
           
           <div className="flex-1 flex items-center justify-center">
-            {/* Tab Switch */}
-            <div className="flex p-1 bg-muted/40 rounded-full">
+            {/* Premium Tab Switch */}
+            <div className="relative flex p-1 bg-card/60 border border-border/40 rounded-2xl shadow-inner">
+              {/* Animated Background */}
+              <div 
+                className={cn(
+                  "absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-xl transition-all duration-300 ease-out shadow-lg",
+                  activeTab === "savings" 
+                    ? "left-1 bg-gradient-to-r from-emerald-500 to-emerald-600 shadow-emerald-500/30" 
+                    : "left-[calc(50%+2px)] bg-gradient-to-r from-violet-500 to-violet-600 shadow-violet-500/30"
+                )}
+              />
               <button
                 onClick={() => setActiveTab("savings")}
                 className={cn(
-                  "px-5 py-2 rounded-full text-sm font-semibold transition-all duration-300",
-                  activeTab === "savings" 
-                    ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/30" 
-                    : "text-muted-foreground hover:text-foreground"
+                  "relative z-10 px-6 py-2.5 rounded-xl text-sm font-semibold transition-colors duration-200",
+                  activeTab === "savings" ? "text-white" : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                Savings
+                <span className="flex items-center gap-1.5">
+                  <Shield className="w-3.5 h-3.5" />
+                  Vault
+                </span>
               </button>
               <button
                 onClick={() => setActiveTab("credit")}
                 className={cn(
-                  "px-5 py-2 rounded-full text-sm font-semibold transition-all duration-300",
-                  activeTab === "credit" 
-                    ? "bg-violet-500 text-white shadow-lg shadow-violet-500/30" 
-                    : "text-muted-foreground hover:text-foreground"
+                  "relative z-10 px-6 py-2.5 rounded-xl text-sm font-semibold transition-colors duration-200",
+                  activeTab === "credit" ? "text-white" : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                Credit
+                <span className="flex items-center gap-1.5">
+                  <CreditCard className="w-3.5 h-3.5" />
+                  Credit
+                </span>
               </button>
             </div>
           </div>
 
-          {/* Balance Chip */}
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-border/60">
-            <Wallet className="w-3.5 h-3.5 text-primary" />
+          {/* Balance Chip - Premium */}
+          <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-card/80 to-card/60 border border-border/40 shadow-sm">
+            <div className="w-6 h-6 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Wallet className="w-3.5 h-3.5 text-primary" />
+            </div>
             <span className="text-sm font-bold tabular-nums">${formatNumber(userBalance)}</span>
           </div>
         </div>
       </div>
 
-      {/* Content */}
-      <div className="px-4 py-5 pb-24">
-        {activeTab === "savings" ? (
-          <SavingsVault
-            userBalance={userBalance}
-            userSavings={userSavings}
-            totalEarned={totalEarned}
-            currentAPY={currentAPY}
-            savingsAmount={savingsAmount}
-            setSavingsAmount={setSavingsAmount}
-            selectedDuration={selectedDuration}
-            setSelectedDuration={setSelectedDuration}
-            onDeposit={handleDeposit}
-            onWithdrawEarly={handleWithdrawEarly}
-            isLoading={isLoading}
-          />
-        ) : (
-          <CreditCenter
-            userBalance={userBalance}
-            creditScore={creditScore}
-            userLoans={userLoans}
-            loanAmount={loanAmount}
-            setLoanAmount={setLoanAmount}
-            collateralAmount={collateralAmount}
-            setCollateralAmount={setCollateralAmount}
-            selectedDuration={selectedDuration}
-            setSelectedDuration={setSelectedDuration}
-            onBorrow={handleBorrow}
-            onRepayFull={handleRepayFull}
-            onRepayPartial={handleRepayPartial}
-            isLoading={isLoading}
-            loanAPR={LOAN_APR}
-          />
-        )}
+      {/* Content with Animation */}
+      <div className="px-4 py-6 pb-24">
+        <div 
+          key={activeTab}
+          className="animate-in fade-in slide-in-from-bottom-2 duration-300"
+        >
+          {activeTab === "savings" ? (
+            <SavingsVault
+              userBalance={userBalance}
+              userSavings={userSavings}
+              totalEarned={totalEarned}
+              currentAPY={currentAPY}
+              savingsAmount={savingsAmount}
+              setSavingsAmount={setSavingsAmount}
+              selectedDuration={selectedDuration}
+              setSelectedDuration={setSelectedDuration}
+              onDeposit={handleDeposit}
+              onWithdrawEarly={handleWithdrawEarly}
+              isLoading={isLoading}
+            />
+          ) : (
+            <CreditCenter
+              userBalance={userBalance}
+              creditScore={creditScore}
+              userLoans={userLoans}
+              loanAmount={loanAmount}
+              setLoanAmount={setLoanAmount}
+              collateralAmount={collateralAmount}
+              setCollateralAmount={setCollateralAmount}
+              selectedDuration={selectedDuration}
+              setSelectedDuration={setSelectedDuration}
+              onBorrow={handleBorrow}
+              onRepayFull={handleRepayFull}
+              onRepayPartial={handleRepayPartial}
+              isLoading={isLoading}
+              loanAPR={LOAN_APR}
+            />
+          )}
+        </div>
       </div>
     </div>
   );
