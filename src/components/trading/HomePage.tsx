@@ -230,20 +230,19 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   const hottestFeature = getHottestFeature();
 
+  // Only real, working features - no fake/coming soon items
   const features1 = [
-    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
-    { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-emerald-400/20" },
-    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-amber-400/20" },
-    { id: "bank", label: "Bank", icon: Building2, color: "text-amber-500", bgColor: "bg-amber-500/20" },
-    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-pink-400", bgColor: "bg-pink-400/20" },
+    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-teal-400", bgColor: "bg-teal-400/15" },
+    { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-emerald-400/15" },
+    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-amber-400/15" },
+    { id: "bank", label: "Credit", icon: Building2, color: "text-sky-400", bgColor: "bg-sky-400/15" },
+    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-violet-400", bgColor: "bg-violet-400/15" },
   ];
 
   const features2 = [
-    { id: "rewards", label: "Rewards", icon: Gift, color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
-    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-purple-400", bgColor: "bg-purple-400/20" },
-    { id: "invite", label: "Invite", icon: Users, color: "text-purple-400", bgColor: "bg-purple-400/20" },
-    { id: "launchpad", label: "Launchpad", icon: Rocket, color: "text-red-400", bgColor: "bg-red-400/20", badge: hasNewTokens ? "NEW" : undefined },
-    { id: "more", label: "More", icon: LayoutGrid, color: "text-muted-foreground", bgColor: "bg-muted/30" },
+    { id: "rewards", label: "Rewards", icon: Gift, color: "text-rose-400", bgColor: "bg-rose-400/15" },
+    { id: "invite", label: "Invite", icon: Users, color: "text-indigo-400", bgColor: "bg-indigo-400/15" },
+    { id: "more", label: "More", icon: LayoutGrid, color: "text-muted-foreground", bgColor: "bg-muted/20" },
   ];
 
   // Banner auto-rotation - SLOWER speed (6 seconds)
@@ -502,8 +501,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           })}
         </div>
 
-        {/* Features Grid Row 2 - Enhanced depth */}
-        <div className="px-4 mt-2 grid grid-cols-5 gap-2">
+        {/* Features Grid Row 2 - Only 3 items */}
+        <div className="px-4 mt-2 grid grid-cols-3 gap-3">
           {features2.map((feature) => {
             const Icon = feature.icon;
             const isHot = hottestFeature === feature.id;
@@ -543,11 +542,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                   <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
                 </div>
                 <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
-                {feature.badge && (
-                  <span className="absolute -top-0.5 right-0 text-[8px] bg-danger text-white px-1.5 py-0.5 rounded font-bold shadow-md shadow-danger/30 animate-pulse">
-                    {feature.badge}
-                  </span>
-                )}
               </button>
             );
           })}
