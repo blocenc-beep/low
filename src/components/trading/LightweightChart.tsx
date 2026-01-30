@@ -43,11 +43,11 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const [countdown, setCountdown] = useState(0);
   const [currentPrice, setCurrentPrice] = useState(0);
   const [isCrosshairLocked, setIsCrosshairLocked] = useState(false);
+  const [hoverOHLC, setHoverOHLC] = useState<{ o: number; h: number; l: number; c: number } | null>(null);
   const isPausedRef = useRef(false);
   const candlesRef = useRef<CandlestickData[]>([]);
   const currentTimeframeRef = useRef(timeframe);
   const realtimeConnectedRef = useRef(false);
-  const lockedPositionRef = useRef<{ x: number; y: number } | null>(null);
 
   // Keep ref in sync
   useEffect(() => {
@@ -165,9 +165,29 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
 
     chart.subscribeClick(handleChartClick);
 
+    // Crosshair move handler to show OHLC
+    const handleCrosshairMove = (param: any) => {
+      if (!param.time || !param.seriesData) {
+        setHoverOHLC(null);
+        return;
+      }
+      const data = param.seriesData.get(series);
+      if (data) {
+        setHoverOHLC({
+          o: data.open,
+          h: data.high,
+          l: data.low,
+          c: data.close
+        });
+      }
+    };
+
+    chart.subscribeCrosshairMove(handleCrosshairMove);
+
     return () => {
       window.removeEventListener('resize', handleResize);
       chart.unsubscribeClick(handleChartClick);
+      chart.unsubscribeCrosshairMove(handleCrosshairMove);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -445,19 +465,25 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
             {tf}
           </button>
         ))}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1.5">
+          {/* Compact OHLC on hover */}
+          {hoverOHLC && (
+            <div className="flex items-center gap-1 text-[9px] font-mono tabular-nums">
+              <span className="text-muted-foreground">O</span>
+              <span className="text-foreground">{hoverOHLC.o.toFixed(6)}</span>
+              <span className="text-muted-foreground">H</span>
+              <span className="text-emerald-400">{hoverOHLC.h.toFixed(6)}</span>
+              <span className="text-muted-foreground">L</span>
+              <span className="text-red-400">{hoverOHLC.l.toFixed(6)}</span>
+              <span className="text-muted-foreground">C</span>
+              <span className={hoverOHLC.c >= hoverOHLC.o ? 'text-emerald-400' : 'text-red-400'}>{hoverOHLC.c.toFixed(6)}</span>
+            </div>
+          )}
           {isCrosshairLocked && (
-            <span className="text-[9px] px-1.5 py-0.5 bg-amber-500/20 text-amber-400 rounded font-medium">
-              🔒 Locked
-            </span>
+            <span className="text-[8px] px-1 py-0.5 bg-amber-500/20 text-amber-400 rounded">🔒</span>
           )}
-          {currentPrice > 0 && (
-            <span className="text-[10px] font-mono text-primary">
-              ${currentPrice.toFixed(8)}
-            </span>
-          )}
-          <span className="text-[10px] text-muted-foreground font-mono">
-            ⏱ {formatCountdown(countdown)}
+          <span className="text-[9px] text-muted-foreground font-mono tabular-nums">
+            ⏱{formatCountdown(countdown)}
           </span>
         </div>
       </div>
