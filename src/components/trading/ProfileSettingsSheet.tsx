@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
@@ -6,10 +6,11 @@ import { formatNumber } from "@/lib/formatNumber";
 import { 
   User, Camera, ChevronRight, Shield, Bell, Globe, LogOut, 
   Wallet, Star, X, Pencil, Check, Zap, Lock, TrendingUp,
-  Briefcase, Settings, Sparkles
+  Briefcase, Settings, Sparkles, Trophy, Users, Ticket, Gift
 } from "lucide-react";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
+import { useReferral, getLevelInfo } from "@/hooks/useReferral";
 
 interface ProfileSettingsSheetProps {
   open: boolean;
@@ -29,13 +30,35 @@ export const ProfileSettingsSheet = ({
   const [userName, setUserName] = useState("User");
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(userName);
+  const [holdingsCount, setHoldingsCount] = useState(0);
+  const [totalProfit, setTotalProfit] = useState(0);
+  const [tradesCount, setTradesCount] = useState(0);
 
-  // Mock stats
-  const level = 1;
-  const levelProgress = 45;
-  const holdingsCount = 5;
-  const totalProfit = 450;
-  const tradesCount = 23;
+  // Use real referral/XP data
+  const { xp, levelInfo } = useReferral(userId);
+
+  // Load user stats
+  useEffect(() => {
+    const loadStats = async () => {
+      if (!userId) return;
+      
+      const { data: holdings } = await supabase
+        .from("holdings")
+        .select("id")
+        .eq("user_id", userId);
+      
+      setHoldingsCount(holdings?.length || 0);
+
+      const { count: trades } = await supabase
+        .from("trades")
+        .select("id", { count: "exact", head: true })
+        .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`);
+      
+      setTradesCount(trades || 0);
+    };
+    
+    loadStats();
+  }, [userId]);
 
   const handleSaveName = () => {
     setUserName(tempName);
@@ -130,15 +153,54 @@ export const ProfileSettingsSheet = ({
                 </div>
               )}
               
-              {/* Level Progress - Enhanced */}
-              <div className="flex items-center justify-center gap-3 mt-3">
-                <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-primary/10 border border-primary/20">
-                  <Sparkles className="w-3.5 h-3.5 text-primary" />
-                  <span className="text-sm font-bold text-primary">Level {level}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Progress value={levelProgress} className="h-2 w-24" />
-                  <span className="text-xs font-medium text-muted-foreground tabular-nums">{levelProgress}%</span>
+              {/* Enhanced Level Progress Card */}
+              <div className="mt-4 relative overflow-hidden rounded-xl bg-gradient-to-br from-amber-500/10 via-orange-500/5 to-amber-600/10 border border-amber-500/20 p-4">
+                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(245,158,11,0.1)_0%,transparent_60%)]" />
+                
+                <div className="relative">
+                  {/* Level Badge */}
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2">
+                      <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-lg shadow-amber-500/30">
+                        <Trophy className="w-5 h-5 text-white" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-foreground">{levelInfo.badge} {levelInfo.title}</p>
+                        <p className="text-[10px] text-muted-foreground tabular-nums">{levelInfo.xp}/{levelInfo.xpForNext} XP</p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] text-muted-foreground">Next</p>
+                      <p className="text-xs font-bold text-amber-500">Lv.{levelInfo.nextLevel}</p>
+                    </div>
+                  </div>
+                  
+                  {/* XP Progress Bar */}
+                  <div className="relative h-2.5 rounded-full bg-muted/30 overflow-hidden">
+                    <div 
+                      className="absolute inset-y-0 left-0 bg-gradient-to-r from-amber-400 via-orange-500 to-amber-400 rounded-full transition-all duration-500"
+                      style={{ width: `${levelInfo.progress}%` }}
+                    />
+                  </div>
+                  
+                  {/* How to Earn XP */}
+                  <div className="mt-3">
+                    <p className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Earn XP</p>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[
+                        { icon: TrendingUp, xp: "+10", label: "Trade" },
+                        { icon: Users, xp: "+50", label: "Invite" },
+                        { icon: Ticket, xp: "+100", label: "Lottery" },
+                        { icon: Gift, xp: "+500", label: "Deposit" },
+                      ].map((item) => (
+                        <div key={item.label} className="text-center p-1.5 rounded-lg bg-muted/20 border border-border/40">
+                          <item.icon className="w-3.5 h-3.5 text-amber-400 mx-auto mb-0.5" />
+                          <p className="text-[10px] font-bold text-amber-500">{item.xp}</p>
+                          <p className="text-[8px] text-muted-foreground">{item.label}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
