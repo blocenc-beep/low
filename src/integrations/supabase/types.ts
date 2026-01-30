@@ -459,6 +459,45 @@ export type Database = {
           },
         ]
       }
+      loans: {
+        Row: {
+          amount: number
+          created_at: string
+          daily_interest: number
+          duration_days: number
+          id: string
+          interest_rate: number
+          repayment_date: string
+          status: string
+          total_repayment: number
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          daily_interest?: number
+          duration_days?: number
+          id?: string
+          interest_rate?: number
+          repayment_date: string
+          status?: string
+          total_repayment?: number
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          daily_interest?: number
+          duration_days?: number
+          id?: string
+          interest_rate?: number
+          repayment_date?: string
+          status?: string
+          total_repayment?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       lottery_rounds: {
         Row: {
           created_at: string | null
@@ -770,6 +809,75 @@ export type Database = {
           created_at?: string | null
           email?: string
           id?: string
+        }
+        Relationships: []
+      }
+      savings_deposits: {
+        Row: {
+          amount: number
+          created_at: string
+          duration_days: number
+          end_date: string
+          expected_profit: number
+          id: string
+          interest_rate: number
+          start_date: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          duration_days: number
+          end_date: string
+          expected_profit?: number
+          id?: string
+          interest_rate?: number
+          start_date?: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          duration_days?: number
+          end_date?: string
+          expected_profit?: number
+          id?: string
+          interest_rate?: number
+          start_date?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      savings_pool: {
+        Row: {
+          id: string
+          loan_interest_rate: number
+          min_pool_threshold: number
+          saving_interest_rate: number
+          total_deposits: number
+          total_loans: number
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          loan_interest_rate?: number
+          min_pool_threshold?: number
+          saving_interest_rate?: number
+          total_deposits?: number
+          total_loans?: number
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          loan_interest_rate?: number
+          min_pool_threshold?: number
+          saving_interest_rate?: number
+          total_deposits?: number
+          total_loans?: number
+          updated_at?: string
         }
         Relationships: []
       }
