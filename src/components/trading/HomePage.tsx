@@ -182,14 +182,14 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const features1 = [
     { id: "savings", label: "Savings", icon: PiggyBank, color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
     { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-emerald-400/20" },
-    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-amber-400/20" },
+    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-amber-400/20", hot: true },
     { id: "bank", label: "Bank", icon: Building2, color: "text-amber-500", bgColor: "bg-amber-500/20" },
     { id: "mining", label: "Mining", icon: Pickaxe, color: "text-pink-400", bgColor: "bg-pink-400/20" },
   ];
 
   const features2 = [
     { id: "rewards", label: "Rewards", icon: Gift, color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
-    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-purple-400", bgColor: "bg-purple-400/20" },
+    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-purple-400", bgColor: "bg-purple-400/20", hot: true },
     { id: "invite", label: "Invite", icon: Users, color: "text-purple-400", bgColor: "bg-purple-400/20" },
     { id: "launchpad", label: "Launchpad", icon: Rocket, color: "text-red-400", bgColor: "bg-red-400/20", badge: "NEW" },
     { id: "more", label: "More", icon: LayoutGrid, color: "text-muted-foreground", bgColor: "bg-muted/30" },
@@ -332,9 +332,21 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     onTabChange("earn");
                   }
                 }}
-                className="flex flex-col items-center gap-1.5 py-2 group"
+                className="flex flex-col items-center gap-1.5 py-2 group relative"
               >
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105`}>
+                {/* Hot Badge */}
+                {'hot' in feature && feature.hot && (
+                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
+                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/40">
+                      <div className="absolute inset-0 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-sm opacity-60" />
+                      <div className="relative flex items-center gap-0.5">
+                        <Flame className="w-2 h-2 text-white" />
+                        <span className="text-[7px] font-bold text-white uppercase tracking-wide">Hot</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${'hot' in feature && feature.hot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
                   <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
                 </div>
                 <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
@@ -363,7 +375,19 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 }}
                 className="flex flex-col items-center gap-1.5 py-2 relative group"
               >
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105`}>
+                {/* Hot Badge */}
+                {'hot' in feature && feature.hot && (
+                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
+                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/40">
+                      <div className="absolute inset-0 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-sm opacity-60" />
+                      <div className="relative flex items-center gap-0.5">
+                        <Flame className="w-2 h-2 text-white" />
+                        <span className="text-[7px] font-bold text-white uppercase tracking-wide">Hot</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${'hot' in feature && feature.hot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
                   <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
                 </div>
                 <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
