@@ -1,7 +1,7 @@
-import { Shield, TrendingUp, Lock, Unlock, Sparkles, Calculator } from "lucide-react";
+import { useState } from "react";
+import { Shield, TrendingUp, Lock, Unlock, Sparkles, Plus, History, ArrowDownToLine, ChevronDown, ChevronUp } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface SavingsDeposit {
@@ -29,9 +29,9 @@ interface SavingsVaultProps {
 }
 
 const durations = [
-  { days: 7, label: "7 Days", bonus: 0 },
-  { days: 30, label: "30 Days", bonus: 0.5 },
-  { days: 90, label: "90 Days", bonus: 1 },
+  { days: 7, label: "7D", bonus: 0 },
+  { days: 30, label: "30D", bonus: 0.5 },
+  { days: 90, label: "90D", bonus: 1 },
 ];
 
 export const SavingsVault = ({
@@ -47,181 +47,182 @@ export const SavingsVault = ({
   onWithdrawEarly,
   isLoading,
 }: SavingsVaultProps) => {
+  const [isDepositOpen, setIsDepositOpen] = useState(true);
   const totalSaved = userSavings.reduce((sum, s) => sum + s.amount, 0);
   const numAmount = parseFloat(savingsAmount) || 0;
   const duration = durations.find(d => d.days === selectedDuration) || durations[1];
   const totalAPY = currentAPY + duration.bonus;
   
-  // Calculate expected earnings based on amount, duration and APY
   const expectedEarnings = numAmount > 0 
     ? (numAmount * totalAPY / 100) * (duration.days / 365)
     : 0;
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-300">
+    <div className="space-y-4">
       
-      {/* Hero Card - Vault Status */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-500/20 via-emerald-500/10 to-emerald-600/5 border border-emerald-500/30 p-5">
-        <div className="absolute inset-0 bg-gradient-to-t from-emerald-500/5 to-transparent" />
+      {/* Quick Actions */}
+      <div className="flex justify-center gap-6 py-2">
+        <button 
+          onClick={() => setIsDepositOpen(!isDepositOpen)}
+          className="flex flex-col items-center gap-2 group"
+        >
+          <div className="w-14 h-14 rounded-full bg-gradient-to-br from-emerald-500/20 to-emerald-600/10 border border-emerald-500/30 flex items-center justify-center group-hover:scale-105 group-active:scale-95 transition-transform">
+            <Plus className="w-6 h-6 text-emerald-400" />
+          </div>
+          <span className="text-xs font-medium text-white/60">Deposit</span>
+        </button>
         
-        <div className="relative flex items-center gap-4">
-          {/* Shield Icon */}
-          <div className="relative flex-shrink-0">
-            <div className="w-16 h-16 rounded-full bg-emerald-500/20 border-2 border-emerald-500/40 flex items-center justify-center">
-              <Shield className="w-8 h-8 text-emerald-400" />
-            </div>
-            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2 py-0.5 bg-emerald-500/30 border border-emerald-500/50 rounded-full">
-              <div className="flex items-center gap-0.5">
-                <Lock className="w-2 h-2 text-emerald-300" />
-                <span className="text-[8px] font-bold text-emerald-300 uppercase">Secured</span>
-              </div>
-            </div>
+        <button className="flex flex-col items-center gap-2 group opacity-50">
+          <div className="w-14 h-14 rounded-full bg-white/5 border border-white/10 flex items-center justify-center">
+            <ArrowDownToLine className="w-6 h-6 text-white/40" />
           </div>
-          
-          {/* Stats */}
-          <div className="flex-1 min-w-0">
-            <p className="text-2xl font-bold text-foreground tabular-nums">${formatNumber(totalSaved)}</p>
-            <p className="text-xs text-muted-foreground">Total Locked</p>
-            <div className="flex items-center gap-3 mt-2">
-              <div className="flex items-center gap-1 text-emerald-400">
-                <TrendingUp className="w-3 h-3" />
-                <span className="text-xs font-semibold tabular-nums">+${formatNumber(totalEarned)}</span>
-              </div>
-              <div className="flex items-center gap-1 text-emerald-400">
-                <Sparkles className="w-3 h-3" />
-                <span className="text-xs font-semibold">{currentAPY}% APY</span>
-              </div>
-            </div>
+          <span className="text-xs font-medium text-white/40">Withdraw</span>
+        </button>
+        
+        <button className="flex flex-col items-center gap-2 group opacity-50">
+          <div className="w-14 h-14 rounded-full bg-white/5 border border-white/10 flex items-center justify-center">
+            <History className="w-6 h-6 text-white/40" />
           </div>
+          <span className="text-xs font-medium text-white/40">History</span>
+        </button>
+      </div>
+
+      {/* APY Badge */}
+      <div className="flex justify-center">
+        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full phantom-card">
+          <Sparkles className="w-4 h-4 text-emerald-400" />
+          <span className="text-sm font-semibold text-white">{currentAPY}% APY</span>
+          <span className="text-xs text-white/40">Base Rate</span>
         </div>
       </div>
 
-      {/* Add to Vault Card */}
-      <div className="rounded-2xl bg-card border border-border overflow-hidden">
-        {/* Amount Input Section */}
-        <div className="p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Lock className="w-4 h-4 text-emerald-400" />
-              <span className="text-sm font-semibold">Add to Vault</span>
+      {/* Deposit Card - Collapsible */}
+      <div className={cn(
+        "phantom-card rounded-3xl overflow-hidden transition-all duration-300",
+        isDepositOpen ? "opacity-100" : "opacity-60"
+      )}>
+        <button 
+          onClick={() => setIsDepositOpen(!isDepositOpen)}
+          className="w-full p-4 flex items-center justify-between"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center">
+              <Lock className="w-5 h-5 text-emerald-400" />
             </div>
-            <span className="text-xs text-muted-foreground">
-              Balance: <span className="font-semibold text-foreground tabular-nums">${formatNumber(userBalance)}</span>
-            </span>
+            <div className="text-left">
+              <p className="text-sm font-semibold text-white">Add to Vault</p>
+              <p className="text-xs text-white/40">Lock funds to earn interest</p>
+            </div>
           </div>
-          
-          <div className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-muted-foreground">$</span>
-            <Input
-              type="number"
-              value={savingsAmount}
-              onChange={(e) => {
-                const val = parseFloat(e.target.value) || 0;
-                if (val <= userBalance) setSavingsAmount(e.target.value);
-              }}
-              placeholder="0.00"
-              className="pl-8 pr-16 h-12 text-lg font-bold bg-muted/30 border-border focus:border-emerald-500/50 focus:ring-emerald-500/20 rounded-xl tabular-nums"
-            />
-            <button 
-              onClick={() => setSavingsAmount(userBalance.toString())}
-              className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1.5 text-xs font-bold text-white bg-emerald-500 hover:bg-emerald-600 rounded-lg transition-colors"
-            >
-              MAX
-            </button>
-          </div>
-        </div>
+          {isDepositOpen ? (
+            <ChevronUp className="w-5 h-5 text-white/40" />
+          ) : (
+            <ChevronDown className="w-5 h-5 text-white/40" />
+          )}
+        </button>
 
-        {/* Divider */}
-        <div className="h-px bg-border mx-4" />
+        {isDepositOpen && (
+          <div className="px-4 pb-5 space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
+            {/* Amount Input */}
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-white/30">$</span>
+              <Input
+                type="number"
+                value={savingsAmount}
+                onChange={(e) => {
+                  const val = parseFloat(e.target.value) || 0;
+                  if (val <= userBalance) setSavingsAmount(e.target.value);
+                }}
+                placeholder="0"
+                className="pl-10 pr-20 h-16 text-3xl font-bold bg-white/5 border-white/10 text-white placeholder:text-white/20 rounded-2xl tabular-nums text-center focus:border-emerald-500/50 focus:ring-emerald-500/20"
+              />
+              <button 
+                onClick={() => setSavingsAmount(userBalance.toString())}
+                className="absolute right-3 top-1/2 -translate-y-1/2 px-3 py-1.5 text-xs font-bold text-emerald-400 bg-emerald-500/20 hover:bg-emerald-500/30 rounded-lg transition-colors"
+              >
+                MAX
+              </button>
+            </div>
+            
+            <p className="text-xs text-white/40 text-center">
+              Available: <span className="text-white/60 font-medium tabular-nums">${formatNumber(userBalance)}</span>
+            </p>
 
-        {/* Lock Period Section */}
-        <div className="p-4 space-y-3">
-          <span className="text-xs text-muted-foreground">Lock Period</span>
-          
-          <div className="grid grid-cols-3 gap-2">
-            {durations.map((d) => {
-              const isSelected = selectedDuration === d.days;
-              const apy = currentAPY + d.bonus;
-              return (
-                <button
-                  key={d.days}
-                  onClick={() => setSelectedDuration(d.days)}
-                  className={cn(
-                    "relative py-3 px-2 rounded-xl transition-all text-center border",
-                    isSelected
-                      ? "bg-emerald-500/15 border-emerald-500/50"
-                      : "bg-muted/20 border-border hover:border-emerald-500/30"
-                  )}
-                >
-                  {d.days === 30 && (
-                    <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-400 rounded-full" />
-                  )}
-                  <p className={cn(
-                    "text-sm font-bold",
-                    isSelected ? "text-foreground" : "text-muted-foreground"
-                  )}>{d.label}</p>
-                  <p className={cn(
-                    "text-xs mt-0.5",
-                    isSelected ? "text-emerald-400" : "text-muted-foreground"
-                  )}>{apy}% APY</p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+            {/* Duration Pills */}
+            <div className="flex gap-2">
+              {durations.map((d) => {
+                const isSelected = selectedDuration === d.days;
+                const apy = currentAPY + d.bonus;
+                return (
+                  <button
+                    key={d.days}
+                    onClick={() => setSelectedDuration(d.days)}
+                    className={cn(
+                      "flex-1 py-4 rounded-2xl transition-all text-center relative overflow-hidden",
+                      isSelected
+                        ? "bg-gradient-to-br from-emerald-500/20 to-emerald-600/10 border border-emerald-500/40"
+                        : "bg-white/5 border border-white/10 hover:border-white/20"
+                    )}
+                  >
+                    <p className={cn(
+                      "text-lg font-bold",
+                      isSelected ? "text-white" : "text-white/60"
+                    )}>{d.label}</p>
+                    <p className={cn(
+                      "text-xs mt-0.5",
+                      isSelected ? "text-emerald-400" : "text-white/40"
+                    )}>{apy}%</p>
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Expected Earnings Preview */}
-        {numAmount > 0 && (
-          <>
-            <div className="h-px bg-border mx-4" />
-            <div className="p-4 bg-emerald-500/5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Calculator className="w-4 h-4 text-emerald-400" />
-                  <span className="text-xs text-muted-foreground">Expected Earnings</span>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-bold text-emerald-400 tabular-nums">+${expectedEarnings.toFixed(2)}</p>
-                  <p className="text-[10px] text-muted-foreground">after {duration.days} days</p>
+            {/* Earnings Preview */}
+            {numAmount > 0 && (
+              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-white/60">Expected Earnings</span>
+                  <div className="text-right">
+                    <p className="text-lg font-bold text-emerald-400 tabular-nums">+${expectedEarnings.toFixed(2)}</p>
+                    <p className="text-[10px] text-white/40">after {duration.days} days</p>
+                  </div>
                 </div>
               </div>
-            </div>
-          </>
-        )}
-
-        {/* Lock Funds Button */}
-        <div className="p-4 pt-0">
-          <Button
-            onClick={onDeposit}
-            disabled={isLoading || numAmount <= 0 || numAmount > userBalance}
-            className="w-full h-12 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold rounded-xl shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50 disabled:shadow-none"
-          >
-            {isLoading ? (
-              <span className="flex items-center gap-2">
-                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Processing...
-              </span>
-            ) : (
-              <span className="flex items-center gap-2">
-                <Lock className="w-4 h-4" />
-                Lock Funds
-              </span>
             )}
-          </Button>
-          
-          <p className="text-[10px] text-muted-foreground text-center mt-3">
-            Early withdrawal incurs 2% penalty
-          </p>
-        </div>
+
+            {/* Lock Button */}
+            <button
+              onClick={onDeposit}
+              disabled={isLoading || numAmount <= 0 || numAmount > userBalance}
+              className="w-full h-14 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold rounded-2xl shadow-lg shadow-emerald-500/25 transition-all disabled:opacity-50 disabled:shadow-none active:scale-[0.98] flex items-center justify-center gap-2"
+            >
+              {isLoading ? (
+                <>
+                  <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Processing...
+                </>
+              ) : (
+                <>
+                  <Lock className="w-5 h-5" />
+                  Lock Funds
+                </>
+              )}
+            </button>
+            
+            <p className="text-[10px] text-white/30 text-center">
+              Early withdrawal incurs 2% penalty
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Active Deposits */}
       {userSavings.length > 0 && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold">Active Deposits</span>
-            <span className="text-xs text-muted-foreground px-2 py-1 bg-muted/50 rounded-full">
-              {userSavings.length}
+          <div className="flex items-center justify-between px-1">
+            <span className="text-sm font-semibold text-white">Active Deposits</span>
+            <span className="text-xs text-emerald-400 font-medium px-2.5 py-1 bg-emerald-500/10 rounded-full">
+              {userSavings.length} active
             </span>
           </div>
           
@@ -239,57 +240,67 @@ export const SavingsVault = ({
               <div 
                 key={saving.id} 
                 className={cn(
-                  "p-4 rounded-xl border transition-all",
-                  isComplete 
-                    ? "bg-emerald-500/10 border-emerald-500/30" 
-                    : "bg-card border-border"
+                  "phantom-card p-4 rounded-2xl transition-all",
+                  isComplete && "ring-1 ring-emerald-500/50"
                 )}
               >
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-3">
-                    <div className={cn(
-                      "w-10 h-10 rounded-xl flex items-center justify-center",
-                      isComplete ? "bg-emerald-500/20" : "bg-muted/50"
-                    )}>
-                      {isComplete ? (
-                        <Unlock className="w-5 h-5 text-emerald-400" />
-                      ) : (
-                        <Lock className="w-5 h-5 text-muted-foreground" />
-                      )}
+                    <div className="relative">
+                      {/* Circular Progress Ring */}
+                      <svg className="w-12 h-12 -rotate-90">
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="20"
+                          fill="none"
+                          stroke="rgba(255,255,255,0.1)"
+                          strokeWidth="4"
+                        />
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="20"
+                          fill="none"
+                          stroke={isComplete ? "#10b981" : "#8b5cf6"}
+                          strokeWidth="4"
+                          strokeLinecap="round"
+                          strokeDasharray={`${progress * 1.256} 125.6`}
+                          className="transition-all duration-500"
+                        />
+                      </svg>
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        {isComplete ? (
+                          <Unlock className="w-5 h-5 text-emerald-400" />
+                        ) : (
+                          <Lock className="w-4 h-4 text-white/40" />
+                        )}
+                      </div>
                     </div>
                     <div>
-                      <p className="font-bold tabular-nums">${formatNumber(saving.amount)}</p>
-                      <p className="text-xs text-muted-foreground">
-                        +${formatNumber(saving.expected_profit)} ({saving.interest_rate}%)
+                      <p className="text-lg font-bold text-white tabular-nums">${formatNumber(saving.amount)}</p>
+                      <p className="text-xs text-white/40">
+                        +${formatNumber(saving.expected_profit)} · {saving.interest_rate}%
                       </p>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className={cn(
-                      "text-sm font-semibold",
-                      isComplete ? "text-emerald-400" : "text-foreground"
-                    )}>
-                      {isComplete ? "Ready" : `${daysLeft}d left`}
-                    </p>
+                  <div className={cn(
+                    "px-3 py-1.5 rounded-xl text-xs font-bold",
+                    isComplete 
+                      ? "bg-emerald-500/20 text-emerald-400" 
+                      : "bg-white/5 text-white/60"
+                  )}>
+                    {isComplete ? "Ready" : `${daysLeft}d`}
                   </div>
                 </div>
-                
-                {/* Progress Bar */}
-                <div className="h-1.5 bg-muted/30 rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
 
-                {/* Withdraw Button */}
                 <button
                   onClick={() => onWithdrawEarly(saving.id)}
                   className={cn(
-                    "w-full mt-3 py-2.5 rounded-lg text-sm font-semibold transition-all",
+                    "w-full py-3 rounded-xl text-sm font-semibold transition-all",
                     isComplete
-                      ? "bg-emerald-500 text-white hover:bg-emerald-600"
-                      : "bg-muted/30 text-muted-foreground hover:bg-muted/50"
+                      ? "bg-gradient-to-r from-emerald-500 to-emerald-600 text-white hover:from-emerald-600 hover:to-emerald-700 shadow-lg shadow-emerald-500/20"
+                      : "bg-white/5 text-white/40 hover:bg-white/10"
                   )}
                 >
                   {isComplete ? "Claim Funds" : "Withdraw Early (-2%)"}

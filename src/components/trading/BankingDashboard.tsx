@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowLeft, Wallet, Shield, CreditCard } from "lucide-react";
+import { ArrowLeft, Shield, CreditCard, Wallet } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
 import { toast } from "@/hooks/use-toast";
 import { SavingsVault } from "@/components/banking/SavingsVault";
@@ -72,6 +72,10 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
       const dailyRate = s.interest_rate / 365 / 100;
       return sum + (s.amount * dailyRate * daysElapsed);
     }, 0);
+  }, [userSavings]);
+
+  const totalSaved = useMemo(() => {
+    return userSavings.reduce((sum, s) => sum + s.amount, 0);
   }, [userSavings]);
 
   useEffect(() => {
@@ -353,75 +357,86 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
     setIsLoading(false);
   };
 
-  const isSavings = section === "savings";
   const [activeTab, setActiveTab] = useState<"savings" | "credit">(section);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background to-background/95">
-      {/* Header - Premium Glass Effect */}
-      <div className="sticky top-0 z-10 bg-background/60 backdrop-blur-2xl border-b border-border/20">
-        <div className="px-4 py-3 flex items-center gap-3">
-          <button 
-            onClick={onBack} 
-            className="w-10 h-10 rounded-xl bg-card/80 border border-border/40 flex items-center justify-center hover:bg-card hover:border-border/60 transition-all active:scale-95 shadow-sm"
-          >
-            <ArrowLeft className="w-4.5 h-4.5" />
-          </button>
-          
-          <div className="flex-1 flex items-center justify-center">
-            {/* Premium Tab Switch */}
-            <div className="relative flex p-1 bg-card/60 border border-border/40 rounded-2xl shadow-inner">
-              {/* Animated Background */}
-              <div 
-                className={cn(
-                  "absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-xl transition-all duration-300 ease-out shadow-lg",
-                  activeTab === "savings" 
-                    ? "left-1 bg-gradient-to-r from-emerald-500 to-emerald-600 shadow-emerald-500/30" 
-                    : "left-[calc(50%+2px)] bg-gradient-to-r from-violet-500 to-violet-600 shadow-violet-500/30"
-                )}
-              />
+    <div className="min-h-screen phantom-bg">
+      {/* Phantom-style Header */}
+      <div className="sticky top-0 z-20">
+        {/* Gradient overlay */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[hsl(260,60%,8%)] via-[hsl(260,50%,6%)] to-transparent pointer-events-none" />
+        
+        <div className="relative px-4 pt-4 pb-6">
+          {/* Top Row - Back & Balance */}
+          <div className="flex items-center justify-between mb-6">
+            <button 
+              onClick={onBack} 
+              className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-all active:scale-95"
+            >
+              <ArrowLeft className="w-5 h-5 text-white/80" />
+            </button>
+            
+            <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10">
+              <Wallet className="w-4 h-4 text-white/60" />
+              <span className="text-sm font-semibold text-white tabular-nums">${formatNumber(userBalance)}</span>
+            </div>
+          </div>
+
+          {/* Hero Balance Display */}
+          <div className="text-center mb-8">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 mb-3">
+              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-xs font-medium text-white/60">
+                {activeTab === "savings" ? "Vault Balance" : "Credit Available"}
+              </span>
+            </div>
+            <h1 className="text-5xl font-bold text-white tabular-nums tracking-tight phantom-glow-text">
+              ${formatNumber(activeTab === "savings" ? totalSaved : userBalance * LTV_RATIO)}
+            </h1>
+            {activeTab === "savings" && totalEarned > 0 && (
+              <p className="text-emerald-400 text-sm font-medium mt-2 tabular-nums">
+                +${formatNumber(totalEarned)} earned
+              </p>
+            )}
+          </div>
+
+          {/* Navigation Pills */}
+          <div className="flex justify-center">
+            <div className="inline-flex p-1 rounded-2xl bg-white/5 border border-white/10">
               <button
                 onClick={() => setActiveTab("savings")}
                 className={cn(
-                  "relative z-10 px-6 py-2.5 rounded-xl text-sm font-semibold transition-colors duration-200",
-                  activeTab === "savings" ? "text-white" : "text-muted-foreground hover:text-foreground"
+                  "flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold transition-all duration-300",
+                  activeTab === "savings"
+                    ? "bg-gradient-to-r from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/30"
+                    : "text-white/50 hover:text-white/80"
                 )}
               >
-                <span className="flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5" />
-                  Vault
-                </span>
+                <Shield className="w-4 h-4" />
+                Vault
               </button>
               <button
                 onClick={() => setActiveTab("credit")}
                 className={cn(
-                  "relative z-10 px-6 py-2.5 rounded-xl text-sm font-semibold transition-colors duration-200",
-                  activeTab === "credit" ? "text-white" : "text-muted-foreground hover:text-foreground"
+                  "flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold transition-all duration-300",
+                  activeTab === "credit"
+                    ? "bg-gradient-to-r from-violet-500 to-violet-600 text-white shadow-lg shadow-violet-500/30"
+                    : "text-white/50 hover:text-white/80"
                 )}
               >
-                <span className="flex items-center gap-1.5">
-                  <CreditCard className="w-3.5 h-3.5" />
-                  Credit
-                </span>
+                <CreditCard className="w-4 h-4" />
+                Credit
               </button>
             </div>
-          </div>
-
-          {/* Balance Chip - Premium */}
-          <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-card/80 to-card/60 border border-border/40 shadow-sm">
-            <div className="w-6 h-6 rounded-lg bg-primary/10 flex items-center justify-center">
-              <Wallet className="w-3.5 h-3.5 text-primary" />
-            </div>
-            <span className="text-sm font-bold tabular-nums">${formatNumber(userBalance)}</span>
           </div>
         </div>
       </div>
 
-      {/* Content with Animation */}
-      <div className="px-4 py-6 pb-24">
+      {/* Content */}
+      <div className="px-4 pb-24 -mt-2">
         <div 
           key={activeTab}
-          className="animate-in fade-in slide-in-from-bottom-2 duration-300"
+          className="animate-in fade-in slide-in-from-bottom-4 duration-500"
         >
           {activeTab === "savings" ? (
             <SavingsVault

@@ -76,3 +76,62 @@ All colors MUST be HSL.
 .animate-shimmer {
   animation: shimmer 2.5s ease-in-out infinite;
 }
+
+/* Phantom Wallet Inspired Styles */
+.phantom-bg {
+  background: linear-gradient(180deg, 
+    hsl(260, 60%, 8%) 0%, 
+    hsl(260, 50%, 6%) 30%,
+    hsl(260, 40%, 5%) 100%
+  );
+}
+
+.phantom-card {
+  background: linear-gradient(135deg, 
+    hsla(260, 30%, 20%, 0.6) 0%, 
+    hsla(260, 25%, 12%, 0.4) 100%
+  );
+  backdrop-filter: blur(20px);
+  border: 1px solid hsla(260, 50%, 60%, 0.15);
+}
+
+.phantom-glow-text {
+  text-shadow: 0 0 40px hsla(260, 80%, 70%, 0.3);
+}
+
+@keyframes phantom-glow {
+  0%, 100% { 
+    box-shadow: 0 0 20px hsla(260, 80%, 60%, 0.3); 
+  }
+  50% { 
+    box-shadow: 0 0 40px hsla(260, 80%, 60%, 0.5); 
+  }
+}
+
+.phantom-glow {
+  animation: phantom-glow 2s ease-in-out infinite;
+}
+
+@keyframes gradient-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+.phantom-gradient-border {
+  background: linear-gradient(135deg, 
+    hsl(260, 70%, 50%) 0%, 
+    hsl(280, 80%, 60%) 50%, 
+    hsl(260, 70%, 50%) 100%
+  );
+  background-size: 200% 200%;
+  animation: gradient-shift 3s ease infinite;
+}
+
+/* Circular Progress Animations */
+@keyframes progress-fill {
+  from { stroke-dasharray: 0 125.6; }
+}
+
+.progress-ring {
+  animation: progress-fill 1s ease-out forwards;
+}
