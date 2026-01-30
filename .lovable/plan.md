@@ -1,267 +1,220 @@
 
+# Order Matchmaking Bug Fix
 
-# Banking UI/UX Improvement: Clean & Professional Design
+## সমস্যা চিহ্নিত
 
-## সমস্যা চিহ্নিত হয়েছে
-
-বর্তমান UI তে যে সমস্যাগুলো আছে:
-
-| সমস্যা | বিবরণ |
-|--------|-------|
-| **Tab Confusion** | Savings ও Bank একসাথে switch করতে গেলে confusing |
-| **Information Overload** | একসাথে অনেক তথ্য দেখাচ্ছে - user বুঝতে পারছে না |
-| **Poor Visual Hierarchy** | কোনটা গুরুত্বপূর্ণ, কোনটা না - clear না |
-| **Mixed Styling** | Savings ও Bank এর design একটু similar লাগছে |
-| **Technical Jargon** | APY, LTV, Collateral - সাধারণ user বুঝবে না |
-| **Button Styling** | একই রকম button, priority বোঝা যাচ্ছে না |
-
----
-
-## নতুন Design Approach
-
-### Principle: "One Thing at a Time"
-- প্রতিটি section স্বতন্ত্র এবং self-explanatory
-- সহজ ভাষায় explanation
-- Visual cues দিয়ে guide করা
-
----
-
-## Savings Sanctuary - নতুন Design
-
-```text
-┌──────────────────────────────────────────────────────────────┐
-│                                                              │
-│  ╔════════════════════════════════════════════════════════╗  │
-│  ║  💎 YOUR SAVINGS                                       ║  │
-│  ║  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ║  │
-│  ║                                                        ║  │
-│  ║        $5,000.00                                       ║  │
-│  ║    ─────────────────                                   ║  │
-│  ║    +$125.50 earned   🔒 SECURED                        ║  │
-│  ║                                                        ║  │
-│  ╚════════════════════════════════════════════════════════╝  │
-│                                                              │
-│  ┌────────────────────────────────────────────────────────┐  │
-│  │  💰 DEPOSIT MORE                                       │  │
-│  │                                                        │  │
-│  │  "টাকা রাখুন, নিরাপদে বাড়ান"                          │  │
-│  │                                                        │  │
-│  │  Amount: [$_______1000_______] [MAX]                  │  │
-│  │                                                        │  │
-│  │  কতদিনের জন্য?                                         │  │
-│  │  ┌─────────┐ ┌─────────┐ ┌─────────┐                  │  │
-│  │  │  7 দিন  │ │ 30 দিন  │ │ 90 দিন  │                  │  │
-│  │  │  5%/yr  │ │ 5.5%/yr │ │  6%/yr  │                  │  │
-│  │  └─────────┘ └─────────┘ └─────────┘                  │  │
-│  │                                                        │  │
-│  │  ┌──────────────────────────────────────────────────┐ │  │
-│  │  │  আপনি পাবেন:                                     │ │  │
-│  │  │  $1,000 + $4.50 profit = $1,004.50               │ │  │
-│  │  │  তারিখ: Mar 1, 2026                              │ │  │
-│  │  └──────────────────────────────────────────────────┘ │  │
-│  │                                                        │  │
-│  │  [       💚 DEPOSIT NOW       ]                        │  │
-│  └────────────────────────────────────────────────────────┘  │
-│                                                              │
-│  ┌────────────────────────────────────────────────────────┐  │
-│  │  📊 আপনার Deposits                                    │  │
-│  │                                                        │  │
-│  │  ┌──────────────────────────────────────────────────┐ │  │
-│  │  │ $3,000 │ 30 দিন │ +$45 profit │ 15 দিন বাকি       │ │  │
-│  │  │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░ 60%                   │ │  │
-│  │  │ [আগে তুলে নিন -2%]                               │ │  │
-│  │  └──────────────────────────────────────────────────┘ │  │
-│  └────────────────────────────────────────────────────────┘  │
-│                                                              │
-│  ℹ️ সাহায্য: আপনার টাকা ১০০% সুরক্ষিত। সময়ের আগে           │
-│  তুলে নিলে ২% কেটে নেওয়া হবে।                              │
-│                                                              │
-└──────────────────────────────────────────────────────────────┘
+Logs থেকে দেখা যাচ্ছে:
+```
+[Engine] Cumulative impact limit reached (0.00%)
+[Engine] FGD: No matches found
 ```
 
----
+### মূল Bug:
+`ProgressiveMatchingEngine` এ **cumulative impact calculation** ভুলভাবে কাজ করছে। যখন `currentPrice = 0` বা calculation শুরু হয়, তখন `potentialNewImpact` সবসময় `MAX_CUMULATIVE_IMPACT` এর বেশি হয়ে যাচ্ছে এবং matching block হচ্ছে।
 
-## Credit Line (Bank) - নতুন Design
+### ডাটাবেস থেকে প্রমাণ:
 
-```text
-┌──────────────────────────────────────────────────────────────┐
-│                                                              │
-│  ╔════════════════════════════════════════════════════════╗  │
-│  ║  🏦 আপনার CREDIT                                       ║  │
-│  ║  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ║  │
-│  ║                                                        ║  │
-│  ║        Credit Score: 750                               ║  │
-│  ║        ══════════════●═══════════                      ║  │
-│  ║       Poor     Fair     Good   Excellent               ║  │
-│  ║                                                        ║  │
-│  ╚════════════════════════════════════════════════════════╝  │
-│                                                              │
-│  ┌────────────────────────────────────────────────────────┐  │
-│  │  🔐 STEP 1: জামানত দিন                                 │  │
-│  │                                                        │  │
-│  │  "ধার নিতে আগে কিছু রাখতে হবে"                         │  │
-│  │                                                        │  │
-│  │  আপনার ব্যালেন্স: $12,500                              │  │
-│  │                                                        │  │
-│  │  কত রাখবেন জামানত হিসেবে?                              │  │
-│  │  ├─────────────────●─────────────────────────┤         │  │
-│  │  $0              $5,000                $12,500         │  │
-│  │                                                        │  │
-│  │  ┌──────────────────────────────────────────────────┐ │  │
-│  │  │  জামানত: $5,000                                  │ │  │
-│  │  │  → আপনি ধার নিতে পারবেন: $3,750 (75%)           │ │  │
-│  │  └──────────────────────────────────────────────────┘ │  │
-│  └────────────────────────────────────────────────────────┘  │
-│                                                              │
-│  ┌────────────────────────────────────────────────────────┐  │
-│  │  💵 STEP 2: কত ধার নেবেন?                              │  │
-│  │                                                        │  │
-│  │  Amount: [$_______3000_______] [MAX $3,750]           │  │
-│  │                                                        │  │
-│  │  কবে ফেরত দেবেন?                                       │  │
-│  │  [7 দিন]  [30 দিন ✓]  [90 দিন]                         │  │
-│  │                                                        │  │
-│  │  ┌──────────────────────────────────────────────────┐ │  │
-│  │  │  ধার:              $3,000                        │ │  │
-│  │  │  সুদ (12%/year):    +$29.59                      │ │  │
-│  │  │  ─────────────────────────────                   │ │  │
-│  │  │  মোট ফেরত দিতে হবে: $3,029.59                    │ │  │
-│  │  │  শেষ তারিখ:        Mar 1, 2026                   │ │  │
-│  │  └──────────────────────────────────────────────────┘ │  │
-│  │                                                        │  │
-│  │  ⚠️ সতর্কতা: সময়মতো না দিলে আপনার $5,000            │  │
-│  │  জামানত কেটে নেওয়া হবে!                               │  │
-│  │                                                        │  │
-│  │  [       🔵 BORROW NOW       ]                         │  │
-│  └────────────────────────────────────────────────────────┘  │
-│                                                              │
-│  ┌────────────────────────────────────────────────────────┐  │
-│  │  📋 চলমান ঋণ (1টি)                                     │  │
-│  │                                                        │  │
-│  │  $2,000 ধার নিয়েছেন                                    │  │
-│  │  $2,667 জামানত লক আছে 🔒                              │  │
-│  │  ফেরত দিতে হবে: $2,050                                 │  │
-│  │  বাকি সময়: 14 দিন 5 ঘণ্টা ⏱️                          │  │
-│  │                                                        │  │
-│  │  [    💚 সব ফেরত দিন $2,050    ]                       │  │
-│  └────────────────────────────────────────────────────────┘  │
-│                                                              │
-└──────────────────────────────────────────────────────────────┘
-```
+| Token | Highest Buy | Lowest Sell | Status |
+|-------|-------------|-------------|--------|
+| BTC | $84,186 | $83,941 | **SHOULD MATCH!** |
+| FGD | $14.32 | $14.30 | **SHOULD MATCH!** |
+
+এই orders গুলো overlap করছে (buy price > sell price), তাই match হওয়া উচিত!
 
 ---
 
-## Key UI/UX Improvements
+## Root Cause Analysis
 
-### 1. Tab Button Redesign
-
-| বর্তমান | নতুন |
-|---------|------|
-| Generic icons | Clear icons with colors |
-| Same styling | Distinct color themes |
-| No state indication | Active tab glows |
+`trading-engine/index.ts` এ Line 122-129:
 
 ```typescript
-// Savings Tab: Blue-Green gradient
-"bg-gradient-to-r from-emerald-500/30 to-blue-500/20 border-emerald-400"
+// Check cumulative impact
+const potentialNewImpact = this.currentPrice > 0
+  ? Math.abs(sellOrder.price - this.currentPrice) / this.currentPrice
+  : 0;
 
-// Bank Tab: Indigo-Purple gradient  
-"bg-gradient-to-r from-indigo-500/30 to-purple-500/20 border-indigo-400"
+if (this.priceMovement + potentialNewImpact > CONFIG.MAX_CUMULATIVE_IMPACT) {
+  console.log(`[Engine] Cumulative impact limit reached...`);
+  break; // ❌ এখানে matching stop হচ্ছে!
+}
 ```
 
-### 2. Clear Section Headers
+### সমস্যা ১: Impact Calculation এ ভুল
+- যখন `sellOrder.price` আর `currentPrice` এর মধ্যে difference 1% এর বেশি, তখন সব order reject হচ্ছে
+- কিন্তু যদি `buyOrder.price >= sellOrder.price` হয়, তাহলে এটা **valid match** - price impact irrelevant
 
-প্রতিটি section এ:
-- **Bold Title** (English + Bangla)
-- **Simple explanation** একটি line এ
-- **Icon** যেটা function বোঝায়
+### সমস্যা ২: Wrong Reference Price
+- `currentPrice` হলো token এর last traded price
+- কিন্তু matching এ check করা উচিত **buyer willing to pay >= seller asking price**
+- Impact check শুধু market order এ relevant, limit order match এ না
 
-### 3. Step-by-Step Flow (Bank)
-
-Bank/Loan section এ clear steps:
-- **STEP 1**: জামানত দিন (Collateral)
-- **STEP 2**: কত ধার নেবেন (Amount)
-- **STEP 3**: ফেরত দিন (Active Loans)
-
-### 4. Simplified Language
-
-| Technical | Simple |
-|-----------|--------|
-| APY 5% | 5% profit/year |
-| LTV 75% | "আপনি 75% পাবেন" |
-| Collateral | জামানত |
-| Liquidated | "কেটে নেওয়া হবে" |
-| Maturity | "শেষ তারিখ" |
-
-### 5. Better Visual Hierarchy
-
-**Primary Actions**: Large gradient buttons
-**Secondary Actions**: Outline/ghost buttons  
-**Info Cards**: Subtle backgrounds
-**Warnings**: Amber/Red borders with icons
-
-### 6. Remove Clutter
-
-- APY Banner সরিয়ে দেব (savings card এ দেখাব)
-- Credit Score শুধু Bank tab এ
-- Partial repayment input সরাব (confusing)
+### সমস্যা ৩: First Match Problem
+- `this.priceMovement = 0` থেকে শুরু হয়
+- প্রথম match এ যদি `potentialNewImpact > 0.01` (1%), তাহলে কোনো match হয় না
+- এটাই "Cumulative impact limit reached (0.00%)" message এর কারণ
 
 ---
 
-## Files to Modify
+## সমাধান
 
-| File | পরিবর্তন |
-|------|---------|
-| `src/components/trading/BankingDashboard.tsx` | Tab styling, header simplification |
-| `src/components/banking/SavingsSanctuary.tsx` | Cleaner layout, Bangla tooltips, simplified cards |
-| `src/components/banking/CreditLine.tsx` | Step-by-step flow, Bangla labels, cleaner loan cards |
-| `src/components/banking/GrowthCalculator.tsx` | Simpler projection display |
-| `src/components/banking/CollateralSlider.tsx` | Clearer labels, Bangla explanation |
+### 1. Fix Matching Logic - Price Check Should Be Primary
 
----
+```typescript
+// CORRECT: If buyer pays >= seller asks, it's a valid match
+// Price impact limits should only apply to HOW MUCH can fill, not WHETHER to match
+if (buyOrder.price >= sellOrder.price) {
+  // This is a valid match - proceed
+  const matchAmount = Math.min(buyRemaining, sellRemaining);
+  // ...
+}
+```
 
-## Component Changes Summary
+### 2. Impact Check Should Limit Quantity, Not Block Match
 
-### BankingDashboard.tsx
-- APY Banner remove করব
-- Tab buttons বড় ও distinct করব
-- Header সরল করব
+```typescript
+// Impact check should reduce match size, not block completely
+if (impactTooHigh) {
+  // Reduce match amount, don't skip entirely
+  matchAmount = Math.min(matchAmount, calculateMaxSafeAmount());
+}
+```
 
-### SavingsSanctuary.tsx
-- Security Badge ছোট করব
-- Balance card বড় ও prominent
-- GrowthCalculator এ Bangla labels
-- Active Deposits এ simple progress
-- Help text নিচে যোগ করব
+### 3. Remove Cumulative Impact for Limit Order Matching
 
-### CreditLine.tsx
-- Step-based layout (Step 1, Step 2)
-- Credit Score ছোট করব
-- Collateral slider এ clear explanation
-- Loan form এ Bangla labels
-- Active Loans এ শুধু "Full Repay" button (partial remove)
-- Warning clearer করব
+Limit orders এর জন্য:
+- User already agreed to buy at X price
+- User already agreed to sell at Y price
+- If X >= Y, it's a valid trade regardless of "market impact"
 
-### GrowthCalculator.tsx
-- Duration buttons এ Bangla দিন
-- Projection card সরল করব
-- "আপনি পাবেন" format এ দেখাব
-
-### CollateralSlider.tsx
-- Bangla heading ও explanation
-- "আপনি ধার নিতে পারবেন" format
-- Warning simpler করব
+Impact limits শুধু **market orders** এ applicable হওয়া উচিত।
 
 ---
 
-## Expected Results
+## Implementation Changes
+
+### File: `supabase/functions/trading-engine/index.ts`
+
+#### Change 1: Fix findMatches() Method (Line 82-172)
+
+```typescript
+// Progressive matching - simplified and correct
+findMatches(): MatchResult[] {
+  const matches: MatchResult[] = [];
+  
+  // Sort sell orders by price (lowest first) - best prices first
+  const sortedSells = [...this.sellOrders].sort((a, b) => a.price - b.price);
+  
+  for (const buyOrder of this.buyOrders) {
+    const buyRemaining = this.getRemainingAmount(buyOrder);
+    if (buyRemaining < CONFIG.MIN_MATCH_AMOUNT) continue;
+    
+    let remainingToBuy = buyRemaining;
+    
+    for (const sellOrder of sortedSells) {
+      if (remainingToBuy < CONFIG.MIN_MATCH_AMOUNT) break;
+      
+      // PRIMARY CHECK: Buyer willing to pay >= Seller asking
+      // This is the ONLY condition needed for a valid limit order match
+      if (buyOrder.price < sellOrder.price) continue;
+      
+      // No self-trading for real users
+      if (this.isSelfTrade(buyOrder.user_id, sellOrder.user_id)) continue;
+      
+      const sellRemaining = this.getRemainingAmount(sellOrder);
+      if (sellRemaining < CONFIG.MIN_MATCH_AMOUNT) continue;
+      
+      // EXECUTE MATCH - no impact blocking for limit orders
+      const matchAmount = Math.min(remainingToBuy, sellRemaining);
+      const matchPrice = sellOrder.price; // Best execution: fill at seller's price
+      
+      matches.push({
+        trade: {
+          buyer_id: buyOrder.user_id,
+          seller_id: sellOrder.user_id,
+          price: matchPrice,
+          amount: matchAmount,
+          total: matchPrice * matchAmount,
+        },
+        buyOrderId: buyOrder.id,
+        sellOrderId: sellOrder.id,
+        buyerIsBot: VIRTUAL_BOT_IDS.has(buyOrder.user_id),
+        sellerIsBot: VIRTUAL_BOT_IDS.has(sellOrder.user_id),
+      });
+      
+      // Update tracking
+      this.fillState.set(buyOrder.id, (this.fillState.get(buyOrder.id) || 0) + matchAmount);
+      this.fillState.set(sellOrder.id, (this.fillState.get(sellOrder.id) || 0) + matchAmount);
+      remainingToBuy -= matchAmount;
+      this.lastMatchPrice = matchPrice;
+      
+      // Track price movement for stats only (not for blocking)
+      if (this.currentPrice > 0) {
+        this.priceMovement = Math.abs(matchPrice - this.currentPrice) / this.currentPrice;
+      }
+    }
+  }
+  
+  return matches;
+}
+```
+
+#### Change 2: Simplify CONFIG - Remove Over-restrictive Limits
+
+```typescript
+const CONFIG = {
+  // Keep safety limits but not for blocking matches
+  MIN_PRICE: 0.00000001,
+  MIN_MATCH_AMOUNT: 0.00000001,
+  
+  // Performance tuning
+  BATCH_SIZE: 25,
+  MAX_ORDERS_PER_SIDE: 100,
+  
+  // Parallel execution
+  PARALLEL_TOKEN_LIMIT: 3,
+  
+  // Remove these or make them warnings-only:
+  // MAX_SINGLE_ORDER_IMPACT - not needed for limit orders
+  // MAX_CUMULATIVE_IMPACT - not needed for limit orders
+  // PRICE_STEP_LIMIT - not needed for limit orders
+};
+```
+
+---
+
+## Additional Fix: Order Status Query
+
+OrderBook component এ `status` filter check করা দরকার:
+
+```typescript
+// Current: .in("status", ["open", "partial"])
+// Add 'partial' status orders are being fetched correctly
+```
+
+---
+
+## Expected Results After Fix
 
 | Before | After |
 |--------|-------|
-| Confusing tabs | Clear, distinct tabs |
-| Information overload | Step-by-step guide |
-| Technical jargon | Simple Bangla explanation |
-| Mixed styling | Consistent theme per tab |
-| Too many buttons | Focused actions |
-| No guidance | Help text at bottom |
+| "Cumulative impact limit reached (0.00%)" | Orders matched correctly |
+| Overlapping orders not matching | `buyPrice >= sellPrice` = match |
+| Engine blocking valid trades | Engine executes all valid matches |
+| BTC/FGD orders stuck | Orders fill as expected |
 
+---
+
+## Summary
+
+### মূল সমস্যা:
+Trading engine এ **cumulative price impact** check অপ্রয়োজনীয়ভাবে limit order matching block করছে।
+
+### সমাধান:
+- Limit orders এর জন্য শুধু `buyPrice >= sellPrice` check করো
+- Price impact limits শুধু market orders এ apply করো
+- Cumulative impact tracking রাখো শুধু logging/stats এর জন্য, blocking এর জন্য না
+
+### Files to Modify:
+| File | Change |
+|------|--------|
+| `supabase/functions/trading-engine/index.ts` | Fix matching logic, remove blocking impact checks |
