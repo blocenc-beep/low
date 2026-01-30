@@ -1,4 +1,4 @@
-import { Shield, TrendingUp, Lock, Unlock, Sparkles } from "lucide-react";
+import { Shield, TrendingUp, Lock, Unlock, Sparkles, Calculator } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -51,43 +51,46 @@ export const SavingsVault = ({
   const numAmount = parseFloat(savingsAmount) || 0;
   const duration = durations.find(d => d.days === selectedDuration) || durations[1];
   const totalAPY = currentAPY + duration.bonus;
+  
+  // Calculate expected earnings based on amount, duration and APY
+  const expectedEarnings = numAmount > 0 
+    ? (numAmount * totalAPY / 100) * (duration.days / 365)
+    : 0;
 
   return (
     <div className="space-y-4 animate-in fade-in duration-300">
       
       {/* Hero Card - Vault Status */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-500/20 via-emerald-500/10 to-emerald-600/5 border border-emerald-500/30 p-6">
-        {/* Background glow effect */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-500/20 via-emerald-500/10 to-emerald-600/5 border border-emerald-500/30 p-5">
         <div className="absolute inset-0 bg-gradient-to-t from-emerald-500/5 to-transparent" />
         
-        {/* Shield Icon with SECURED badge */}
-        <div className="relative flex flex-col items-center text-center">
-          <div className="relative mb-3">
-            <div className="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-500/40 flex items-center justify-center">
-              <Shield className="w-10 h-10 text-emerald-400" />
+        <div className="relative flex items-center gap-4">
+          {/* Shield Icon */}
+          <div className="relative flex-shrink-0">
+            <div className="w-16 h-16 rounded-full bg-emerald-500/20 border-2 border-emerald-500/40 flex items-center justify-center">
+              <Shield className="w-8 h-8 text-emerald-400" />
             </div>
-            {/* SECURED Badge */}
-            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2.5 py-0.5 bg-emerald-500/30 border border-emerald-500/50 rounded-full">
-              <div className="flex items-center gap-1">
-                <Lock className="w-2.5 h-2.5 text-emerald-300" />
-                <span className="text-[9px] font-bold text-emerald-300 uppercase tracking-wide">Secured</span>
+            <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2 py-0.5 bg-emerald-500/30 border border-emerald-500/50 rounded-full">
+              <div className="flex items-center gap-0.5">
+                <Lock className="w-2 h-2 text-emerald-300" />
+                <span className="text-[8px] font-bold text-emerald-300 uppercase">Secured</span>
               </div>
             </div>
           </div>
           
-          {/* Locked Amount */}
-          <p className="text-3xl font-bold text-foreground tabular-nums">${formatNumber(totalSaved)}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">Locked in Vault</p>
-          
-          {/* Stats Row */}
-          <div className="flex items-center gap-4 mt-4">
-            <div className="flex items-center gap-1.5 text-emerald-400">
-              <TrendingUp className="w-3.5 h-3.5" />
-              <span className="text-sm font-semibold tabular-nums">+${formatNumber(totalEarned)}</span>
-            </div>
-            <div className="flex items-center gap-1.5 text-emerald-400">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span className="text-sm font-semibold">{currentAPY}% APY</span>
+          {/* Stats */}
+          <div className="flex-1 min-w-0">
+            <p className="text-2xl font-bold text-foreground tabular-nums">${formatNumber(totalSaved)}</p>
+            <p className="text-xs text-muted-foreground">Total Locked</p>
+            <div className="flex items-center gap-3 mt-2">
+              <div className="flex items-center gap-1 text-emerald-400">
+                <TrendingUp className="w-3 h-3" />
+                <span className="text-xs font-semibold tabular-nums">+${formatNumber(totalEarned)}</span>
+              </div>
+              <div className="flex items-center gap-1 text-emerald-400">
+                <Sparkles className="w-3 h-3" />
+                <span className="text-xs font-semibold">{currentAPY}% APY</span>
+              </div>
             </div>
           </div>
         </div>
@@ -95,16 +98,20 @@ export const SavingsVault = ({
 
       {/* Add to Vault Card */}
       <div className="rounded-2xl bg-card border border-border overflow-hidden">
-        {/* Header */}
-        <div className="px-4 pt-4 pb-3 flex items-center gap-2">
-          <Lock className="w-4 h-4 text-emerald-400" />
-          <span className="text-sm font-semibold text-emerald-400 uppercase tracking-wide">Add to Vault</span>
-        </div>
-        
-        {/* Amount Input */}
-        <div className="px-4 pb-4">
+        {/* Amount Input Section */}
+        <div className="p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Lock className="w-4 h-4 text-emerald-400" />
+              <span className="text-sm font-semibold">Add to Vault</span>
+            </div>
+            <span className="text-xs text-muted-foreground">
+              Balance: <span className="font-semibold text-foreground tabular-nums">${formatNumber(userBalance)}</span>
+            </span>
+          </div>
+          
           <div className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold text-muted-foreground">$</span>
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-muted-foreground">$</span>
             <Input
               type="number"
               value={savingsAmount}
@@ -113,26 +120,23 @@ export const SavingsVault = ({
                 if (val <= userBalance) setSavingsAmount(e.target.value);
               }}
               placeholder="0.00"
-              className="pl-9 pr-20 h-14 text-xl font-bold bg-muted/30 border-border focus:border-emerald-500/50 focus:ring-emerald-500/20 rounded-xl tabular-nums"
+              className="pl-8 pr-16 h-12 text-lg font-bold bg-muted/30 border-border focus:border-emerald-500/50 focus:ring-emerald-500/20 rounded-xl tabular-nums"
             />
             <button 
               onClick={() => setSavingsAmount(userBalance.toString())}
-              className="absolute right-3 top-1/2 -translate-y-1/2 px-3 py-1.5 text-xs font-bold text-white bg-emerald-500 hover:bg-emerald-600 rounded-lg transition-colors"
+              className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1.5 text-xs font-bold text-white bg-emerald-500 hover:bg-emerald-600 rounded-lg transition-colors"
             >
               MAX
             </button>
           </div>
-          <p className="text-right text-xs text-muted-foreground mt-2">
-            Available: <span className="font-semibold text-foreground tabular-nums">${formatNumber(userBalance)}</span>
-          </p>
         </div>
 
         {/* Divider */}
-        <div className="h-px bg-border" />
+        <div className="h-px bg-border mx-4" />
 
         {/* Lock Period Section */}
         <div className="p-4 space-y-3">
-          <span className="text-sm text-muted-foreground">Lock Period</span>
+          <span className="text-xs text-muted-foreground">Lock Period</span>
           
           <div className="grid grid-cols-3 gap-2">
             {durations.map((d) => {
@@ -143,13 +147,12 @@ export const SavingsVault = ({
                   key={d.days}
                   onClick={() => setSelectedDuration(d.days)}
                   className={cn(
-                    "relative py-4 px-2 rounded-xl transition-all text-center border",
+                    "relative py-3 px-2 rounded-xl transition-all text-center border",
                     isSelected
                       ? "bg-emerald-500/15 border-emerald-500/50"
                       : "bg-muted/20 border-border hover:border-emerald-500/30"
                   )}
                 >
-                  {/* Best indicator for 30 days */}
                   {d.days === 30 && (
                     <span className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-400 rounded-full" />
                   )}
@@ -160,12 +163,31 @@ export const SavingsVault = ({
                   <p className={cn(
                     "text-xs mt-0.5",
                     isSelected ? "text-emerald-400" : "text-muted-foreground"
-                  )}>{apy}%</p>
+                  )}>{apy}% APY</p>
                 </button>
               );
             })}
           </div>
         </div>
+
+        {/* Expected Earnings Preview */}
+        {numAmount > 0 && (
+          <>
+            <div className="h-px bg-border mx-4" />
+            <div className="p-4 bg-emerald-500/5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Calculator className="w-4 h-4 text-emerald-400" />
+                  <span className="text-xs text-muted-foreground">Expected Earnings</span>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-bold text-emerald-400 tabular-nums">+${expectedEarnings.toFixed(2)}</p>
+                  <p className="text-[10px] text-muted-foreground">after {duration.days} days</p>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Lock Funds Button */}
         <div className="p-4 pt-0">
