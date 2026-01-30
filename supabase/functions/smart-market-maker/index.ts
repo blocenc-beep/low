@@ -24,9 +24,9 @@ const VIRTUAL_BOT_IDS = [
 interface BotPersonality {
   id: string;
   name: string;
-  minOrderUsd: number;
-  maxOrderUsd: number;
-  avgOrderUsd: number;
+  minOrderPercent: number;   // % of pool balance for min order
+  maxOrderPercent: number;   // % of pool balance for max order
+  avgOrderPercent: number;   // % of pool balance for avg order
   tradingStyle: 'aggressive' | 'conservative' | 'neutral';
   preferredSide: 'buy' | 'sell' | 'both';
   activityLevel: number; // 0-1, higher = more active
@@ -39,12 +39,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[0],
     name: 'Whale',
-    minOrderUsd: 500,
-    maxOrderUsd: 5000,
-    avgOrderUsd: 1500,
+    minOrderPercent: 5,    // Uses 5-20% of pool per order
+    maxOrderPercent: 20,
+    avgOrderPercent: 10,
     tradingStyle: 'conservative',
     preferredSide: 'both',
-    activityLevel: 0.2,
+    activityLevel: 0.3,
     holdDuration: 'long',
     reactionSpeed: 'slow',
     riskTolerance: 0.3,
@@ -52,9 +52,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[1],
     name: 'Day Trader',
-    minOrderUsd: 100,
-    maxOrderUsd: 800,
-    avgOrderUsd: 350,
+    minOrderPercent: 2,
+    maxOrderPercent: 8,
+    avgOrderPercent: 4,
     tradingStyle: 'aggressive',
     preferredSide: 'both',
     activityLevel: 0.7,
@@ -65,9 +65,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[2],
     name: 'Scalper',
-    minOrderUsd: 50,
-    maxOrderUsd: 300,
-    avgOrderUsd: 120,
+    minOrderPercent: 1,
+    maxOrderPercent: 4,
+    avgOrderPercent: 2,
     tradingStyle: 'aggressive',
     preferredSide: 'both',
     activityLevel: 0.9,
@@ -78,12 +78,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[3],
     name: 'Swing Trader',
-    minOrderUsd: 200,
-    maxOrderUsd: 1500,
-    avgOrderUsd: 600,
+    minOrderPercent: 3,
+    maxOrderPercent: 12,
+    avgOrderPercent: 6,
     tradingStyle: 'neutral',
     preferredSide: 'both',
-    activityLevel: 0.3,
+    activityLevel: 0.4,
     holdDuration: 'long',
     reactionSpeed: 'normal',
     riskTolerance: 0.4,
@@ -91,9 +91,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[4],
     name: 'FOMO Buyer',
-    minOrderUsd: 80,
-    maxOrderUsd: 600,
-    avgOrderUsd: 250,
+    minOrderPercent: 2,
+    maxOrderPercent: 10,
+    avgOrderPercent: 5,
     tradingStyle: 'aggressive',
     preferredSide: 'buy',
     activityLevel: 0.6,
@@ -104,9 +104,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[5],
     name: 'Value Hunter',
-    minOrderUsd: 150,
-    maxOrderUsd: 1000,
-    avgOrderUsd: 400,
+    minOrderPercent: 3,
+    maxOrderPercent: 15,
+    avgOrderPercent: 7,
     tradingStyle: 'conservative',
     preferredSide: 'buy',
     activityLevel: 0.4,
@@ -117,9 +117,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[6],
     name: 'Profit Taker',
-    minOrderUsd: 100,
-    maxOrderUsd: 800,
-    avgOrderUsd: 350,
+    minOrderPercent: 2,
+    maxOrderPercent: 10,
+    avgOrderPercent: 5,
     tradingStyle: 'conservative',
     preferredSide: 'sell',
     activityLevel: 0.5,
@@ -130,9 +130,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[7],
     name: 'Accumulator',
-    minOrderUsd: 100,
-    maxOrderUsd: 500,
-    avgOrderUsd: 250,
+    minOrderPercent: 2,
+    maxOrderPercent: 8,
+    avgOrderPercent: 4,
     tradingStyle: 'neutral',
     preferredSide: 'buy',
     activityLevel: 0.5,
@@ -143,9 +143,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[8],
     name: 'Distributor',
-    minOrderUsd: 100,
-    maxOrderUsd: 500,
-    avgOrderUsd: 250,
+    minOrderPercent: 2,
+    maxOrderPercent: 8,
+    avgOrderPercent: 4,
     tradingStyle: 'neutral',
     preferredSide: 'sell',
     activityLevel: 0.5,
@@ -156,9 +156,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[9],
     name: 'Random Retail',
-    minOrderUsd: 30,
-    maxOrderUsd: 400,
-    avgOrderUsd: 150,
+    minOrderPercent: 1,
+    maxOrderPercent: 5,
+    avgOrderPercent: 2,
     tradingStyle: 'neutral',
     preferredSide: 'both',
     activityLevel: 0.6,
@@ -168,47 +168,72 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   },
 ];
 
-// ============== HUMAN-LIKE ORDER SIZE DISTRIBUTION ==============
-// Real traders don't use perfectly rounded numbers - they use psychological sizes
-class HumanOrderSizer {
+// ============== POOL-BASED ORDER SIZE DISTRIBUTION ==============
+// Bots use pool balance to determine order sizes - realistic large orders
+class PoolBasedOrderSizer {
   // Psychological price points humans use
-  static readonly COMMON_ENDINGS = [0, 25, 50, 75, 100, 200, 250, 500, 1000];
-  static readonly ROUND_NUMBERS = [100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 5000];
+  static readonly ROUND_NUMBERS = [100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 5000, 7500, 10000];
   
   /**
-   * Generate a human-like order size based on personality
-   * Humans tend to use round numbers, but with some variation
+   * Generate order size based on pool balance and bot personality
+   * Each bot can access the full pool and takes a percentage based on personality
    */
-  static generateOrderSize(personality: BotPersonality, marketCondition: 'normal' | 'volatile' | 'calm'): number {
-    const { minOrderUsd, maxOrderUsd, avgOrderUsd, tradingStyle, riskTolerance } = personality;
+  static generateOrderSize(
+    personality: BotPersonality, 
+    poolBalance: number,
+    tokenValue: number,
+    side: 'buy' | 'sell',
+    marketCondition: 'normal' | 'volatile' | 'calm'
+  ): number {
+    const { minOrderPercent, maxOrderPercent, avgOrderPercent, tradingStyle, riskTolerance } = personality;
+    
+    // Available funds based on side
+    const availableFunds = side === 'buy' ? poolBalance : tokenValue;
+    
+    // If no funds, return minimum viable order
+    if (availableFunds <= 0) return 50;
     
     // Market condition adjustment
     let volatilityMultiplier = 1;
     if (marketCondition === 'volatile') {
-      volatilityMultiplier = tradingStyle === 'aggressive' ? 1.5 : 0.7;
+      volatilityMultiplier = tradingStyle === 'aggressive' ? 1.3 : 0.6;
     } else if (marketCondition === 'calm') {
-      volatilityMultiplier = tradingStyle === 'conservative' ? 1.3 : 0.9;
+      volatilityMultiplier = tradingStyle === 'conservative' ? 1.2 : 0.8;
     }
     
-    // Base size using log-normal distribution (most orders are medium, few are very large)
-    const logMean = Math.log(avgOrderUsd);
-    const logStd = 0.5 + riskTolerance * 0.5;
-    const rawSize = Math.exp(this.gaussianRandom(logMean, logStd)) * volatilityMultiplier;
+    // Calculate order size as percentage of available funds
+    const basePercent = avgOrderPercent / 100;
+    const minPercent = minOrderPercent / 100;
+    const maxPercent = maxOrderPercent / 100;
     
-    // Clamp to personality limits
-    let size = Math.max(minOrderUsd, Math.min(maxOrderUsd, rawSize));
+    // Use log-normal distribution for natural variance
+    const logMean = Math.log(basePercent * availableFunds);
+    const logStd = 0.4 + riskTolerance * 0.3;
+    let rawSize = Math.exp(this.gaussianRandom(logMean, logStd)) * volatilityMultiplier;
     
-    // 60% chance: round to psychological number
-    if (Math.random() < 0.6) {
+    // Clamp to personality limits (as percentage of pool)
+    const minSize = availableFunds * minPercent;
+    const maxSize = availableFunds * maxPercent;
+    let size = Math.max(minSize, Math.min(maxSize, rawSize));
+    
+    // Ensure minimum viable order size ($50)
+    size = Math.max(50, size);
+    
+    // Cap at 50% of available funds to maintain liquidity
+    size = Math.min(size, availableFunds * 0.5);
+    
+    // 50% chance: round to psychological number
+    if (Math.random() < 0.5) {
       size = this.roundToPsychological(size);
     }
     
-    // 15% chance: add small random amount (looks like partial fill or specific calculation)
-    if (Math.random() < 0.15) {
-      size += Math.floor(Math.random() * 10) - 5; // ±$5
+    // 20% chance: add variation to look more human
+    if (Math.random() < 0.2) {
+      const variation = (Math.random() - 0.5) * size * 0.1;
+      size += variation;
     }
     
-    return Math.max(minOrderUsd, size);
+    return Math.max(50, Math.round(size));
   }
   
   /**
@@ -220,12 +245,17 @@ class HumanOrderSizer {
       Math.abs(curr - value) < Math.abs(prev - value) ? curr : prev
     );
     
-    // 70% use the round number, 30% stay close to original
-    if (Math.random() < 0.7) {
+    // 60% use the round number, 40% stay close to original
+    if (Math.random() < 0.6 && nearest <= value * 2) {
       return nearest;
     }
     
-    // Round to nearest 25
+    // Round to nearest 50 for larger amounts
+    if (value >= 500) {
+      return Math.round(value / 50) * 50;
+    }
+    
+    // Round to nearest 25 for smaller amounts
     return Math.round(value / 25) * 25;
   }
   
@@ -440,13 +470,16 @@ class HumanTradingBehavior {
 // ============== SMART ORDER BOOK GENERATOR ==============
 class SmartOrderBook {
   /**
-   * Build a realistic order book with human-like characteristics
+   * Build a realistic order book with pool-based order sizes
+   * All bots have access to the shared pool
    */
   static build(
     currentPrice: number,
     sentiment: number,
     volatility: number,
-    activeBots: BotPersonality[]
+    activeBots: BotPersonality[],
+    poolBalance: number,
+    tokenValue: number
   ): { buyOrders: any[]; sellOrders: any[] } {
     const buyOrders: any[] = [];
     const sellOrders: any[] = [];
@@ -461,7 +494,7 @@ class SmartOrderBook {
     const marketCondition: 'normal' | 'volatile' | 'calm' = 
       volatility > 0.03 ? 'volatile' : volatility < 0.01 ? 'calm' : 'normal';
     
-    // Each active bot places 1-3 orders
+    // Each active bot places 1-3 orders using pool funds
     for (const bot of activeBots) {
       const orderCount = bot.tradingStyle === 'aggressive' ? 
         Math.floor(1 + Math.random() * 3) : 
@@ -469,7 +502,15 @@ class SmartOrderBook {
       
       for (let i = 0; i < orderCount; i++) {
         const side = HumanTradingBehavior.determineOrderSide(bot, sentiment, 0);
-        const orderSizeUsd = HumanOrderSizer.generateOrderSize(bot, marketCondition);
+        
+        // Use pool-based order sizing
+        const orderSizeUsd = PoolBasedOrderSizer.generateOrderSize(
+          bot, 
+          poolBalance, 
+          tokenValue,
+          side,
+          marketCondition
+        );
         
         // Price offset from best bid/ask
         const priceOffset = HumanTradingBehavior.calculatePriceOffset(bot, side, currentPrice, spread);
@@ -501,8 +542,8 @@ class SmartOrderBook {
       }
     }
     
-    // Add support/resistance levels with large orders
-    this.addSupportResistanceLevels(buyOrders, sellOrders, currentPrice, tickSize);
+    // Add support/resistance levels with large orders from pool
+    this.addSupportResistanceLevels(buyOrders, sellOrders, currentPrice, tickSize, poolBalance, tokenValue);
     
     // Sort orders
     buyOrders.sort((a, b) => b.price - a.price);
@@ -512,13 +553,15 @@ class SmartOrderBook {
   }
   
   /**
-   * Add psychological support and resistance levels
+   * Add psychological support and resistance levels using pool funds
    */
   static addSupportResistanceLevels(
     buyOrders: any[],
     sellOrders: any[],
     currentPrice: number,
-    tickSize: number
+    tickSize: number,
+    poolBalance: number,
+    tokenValue: number
   ): void {
     // Find round number levels near current price
     const levels = [
@@ -528,11 +571,12 @@ class SmartOrderBook {
       Math.ceil(currentPrice * 1.05 / 0.1) * 0.1,  // +5% rounded
     ];
     
-    // Add large orders at these levels (support/resistance)
+    // Add large orders at these levels using pool-based sizing
     for (const level of levels) {
       if (level < currentPrice) {
-        // Support level - large buy order
-        const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
+        // Support level - large buy order (5-15% of pool)
+        const orderPercent = 0.05 + Math.random() * 0.1;
+        const orderSize = Math.max(500, poolBalance * orderPercent);
         buyOrders.push({
           user_id: VIRTUAL_BOT_IDS[0], // Whale
           side: 'buy',
@@ -544,8 +588,9 @@ class SmartOrderBook {
           status: 'open',
         });
       } else {
-        // Resistance level - large sell order
-        const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
+        // Resistance level - large sell order (5-15% of token value)
+        const orderPercent = 0.05 + Math.random() * 0.1;
+        const orderSize = Math.max(500, tokenValue * orderPercent);
         sellOrders.push({
           user_id: VIRTUAL_BOT_IDS[0], // Whale
           side: 'sell',
@@ -561,10 +606,10 @@ class SmartOrderBook {
   }
 }
 
-// ============== HUMAN-LIKE TRADE GENERATOR ==============
-class HumanTradeGenerator {
+// ============== POOL-BASED TRADE GENERATOR ==============
+class PoolBasedTradeGenerator {
   /**
-   * Generate realistic trades between bots
+   * Generate realistic trades between bots using pool funds
    * Simulates actual market activity with human-like patterns
    */
   static generateTrades(
@@ -572,7 +617,9 @@ class HumanTradeGenerator {
     targetPrice: number,
     activeBots: BotPersonality[],
     sentiment: number,
-    volatility: number
+    volatility: number,
+    poolBalance: number,
+    tokenValue: number
   ): any[] {
     const trades: any[] = [];
     
@@ -585,6 +632,8 @@ class HumanTradeGenerator {
     
     let currentPrice = lastPrice;
     const priceStep = (targetPrice - lastPrice) / (tradeCount + 1);
+    const marketCondition: 'normal' | 'volatile' | 'calm' = 
+      volatility > 0.03 ? 'volatile' : volatility < 0.01 ? 'calm' : 'normal';
     
     for (let i = 0; i < tradeCount; i++) {
       // Select buyer and seller from active bots
@@ -604,11 +653,11 @@ class HumanTradeGenerator {
       if (seller.id === buyer.id) continue;
       
       // Calculate trade price with noise
-      currentPrice += priceStep + HumanOrderSizer.gaussianRandom(0, Math.abs(priceStep) * 0.3);
+      currentPrice += priceStep + PoolBasedOrderSizer.gaussianRandom(0, Math.abs(priceStep) * 0.3);
       
-      // Trade size - use the smaller of the two bots' typical sizes
-      const buyerSize = HumanOrderSizer.generateOrderSize(buyer, volatility > 0.03 ? 'volatile' : 'normal');
-      const sellerSize = HumanOrderSizer.generateOrderSize(seller, volatility > 0.03 ? 'volatile' : 'normal');
+      // Trade size - pool-based sizing
+      const buyerSize = PoolBasedOrderSizer.generateOrderSize(buyer, poolBalance, tokenValue, 'buy', marketCondition);
+      const sellerSize = PoolBasedOrderSizer.generateOrderSize(seller, poolBalance, tokenValue, 'sell', marketCondition);
       const tradeUsd = Math.min(buyerSize, sellerSize) * (0.3 + Math.random() * 0.7);
       const tradeAmount = tradeUsd / currentPrice;
       
@@ -674,7 +723,9 @@ class InventoryManipulationEngine {
   static generateFOMOTrades(
     currentPrice: number,
     count: number,
-    activeBots: BotPersonality[]
+    activeBots: BotPersonality[],
+    poolBalance: number,
+    tokenValue: number
   ): any[] {
     const trades: any[] = [];
     const buyerBots = activeBots.filter(b => b.preferredSide !== 'sell');
@@ -693,7 +744,8 @@ class InventoryManipulationEngine {
       
       if (buyer.id === seller.id) continue;
       
-      const baseUsd = HumanOrderSizer.generateOrderSize(buyer, 'volatile') * 0.5;
+      // Use pool-based sizing for FOMO trades too
+      const baseUsd = PoolBasedOrderSizer.generateOrderSize(buyer, poolBalance, tokenValue, 'buy', 'volatile') * 0.5;
       const amount = baseUsd / tradePrice;
       
       trades.push({
@@ -1024,7 +1076,23 @@ serve(async (req) => {
       const currentPrice = parseFloat(String(token.current_price || 0.0001));
       const tokenConfig = (token.algorithm_config as any) || {};
       
-      console.log(`[Human-Like MM] ${token.symbol} @ $${currentPrice.toFixed(4)}`);
+      console.log(`[Pool-Based MM] ${token.symbol} @ $${currentPrice.toFixed(4)}`);
+
+      // Fetch pool data for this token - bots draw from shared pool
+      const { data: pool } = await supabase
+        .from('bot_pools')
+        .select('*')
+        .eq('token_id', token.id)
+        .maybeSingle();
+      
+      // Calculate pool resources available to bots
+      const poolBalance = pool?.usdt_balance || parseFloat(String(token.bot_initial_liquidity_usdt || 10000));
+      const tokenAllocationPercent = parseFloat(String(token.bot_token_allocation_percent || 20));
+      const totalSupply = parseFloat(String(token.total_supply || 1000000));
+      const botTokenAmount = (totalSupply * tokenAllocationPercent) / 100;
+      const tokenValue = botTokenAmount * currentPrice;
+      
+      console.log(`[Pool-Based MM] ${token.symbol}: Pool $${poolBalance.toFixed(2)}, Token Value $${tokenValue.toFixed(2)}`);
 
       const savedState = tokenConfig.market_state || {};
       let marketState: MarketState = {
@@ -1032,7 +1100,7 @@ serve(async (req) => {
         volatility: savedState.volatility ?? 0.02,
         trend: savedState.trend ?? 0,
         patternState: savedState.patternState ?? null,
-        inventory: savedState.inventory ?? 0,
+        inventory: savedState.inventory ?? botTokenAmount,
         lastOrderMidPrice: savedState.lastOrderMidPrice ?? currentPrice,
         lastManipulationTime: savedState.lastManipulationTime ?? null,
         manipulationPhase: savedState.manipulationPhase ?? 'neutral',
@@ -1086,14 +1154,16 @@ serve(async (req) => {
         hour
       );
       
-      console.log(`[Human-Like MM] ${token.symbol}: Active bots: ${activeBots.map(b => b.name).join(', ')}`);
+      console.log(`[Pool-Based MM] ${token.symbol}: Active bots: ${activeBots.map(b => b.name).join(', ')}`);
 
-      // Build order book with human-like orders
+      // Build order book with pool-based order sizes
       const { buyOrders, sellOrders } = SmartOrderBook.build(
         patternPrice,
         marketState.sentiment,
         marketState.volatility,
-        activeBots
+        activeBots,
+        poolBalance,
+        tokenValue
       );
 
       // Apply inventory manipulation if needed
@@ -1115,7 +1185,9 @@ serve(async (req) => {
           fomoTrades = InventoryManipulationEngine.generateFOMOTrades(
             patternPrice,
             strategy.fakeBuyTrades,
-            activeBots
+            activeBots,
+            poolBalance,
+            tokenValue
           );
         } else if (manipulationPhase === 'accumulate') {
           const strategy = InventoryManipulationEngine.generateAccumulationStrategy(
@@ -1123,14 +1195,15 @@ serve(async (req) => {
             marketState.inventory
           );
           
-          // Add sell walls
+          // Add sell walls using pool-based sizing
           for (const wall of strategy.sellWalls) {
+            const wallSize = Math.max(wall.size, tokenValue * 0.05); // At least 5% of token value
             sellOrders.push({
               user_id: VIRTUAL_BOT_IDS[0],
               side: 'sell',
               order_type: 'limit',
               price: roundToTick(wall.price, SPREAD_CONFIG.TICK_SIZE),
-              amount: wall.size / wall.price,
+              amount: wallSize / wall.price,
               filled_amount: 0,
               is_bot: true,
               status: 'open',
@@ -1150,13 +1223,15 @@ serve(async (req) => {
         totalOrders += allOrders.length;
       }
 
-      // Generate human-like trades
-      const regularTrades = HumanTradeGenerator.generateTrades(
+      // Generate pool-based trades
+      const regularTrades = PoolBasedTradeGenerator.generateTrades(
         lastTradedPrice,
         patternPrice,
         activeBots,
         marketState.sentiment,
-        marketState.volatility
+        marketState.volatility,
+        poolBalance,
+        tokenValue
       );
 
       const allTrades = [...regularTrades, ...fomoTrades];
