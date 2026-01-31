@@ -141,6 +141,25 @@ export const TradingChart = memo(({
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
+  // ResizeObserver to handle container size changes and trigger redraw
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const observer = new ResizeObserver(() => {
+      // Trigger redraw when container resizes
+      if (candles.length > 0 && drawRaf.current === null) {
+        drawRaf.current = requestAnimationFrame(() => {
+          drawRaf.current = null;
+          drawChart();
+        });
+      }
+    });
+
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [candles.length]);
+
   // Candle countdown timer
   useEffect(() => {
     const updateCountdown = () => {
@@ -369,6 +388,9 @@ export const TradingChart = memo(({
     const rect = canvas.getBoundingClientRect();
     const width = rect.width;
     const height = rect.height;
+    
+    // Prevent drawing on zero-sized canvas
+    if (width < 10 || height < 10) return;
 
     const nextW = Math.floor(width * dpr);
     const nextH = Math.floor(height * dpr);
