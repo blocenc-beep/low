@@ -55,12 +55,11 @@ export const ChatBubble = memo(() => {
 
   // Listen for chat toggle events
   useEffect(() => {
-    const handleChatToggle = (e: Event) => {
-      const detail = (e as CustomEvent<boolean>).detail;
-      setChatEnabled(Boolean(detail));
+    const handleChatToggle = (e: CustomEvent) => {
+      setChatEnabled(e.detail);
     };
-    window.addEventListener("chat-toggle", handleChatToggle as EventListener);
-    return () => window.removeEventListener("chat-toggle", handleChatToggle as EventListener);
+    window.addEventListener('chat-toggle' as any, handleChatToggle);
+    return () => window.removeEventListener('chat-toggle' as any, handleChatToggle);
   }, []);
 
   useEffect(() => {

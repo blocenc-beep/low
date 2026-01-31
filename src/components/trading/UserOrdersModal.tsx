@@ -236,7 +236,7 @@ export const UserOrdersModal = ({
               const price = parseFloat(String(order.price));
               const fillPercent = (filled / amount) * 100;
               const isBuy = order.side === "buy";
-              const tokenSymbol = order.tokens?.symbol || "TOKEN";
+              const tokenSymbol = (order as any).tokens?.symbol || "TOKEN";
               const isCancelling = cancellingId === order.id;
 
               return (
