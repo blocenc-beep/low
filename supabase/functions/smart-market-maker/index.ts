@@ -443,6 +443,7 @@ class HumanTradingBehavior {
 class SmartOrderBook {
   /**
    * Build a realistic order book with human-like characteristics
+   * Now includes DENSE ORDER LADDER and GAP REPAIR for ultra-tight spreads
    */
   static build(
     currentPrice: number,
@@ -450,9 +451,6 @@ class SmartOrderBook {
     volatility: number,
     activeBots: BotPersonality[]
   ): { buyOrders: any[]; sellOrders: any[] } {
-    const buyOrders: any[] = [];
-    const sellOrders: any[] = [];
-    
     const tickSize = SPREAD_CONFIG.TICK_SIZE;
     const spread = currentPrice * SPREAD_CONFIG.TOTAL_SPREAD_PERCENT;
     
@@ -463,7 +461,13 @@ class SmartOrderBook {
     const marketCondition: 'normal' | 'volatile' | 'calm' = 
       volatility > 0.03 ? 'volatile' : volatility < 0.01 ? 'calm' : 'normal';
     
-    // Each active bot places 1-3 orders
+    // Step 1: Generate DENSE BASE LAYER first (NEW - gap prevention)
+    const { denseBuys, denseSells } = this.generateDenseOrderLadder(currentPrice, tickSize);
+    
+    // Step 2: Generate personality-based orders from active bots
+    const personalityBuys: any[] = [];
+    const personalitySells: any[] = [];
+    
     for (const bot of activeBots) {
       const orderCount = bot.tradingStyle === 'aggressive' ? 
         Math.floor(1 + Math.random() * 3) : 
@@ -496,21 +500,183 @@ class SmartOrderBook {
         };
         
         if (side === 'buy') {
-          buyOrders.push(order);
+          personalityBuys.push(order);
         } else {
-          sellOrders.push(order);
+          personalitySells.push(order);
         }
       }
     }
     
-    // Add support/resistance levels with large orders
-    this.addSupportResistanceLevels(buyOrders, sellOrders, currentPrice, tickSize);
+    // Step 3: Merge dense + personality orders
+    const mergedBuys = this.mergeAndDedupe([...denseBuys, ...personalityBuys], currentPrice, tickSize);
+    const mergedSells = this.mergeAndDedupe([...denseSells, ...personalitySells], currentPrice, tickSize);
+    
+    // Step 4: Repair any remaining gaps
+    const repairedBuys = this.repairGaps(mergedBuys, 'buy', currentPrice, tickSize);
+    const repairedSells = this.repairGaps(mergedSells, 'sell', currentPrice, tickSize);
+    
+    // Step 5: Add support/resistance levels with large orders
+    this.addSupportResistanceLevels(repairedBuys, repairedSells, currentPrice, tickSize);
+    
+    // Step 6: Filter to ±1% range for display efficiency and sort
+    const buyOrders = this.filterToRange(repairedBuys, currentPrice, 0.01);
+    const sellOrders = this.filterToRange(repairedSells, currentPrice, 0.01);
     
     // Sort orders
     buyOrders.sort((a, b) => b.price - a.price);
     sellOrders.sort((a, b) => a.price - b.price);
     
     return { buyOrders, sellOrders };
+  }
+  
+  /**
+   * Generate a DENSE ORDER LADDER to fill the order book with tight gaps
+   * Creates 30 levels per side with 0.01% spacing
+   */
+  static generateDenseOrderLadder(
+    midPrice: number,
+    tickSize: number
+  ): { denseBuys: any[]; denseSells: any[] } {
+    const denseBuys: any[] = [];
+    const denseSells: any[] = [];
+    
+    const levelsPerSide = SPREAD_CONFIG.LEVELS_PER_SIDE; // 30
+    const levelIncrement = SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT; // 0.01% = 0.0001
+    
+    for (let i = 0; i < levelsPerSide; i++) {
+      const offset = midPrice * levelIncrement * (i + 1);
+      
+      // Buy side (below mid price)
+      const buyPrice = roundToTick(midPrice - offset, tickSize);
+      // Random order size $25-$75 for realistic appearance
+      const buyUsd = 25 + Math.random() * 50;
+      const buyAmount = buyUsd / buyPrice;
+      
+      // Pick a random bot ID for realistic appearance
+      const buyBotId = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
+      
+      denseBuys.push({
+        user_id: buyBotId,
+        side: 'buy',
+        order_type: 'limit',
+        price: buyPrice,
+        amount: buyAmount,
+        filled_amount: 0,
+        is_bot: true,
+        status: 'open',
+      });
+      
+      // Sell side (above mid price)
+      const sellPrice = roundToTick(midPrice + offset, tickSize);
+      // Random order size $25-$75 for realistic appearance
+      const sellUsd = 25 + Math.random() * 50;
+      const sellAmount = sellUsd / sellPrice;
+      
+      // Pick a random bot ID for realistic appearance
+      const sellBotId = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
+      
+      denseSells.push({
+        user_id: sellBotId,
+        side: 'sell',
+        order_type: 'limit',
+        price: sellPrice,
+        amount: sellAmount,
+        filled_amount: 0,
+        is_bot: true,
+        status: 'open',
+      });
+    }
+    
+    return { denseBuys, denseSells };
+  }
+  
+  /**
+   * Merge orders and deduplicate by price (combine amounts at same price level)
+   */
+  static mergeAndDedupe(orders: any[], midPrice: number, tickSize: number): any[] {
+    const priceMap = new Map<number, any>();
+    
+    for (const order of orders) {
+      const priceKey = roundToTick(order.price, tickSize);
+      
+      if (priceMap.has(priceKey)) {
+        // Combine amounts at same price level
+        const existing = priceMap.get(priceKey);
+        existing.amount += order.amount;
+      } else {
+        priceMap.set(priceKey, { ...order, price: priceKey });
+      }
+    }
+    
+    return Array.from(priceMap.values());
+  }
+  
+  /**
+   * Repair gaps in order book by inserting filler orders
+   * Ensures maximum gap of 0.1% between adjacent orders
+   */
+  static repairGaps(
+    orders: any[],
+    side: 'buy' | 'sell',
+    midPrice: number,
+    tickSize: number
+  ): any[] {
+    const maxGapPercent = SPREAD_CONFIG.MAX_GAP_PERCENT; // 0.1% = 0.001
+    
+    // Sort orders: buy = descending (highest first), sell = ascending (lowest first)
+    const sorted = [...orders].sort((a, b) => 
+      side === 'buy' ? b.price - a.price : a.price - b.price
+    );
+    
+    const repairedOrders: any[] = [];
+    let lastPrice = midPrice;
+    
+    for (const order of sorted) {
+      const gap = Math.abs(order.price - lastPrice) / lastPrice;
+      
+      if (gap > maxGapPercent) {
+        // Insert filler orders to close the gap
+        const steps = Math.ceil(gap / maxGapPercent);
+        const stepSize = (order.price - lastPrice) / steps;
+        
+        for (let i = 1; i < steps; i++) {
+          const fillerPrice = roundToTick(lastPrice + stepSize * i, tickSize);
+          
+          // Random filler order size $25-$50
+          const fillerUsd = 25 + Math.random() * 25;
+          const fillerAmount = fillerUsd / fillerPrice;
+          
+          // Pick random bot ID
+          const botId = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
+          
+          repairedOrders.push({
+            user_id: botId,
+            side,
+            order_type: 'limit',
+            price: fillerPrice,
+            amount: fillerAmount,
+            filled_amount: 0,
+            is_bot: true,
+            status: 'open',
+          });
+        }
+      }
+      
+      repairedOrders.push(order);
+      lastPrice = order.price;
+    }
+    
+    return repairedOrders;
+  }
+  
+  /**
+   * Filter orders to within a specified percentage range from mid price
+   */
+  static filterToRange(orders: any[], midPrice: number, rangePercent: number): any[] {
+    const minPrice = midPrice * (1 - rangePercent);
+    const maxPrice = midPrice * (1 + rangePercent);
+    
+    return orders.filter(o => o.price >= minPrice && o.price <= maxPrice);
   }
   
   /**
