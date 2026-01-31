@@ -50,12 +50,11 @@ export const SendMoneyModal = ({ userId, open, setOpen }: { userId: string; open
     setLoading(true);
 
     try {
-      // Find receiver by email
-      const { data: receiverProfile, error: findError } = await supabase
-        .from("profiles")
-        .select("id, balance, email")
-        .eq("email", email.trim().toLowerCase())
-        .single();
+      // Find receiver by email using secure function
+      const { data: receiverData, error: findError } = await supabase
+        .rpc("find_user_by_email", { target_email: email.trim() });
+
+      const receiverProfile = receiverData?.[0] as { id: string; balance: number; email: string } | undefined;
 
       if (findError || !receiverProfile) {
         toast.error("User not found with that email");
