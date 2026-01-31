@@ -199,10 +199,10 @@ export const DesktopTradingLayout = ({
       </div>
 
       {/* Main Trading Area - 3 Column Layout */}
-      <div className="flex-1 flex overflow-hidden min-h-0">
+      <div className="flex-1 flex overflow-hidden">
         {/* Left: Chart */}
-        <div className="flex-1 flex flex-col border-r border-border min-w-0" style={{ minHeight: 0 }}>
-          <div className="flex-1 relative" style={{ minHeight: '300px' }}>
+        <div className="flex-1 flex flex-col border-r border-border min-w-0">
+          <div className="flex-1 relative">
             <TradingChart token={selectedToken} />
             <TokenInfo 
               token={selectedToken} 

@@ -141,25 +141,6 @@ export const TradingChart = memo(({
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // ResizeObserver to handle container size changes and trigger redraw
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    const observer = new ResizeObserver(() => {
-      // Trigger redraw when container resizes
-      if (candles.length > 0 && drawRaf.current === null) {
-        drawRaf.current = requestAnimationFrame(() => {
-          drawRaf.current = null;
-          drawChart();
-        });
-      }
-    });
-
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [candles.length]);
-
   // Candle countdown timer
   useEffect(() => {
     const updateCountdown = () => {
@@ -388,9 +369,6 @@ export const TradingChart = memo(({
     const rect = canvas.getBoundingClientRect();
     const width = rect.width;
     const height = rect.height;
-    
-    // Prevent drawing on zero-sized canvas
-    if (width < 10 || height < 10) return;
 
     const nextW = Math.floor(width * dpr);
     const nextH = Math.floor(height * dpr);
@@ -601,9 +579,9 @@ export const TradingChart = memo(({
       ctx.fillStyle = labelBgColor;
       ctx.beginPath();
       const r = 3;
-      // CanvasRenderingContext2D.roundRect is available in modern browsers
-      if (typeof ctx.roundRect === "function") {
-        ctx.roundRect(labelX, labelY, labelWidth, labelHeight, r);
+      const anyCtx = ctx as any;
+      if (typeof anyCtx.roundRect === "function") {
+        anyCtx.roundRect(labelX, labelY, labelWidth, labelHeight, r);
       } else {
         const lx = labelX;
         const ly = labelY;
@@ -1046,7 +1024,7 @@ export const TradingChart = memo(({
   // Launch pool removed - no longer needed
   
   return (
-    <div className="absolute inset-0 flex flex-col overflow-hidden" ref={containerRef}>
+    <div className="h-full flex flex-col min-h-0 overflow-hidden" ref={containerRef}>
       {/* Compact Timeframe Selector - memoized to prevent re-renders */}
       <TimeframeSelector 
         timeframe={timeframe} 
@@ -1055,7 +1033,7 @@ export const TradingChart = memo(({
         onResetZoom={resetZoom}
       />
 
-      <div className="flex-1 min-h-0 relative" style={{ minHeight: 0 }}>
+      <div className="flex-1 min-h-0 relative">
         {/* Cube Loader Overlay for loading or token change */}
         {isLoading && candles.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">

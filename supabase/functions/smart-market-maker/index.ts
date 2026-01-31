@@ -442,8 +442,7 @@ class HumanTradingBehavior {
 // ============== SMART ORDER BOOK GENERATOR ==============
 class SmartOrderBook {
   /**
-   * Build an ultra-tight order book with dense levels and no gaps
-   * FIXED: Generates 30 levels per side with 0.01% increment between levels
+   * Build a realistic order book with human-like characteristics
    */
   static build(
     currentPrice: number,
@@ -455,84 +454,35 @@ class SmartOrderBook {
     const sellOrders: any[] = [];
     
     const tickSize = SPREAD_CONFIG.TICK_SIZE;
-    const levelsPerSide = SPREAD_CONFIG.LEVELS_PER_SIDE; // 30 levels
-    const levelIncrement = SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT; // 0.01%
+    const spread = currentPrice * SPREAD_CONFIG.TOTAL_SPREAD_PERCENT;
     
-    // Ultra-tight spread: 0.05% per side = 0.1% total
-    const halfSpread = currentPrice * SPREAD_CONFIG.HALF_SPREAD_PERCENT;
-    const bestBid = roundToTick(currentPrice - halfSpread, tickSize);
-    const bestAsk = roundToTick(currentPrice + halfSpread, tickSize);
+    const bestBid = roundToTick(currentPrice - spread / 2, tickSize);
+    const bestAsk = roundToTick(currentPrice + spread / 2, tickSize);
     
-    // ========== DENSE LEVEL GENERATION ==========
-    // Generate 30 buy levels with 0.01% gap between each
-    for (let i = 0; i < levelsPerSide; i++) {
-      const priceOffset = currentPrice * levelIncrement * i;
-      const price = roundToTick(bestBid - priceOffset, tickSize);
-      
-      if (price <= 0) continue;
-      
-      // Randomize order size - more liquidity near best bid
-      const distanceMultiplier = 1 + i * 0.1; // Larger orders deeper in book
-      const baseSize = SPREAD_CONFIG.BASE_ORDER_USD * (0.5 + Math.random() * 1.5);
-      const orderSize = baseSize * distanceMultiplier;
-      
-      // Assign to random bot
-      const botId = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
-      
-      buyOrders.push({
-        user_id: botId,
-        side: 'buy',
-        order_type: 'limit',
-        price,
-        amount: orderSize / price,
-        filled_amount: 0,
-        is_bot: true,
-        status: 'open',
-      });
-    }
-    
-    // Generate 30 sell levels with 0.01% gap between each
-    for (let i = 0; i < levelsPerSide; i++) {
-      const priceOffset = currentPrice * levelIncrement * i;
-      const price = roundToTick(bestAsk + priceOffset, tickSize);
-      
-      // Randomize order size - more liquidity near best ask
-      const distanceMultiplier = 1 + i * 0.1;
-      const baseSize = SPREAD_CONFIG.BASE_ORDER_USD * (0.5 + Math.random() * 1.5);
-      const orderSize = baseSize * distanceMultiplier;
-      
-      const botId = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
-      
-      sellOrders.push({
-        user_id: botId,
-        side: 'sell',
-        order_type: 'limit',
-        price,
-        amount: orderSize / price,
-        filled_amount: 0,
-        is_bot: true,
-        status: 'open',
-      });
-    }
-    
-    // ========== ADD PERSONALITY-BASED ORDERS ==========
-    // Active bots also place their own orders (on top of dense levels)
+    // Determine market condition
     const marketCondition: 'normal' | 'volatile' | 'calm' = 
       volatility > 0.03 ? 'volatile' : volatility < 0.01 ? 'calm' : 'normal';
     
+    // Each active bot places 1-3 orders
     for (const bot of activeBots) {
-      const orderCount = bot.tradingStyle === 'aggressive' ? 2 : 1;
+      const orderCount = bot.tradingStyle === 'aggressive' ? 
+        Math.floor(1 + Math.random() * 3) : 
+        Math.floor(1 + Math.random() * 2);
       
       for (let i = 0; i < orderCount; i++) {
         const side = HumanTradingBehavior.determineOrderSide(bot, sentiment, 0);
         const orderSizeUsd = HumanOrderSizer.generateOrderSize(bot, marketCondition);
         
-        // Place within the dense book (0-0.3% from best price)
-        const offsetPercent = Math.random() * 0.003;
+        // Price offset from best bid/ask
+        const priceOffset = HumanTradingBehavior.calculatePriceOffset(bot, side, currentPrice, spread);
         const basePrice = side === 'buy' ? bestBid : bestAsk;
+        const orderPrice = roundToTick(basePrice + priceOffset, tickSize);
+        
+        // Some orders go deeper in the book
+        const depthMultiplier = 1 + Math.random() * (bot.riskTolerance * 2);
         const finalPrice = side === 'buy' ?
-          roundToTick(basePrice * (1 - offsetPercent), tickSize) :
-          roundToTick(basePrice * (1 + offsetPercent), tickSize);
+          roundToTick(orderPrice - spread * i * depthMultiplier, tickSize) :
+          roundToTick(orderPrice + spread * i * depthMultiplier, tickSize);
         
         const order = {
           user_id: bot.id,
@@ -553,11 +503,63 @@ class SmartOrderBook {
       }
     }
     
+    // Add support/resistance levels with large orders
+    this.addSupportResistanceLevels(buyOrders, sellOrders, currentPrice, tickSize);
+    
     // Sort orders
     buyOrders.sort((a, b) => b.price - a.price);
     sellOrders.sort((a, b) => a.price - b.price);
     
     return { buyOrders, sellOrders };
+  }
+  
+  /**
+   * Add psychological support and resistance levels
+   */
+  static addSupportResistanceLevels(
+    buyOrders: any[],
+    sellOrders: any[],
+    currentPrice: number,
+    tickSize: number
+  ): void {
+    // Find round number levels near current price
+    const levels = [
+      Math.floor(currentPrice * 0.95 / 0.1) * 0.1, // -5% rounded
+      Math.floor(currentPrice * 0.97 / 0.1) * 0.1, // -3% rounded
+      Math.ceil(currentPrice * 1.03 / 0.1) * 0.1,  // +3% rounded
+      Math.ceil(currentPrice * 1.05 / 0.1) * 0.1,  // +5% rounded
+    ];
+    
+    // Add large orders at these levels (support/resistance)
+    for (const level of levels) {
+      if (level < currentPrice) {
+        // Support level - large buy order
+        const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
+        buyOrders.push({
+          user_id: VIRTUAL_BOT_IDS[0], // Whale
+          side: 'buy',
+          order_type: 'limit',
+          price: roundToTick(level, tickSize),
+          amount: orderSize / level,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        });
+      } else {
+        // Resistance level - large sell order
+        const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
+        sellOrders.push({
+          user_id: VIRTUAL_BOT_IDS[0], // Whale
+          side: 'sell',
+          order_type: 'limit',
+          price: roundToTick(level, tickSize),
+          amount: orderSize / level,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        });
+      }
+    }
   }
 }
 

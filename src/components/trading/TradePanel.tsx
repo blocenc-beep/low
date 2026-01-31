@@ -225,14 +225,7 @@ export const TradePanel = ({
           let remainingAmount = effectiveAmount;
           let totalCost = 0;
           let lastFilledPrice = 0;
-          const tradesCreated: Array<{
-            token_id: string;
-            buyer_id: string;
-            seller_id: string | null;
-            price: number;
-            amount: number;
-            total: number;
-          }> = [];
+          const tradesCreated: any[] = [];
 
           for (const order of sellOrders) {
             if (remainingAmount <= 0) break;
@@ -424,14 +417,7 @@ export const TradePanel = ({
           let remainingAmount = effectiveSellAmount;
           let totalReceived = 0;
           let lastFilledPrice = 0;
-          const tradesCreated: Array<{
-            token_id: string;
-            buyer_id: string | null;
-            seller_id: string;
-            price: number;
-            amount: number;
-            total: number;
-          }> = [];
+          const tradesCreated: any[] = [];
 
           for (const order of buyOrders) {
             if (remainingAmount <= 0) break;

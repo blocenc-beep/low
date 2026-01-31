@@ -454,9 +454,8 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
     const lotteryChannel = supabase.channel('earn-lottery-unified')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'lottery_rounds' }, (payload) => {
         // CRITICAL: For round changes (INSERT or status change), skip debounce for immediate update
-        const newRound = payload.new as { status?: string } | null;
         if (payload.eventType === 'INSERT' || 
-            (payload.eventType === 'UPDATE' && newRound?.status === 'active')) {
+            (payload.eventType === 'UPDATE' && (payload.new as any)?.status === 'active')) {
           console.log('[Lottery] Round change detected, immediate reload');
           loadLotteryData(); // No debounce for critical round changes
         } else {
