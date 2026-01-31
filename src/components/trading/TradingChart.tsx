@@ -579,9 +579,9 @@ export const TradingChart = memo(({
       ctx.fillStyle = labelBgColor;
       ctx.beginPath();
       const r = 3;
-      const anyCtx = ctx as any;
-      if (typeof anyCtx.roundRect === "function") {
-        anyCtx.roundRect(labelX, labelY, labelWidth, labelHeight, r);
+      // CanvasRenderingContext2D.roundRect is available in modern browsers
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(labelX, labelY, labelWidth, labelHeight, r);
       } else {
         const lx = labelX;
         const ly = labelY;
