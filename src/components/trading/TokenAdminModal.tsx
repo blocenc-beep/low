@@ -525,7 +525,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
           ].map(tab => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => setActiveTab(tab.id as 'pool' | 'bots' | 'activity')}
               className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-sm font-medium transition-colors ${
                 activeTab === tab.id 
                   ? 'text-primary border-b-2 border-primary bg-primary/5' 
