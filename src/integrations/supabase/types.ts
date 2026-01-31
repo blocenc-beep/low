@@ -1228,6 +1228,14 @@ export type Database = {
         }
         Returns: Json
       }
+      find_user_by_email: {
+        Args: { target_email: string }
+        Returns: {
+          balance: number
+          email: string
+          id: string
+        }[]
+      }
       initialize_market_makers: {
         Args: {
           p_initial_price: number
