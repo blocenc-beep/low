@@ -1046,7 +1046,7 @@ export const TradingChart = memo(({
   // Launch pool removed - no longer needed
   
   return (
-    <div className="h-full flex flex-col min-h-0 overflow-hidden" ref={containerRef}>
+    <div className="absolute inset-0 flex flex-col overflow-hidden" ref={containerRef}>
       {/* Compact Timeframe Selector - memoized to prevent re-renders */}
       <TimeframeSelector 
         timeframe={timeframe} 
@@ -1055,7 +1055,7 @@ export const TradingChart = memo(({
         onResetZoom={resetZoom}
       />
 
-      <div className="flex-1 min-h-0 relative">
+      <div className="flex-1 min-h-0 relative" style={{ minHeight: 0 }}>
         {/* Cube Loader Overlay for loading or token change */}
         {isLoading && candles.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">
