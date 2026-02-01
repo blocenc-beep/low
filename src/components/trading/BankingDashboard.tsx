@@ -497,35 +497,6 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
             )}
           </div>
 
-          {/* Navigation Pills */}
-          <div className="flex justify-center">
-            <div className="inline-flex p-1 rounded-2xl bg-white/5 border border-white/10">
-              <button
-                onClick={() => setActiveTab("savings")}
-                className={cn(
-                  "flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold transition-all duration-300",
-                  activeTab === "savings"
-                    ? "bg-gradient-to-r from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/30"
-                    : "text-white/50 hover:text-white/80"
-                )}
-              >
-                <Shield className="w-4 h-4" />
-                Vault
-              </button>
-              <button
-                onClick={() => setActiveTab("credit")}
-                className={cn(
-                  "flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold transition-all duration-300",
-                  activeTab === "credit"
-                    ? "bg-gradient-to-r from-violet-500 to-violet-600 text-white shadow-lg shadow-violet-500/30"
-                    : "text-white/50 hover:text-white/80"
-                )}
-              >
-                <CreditCard className="w-4 h-4" />
-                Credit
-              </button>
-            </div>
-          </div>
         </div>
       </div>
 
