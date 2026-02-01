@@ -6,10 +6,14 @@ import { clamp, getLayout, getVisibleCandleCount } from "@/components/trading/ch
 import { CubeLoader } from "@/components/ui/cube-loader";
 import type { TokenListItem, TradeCompletedEventDetail } from "@/types/trading";
 
+// Fixed right edge: Ensure at least MIN_VISIBLE_CANDLES are always visible
+const MIN_VISIBLE_CANDLES = 2;
+
 // Helper to calculate max scroll offset based on visible slots (accounts for virtual right padding)
 const getMaxOffset = (candleCount: number, layout: { candleSlots: number; rightPadSlots: number }) => {
   const visibleSlots = layout.candleSlots - layout.rightPadSlots;
-  return Math.max(0, candleCount - visibleSlots);
+  // Ensure we can never scroll so far that fewer than MIN_VISIBLE_CANDLES are visible
+  return Math.max(0, candleCount - Math.max(visibleSlots, MIN_VISIBLE_CANDLES));
 };
 
 // Memoized Timeframe Selector to prevent blinking on chart updates
@@ -403,12 +407,12 @@ export const TradingChart = memo(({
 
     const layout = getLayout({ width, height }, zoomRef.current, isMobile);
 
-    // Virtual right padding: latest candle is positioned `rightPadSlots` from right edge
-    // This creates analysis space on the right without a visible blank column
+    // Fixed right edge: last candles positioned near right edge (small rightPadSlots)
+    // This prevents blank screen - at offset 0, last candle is just a few slots from edge
     const visibleSlots = layout.candleSlots - layout.rightPadSlots;
     
-    // Max offset: oldest candle at left edge
-    const maxOffset = Math.max(0, candles.length - visibleSlots);
+    // Max offset: oldest candle at left edge, always keep MIN_VISIBLE_CANDLES on screen
+    const maxOffset = Math.max(0, candles.length - Math.max(visibleSlots, MIN_VISIBLE_CANDLES));
     const clampedOffset = clamp(scrollOffsetRef.current, 0, maxOffset);
     scrollOffsetRef.current = clampedOffset;
 
