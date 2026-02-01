@@ -786,10 +786,19 @@ export const MobileTradePanel = ({
           </div>
         </div>
 
-        {/* Trade Button */}
-        <Button onClick={handleTrade} disabled={canSell || isLoading} className={`w-full h-12 text-base font-semibold rounded-full ${side === "buy" ? "bg-[#00B4D8] hover:bg-[#00B4D8]/90" : "bg-danger hover:bg-danger/90"}`}>
-          {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : canSell ? "No tokens to sell" : `${side === "buy" ? "BUY" : "SELL"} ${token.symbol}`}
-        </Button>
+        {/* Trade Button - Show Login if not logged in */}
+        {!userId ? (
+          <Button 
+            onClick={() => window.location.href = '/auth'} 
+            className="w-full h-12 text-base font-semibold rounded-full bg-primary hover:bg-primary/90"
+          >
+            Login to Trade
+          </Button>
+        ) : (
+          <Button onClick={handleTrade} disabled={canSell || isLoading} className={`w-full h-12 text-base font-semibold rounded-full ${side === "buy" ? "bg-[#00B4D8] hover:bg-[#00B4D8]/90" : "bg-danger hover:bg-danger/90"}`}>
+            {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : canSell ? "No tokens to sell" : `${side === "buy" ? "BUY" : "SELL"} ${token.symbol}`}
+          </Button>
+        )}
       </div>
     </div>;
 };
