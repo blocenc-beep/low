@@ -16,6 +16,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ProfileSettingsSheet } from "./ProfileSettingsSheet";
 import { ReferralCard } from "./ReferralCard";
+import { NotificationPanel, useUnreadNotifications } from "@/components/notifications/NotificationPanel";
 import type { TokenListItem } from "@/types/trading";
 
 interface HomePageProps {
@@ -48,6 +49,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showInviteSheet, setShowInviteSheet] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  
+  // Unread notifications count
+  const unreadNotifCount = useUnreadNotifications(userId);
   const [searchQuery, setSearchQuery] = useState("");
   const [hasNewTokens, setHasNewTokens] = useState(false);
   const [featureClicks, setFeatureClicks] = useState<Record<string, number>>(() => {
@@ -396,14 +401,16 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             </button>
           ) : (
             <button 
-              onClick={() => toast.info("Notifications coming soon!", { icon: "🔔", description: "You'll see your alerts here" })}
+              onClick={() => setShowNotifications(true)}
               className="group relative w-10 h-10 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 flex items-center justify-center hover:bg-card hover:border-border hover:shadow-lg hover:shadow-black/10 transition-all duration-200"
             >
               <Bell className="w-5 h-5 text-muted-foreground group-hover:text-foreground transition-colors" />
-              {/* Notification dot with glow */}
-              <span className="absolute top-1 right-1 w-2 h-2 bg-primary rounded-full shadow-lg shadow-primary/50">
-                <span className="absolute inset-0 bg-primary rounded-full animate-ping opacity-75" />
-              </span>
+              {/* Notification dot with count */}
+              {unreadNotifCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 bg-primary rounded-full text-[9px] flex items-center justify-center text-primary-foreground font-bold shadow-lg shadow-primary/50">
+                  {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                </span>
+              )}
             </button>
           )}
         </div>
@@ -780,6 +787,15 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         </div>
       </SheetContent>
     </Sheet>
+
+    {/* Notification Panel */}
+    {userId && (
+      <NotificationPanel
+        isOpen={showNotifications}
+        onClose={() => setShowNotifications(false)}
+        userId={userId}
+      />
+    )}
     </>
   );
 };
