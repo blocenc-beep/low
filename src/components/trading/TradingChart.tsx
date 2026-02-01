@@ -1177,47 +1177,15 @@ export const TradingChart = memo(({
     
     if (candleIndex < 0 || candleIndex >= candles.length) return;
     
-    // If we have a locked crosshair and measurement mode is active
-    if (lockedCrosshair && measurementMode) {
-      // Check if clicking on minus button (to remove second crosshair)
-      if (secondCrosshair) {
-        // Calculate minus button position
-        const adjustedSY = layout.chartHeight - ((secondCrosshair.price - minPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
-        const slotPosS = secondCrosshair.candleIndex - leftCandleIndexFloat;
-        const adjustedSX = layout.candlePlotLeft + slotPosS * layout.step + layout.step / 2;
-        
-        const adjustedLY = layout.chartHeight - ((lockedCrosshair.price - minPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
-        const slotPosL = lockedCrosshair.candleIndex - leftCandleIndexFloat;
-        const adjustedLX = layout.candlePlotLeft + slotPosL * layout.step + layout.step / 2;
-        
-        const boxX = Math.min(adjustedLX, adjustedSX) + Math.abs(adjustedSX - adjustedLX) / 2;
-        const boxY = Math.min(adjustedLY, adjustedSY) + Math.abs(adjustedSY - adjustedLY) / 2;
-        const boxWidth = isMobile ? 80 : 100;
-        const boxHeight = isMobile ? 42 : 52;
-        
-        const minusBtnX = boxX + boxWidth / 2 - 8;
-        const minusBtnY = boxY - boxHeight / 2 - 8;
-        const minusBtnR = isMobile ? 8 : 10;
-        
-        // Check if click is on minus button
-        const distToMinus = Math.sqrt((x - minusBtnX) ** 2 + (y - minusBtnY) ** 2);
-        if (distToMinus <= minusBtnR + 5) {
-          setSecondCrosshair(null);
-          scheduleDraw();
-          return;
-        }
-      }
-      
-      // Set second crosshair
-      setSecondCrosshair({
-        x,
-        y,
-        price,
-        candleIndex
-      });
+    // Simple toggle: click to lock crosshair, click again to unlock
+    if (lockedCrosshair) {
+      // Already locked - unlock it
+      setLockedCrosshair(null);
+      setSecondCrosshair(null);
+      setMeasurementMode(false);
       scheduleDraw();
     } else {
-      // No locked crosshair - create first one
+      // Not locked - lock the crosshair at current position
       setLockedCrosshair({
         x,
         y,
@@ -1225,7 +1193,7 @@ export const TradingChart = memo(({
         candleIndex
       });
       setSecondCrosshair(null);
-      setMeasurementMode(true);
+      setMeasurementMode(false); // No measurement mode, just lock
       scheduleDraw();
     }
   }, [candles, isMobile, lockedCrosshair, measurementMode, secondCrosshair, scheduleDraw]);
@@ -1402,14 +1370,17 @@ export const TradingChart = memo(({
             const candleIndex = Math.floor(leftCandleIndexFloat + slotPos);
             
             if (candleIndex >= 0 && candleIndex < candles.length) {
-              if (lockedCrosshair && measurementMode) {
-                // Set second crosshair
-                setSecondCrosshair({ x, y, price, candleIndex });
+              // Simple toggle: tap to lock, tap again to unlock
+              if (lockedCrosshair) {
+                // Already locked - unlock it
+                setLockedCrosshair(null);
+                setSecondCrosshair(null);
+                setMeasurementMode(false);
               } else {
-                // Set first crosshair
+                // Not locked - lock the crosshair
                 setLockedCrosshair({ x, y, price, candleIndex });
                 setSecondCrosshair(null);
-                setMeasurementMode(true);
+                setMeasurementMode(false);
               }
               scheduleDraw();
             }
