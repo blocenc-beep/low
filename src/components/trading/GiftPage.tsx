@@ -1,0 +1,586 @@
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { toast } from "sonner";
+import { ArrowLeft, Gift, Search, Minus, Plus, Check, Package, Send, Loader2 } from "lucide-react";
+import { formatNumber } from "@/lib/formatNumber";
+
+interface GiftItem {
+  id: string;
+  emoji: string;
+  name: string;
+  price: number;
+  resale_value: number;
+  rarity: string;
+  sort_order: number;
+}
+
+interface UserGift {
+  id: string;
+  gift_item_id: string;
+  quantity: number;
+  sender_email: string | null;
+}
+
+interface GiftPageProps {
+  userId: string;
+  userEmail?: string;
+  balance: number;
+  onClose: () => void;
+  onSuccess?: () => void;
+}
+
+const rarityColors: Record<string, string> = {
+  common: "gift-common",
+  rare: "gift-rare",
+  epic: "gift-epic",
+  legendary: "gift-legendary",
+  mythic: "gift-mythic",
+};
+
+const rarityBorders: Record<string, string> = {
+  common: "border-slate-400/30",
+  rare: "border-purple-500/40",
+  epic: "border-pink-500/40",
+  legendary: "border-amber-500/50",
+  mythic: "border-pink-500/60",
+};
+
+export const GiftPage = ({
+  userId,
+  userEmail,
+  balance,
+  onClose,
+  onSuccess,
+}: GiftPageProps) => {
+  const [activeTab, setActiveTab] = useState<"collection" | "send">("collection");
+  const [giftItems, setGiftItems] = useState<GiftItem[]>([]);
+  const [userGifts, setUserGifts] = useState<UserGift[]>([]);
+  const [selectedGift, setSelectedGift] = useState<GiftItem | null>(null);
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const [recipientId, setRecipientId] = useState<string | null>(null);
+  const [recipientFound, setRecipientFound] = useState<boolean | null>(null);
+  const [quantity, setQuantity] = useState(1);
+  const [sending, setSending] = useState(false);
+  const [selling, setSelling] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [searchingUser, setSearchingUser] = useState(false);
+
+  useEffect(() => {
+    loadGiftItems();
+    loadUserGifts();
+  }, [userId]);
+
+  const loadGiftItems = async () => {
+    const { data, error } = await supabase
+      .from("gift_items")
+      .select("*")
+      .eq("is_active", true)
+      .order("sort_order");
+
+    if (data && !error) {
+      setGiftItems(data as GiftItem[]);
+    }
+    setLoading(false);
+  };
+
+  const loadUserGifts = async () => {
+    const { data, error } = await supabase
+      .from("user_gifts")
+      .select("*")
+      .eq("user_id", userId);
+
+    if (data && !error) {
+      setUserGifts(data as UserGift[]);
+    }
+  };
+
+  // Debounced email search
+  useEffect(() => {
+    if (!recipientEmail.trim() || recipientEmail.length < 3) {
+      setRecipientFound(null);
+      setRecipientId(null);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setSearchingUser(true);
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, email")
+        .eq("email", recipientEmail.trim().toLowerCase())
+        .maybeSingle();
+
+      if (data && !error) {
+        if (data.id === userId) {
+          setRecipientFound(false);
+          setRecipientId(null);
+        } else {
+          setRecipientFound(true);
+          setRecipientId(data.id);
+        }
+      } else {
+        setRecipientFound(false);
+        setRecipientId(null);
+      }
+      setSearchingUser(false);
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [recipientEmail, userId]);
+
+  const handleSendGift = async () => {
+    if (!selectedGift || !recipientId) {
+      toast.error("Select a gift and valid recipient");
+      return;
+    }
+
+    const GIFT_FEE = 0.10;
+    const totalCost = selectedGift.price * quantity + GIFT_FEE;
+
+    if (balance < totalCost) {
+      toast.error(`Need $${totalCost.toFixed(2)} (gift + $0.10 fee)`);
+      return;
+    }
+
+    setSending(true);
+
+    try {
+      // 1. Deduct from sender
+      const { error: balanceError } = await supabase
+        .from("profiles")
+        .update({ balance: balance - totalCost })
+        .eq("id", userId);
+
+      if (balanceError) throw balanceError;
+
+      // 2. Check if recipient already has this gift type
+      const { data: existingGift } = await supabase
+        .from("user_gifts")
+        .select("*")
+        .eq("user_id", recipientId)
+        .eq("gift_item_id", selectedGift.id)
+        .maybeSingle();
+
+      if (existingGift) {
+        await supabase
+          .from("user_gifts")
+          .update({ quantity: (existingGift as UserGift).quantity + quantity })
+          .eq("id", (existingGift as UserGift).id);
+      } else {
+        await supabase.from("user_gifts").insert({
+          user_id: recipientId,
+          gift_item_id: selectedGift.id,
+          sender_id: userId,
+          sender_email: userEmail || "Unknown",
+          quantity: quantity,
+        });
+      }
+
+      // 3. Record transaction
+      await supabase.from("gift_transactions").insert({
+        sender_id: userId,
+        recipient_id: recipientId,
+        gift_item_id: selectedGift.id,
+        quantity: quantity,
+        total_value: selectedGift.price * quantity,
+        commission: GIFT_FEE,
+        transaction_type: "send",
+      });
+
+      toast.success(`${selectedGift.emoji} ${selectedGift.name} sent!`);
+      setSelectedGift(null);
+      setRecipientEmail("");
+      setRecipientId(null);
+      setRecipientFound(null);
+      setQuantity(1);
+      onSuccess?.();
+    } catch (error) {
+      console.error("Send gift error:", error);
+      toast.error("Failed to send gift");
+    }
+
+    setSending(false);
+  };
+
+  const handleSellGift = async (userGift: UserGift, sellQuantity: number = 1) => {
+    const item = giftItems.find((g) => g.id === userGift.gift_item_id);
+    if (!item) return;
+
+    const sellValue = item.resale_value * sellQuantity;
+    const commission = (item.price - item.resale_value) * sellQuantity;
+
+    setSelling(true);
+
+    try {
+      // 1. Add resale value to user balance
+      const { error: balanceError } = await supabase
+        .from("profiles")
+        .update({ balance: balance + sellValue })
+        .eq("id", userId);
+
+      if (balanceError) throw balanceError;
+
+      // 2. Update or remove from inventory
+      if (userGift.quantity > sellQuantity) {
+        await supabase
+          .from("user_gifts")
+          .update({ quantity: userGift.quantity - sellQuantity })
+          .eq("id", userGift.id);
+      } else {
+        await supabase.from("user_gifts").delete().eq("id", userGift.id);
+      }
+
+      // 3. Record transaction
+      await supabase.from("gift_transactions").insert({
+        sender_id: userId,
+        recipient_id: userId,
+        gift_item_id: item.id,
+        quantity: sellQuantity,
+        total_value: sellValue,
+        commission: commission,
+        transaction_type: "sell",
+      });
+
+      toast.success(`Sold ${item.emoji} for $${sellValue.toFixed(2)}`);
+      loadUserGifts();
+      onSuccess?.();
+    } catch (error) {
+      console.error("Sell gift error:", error);
+      toast.error("Failed to sell gift");
+    }
+
+    setSelling(false);
+  };
+
+  const handleSellAll = async () => {
+    if (userGifts.length === 0) return;
+
+    let totalValue = 0;
+    let totalCommission = 0;
+
+    for (const userGift of userGifts) {
+      const item = giftItems.find((g) => g.id === userGift.gift_item_id);
+      if (item) {
+        totalValue += item.resale_value * userGift.quantity;
+        totalCommission += (item.price - item.resale_value) * userGift.quantity;
+      }
+    }
+
+    if (totalValue === 0) return;
+
+    setSelling(true);
+
+    try {
+      // 1. Add total resale value to balance
+      await supabase
+        .from("profiles")
+        .update({ balance: balance + totalValue })
+        .eq("id", userId);
+
+      // 2. Delete all user gifts
+      await supabase.from("user_gifts").delete().eq("user_id", userId);
+
+      // 3. Record transaction
+      await supabase.from("gift_transactions").insert({
+        sender_id: userId,
+        recipient_id: userId,
+        gift_item_id: giftItems[0]?.id || userGifts[0].gift_item_id,
+        quantity: userGifts.reduce((sum, g) => sum + g.quantity, 0),
+        total_value: totalValue,
+        commission: totalCommission,
+        transaction_type: "sell",
+      });
+
+      toast.success(`Sold all gifts for $${totalValue.toFixed(2)}!`);
+      setUserGifts([]);
+      onSuccess?.();
+    } catch (error) {
+      console.error("Sell all error:", error);
+      toast.error("Failed to sell gifts");
+    }
+
+    setSelling(false);
+  };
+
+  // Calculate total inventory value
+  const totalInventoryValue = userGifts.reduce((sum, ug) => {
+    const item = giftItems.find((g) => g.id === ug.gift_item_id);
+    return sum + (item?.resale_value || 0) * ug.quantity;
+  }, 0);
+
+  const totalGiftCount = userGifts.reduce((sum, ug) => sum + ug.quantity, 0);
+
+  // Group gifts by rarity
+  const groupedGifts = giftItems.reduce((acc, gift) => {
+    const rarity = gift.rarity || "common";
+    if (!acc[rarity]) acc[rarity] = [];
+    acc[rarity].push(gift);
+    return acc;
+  }, {} as Record<string, GiftItem[]>);
+
+  const rarityOrder = ["common", "rare", "epic", "legendary", "mythic"];
+
+  return (
+    <div className="fixed inset-0 bg-background z-50 flex flex-col">
+      {/* Header */}
+      <div className="flex items-center gap-3 p-4 border-b border-border">
+        <button onClick={onClose} className="p-2 rounded-lg hover:bg-muted/50">
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div className="flex items-center gap-2">
+          <Gift className="w-5 h-5 text-amber-500" />
+          <h1 className="text-xl font-bold">Gift Center</h1>
+        </div>
+      </div>
+
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as "collection" | "send")}
+        className="flex-1 flex flex-col"
+      >
+        <TabsList className="w-full bg-muted/30 rounded-none h-12 p-1 gap-1 shrink-0">
+          <TabsTrigger
+            value="collection"
+            className="flex-1 data-[state=active]:bg-background rounded-lg gap-1.5 h-full"
+          >
+            <Package className="w-4 h-4" />
+            My Collection
+            {totalGiftCount > 0 && (
+              <span className="text-xs bg-amber-500/20 text-amber-500 px-1.5 py-0.5 rounded-full">
+                {totalGiftCount}
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger
+            value="send"
+            className="flex-1 data-[state=active]:bg-background rounded-lg gap-1.5 h-full"
+          >
+            <Send className="w-4 h-4" />
+            Send Gift
+          </TabsTrigger>
+        </TabsList>
+
+        {/* Collection Tab */}
+        <TabsContent value="collection" className="flex-1 m-0">
+          <ScrollArea className="h-full">
+            <div className="p-4 pb-24">
+              {loading ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : userGifts.length === 0 ? (
+                <div className="text-center py-12">
+                  <div className="text-5xl mb-4">🎁</div>
+                  <p className="text-muted-foreground text-base">No gifts yet</p>
+                  <p className="text-muted-foreground/60 text-sm mt-1">
+                    Receive gifts from other users!
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {/* Total Value Header */}
+                  <div className="flex items-center justify-between bg-gradient-to-r from-amber-500/10 to-amber-600/5 rounded-2xl p-5 border border-amber-500/20">
+                    <div>
+                      <p className="text-sm text-muted-foreground">Total Value</p>
+                      <p className="text-3xl font-bold text-amber-500">
+                        ${formatNumber(totalInventoryValue, 2)}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        80% of purchase price
+                      </p>
+                    </div>
+                    <Button
+                      onClick={handleSellAll}
+                      disabled={selling || totalInventoryValue === 0}
+                      className="bg-amber-500 hover:bg-amber-600 text-black font-medium h-11 px-5"
+                    >
+                      {selling ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <>Sell All</>
+                      )}
+                    </Button>
+                  </div>
+
+                  {/* Gift Grid - Larger cards for mobile */}
+                  <div className="grid grid-cols-3 gap-4">
+                    {userGifts.map((ug) => {
+                      const item = giftItems.find((g) => g.id === ug.gift_item_id);
+                      if (!item) return null;
+
+                      return (
+                        <div
+                          key={ug.id}
+                          className={`gift-card relative flex flex-col items-center p-4 rounded-2xl bg-card border-2 ${rarityBorders[item.rarity]} ${rarityColors[item.rarity]} transition-all hover:scale-105`}
+                        >
+                          <span className="text-4xl mb-2">{item.emoji}</span>
+                          <span className="text-xs text-muted-foreground truncate w-full text-center">
+                            {item.name}
+                          </span>
+                          <span className="text-sm font-bold text-foreground mt-1">
+                            x{ug.quantity}
+                          </span>
+                          <span className="text-xs text-emerald-400 mt-1">
+                            ${formatNumber(item.resale_value * ug.quantity, 2)}
+                          </span>
+                          <button
+                            onClick={() => handleSellGift(ug, 1)}
+                            disabled={selling}
+                            className="mt-3 w-full text-xs py-2 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors font-medium"
+                          >
+                            Sell 1
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+        </TabsContent>
+
+        {/* Send Tab */}
+        <TabsContent value="send" className="flex-1 m-0">
+          <ScrollArea className="h-full">
+            <div className="p-4 pb-24 space-y-5">
+              {/* Balance Display */}
+              <div className="flex items-center justify-between p-4 rounded-xl bg-card border border-border">
+                <span className="text-muted-foreground">Your Balance:</span>
+                <span className="text-xl font-bold text-primary">${formatNumber(balance, 2)}</span>
+              </div>
+
+              {/* Recipient Email */}
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-muted-foreground">
+                  Recipient Email
+                </label>
+                <div className="relative">
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                  <Input
+                    type="email"
+                    placeholder="Enter recipient's email"
+                    value={recipientEmail}
+                    onChange={(e) => setRecipientEmail(e.target.value)}
+                    className="pl-12 pr-12 h-14 text-base"
+                  />
+                  {searchingUser && (
+                    <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 animate-spin text-muted-foreground" />
+                  )}
+                  {recipientFound === true && (
+                    <Check className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-emerald-500" />
+                  )}
+                </div>
+                {recipientFound === false && recipientEmail.length >= 3 && (
+                  <p className="text-sm text-destructive">User not found or cannot send to yourself</p>
+                )}
+              </div>
+
+              {/* Gift Selection by Rarity */}
+              <div className="space-y-4">
+                <label className="text-sm font-medium text-muted-foreground">
+                  Select Gift
+                </label>
+
+                {rarityOrder.map((rarity) => {
+                  const gifts = groupedGifts[rarity];
+                  if (!gifts || gifts.length === 0) return null;
+
+                  return (
+                    <div key={rarity} className="space-y-3">
+                      <p className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                        {rarity}
+                      </p>
+                      <div className="grid grid-cols-5 gap-3">
+                        {gifts.map((gift) => (
+                          <button
+                            key={gift.id}
+                            onClick={() => setSelectedGift(gift)}
+                            className={`gift-card flex flex-col items-center p-3 rounded-xl border-2 transition-all ${
+                              selectedGift?.id === gift.id
+                                ? `${rarityBorders[gift.rarity]} ${rarityColors[gift.rarity]} gift-selected ring-2 ring-primary`
+                                : `border-border hover:${rarityBorders[gift.rarity]}`
+                            }`}
+                          >
+                            <span className="text-2xl">{gift.emoji}</span>
+                            <span className="text-[10px] text-muted-foreground mt-1">
+                              ${formatNumber(gift.price, 0)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Selected Gift & Quantity */}
+              {selectedGift && (
+                <div className="p-4 rounded-xl bg-card border border-border space-y-4">
+                  <div className="flex items-center gap-3">
+                    <span className="text-3xl">{selectedGift.emoji}</span>
+                    <div>
+                      <p className="font-semibold">{selectedGift.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        ${formatNumber(selectedGift.price, 2)} each
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Quantity Selector */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Quantity:</span>
+                    <div className="flex items-center gap-4">
+                      <button
+                        onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                        className="w-10 h-10 rounded-full bg-muted flex items-center justify-center"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <span className="text-xl font-bold w-8 text-center">{quantity}</span>
+                      <button
+                        onClick={() => setQuantity(quantity + 1)}
+                        className="w-10 h-10 rounded-full bg-muted flex items-center justify-center"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Total */}
+                  <div className="flex items-center justify-between pt-3 border-t border-border">
+                    <span className="text-muted-foreground">Total:</span>
+                    <span className="text-lg font-bold">
+                      ${formatNumber(selectedGift.price * quantity + 0.10, 2)}
+                      <span className="text-xs text-muted-foreground ml-1">(incl. $0.10 fee)</span>
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Send Button */}
+              <Button
+                onClick={handleSendGift}
+                disabled={sending || !selectedGift || !recipientId}
+                className="w-full h-14 text-base font-semibold bg-amber-500 hover:bg-amber-600 text-black"
+              >
+                {sending ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <>
+                    <Send className="w-5 h-5 mr-2" />
+                    Send {selectedGift?.emoji} {selectedGift?.name || "Gift"}
+                  </>
+                )}
+              </Button>
+            </div>
+          </ScrollArea>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+};
