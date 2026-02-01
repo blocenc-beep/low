@@ -7,7 +7,7 @@ import { Slider } from "@/components/ui/slider";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
-
+import { GiftDropSystem } from "@/components/chat/GiftDropSystem";
 interface GiftItem {
   id: string;
   emoji: string;
@@ -671,6 +671,13 @@ export const ChatBubble = memo(() => {
           </div>
         </div>
       )}
+
+      {/* Gift Drop System - Pinned at top */}
+      <GiftDropSystem 
+        userId={userId} 
+        userBalance={userBalance}
+        onBalanceUpdate={setUserBalance}
+      />
 
       {/* Messages - Messenger Style */}
       <div className="flex-1 overflow-y-auto p-3 space-y-1">

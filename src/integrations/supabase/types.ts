@@ -572,6 +572,77 @@ export type Database = {
         }
         Relationships: []
       }
+      gift_claims: {
+        Row: {
+          amount_received: number
+          claimed_at: string
+          claimer_id: string
+          gift_drop_id: string
+          id: string
+        }
+        Insert: {
+          amount_received: number
+          claimed_at?: string
+          claimer_id: string
+          gift_drop_id: string
+          id?: string
+        }
+        Update: {
+          amount_received?: number
+          claimed_at?: string
+          claimer_id?: string
+          gift_drop_id?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_claims_gift_drop_id_fkey"
+            columns: ["gift_drop_id"]
+            isOneToOne: false
+            referencedRelation: "gift_drops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gift_drops: {
+        Row: {
+          amount_per_person: number
+          claimed_count: number
+          created_at: string
+          expires_at: string
+          id: string
+          max_claimers: number
+          message: string | null
+          sender_id: string
+          status: string
+          total_amount: number
+        }
+        Insert: {
+          amount_per_person: number
+          claimed_count?: number
+          created_at?: string
+          expires_at: string
+          id?: string
+          max_claimers: number
+          message?: string | null
+          sender_id: string
+          status?: string
+          total_amount: number
+        }
+        Update: {
+          amount_per_person?: number
+          claimed_count?: number
+          created_at?: string
+          expires_at?: string
+          id?: string
+          max_claimers?: number
+          message?: string | null
+          sender_id?: string
+          status?: string
+          total_amount?: number
+        }
+        Relationships: []
+      }
       gift_items: {
         Row: {
           commission_percent: number | null
