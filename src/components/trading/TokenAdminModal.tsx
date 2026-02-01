@@ -35,6 +35,11 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   const [fundUsdAmount, setFundUsdAmount] = useState("");
   const [fundTokenAmount, setFundTokenAmount] = useState("");
   
+  // Fund ALL bots form
+  const [fundAllUsd, setFundAllUsd] = useState("");
+  const [fundAllToken, setFundAllToken] = useState("");
+  const [fundingAll, setFundingAll] = useState(false);
+  
   // Create new bot form
   const [showCreateBot, setShowCreateBot] = useState(false);
   const [newBotUsd, setNewBotUsd] = useState("");
@@ -132,6 +137,60 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
     } catch (error) {
       const appError = error as { message?: string };
       toast({ title: appError.message || "Failed to fund bot", variant: "destructive" });
+    }
+  };
+
+  const handleFundAllBots = async () => {
+    if (bots.length === 0) {
+      toast({ title: "No bots to fund", variant: "destructive" });
+      return;
+    }
+
+    const usdAmount = parseFloat(fundAllUsd) || 0;
+    const tokenAmount = parseFloat(fundAllToken) || 0;
+    
+    if (usdAmount <= 0 && tokenAmount <= 0) {
+      toast({ title: "Enter USD or token amount", variant: "destructive" });
+      return;
+    }
+    
+    if (usdAmount > userBalance) {
+      toast({ title: "Insufficient USD balance", variant: "destructive" });
+      return;
+    }
+    
+    if (tokenAmount > userTokenHolding) {
+      toast({ title: "Insufficient token balance", variant: "destructive" });
+      return;
+    }
+
+    setFundingAll(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("token-admin", {
+        body: { 
+          action: "fund_all_bots", 
+          token_id: token?.id,
+          usd_amount: usdAmount,
+          token_amount: tokenAmount
+        }
+      });
+      
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({ 
+        title: "All bots funded!",
+        description: `Distributed ${usdAmount > 0 ? `$${usdAmount.toFixed(2)} USD` : ''} ${tokenAmount > 0 ? `${tokenAmount} ${token?.symbol}` : ''} to ${bots.length} bots`
+      });
+      
+      setFundAllUsd("");
+      setFundAllToken("");
+      loadData();
+    } catch (error) {
+      const appError = error as { message?: string };
+      toast({ title: appError.message || "Failed to fund bots", variant: "destructive" });
+    } finally {
+      setFundingAll(false);
     }
   };
 
@@ -262,6 +321,68 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                     </div>
                   </div>
                 </div>
+
+                {/* Fund ALL Bots Section */}
+                {bots.length > 0 && (
+                  <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 border border-amber-500/30 rounded-xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Wallet className="w-5 h-5 text-amber-400" />
+                        <span className="font-medium text-amber-300">Fund All Bots</span>
+                      </div>
+                      <span className="text-xs text-muted-foreground bg-background/50 px-2 py-1 rounded-full">
+                        ÷{bots.length} bots
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Amount will be equally distributed to all {bots.length} bots
+                    </p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label className="text-xs text-success mb-1 block">USD (Total)</Label>
+                        <Input
+                          type="number"
+                          placeholder="0.00"
+                          value={fundAllUsd}
+                          onChange={(e) => setFundAllUsd(e.target.value)}
+                          className="h-9 bg-background/50 border-success/30 text-sm"
+                        />
+                        {fundAllUsd && bots.length > 0 && (
+                          <p className="text-[10px] text-success/70 mt-1">
+                            = ${(parseFloat(fundAllUsd) / bots.length).toFixed(2)} per bot
+                          </p>
+                        )}
+                      </div>
+                      <div>
+                        <Label className="text-xs text-blue-400 mb-1 block">{token?.symbol} (Total)</Label>
+                        <Input
+                          type="number"
+                          placeholder="0"
+                          value={fundAllToken}
+                          onChange={(e) => setFundAllToken(e.target.value)}
+                          className="h-9 bg-background/50 border-blue-500/30 text-sm"
+                        />
+                        {fundAllToken && bots.length > 0 && (
+                          <p className="text-[10px] text-blue-400/70 mt-1">
+                            = {(parseFloat(fundAllToken) / bots.length).toFixed(4)} per bot
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <Button 
+                      onClick={handleFundAllBots} 
+                      disabled={fundingAll}
+                      className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600"
+                    >
+                      {fundingAll ? (
+                        <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                      ) : (
+                        <Wallet className="w-4 h-4 mr-2" />
+                      )}
+                      Fund All {bots.length} Bots
+                    </Button>
+                  </div>
+                )}
 
                 {/* Bot List */}
                 <div className="space-y-2">

@@ -99,6 +99,110 @@ serve(async (req) => {
     }
 
     switch (action) {
+      // Fund ALL bots equally from owner's balance
+      case 'fund_all_bots': {
+        const usdAmt = parseFloat(usd_amount) || 0;
+        const tokenAmt = parseFloat(token_amount) || 0;
+
+        if (usdAmt <= 0 && tokenAmt <= 0) {
+          return new Response(JSON.stringify({ error: 'Must provide USD or token amount' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        if (usdAmt > userBalance) {
+          return new Response(JSON.stringify({ error: 'Insufficient USD balance' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        if (tokenAmt > userTokenHolding) {
+          return new Response(JSON.stringify({ error: 'Insufficient token balance' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        // Get all bots for this token
+        const { data: allBots } = await supabase
+          .from('market_maker_bots')
+          .select('id, bot_index, usdt_balance, token_balance')
+          .eq('token_id', token_id);
+
+        if (!allBots || allBots.length === 0) {
+          return new Response(JSON.stringify({ error: 'No bots found for this token' }), {
+            status: 404,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        const botCount = allBots.length;
+        const usdPerBot = usdAmt / botCount;
+        const tokenPerBot = tokenAmt / botCount;
+
+        // Deduct from owner's USD balance
+        if (usdAmt > 0) {
+          await supabase
+            .from('profiles')
+            .update({ balance: userBalance - usdAmt })
+            .eq('id', userId);
+        }
+
+        // Deduct from owner's token holding
+        if (tokenAmt > 0) {
+          const newHolding = userTokenHolding - tokenAmt;
+          if (newHolding <= 0.00000001) {
+            await supabase
+              .from('holdings')
+              .delete()
+              .eq('user_id', userId)
+              .eq('token_id', token_id);
+          } else {
+            await supabase
+              .from('holdings')
+              .update({ amount: newHolding })
+              .eq('user_id', userId)
+              .eq('token_id', token_id);
+          }
+        }
+
+        // Fund each bot equally
+        for (const bot of allBots) {
+          await supabase
+            .from('market_maker_bots')
+            .update({
+              usdt_balance: (bot.usdt_balance || 0) + usdPerBot,
+              token_balance: (bot.token_balance || 0) + tokenPerBot,
+              status: 'active'
+            })
+            .eq('id', bot.id);
+        }
+
+        // Log transaction
+        await supabase
+          .from('bot_pool_transactions')
+          .insert({
+            pool_id: pool.id,
+            transaction_type: 'owner_fund_all',
+            amount: usdAmt,
+            asset_type: 'mixed',
+            description: `Owner funded ALL ${botCount} bots: $${usdPerBot.toFixed(2)} USD + ${tokenPerBot.toFixed(4)} tokens each`
+          });
+
+        console.log(`[Token Admin] Funded ALL ${botCount} bots: $${usdPerBot.toFixed(2)} USD + ${tokenPerBot.toFixed(4)} tokens each`);
+
+        return new Response(JSON.stringify({ 
+          success: true, 
+          bots_funded: botCount,
+          usd_per_bot: usdPerBot,
+          token_per_bot: tokenPerBot
+        }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
       // Fund existing bot from owner's balance
       case 'fund_bot_from_owner': {
         const usdAmt = parseFloat(usd_amount) || 0;
