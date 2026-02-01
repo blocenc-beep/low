@@ -202,8 +202,8 @@ export const WithdrawPage = ({ userId, balance, onClose, onSuccess }: WithdrawPa
         <h1 className="text-xl font-bold">Withdraw</h1>
       </div>
 
-      <ScrollArea className="flex-1 pb-20">
-        <div className="p-4 space-y-6 pb-24">
+      <ScrollArea className="flex-1">
+        <div className="p-4 space-y-6 pb-32">
           {/* Balance Card */}
           <div className="p-4 rounded-xl bg-gradient-to-br from-danger/20 to-danger/5 border border-danger/20">
             <div className="flex items-center gap-3 mb-2">
