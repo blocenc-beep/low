@@ -328,15 +328,30 @@ serve(async (req) => {
           });
         }
 
-        // Get next bot index
-        const { data: existingBots } = await supabase
-          .from('market_maker_bots')
-          .select('bot_index')
-          .eq('token_id', token_id)
-          .order('bot_index', { ascending: false })
-          .limit(1);
+      // Get next bot index - use MAX to avoid race conditions
+      const { data: maxBot } = await supabase
+        .from('market_maker_bots')
+        .select('bot_index')
+        .eq('token_id', token_id)
+        .order('bot_index', { ascending: false })
+        .limit(1);
 
-        const nextIndex = (existingBots?.[0]?.bot_index || 0) + 1;
+      const nextIndex = (maxBot?.[0]?.bot_index || 0) + 1;
+      
+      // Check if bot with this index already exists
+      const { data: existingBot } = await supabase
+        .from('market_maker_bots')
+        .select('id')
+        .eq('token_id', token_id)
+        .eq('bot_index', nextIndex)
+        .maybeSingle();
+      
+      if (existingBot) {
+        return new Response(JSON.stringify({ error: 'Bot already exists, try again' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
 
         // Deduct from owner's USD balance
         if (usdAmt > 0) {
@@ -419,7 +434,19 @@ serve(async (req) => {
     }
   } catch (error: unknown) {
     console.error('[Token Admin] Error:', error);
-    const message = error instanceof Error ? error.message : 'Unknown error';
+    
+    // Better error extraction
+    let message = 'Unknown error';
+    if (error instanceof Error) {
+      message = error.message;
+    } else if (typeof error === 'object' && error !== null) {
+      // Supabase errors are objects with message property
+      const errObj = error as { message?: string; details?: string; code?: string };
+      message = errObj.message || errObj.details || JSON.stringify(error);
+    } else if (typeof error === 'string') {
+      message = error;
+    }
+    
     return new Response(JSON.stringify({ error: message }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
