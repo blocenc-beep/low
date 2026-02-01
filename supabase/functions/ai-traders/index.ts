@@ -38,6 +38,163 @@ function shouldBlockTrade(
   }
 }
 
+// ============== SELF-LEARNING BOT SYSTEM ==============
+interface BotMemory {
+  patternSuccess: Record<string, { trades: number; wins: number }>;
+  conditionSuccess: Record<string, { trades: number; success: number }>;
+  bestHours: Record<number, { trades: number; success: number }>;
+  totalPnl: number;
+  lastEntryPrice: number;
+  lastEntrySide: string;
+}
+
+class LearningBot {
+  constructor(
+    private botId: string,
+    private memory: BotMemory,
+    private personality: TraderPersonality
+  ) {}
+  
+  // Use learned patterns to make smarter decisions
+  shouldTradeNow(
+    pattern: string,
+    condition: string,
+    hour: number
+  ): { shouldTrade: boolean; confidence: number } {
+    let confidence = 0.5; // Base 50%
+    
+    // Pattern-based confidence
+    const patternData = this.memory.patternSuccess[pattern];
+    if (patternData && patternData.trades >= 5) {
+      const winRate = patternData.wins / patternData.trades;
+      confidence += (winRate - 0.5) * 0.3; // Adjust by win rate
+    }
+    
+    // Condition-based confidence
+    const conditionData = this.memory.conditionSuccess[condition];
+    if (conditionData && conditionData.trades >= 5) {
+      confidence += (conditionData.success - 0.5) * 0.2;
+    }
+    
+    // Hour-based confidence
+    const hourData = this.memory.bestHours[hour];
+    if (hourData && hourData.trades >= 3) {
+      confidence += (hourData.success - 0.5) * 0.1;
+    }
+    
+    // Risk tolerance adjustment
+    const threshold = 0.5 - (this.personality.riskTolerance - 0.5) * 0.2;
+    
+    return {
+      shouldTrade: confidence > threshold,
+      confidence: Math.max(0, Math.min(1, confidence)),
+    };
+  }
+  
+  // Learn optimal position sizing from history
+  getLearnedPositionSize(baseSize: number, confidence: number): number {
+    // Higher confidence = larger position
+    const sizeMultiplier = 0.5 + confidence * 1.0; // 0.5x to 1.5x
+    
+    // Reduce size if overall PnL is negative (risk management)
+    const pnlAdjustment = this.memory.totalPnl < 0 ? 0.7 : 1.0;
+    
+    return baseSize * sizeMultiplier * pnlAdjustment;
+  }
+  
+  getMemory(): BotMemory {
+    return this.memory;
+  }
+}
+
+// Load bot memory from database
+async function loadBotMemory(supabase: any, botId: string, tokenId: string): Promise<BotMemory> {
+  const { data } = await supabase
+    .from('bot_learning_memory')
+    .select('*')
+    .eq('bot_id', botId)
+    .eq('token_id', tokenId)
+    .maybeSingle();
+  
+  if (data) {
+    return {
+      patternSuccess: data.pattern_success || {},
+      conditionSuccess: data.optimal_conditions || {},
+      bestHours: data.best_hours || {},
+      totalPnl: parseFloat(String(data.total_pnl || 0)),
+      lastEntryPrice: parseFloat(String(data.last_entry_price || 0)),
+      lastEntrySide: data.last_entry_side || 'buy',
+    };
+  }
+  
+  return {
+    patternSuccess: {},
+    conditionSuccess: {},
+    bestHours: {},
+    totalPnl: 0,
+    lastEntryPrice: 0,
+    lastEntrySide: 'buy',
+  };
+}
+
+// Save bot memory to database
+async function saveBotMemory(
+  supabase: any, 
+  botId: string, 
+  tokenId: string, 
+  memory: BotMemory,
+  tradeOutcome: { profitable: boolean; pnl: number; pattern: string; condition: string; hour: number } | null
+): Promise<void> {
+  // Update memory with trade outcome if provided
+  if (tradeOutcome) {
+    // Update pattern success
+    if (!memory.patternSuccess[tradeOutcome.pattern]) {
+      memory.patternSuccess[tradeOutcome.pattern] = { trades: 0, wins: 0 };
+    }
+    memory.patternSuccess[tradeOutcome.pattern].trades++;
+    if (tradeOutcome.profitable) memory.patternSuccess[tradeOutcome.pattern].wins++;
+    
+    // Update condition success
+    if (!memory.conditionSuccess[tradeOutcome.condition]) {
+      memory.conditionSuccess[tradeOutcome.condition] = { trades: 0, success: 0 };
+    }
+    const condData = memory.conditionSuccess[tradeOutcome.condition];
+    condData.trades++;
+    condData.success = ((condData.success * (condData.trades - 1)) + (tradeOutcome.profitable ? 1 : 0)) / condData.trades;
+    
+    // Update hour success
+    if (!memory.bestHours[tradeOutcome.hour]) {
+      memory.bestHours[tradeOutcome.hour] = { trades: 0, success: 0 };
+    }
+    const hourData = memory.bestHours[tradeOutcome.hour];
+    hourData.trades++;
+    hourData.success = ((hourData.success * (hourData.trades - 1)) + (tradeOutcome.profitable ? 1 : 0)) / hourData.trades;
+    
+    // Update total PnL
+    memory.totalPnl += tradeOutcome.pnl;
+  }
+  
+  await supabase
+    .from('bot_learning_memory')
+    .upsert({
+      bot_id: botId,
+      token_id: tokenId,
+      pattern_success: memory.patternSuccess,
+      optimal_conditions: memory.conditionSuccess,
+      best_hours: memory.bestHours,
+      total_pnl: memory.totalPnl,
+      last_entry_price: memory.lastEntryPrice,
+      last_entry_side: memory.lastEntrySide,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'bot_id,token_id' });
+}
+
+function getMarketCondition(sentiment: MarketSentiment): string {
+  const trend = sentiment.trend;
+  const volatility = sentiment.volatility > 0.5 ? 'high_vol' : 'low_vol';
+  return `${trend}_${volatility}`;
+}
+
 function clampTradePrice(proposedPrice: number, anchorPrice: number): number {
   const maxMove = anchorPrice * PRICE_LIMITS.MAX_SINGLE_TRADE_IMPACT;
   const actualMove = proposedPrice - anchorPrice;
@@ -527,12 +684,25 @@ serve(async (req) => {
       let lastTradePrice = currentPrice;
       const anchorPrice = currentPrice; // Use current price as anchor for clamping
 
-      // Each bot decides whether to trade
+      // Each bot decides whether to trade - now with LEARNING
+      const hour = new Date().getHours();
+      const marketCondition = getMarketCondition(sentiment);
+      const currentPattern = sentiment.trend === 'bullish' ? 'uptrend' : sentiment.trend === 'bearish' ? 'downtrend' : 'sideways';
+      
       for (let botIdx = 0; botIdx < botUsers.length; botIdx++) {
         const bot = botUsers[botIdx];
         const personality = assignPersonality(botIdx);
         
+        // Load bot memory for learning
+        const memory = await loadBotMemory(supabaseClient, bot.id, token.id);
+        const learningBot = new LearningBot(bot.id, memory, personality);
+        
+        // Use learning to decide if we should trade
+        const { shouldTrade, confidence } = learningBot.shouldTradeNow(currentPattern, marketCondition, hour);
+        
+        // Combine learning decision with personality-based decision
         if (!shouldTraderActNow(personality, sentiment)) continue;
+        if (!shouldTrade && Math.random() > 0.3) continue; // 30% chance to override learning
         
         const side = decideBuySell(personality, sentiment);
         
@@ -544,7 +714,9 @@ serve(async (req) => {
         
         const { price, orderType } = calculateOrderPrice(personality, side, lastTradePrice, sentiment, anchorPrice);
         
-        const usdSize = calculatePositionSize(personality, sentiment);
+        // Use learned position sizing
+        const baseUsdSize = calculatePositionSize(personality, sentiment);
+        const usdSize = learningBot.getLearnedPositionSize(baseUsdSize, confidence);
         const amount = usdSize / price;
         
         // Check exchange protection
@@ -565,6 +737,10 @@ serve(async (req) => {
             is_bot: true,
             status: 'open',
           });
+          
+          // Update memory with entry info
+          memory.lastEntryPrice = price;
+          memory.lastEntrySide = side;
         } else {
           // Market order = immediate trade with CLAMPED price
           const counterpartyIdx = (botIdx + 1 + Math.floor(Math.random() * (botUsers.length - 1))) % botUsers.length;
@@ -595,6 +771,36 @@ serve(async (req) => {
               exchangeInventory.netPosition -= amount * clampedPrice;
               exchangeInventory.totalSellValue += amount * clampedPrice;
             }
+            
+            // Calculate if trade was profitable (based on entry vs current)
+            let profitable = false;
+            let pnl = 0;
+            if (memory.lastEntryPrice > 0) {
+              if (side === 'sell' && memory.lastEntrySide === 'buy') {
+                // Selling after buying - check if we made profit
+                pnl = (clampedPrice - memory.lastEntryPrice) * amount;
+                profitable = pnl > 0;
+              } else if (side === 'buy' && memory.lastEntrySide === 'sell') {
+                // Buying after selling (short cover) - check if we made profit
+                pnl = (memory.lastEntryPrice - clampedPrice) * amount;
+                profitable = pnl > 0;
+              }
+            }
+            
+            // Save learning outcome (every 10th trade to reduce DB load)
+            if (Math.random() < 0.1) {
+              await saveBotMemory(supabaseClient, bot.id, token.id, memory, {
+                profitable,
+                pnl,
+                pattern: currentPattern,
+                condition: marketCondition,
+                hour,
+              });
+            }
+            
+            // Update memory for next trade
+            memory.lastEntryPrice = clampedPrice;
+            memory.lastEntrySide = side;
           }
         }
       }

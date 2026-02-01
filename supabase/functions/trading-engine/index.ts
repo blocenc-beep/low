@@ -41,6 +41,9 @@ const CONFIG = {
   
   // Parallel execution
   PARALLEL_TOKEN_LIMIT: 3,
+  
+  // NEW: Slippage control for large orders
+  MAX_SLIPPAGE_PERCENT: 0.02, // 2% max slippage before cancellation
 };
 
 interface MatchResult {
@@ -63,6 +66,70 @@ interface OrderData {
   amount: number;
   filled_amount: number;
   user_id: string;
+  is_bot?: boolean;
+}
+
+// ============== SLIPPAGE CONTROL ==============
+interface SlippageControlledResult {
+  executedAmount: number;
+  executedValue: number;
+  avgPrice: number;
+  remainingAmount: number;
+  hitSlippageLimit: boolean;
+  cancelledAmount: number;
+}
+
+function executeWithSlippageControl(
+  startPrice: number,
+  proposedMatches: MatchResult[],
+  maxSlippagePercent: number
+): SlippageControlledResult {
+  const maxPrice = startPrice * (1 + maxSlippagePercent);
+  const minPrice = startPrice * (1 - maxSlippagePercent);
+  
+  let executedAmount = 0;
+  let executedValue = 0;
+  const validMatches: MatchResult[] = [];
+  
+  for (const match of proposedMatches) {
+    // Stop if we hit slippage limit
+    if (match.trade.price > maxPrice || match.trade.price < minPrice) {
+      console.log(`[Engine] Slippage limit hit at price ${match.trade.price.toFixed(6)} (limit: ${minPrice.toFixed(6)}-${maxPrice.toFixed(6)})`);
+      break;
+    }
+    
+    validMatches.push(match);
+    executedAmount += match.trade.amount;
+    executedValue += match.trade.total;
+  }
+  
+  const cancelledAmount = proposedMatches
+    .filter(m => !validMatches.includes(m))
+    .reduce((sum, m) => sum + m.trade.amount, 0);
+  
+  return {
+    executedAmount,
+    executedValue,
+    avgPrice: executedAmount > 0 ? executedValue / executedAmount : startPrice,
+    remainingAmount: cancelledAmount,
+    hitSlippageLimit: cancelledAmount > 0,
+    cancelledAmount,
+  };
+}
+
+// ============== PRIORITY MATCHING ==============
+function prioritizeRealUserOrders(orders: OrderData[], currentPrice: number): OrderData[] {
+  // Separate real and bot orders
+  const realOrders = orders.filter(o => !VIRTUAL_BOT_IDS.has(o.user_id));
+  const botOrders = orders.filter(o => VIRTUAL_BOT_IDS.has(o.user_id));
+  
+  // Sort real orders by proximity to market price (better execution)
+  realOrders.sort((a, b) => 
+    Math.abs(a.price - currentPrice) - Math.abs(b.price - currentPrice)
+  );
+  
+  // Real users get priority, then bots fill gaps
+  return [...realOrders, ...botOrders];
 }
 
 // ============== PROGRESSIVE MATCHING ENGINE ==============
@@ -320,7 +387,7 @@ async function processToken(supabase: any, token: any): Promise<number> {
   const [buyResult, sellResult] = await Promise.all([
     supabase
       .from('orders')
-      .select('id, price, amount, filled_amount, user_id')
+      .select('id, price, amount, filled_amount, user_id, is_bot')
       .eq('token_id', token.id)
       .eq('side', 'buy')
       .in('status', ['open', 'partial'])
@@ -329,7 +396,7 @@ async function processToken(supabase: any, token: any): Promise<number> {
       .limit(CONFIG.MAX_ORDERS_PER_SIDE),
     supabase
       .from('orders')
-      .select('id, price, amount, filled_amount, user_id')
+      .select('id, price, amount, filled_amount, user_id, is_bot')
       .eq('token_id', token.id)
       .eq('side', 'sell')
       .in('status', ['open', 'partial'])
@@ -338,39 +405,66 @@ async function processToken(supabase: any, token: any): Promise<number> {
       .limit(CONFIG.MAX_ORDERS_PER_SIDE),
   ]);
   
-  const buyOrders = (buyResult.data || []).map((o: any) => ({
+  const rawBuyOrders = (buyResult.data || []).map((o: any) => ({
     id: o.id,
     price: parseFloat(String(o.price || 0)),
     amount: parseFloat(String(o.amount)),
     filled_amount: parseFloat(String(o.filled_amount || 0)),
     user_id: o.user_id || '',
+    is_bot: o.is_bot || false,
   }));
   
-  const sellOrders = (sellResult.data || []).map((o: any) => ({
+  const rawSellOrders = (sellResult.data || []).map((o: any) => ({
     id: o.id,
     price: parseFloat(String(o.price || 0)),
     amount: parseFloat(String(o.amount)),
     filled_amount: parseFloat(String(o.filled_amount || 0)),
     user_id: o.user_id || '',
+    is_bot: o.is_bot || false,
   }));
+  
+  // Prioritize real user orders over bot orders
+  const currentPrice = parseFloat(String(token.current_price || 0));
+  const buyOrders = prioritizeRealUserOrders(rawBuyOrders, currentPrice);
+  const sellOrders = prioritizeRealUserOrders(rawSellOrders, currentPrice);
   
   if (!buyOrders.length || !sellOrders.length) {
     console.log(`[Engine] ${token.symbol}: No matching opportunities`);
     return 0;
   }
   
-  const currentPrice = parseFloat(String(token.current_price || 0));
   const engine = new ProgressiveMatchingEngine(buyOrders, sellOrders, currentPrice);
-  const matches = engine.findMatches();
+  const allMatches = engine.findMatches();
+  
+  if (allMatches.length === 0) {
+    console.log(`[Engine] ${token.symbol}: No matches found`);
+    return 0;
+  }
+  
+  // Apply slippage control - cancel matches that exceed 2% slippage
+  const slippageResult = executeWithSlippageControl(
+    currentPrice,
+    allMatches,
+    CONFIG.MAX_SLIPPAGE_PERCENT
+  );
+  
+  if (slippageResult.hitSlippageLimit) {
+    console.log(`[Engine] ${token.symbol}: Slippage limit hit! Cancelled ${slippageResult.cancelledAmount.toFixed(4)} tokens`);
+  }
+  
+  // Only use matches that passed slippage control
+  const matches = allMatches.slice(0, allMatches.length - Math.floor(slippageResult.cancelledAmount > 0 ? 
+    allMatches.filter(m => m.trade.price > currentPrice * (1 + CONFIG.MAX_SLIPPAGE_PERCENT) || 
+                          m.trade.price < currentPrice * (1 - CONFIG.MAX_SLIPPAGE_PERCENT)).length : 0));
   
   if (matches.length === 0) {
-    console.log(`[Engine] ${token.symbol}: No matches found`);
+    console.log(`[Engine] ${token.symbol}: All matches cancelled due to slippage`);
     return 0;
   }
   
   const priceImpact = engine.getTotalPriceImpact();
   const cumulativeImpact = engine.getCumulativeImpact();
-  console.log(`[Engine] ${token.symbol}: Found ${matches.length} matches, price impact: ${(priceImpact * 100).toFixed(4)}%, cumulative: ${(cumulativeImpact * 100).toFixed(4)}%`);
+  console.log(`[Engine] ${token.symbol}: Executing ${matches.length} matches (${allMatches.length - matches.length} cancelled), impact: ${(priceImpact * 100).toFixed(4)}%`);
   
   const settlement = new SettlementEngine(supabase, token.id);
   

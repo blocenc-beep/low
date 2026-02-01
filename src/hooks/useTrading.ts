@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
-// ULTRA OPTIMIZED: 60 second tick for minimal server load
-const TICK_MS = 60_000;
+// FASTER MATCHING: 15 second tick for quicker order execution
+const TICK_MS = 15_000;
 
 export const useTrading = () => {
   const initialized = useRef(false);
