@@ -126,10 +126,11 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
         borderColor: 'rgba(255, 255, 255, 0.1)',
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 5, // Limit right-side empty space to 5 bars max
+        rightOffset: 12, // Allow some empty space to the right for latest data visibility
         fixRightEdge: false,
         fixLeftEdge: false,
         minBarSpacing: 1,
+        shiftVisibleRangeOnNewBar: true, // Auto-scroll to new bars
       },
       handleScroll: { mouseWheel: true, pressedMouseMove: true },
       handleScale: { mouseWheel: true, pinch: true },
@@ -203,7 +204,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
 
     chart.subscribeCrosshairMove(handleCrosshairMove);
 
-    // Prevent over-scrolling to the right (blank area) - works with any zoom level
+    // Prevent over-scrolling to the right (blank area beyond latest candle)
     const handleVisibleTimeRangeChange = () => {
       const timeScale = chart.timeScale();
       const logicalRange = timeScale.getVisibleLogicalRange();
@@ -211,14 +212,19 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       if (logicalRange && candlesRef.current.length > 0) {
         const maxBarIndex = candlesRef.current.length - 1;
         const visibleBars = logicalRange.to - logicalRange.from;
-        const maxRightOffset = Math.min(visibleBars * 0.2, 15); // 20% of visible bars or max 15
         
-        // If the LEFT edge of visible range is past data + small offset, snap back
-        if (logicalRange.from > maxBarIndex - 2) {
-          const newFrom = Math.max(0, maxBarIndex - visibleBars + maxRightOffset);
+        // Allow max 20% of visible bars or 20 bars as right offset (whichever is smaller)
+        const maxAllowedRightOffset = Math.min(visibleBars * 0.25, 20);
+        
+        // Calculate how far right the view has scrolled past the last candle
+        const rightOverflow = logicalRange.from - maxBarIndex;
+        
+        // If scrolled too far right (past the data), snap back
+        if (rightOverflow > 2) {
+          const newFrom = maxBarIndex - visibleBars + maxAllowedRightOffset;
           const newTo = newFrom + visibleBars;
           timeScale.setVisibleLogicalRange({
-            from: newFrom,
+            from: Math.max(0, newFrom),
             to: newTo,
           });
         }
