@@ -110,24 +110,31 @@ export const ChatBubble = memo(() => {
     loadMessages();
 
     const channel = supabase
-      .channel('chat-messages')
+      .channel('chat-messages-realtime')
       .on('postgres_changes', {
         event: 'INSERT',
         schema: 'public',
         table: 'chat_messages'
       }, (payload) => {
         const newMsg = payload.new as ChatMessage;
-        // Avoid duplicates - check if message already exists (including optimistic ones)
         setMessages(prev => {
-          const exists = prev.some(m => m.id === newMsg.id || 
-            (m.sender_id === newMsg.sender_id && m.message === newMsg.message && m.id.startsWith('temp-')));
-          if (exists) {
-            // Replace temp message with real one
-            return prev.map(m => 
-              (m.id.startsWith('temp-') && m.sender_id === newMsg.sender_id && m.message === newMsg.message) 
-                ? newMsg : m
-            );
+          // Check if message already exists (avoid duplicates)
+          const exists = prev.some(m => m.id === newMsg.id);
+          if (exists) return prev;
+          
+          // Replace optimistic message if exists
+          const optimisticIndex = prev.findIndex(m => 
+            m.id.startsWith('temp-') && 
+            m.sender_id === newMsg.sender_id && 
+            m.message === newMsg.message
+          );
+          
+          if (optimisticIndex !== -1) {
+            const updated = [...prev];
+            updated[optimisticIndex] = newMsg;
+            return updated;
           }
+          
           return [...prev, newMsg];
         });
         scrollToBottom();
@@ -665,69 +672,108 @@ export const ChatBubble = memo(() => {
         </div>
       )}
 
-      {/* Messages - Simple */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-2">
+      {/* Messages - Messenger Style */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-1">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center py-6">
             <MessageCircle className="w-8 h-8 text-primary/30 mb-2" />
             <p className="text-xs text-muted-foreground">No messages yet</p>
+            <p className="text-[10px] text-muted-foreground/60 mt-1">$0.1 per message</p>
           </div>
         ) : (
-          messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`flex flex-col group ${msg.sender_id === userId ? 'items-end' : 'items-start'}`}
-            >
-              <div className="relative">
-                <div className={`max-w-[85%] rounded-xl px-3 py-2 ${
-                  msg.sender_id === userId 
-                    ? 'bg-primary text-primary-foreground' 
-                    : msg.gift_amount > 0 
-                      ? 'bg-amber-500/15 border border-amber-500/25' 
-                      : 'bg-muted/60'
-                }`}>
-                  {msg.gift_amount > 0 && (
-                    <div className="flex items-center gap-1 text-amber-400 text-[9px] font-semibold mb-0.5">
-                      <Gift className="w-2.5 h-2.5" />
-                      ${formatNumber(msg.gift_amount, 2)}
+          messages.map((msg, index) => {
+            const isMe = msg.sender_id === userId;
+            const isGift = msg.gift_amount > 0;
+            const prevMsg = messages[index - 1];
+            const nextMsg = messages[index + 1];
+            const showSender = !prevMsg || prevMsg.sender_id !== msg.sender_id;
+            const isLastInGroup = !nextMsg || nextMsg.sender_id !== msg.sender_id;
+            
+            return (
+              <div
+                key={msg.id}
+                className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
+              >
+                <div className={`max-w-[80%] ${showSender ? 'mt-2' : 'mt-0.5'}`}>
+                  {/* Sender info - only show for first message in group */}
+                  {!isMe && showSender && (
+                    <div className="flex items-center gap-1.5 mb-1 px-2">
+                      <div className="w-5 h-5 rounded-full bg-gradient-to-br from-primary/50 to-primary/30 flex items-center justify-center">
+                        <span className="text-[9px] font-bold text-primary-foreground">
+                          {msg.sender_id.slice(0, 2).toUpperCase()}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-muted-foreground font-medium">
+                        {msg.sender_id.slice(0, 8)}
+                      </span>
                     </div>
                   )}
-                  <p className="text-[12px] break-words">{msg.message}</p>
-                </div>
-                
-                {/* Action buttons on hover - only for other users' messages */}
-                {msg.sender_id !== userId && (
-                  <div className="absolute -right-14 top-0 hidden group-hover:flex items-center gap-0.5">
-                    {/* Reply/Mention button */}
-                    <button
-                      onClick={() => {
-                        setReplyingTo(msg);
-                        setNewMessage(`@${msg.sender_id.slice(0, 6)} `);
-                      }}
-                      className="w-5 h-5 rounded-full bg-muted/80 hover:bg-muted flex items-center justify-center"
-                      title="Reply"
+                  
+                  {/* Message bubble with actions */}
+                  <div className="flex items-end gap-1 group">
+                    {/* Actions for others' messages - left side */}
+                    {!isMe && (
+                      <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col gap-0.5 mb-1">
+                        <button
+                          onClick={() => {
+                            setSelectedGiftTarget({ id: msg.sender_id, shortId: msg.sender_id.slice(0, 6) });
+                            setShowGiftPicker(true);
+                          }}
+                          className="w-6 h-6 rounded-full bg-amber-500/20 hover:bg-amber-500/40 flex items-center justify-center"
+                          title="Send Gift"
+                        >
+                          <Gift className="w-3 h-3 text-amber-500" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setReplyingTo(msg);
+                            setNewMessage(`@${msg.sender_id.slice(0, 6)} `);
+                          }}
+                          className="w-6 h-6 rounded-full bg-muted/60 hover:bg-muted flex items-center justify-center"
+                          title="Reply"
+                        >
+                          <Reply className="w-3 h-3 text-muted-foreground" />
+                        </button>
+                      </div>
+                    )}
+                    
+                    {/* Message bubble */}
+                    <div 
+                      className={`relative px-3 py-2 ${
+                        isMe 
+                          ? `bg-primary text-primary-foreground ${isLastInGroup ? 'rounded-2xl rounded-br-md' : 'rounded-2xl'}`
+                          : isGift 
+                            ? `bg-gradient-to-r from-amber-500/20 to-orange-500/10 border border-amber-500/30 ${isLastInGroup ? 'rounded-2xl rounded-bl-md' : 'rounded-2xl'}`
+                            : `bg-muted/70 ${isLastInGroup ? 'rounded-2xl rounded-bl-md' : 'rounded-2xl'}`
+                      }`}
                     >
-                      <Reply className="w-2.5 h-2.5 text-muted-foreground" />
-                    </button>
-                    {/* Gift button */}
-                    <button
-                      onClick={() => {
-                        setSelectedGiftTarget({ id: msg.sender_id, shortId: msg.sender_id.slice(0, 6) });
-                        setShowGiftPicker(true);
-                      }}
-                      className="w-5 h-5 rounded-full bg-amber-500/20 hover:bg-amber-500/40 flex items-center justify-center"
-                      title="Send Gift"
-                    >
-                      <Gift className="w-2.5 h-2.5 text-amber-500" />
-                    </button>
+                      {/* Gift indicator */}
+                      {isGift && (
+                        <div className="flex items-center gap-1 text-amber-500 text-[10px] font-semibold mb-0.5">
+                          <Gift className="w-3 h-3" />
+                          <span>${formatNumber(msg.gift_amount, 2)}</span>
+                        </div>
+                      )}
+                      
+                      {/* Message text */}
+                      <p className="text-[13px] leading-relaxed break-words whitespace-pre-wrap">
+                        {msg.message}
+                      </p>
+                    </div>
                   </div>
-                )}
+                  
+                  {/* Time - only show for last message in group */}
+                  {isLastInGroup && (
+                    <div className={`flex ${isMe ? 'justify-end' : 'justify-start'} mt-0.5 px-2`}>
+                      <span className="text-[9px] text-muted-foreground/50">
+                        {formatTime(msg.created_at)}
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
-              <span className="text-[8px] text-muted-foreground/50 mt-1 px-1">
-                {msg.sender_id.slice(0, 6)}•{formatTime(msg.created_at)}
-              </span>
-            </div>
-          ))
+            );
+          })
         )}
         <div ref={messagesEndRef} />
       </div>
@@ -827,9 +873,9 @@ export const ChatBubble = memo(() => {
         </div>
       )}
 
-      {/* Input - Simple */}
-      <div className="p-2 border-t border-border/20">
-        <div className="flex items-center gap-1.5">
+      {/* Input - Messenger Style */}
+      <div className="p-2 border-t border-border/20 bg-card/50">
+        <div className="flex items-center gap-2">
           <button
             onClick={() => {
               if (!userId) {
@@ -840,30 +886,40 @@ export const ChatBubble = memo(() => {
               setShowGiftForm(false);
             }}
             aria-label="Toggle gift picker"
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors
+            className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-all
               ${showGiftPicker 
-                ? 'bg-amber-500 text-white' 
-                : 'bg-muted/40 text-amber-500 hover:bg-amber-500/20'
+                ? 'bg-amber-500 text-white scale-110' 
+                : 'bg-muted/50 text-amber-500 hover:bg-amber-500/20'
               }`}
           >
             <Gift className="w-4 h-4" />
           </button>
-          <Input
-            placeholder={replyingTo ? `Reply to @${replyingTo.sender_id.slice(0, 6)}...` : "Type a message..."}
-            value={newMessage}
-            onChange={(e) => setNewMessage(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
-            className="flex-1 h-8 text-xs bg-muted/20 rounded-lg"
-          />
-          <Button 
-            onClick={handleSendMessage} 
-            disabled={sending || !newMessage.trim()} 
-            size="icon" 
-            className="h-8 w-8 rounded-lg bg-primary" 
-            aria-label="Send message"
-          >
-            <Send className="w-3.5 h-3.5" />
-          </Button>
+          
+          <div className="flex-1 relative">
+            <Input
+              placeholder={replyingTo ? `Reply to @${replyingTo.sender_id.slice(0, 6)}...` : "Message..."}
+              value={newMessage}
+              onChange={(e) => setNewMessage(e.target.value)}
+              onKeyPress={(e) => e.key === 'Enter' && !e.shiftKey && handleSendMessage()}
+              className="h-9 text-sm bg-muted/30 border-0 rounded-full px-4 pr-10 focus-visible:ring-1 focus-visible:ring-primary/50"
+            />
+            {newMessage.trim() && (
+              <Button 
+                onClick={handleSendMessage} 
+                disabled={sending} 
+                size="icon" 
+                className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-primary hover:bg-primary/90" 
+                aria-label="Send message"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </Button>
+            )}
+          </div>
+        </div>
+        
+        {/* Cost indicator */}
+        <div className="flex justify-center mt-1">
+          <span className="text-[9px] text-muted-foreground/50">$0.1 per message</span>
         </div>
       </div>
     </div>
