@@ -1,343 +1,154 @@
 
 
-# Action Buttons → Full Pages Conversion
+# চ্যাট Input Area ফিক্স - আগের মতো করা + ছোট্ট Plus বাটন
 
-## সমস্যা বিশ্লেষণ
+## সমস্যা
 
-বর্তমানে Wallet পেজে ৪টা action button আছে - Deposit, Withdraw, Gift, Convert। এগুলো সব Sheet/Modal হিসেবে খোলে যা মোবাইলে:
-- স্ক্রিনের উপরে ভেসে থাকে
-- স্পেস কম পায়
-- User experience ভালো না
-
-**সমাধান:** প্রতিটা action এর জন্য আলাদা full-screen page তৈরি করা যাতে:
-- পুরো স্ক্রিন ব্যবহার হয়
-- Back button দিয়ে navigate করা যায়
-- Mobile-first design হয়
+বর্তমানে চ্যাটের input area তে Gift বাটন আছে যেটা ঠিকমতো কাজ করছে না এবং দেখতেও ভালো না। ইউজার চায়:
+- আগের স্টাইল/কালার একই থাকুক
+- শুধু একটা ছোট্ট Plus (+) বাটন থাকুক
+- Simple এবং clean design
 
 ---
 
-## Current vs New Architecture
+## পরিবর্তন
+
+### File: `src/components/ChatBubble.tsx`
+
+**লাইন 622-649 (Input section) আপডেট:**
 
 ```text
-┌────────────────────────────────────────────────────────────────────┐
-│                    CURRENT FLOW (Modal Based)                      │
-├────────────────────────────────────────────────────────────────────┤
-│                                                                    │
-│   Wallet Page                                                      │
-│   ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐                 │
-│   │ Deposit │ │Withdraw │ │  Gift   │ │ Convert │                 │
-│   └────┬────┘ └────┬────┘ └────┬────┘ └────┬────┘                 │
-│        ↓           ↓           ↓           ↓                       │
-│   ┌─────────────────────────────────────────────────┐              │
-│   │          Bottom Sheet Modal (70-85vh)           │  ← Limited  │
-│   │   Content squeezed in partial screen space      │     space   │
-│   └─────────────────────────────────────────────────┘              │
-│                                                                    │
-└────────────────────────────────────────────────────────────────────┘
+বর্তমান:
+┌────────────────────────────────────────────┐
+│  [Gift🎁]  [  Type a message...  ]  [Send] │
+└────────────────────────────────────────────┘
 
-                              ↓ CONVERT TO ↓
-
-┌────────────────────────────────────────────────────────────────────┐
-│                    NEW FLOW (Full Page Based)                      │
-├────────────────────────────────────────────────────────────────────┤
-│                                                                    │
-│   Wallet Page                                                      │
-│   ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐                 │
-│   │ Deposit │ │Withdraw │ │  Gift   │ │ Convert │                 │
-│   └────┬────┘ └────┬────┘ └────┬────┘ └────┬────┘                 │
-│        ↓           ↓           ↓           ↓                       │
-│   ┌────────┐  ┌────────┐  ┌────────┐  ┌────────┐                  │
-│   │FullPg  │  │FullPg  │  │FullPg  │  │FullPg  │  ← Full screen  │
-│   │Deposit │  │Withdraw│  │ Gift   │  │Convert │     for each    │
-│   │  Page  │  │  Page  │  │  Page  │  │  Page  │     action      │
-│   └────────┘  └────────┘  └────────┘  └────────┘                  │
-│        ↑           ↑           ↑           ↑                       │
-│        └───────────┴───────────┴───────────┘                       │
-│                    [← Back] button returns to Wallet               │
-│                                                                    │
-└────────────────────────────────────────────────────────────────────┘
+পরিবর্তনের পরে:
+┌────────────────────────────────────────────┐
+│  [+]  [  Type a message...     ]    [Send] │
+└────────────────────────────────────────────┘
+      ↑ ছোট্ট plus বাটন (গিফট ফর্ম toggle করবে)
 ```
+
+### পরিবর্তনসমূহ:
+
+1. **Gift icon → Plus icon** 
+   - `Gift` আইকন বদলে `Plus` ব্যবহার করা
+   - আইকন সাইজ ছোট রাখা (3.5x3.5)
+
+2. **Plus বাটন স্টাইল:**
+   ```tsx
+   <button
+     onClick={() => setShowGiftForm(!showGiftForm)}
+     className={`w-7 h-7 rounded-lg flex items-center justify-center
+       ${showGiftForm 
+         ? 'bg-primary text-primary-foreground' 
+         : 'bg-muted/40 text-muted-foreground hover:bg-muted/60'
+       }`}
+   >
+     <Plus className="w-4 h-4" />
+   </button>
+   ```
+
+3. **Input স্টাইল একই রাখা:**
+   - `flex-1 h-8 text-xs bg-muted/20 rounded-lg`
+   - Placeholder: "Type a message..."
+
+4. **Send বাটন একই রাখা:**
+   - `h-8 w-8 rounded-lg bg-primary`
+   - Send আইকন
+
+5. **Gift form একই থাকবে** (Plus ক্লিক করলে দেখাবে)
 
 ---
 
-## Implementation Plan
-
-### Part 1: GiftPage তৈরি করা (নতুন full-screen page)
-
-**File: `src/components/trading/GiftPage.tsx`**
-
-GiftModal এর সব functionality নিয়ে full-screen page তৈরি:
+## ভিজ্যুয়াল ডিজাইন
 
 ```text
-┌─────────────────────────────────────────────────────────────────┐
-│  [←]  Gift Center                                               │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                 │
-│   [ My Collection (12) ]  [ Send Gift ]                         │
-│                                                                 │
-│   ┌─────────────────────────────────────────────────────────┐   │
-│   │  Total Value: $186.40            [ Sell All ]           │   │
-│   └─────────────────────────────────────────────────────────┘   │
-│                                                                 │
-│   COMMON                                                        │
-│   ┌──────┐  ┌──────┐  ┌──────┐  ┌──────┐                       │
-│   │  🌟  │  │  ❤️  │  │  🎂  │  │  💎  │                       │
-│   │ x3   │  │ x1   │  │ x2   │  │ x1   │                       │
-│   │Sell 1│  │Sell 1│  │Sell 1│  │Sell 1│                       │
-│   └──────┘  └──────┘  └──────┘  └──────┘                       │
-│                                                                 │
-│   RARE                                                          │
-│   ┌──────┐  ┌──────┐                                           │
-│   │  🚀  │  │  🔥  │    ← Full screen space for gifts         │
-│   │ x5   │  │ x2   │                                           │
-│   │Sell 1│  │Sell 1│                                           │
-│   └──────┘  └──────┘                                           │
-│                                                                 │
-│   LEGENDARY                                                     │
-│   ┌──────┐  ┌──────┐                                           │
-│   │  👑  │  │  🦄  │                                           │
-│   │ x1   │  │ x1   │                                           │
-│   │Sell 1│  │Sell 1│                                           │
-│   └──────┘  └──────┘                                           │
-│                                                                 │
-└─────────────────────────────────────────────────────────────────┘
-```
+আগের মতোই থাকবে, শুধু Gift আইকনের বদলে Plus (+):
 
-**Key Features:**
-- Header with back button
-- Full-screen scroll area
-- Larger gift cards (better touch targets)
-- Tab navigation (Collection / Send)
-- Same logic as GiftModal but better UI
+┌─────────────────────────────────────────────────────┐
+│                                                     │
+│   [+]   │ Type a message...              │  [➤]    │
+│   ↑     │                                │   ↑     │
+│ Plus    │ Input (আগের মতো)               │ Send    │
+│ বাটন    │ bg-muted/20, h-8               │ বাটন    │
+│         │                                │         │
+└─────────────────────────────────────────────────────┘
+
+Plus ক্লিক করলে:
+┌─────────────────────────────────────────────────────┐
+│  Gift Form (User ID + Amount)                       │
+│  ┌──────────────────┐  ┌──────┐                    │
+│  │ User ID...       │  │  $   │                    │
+│  └──────────────────┘  └──────┘                    │
+│  [ Cancel ]  [ Send Gift ]                          │
+├─────────────────────────────────────────────────────┤
+│  [+✓]  │ Type a message...              │  [➤]     │
+└─────────────────────────────────────────────────────┘
+```
 
 ---
 
-### Part 2: ConvertPage তৈরি করা (নতুন full-screen page)
+## Import পরিবর্তন
 
-**File: `src/components/trading/ConvertPage.tsx`**
+```typescript
+// আগে:
+import { MessageCircle, X, Send, Gift, Maximize2, Minimize2 } from "lucide-react";
 
-ConvertModal এর সব functionality নিয়ে full-screen page তৈরি:
-
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│  [←]  Convert Assets                                            │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                 │
-│   ┌─────────────────────────────────────────────────────────┐   │
-│   │  FROM                              Balance: $1,234.56   │   │
-│   │  ┌──────────────┐  ┌──────────────────────────────┐     │   │
-│   │  │  USD ▼       │  │                       500.00 │     │   │
-│   │  └──────────────┘  └──────────────────────────────┘     │   │
-│   └─────────────────────────────────────────────────────────┘   │
-│                                                                 │
-│                          ↓                                      │
-│                                                                 │
-│   ┌─────────────────────────────────────────────────────────┐   │
-│   │  TO                                Rate: $1.2345        │   │
-│   │  ┌──────────────┐  ┌──────────────────────────────┐     │   │
-│   │  │  BTC ▼       │  │                     0.040523 │     │   │
-│   │  └──────────────┘  └──────────────────────────────┘     │   │
-│   └─────────────────────────────────────────────────────────┘   │
-│                                                                 │
-│   ┌─────────────────────────────────────────────────────────┐   │
-│   │  Conversion Fee (0.5%)                     -$2.50       │   │
-│   └─────────────────────────────────────────────────────────┘   │
-│                                                                 │
-│   ┌─────────────────────────────────────────────────────────┐   │
-│   │                      [ Convert ]                        │   │
-│   └─────────────────────────────────────────────────────────┘   │
-│                                                                 │
-└─────────────────────────────────────────────────────────────────┘
+// পরে:
+import { MessageCircle, X, Send, Gift, Maximize2, Minimize2, Plus } from "lucide-react";
 ```
-
-**Key Features:**
-- Header with back button
-- Large input fields
-- Token picker with full list
-- Fee breakdown
-- Full-screen scroll
 
 ---
 
-### Part 3: WalletPage Update
+## কোড পরিবর্তন (লাইন 622-649)
 
-**File: `src/components/trading/WalletPage.tsx`**
-
-পরিবর্তন:
-1. Modal states remove করা
-2. Page visibility states যোগ করা
-3. Button click → Show full page
-4. Modals remove করে Pages render করা
-
-```typescript
-// Before:
-const [depositOpen, setDepositOpen] = useState(false);
-const [withdrawOpen, setWithdrawOpen] = useState(false);
-const [giftOpen, setGiftOpen] = useState(false);
-const [convertOpen, setConvertOpen] = useState(false);
-
-// After:
-const [activePage, setActivePage] = useState<"none" | "deposit" | "withdraw" | "gift" | "convert">("none");
-```
-
-**Button Click Logic:**
-```typescript
-const handleClick = () => {
-  if (action.id === "deposit") setActivePage("deposit");
-  else if (action.id === "withdraw") setActivePage("withdraw");
-  else if (action.id === "gift") setActivePage("gift");
-  else if (action.id === "convert") setActivePage("convert");
-};
-```
-
-**Render Logic:**
-```typescript
-// If a page is active, render it instead of wallet
-if (activePage === "deposit") {
-  return <DepositPage userId={userId} onClose={() => setActivePage("none")} onSuccess={handleSuccess} />;
-}
-if (activePage === "withdraw") {
-  return <WithdrawPage userId={userId} balance={balance} onClose={() => setActivePage("none")} onSuccess={handleSuccess} />;
-}
-if (activePage === "gift") {
-  return <GiftPage userId={userId} userEmail={userEmail} balance={balance} onClose={() => setActivePage("none")} onSuccess={handleSuccess} />;
-}
-if (activePage === "convert") {
-  return <ConvertPage userId={userId} balance={balance} onClose={() => setActivePage("none")} onSuccess={handleSuccess} />;
-}
-
-// Normal wallet page
-return (
-  <div className="h-full flex flex-col">
-    {/* ... wallet content ... */}
+```tsx
+{/* Input - Simple with Plus button */}
+<div className="p-2 border-t border-border/20">
+  <div className="flex items-center gap-1.5">
+    <button
+      onClick={() => setShowGiftForm(!showGiftForm)}
+      aria-label="Toggle gift form"
+      className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors
+        ${showGiftForm 
+          ? 'bg-primary text-primary-foreground' 
+          : 'bg-muted/40 text-muted-foreground hover:bg-muted/60'
+        }`}
+    >
+      <Plus className="w-4 h-4" />
+    </button>
+    <Input
+      placeholder="Type a message..."
+      value={newMessage}
+      onChange={(e) => setNewMessage(e.target.value)}
+      onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
+      className="flex-1 h-8 text-xs bg-muted/20 rounded-lg"
+    />
+    <Button 
+      onClick={handleSendMessage} 
+      disabled={sending || !newMessage.trim()} 
+      size="icon" 
+      className="h-8 w-8 rounded-lg bg-primary" 
+      aria-label="Send message"
+    >
+      <Send className="w-3.5 h-3.5" />
+    </Button>
   </div>
-);
+</div>
 ```
 
 ---
 
-### Part 4: File Changes Summary
+## সারসংক্ষেপ
 
-| File | Action | Description |
-|------|--------|-------------|
-| `src/components/trading/GiftPage.tsx` | **CREATE** | New full-screen gift page with collection & send tabs |
-| `src/components/trading/ConvertPage.tsx` | **CREATE** | New full-screen convert page |
-| `src/components/trading/WalletPage.tsx` | **MODIFY** | Replace modal logic with page visibility |
-| `src/components/trading/DepositPage.tsx` | Exists | Already full-screen ✓ |
-| `src/components/trading/WithdrawPage.tsx` | Exists | Already full-screen ✓ |
-
----
-
-## UI Flow Comparison
-
-```text
-BEFORE (Modal):
-───────────────────────────────────────────────────────
-User taps "Deposit" → Bottom sheet slides up (70% screen)
-                    → Content cramped
-                    → Swipe down to close
-                    → Sometimes accidental close
-
-AFTER (Full Page):
-───────────────────────────────────────────────────────
-User taps "Deposit" → Full page slides in (100% screen)
-                    → All space available
-                    → Clear [← Back] button
-                    → No accidental close
-                    → Better form inputs
-                    → Scrollable history section
-```
-
----
-
-## Mobile UX Benefits
-
-| Feature | Modal (Before) | Full Page (After) |
-|---------|----------------|-------------------|
-| Screen space | 70-85% | 100% |
-| Touch targets | Small | Large |
-| Scroll | Limited | Full |
-| Keyboard | Obscures content | Proper handling |
-| Back navigation | Swipe down | Clear button |
-| History section | Cramped | Full list |
-| Form inputs | Small | Large comfortable |
-
----
-
-## Technical Details
-
-### GiftPage Component Structure:
-```typescript
-interface GiftPageProps {
-  userId: string;
-  userEmail?: string;
-  balance: number;
-  onClose: () => void;
-  onSuccess?: () => void;
-}
-
-export const GiftPage = ({ userId, userEmail, balance, onClose, onSuccess }: GiftPageProps) => {
-  // Same state as GiftModal
-  // Same functions as GiftModal
-  // Different UI - full screen layout
-  
-  return (
-    <div className="fixed inset-0 bg-background z-50 flex flex-col">
-      {/* Header with back button */}
-      <div className="flex items-center gap-3 p-4 border-b border-border">
-        <button onClick={onClose}>
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <h1 className="text-xl font-bold">Gift Center</h1>
-      </div>
-      
-      {/* Tab navigation */}
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="w-full">
-          <TabsTrigger value="collection">My Collection</TabsTrigger>
-          <TabsTrigger value="send">Send Gift</TabsTrigger>
-        </TabsList>
-        
-        <ScrollArea className="flex-1">
-          <TabsContent value="collection">
-            {/* Collection grid - larger cards */}
-          </TabsContent>
-          <TabsContent value="send">
-            {/* Send form - larger inputs */}
-          </TabsContent>
-        </ScrollArea>
-      </Tabs>
-    </div>
-  );
-};
-```
-
----
-
-## Result
-
-```text
-┌─────────────────────────────────────────────────────────────────────┐
-│                                                                     │
-│   [Deposit]     [Withdraw]     [Gift]      [Convert]               │
-│       ↓             ↓            ↓             ↓                    │
-│   ┌─────────┐   ┌─────────┐  ┌─────────┐  ┌─────────┐              │
-│   │ [←]     │   │ [←]     │  │ [←]     │  │ [←]     │              │
-│   │         │   │         │  │         │  │         │              │
-│   │ FULL    │   │ FULL    │  │ FULL    │  │ FULL    │              │
-│   │ PAGE    │   │ PAGE    │  │ PAGE    │  │ PAGE    │              │
-│   │         │   │         │  │         │  │         │              │
-│   │ 100%    │   │ 100%    │  │ 100%    │  │ 100%    │              │
-│   │ Screen  │   │ Screen  │  │ Screen  │  │ Screen  │              │
-│   │         │   │         │  │         │  │         │              │
-│   └─────────┘   └─────────┘  └─────────┘  └─────────┘              │
-│                                                                     │
-│   ✅ Full screen space                                              │
-│   ✅ Large touch targets                                            │
-│   ✅ Clear back navigation                                          │
-│   ✅ Better keyboard handling                                       │
-│   ✅ Complete history view                                          │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
-```
+| বিষয় | পরিবর্তন |
+|-------|---------|
+| Gift আইকন | Plus (+) আইকন দিয়ে replace |
+| বাটন সাইজ | ছোট্ট (w-7 h-7) |
+| কালার | আগের মতোই (primary/muted) |
+| Input field | কোন পরিবর্তন নেই |
+| Send বাটন | কোন পরিবর্তন নেই |
+| Gift form | একই থাকবে |
 
