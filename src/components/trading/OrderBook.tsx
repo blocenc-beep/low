@@ -2,54 +2,50 @@ import { useEffect, useState, useMemo, useRef, memo, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowUp, ArrowDown, ArrowLeftRight } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
-import type { TokenListItem, OrderBookOrder, GroupedOrder, TradeCompletedEventDetail } from "@/types/trading";
+import type { TokenListItem, TradeCompletedEventDetail } from "@/types/trading";
 
 interface OrderBookProps {
   token: TokenListItem | null;
   userId: string;
 }
 
-// Throttle helper - batches updates to reduce re-renders
-const createThrottledUpdater = <T,>(delay: number) => {
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
-  let pendingUpdates: Array<(prev: T) => T> = [];
-  
-  return (setState: React.Dispatch<React.SetStateAction<T>>, updater: (prev: T) => T) => {
-    pendingUpdates.push(updater);
-    
-    if (!timeoutId) {
-      timeoutId = setTimeout(() => {
-        setState(prev => {
-          let result = prev;
-          for (const update of pendingUpdates) {
-            result = update(result);
-          }
-          return result;
-        });
-        pendingUpdates = [];
-        timeoutId = null;
-      }, delay);
-    }
-  };
-};
+interface GroupedOrder {
+  price: number;
+  amount: number;
+  total: number;
+}
 
-// OPTIMISTIC UPDATE: Local state management without refetch
+interface OrderbookSnapshot {
+  buyOrders: GroupedOrder[];
+  sellOrders: GroupedOrder[];
+  lastPrice: number;
+  buyPercent: number;
+  sellPercent: number;
+  timestamp: number;
+}
+
+// Polling intervals
+const ACTIVE_POLL_INTERVAL = 3000; // 3 seconds when tab is visible
+const BACKGROUND_POLL_INTERVAL = 15000; // 15 seconds when tab is hidden
+
 const OrderBookComponent = ({
   token,
   userId
 }: OrderBookProps) => {
-  const [orders, setOrders] = useState<OrderBookOrder[]>([]);
+  const [buyOrders, setBuyOrders] = useState<GroupedOrder[]>([]);
+  const [sellOrders, setSellOrders] = useState<GroupedOrder[]>([]);
+  const [buyPercent, setBuyPercent] = useState(50);
+  const [sellPercent, setSellPercent] = useState(50);
   const [lastPrice, setLastPrice] = useState<number>(0);
   const [priceChange, setPriceChange] = useState<"up" | "down" | null>(null);
-  const [userOrders, setUserOrders] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [showTotal, setShowTotal] = useState(false);
+  
   const lastPriceRef = useRef<number>(0);
   const tokenIdRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
-  
-  // Throttle realtime updates - batch every 150ms to reduce renders
-  const throttledOrderUpdate = useRef(createThrottledUpdater<OrderBookOrder[]>(150)).current;
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isVisibleRef = useRef(!document.hidden);
 
   const updatePriceWithAnimation = useCallback((newPrice: number) => {
     if (newPrice <= 0) return;
@@ -61,143 +57,112 @@ const OrderBookComponent = ({
     lastPriceRef.current = newPrice;
   }, []);
 
-  // Initial load only - no throttle needed
-  const fetchOrders = useCallback(async () => {
+  // Fetch orderbook from edge function
+  const fetchOrderbook = useCallback(async () => {
     const currentTokenId = tokenIdRef.current;
     if (!currentTokenId || !mountedRef.current) return;
 
     try {
-      const { data, error } = await supabase
-        .from("orders")
-        .select("id, price, amount, filled_amount, side, user_id")
-        .eq("token_id", currentTokenId)
-        .in("status", ["open", "partial"])
-        .order("price", { ascending: false })
-        .limit(100);
+      const { data, error } = await supabase.functions.invoke<OrderbookSnapshot>(
+        "orderbook-snapshot",
+        { body: null, method: "GET" as any, headers: {} }
+      );
 
-      if (error) {
-        console.error("OrderBook fetch error:", error);
+      // Use fetch directly for GET with query params
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/orderbook-snapshot?tokenId=${currentTokenId}`,
+        {
+          method: "GET",
+          headers: {
+            "apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      if (!response.ok) {
+        console.error("[OrderBook] Fetch error:", response.status);
         return;
       }
 
+      const snapshot: OrderbookSnapshot = await response.json();
+
       if (!mountedRef.current || tokenIdRef.current !== currentTokenId) return;
+
+      setBuyOrders(snapshot.buyOrders || []);
+      setSellOrders(snapshot.sellOrders || []);
+      setBuyPercent(snapshot.buyPercent || 50);
+      setSellPercent(snapshot.sellPercent || 50);
       
-      if (data && data.length > 0) {
-        const mappedOrders: OrderBookOrder[] = data
-          .filter(o => o.side === 'buy' || o.side === 'sell')
-          .map(o => ({
-            id: o.id,
-            price: parseFloat(String(o.price || "0")),
-            amount: parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || "0")),
-            side: o.side as "buy" | "sell",
-            user_id: o.user_id || ""
-          }))
-          .filter(o => o.amount > 0.00000001);
-        
-        setOrders(mappedOrders);
-        const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
-        setUserOrders(userOrderIds);
-      } else {
-        setOrders([]);
+      if (snapshot.lastPrice > 0) {
+        updatePriceWithAnimation(snapshot.lastPrice);
       }
+      
       setIsLoading(false);
     } catch (error) {
-      console.error("OrderBook load error:", error);
+      console.error("[OrderBook] Fetch error:", error);
       setIsLoading(false);
     }
-  }, [userId]);
+  }, [updatePriceWithAnimation]);
 
-  // OPTIMISTIC UPDATE: Handle realtime changes locally with throttling
-  const handleOrderChange = useCallback((payload: any) => {
-    if (!mountedRef.current) return;
+  // Setup polling with visibility awareness
+  const startPolling = useCallback((interval: number) => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+    }
     
-    const { eventType, new: newRecord, old: oldRecord } = payload;
-    
-    // Use throttled update to batch multiple rapid changes
-    throttledOrderUpdate(setOrders, (prevOrders) => {
-      let updatedOrders = [...prevOrders];
-      
-      if (eventType === 'INSERT' && newRecord) {
-        if (newRecord.status === 'open' || newRecord.status === 'partial') {
-          const remaining = parseFloat(String(newRecord.amount)) - parseFloat(String(newRecord.filled_amount || 0));
-          if (remaining > 0.00000001 && (newRecord.side === 'buy' || newRecord.side === 'sell')) {
-            const newOrder: OrderBookOrder = {
-              id: newRecord.id,
-              price: parseFloat(String(newRecord.price || 0)),
-              amount: remaining,
-              side: newRecord.side as "buy" | "sell",
-              user_id: newRecord.user_id || ""
-            };
-            
-            const exists = updatedOrders.some(o => o.id === newOrder.id);
-            if (!exists) {
-              updatedOrders.push(newOrder);
-            }
-            
-            if (newRecord.user_id === userId) {
-              setUserOrders(prev => new Set([...prev, newRecord.id]));
-            }
-          }
-        }
-      } else if (eventType === 'UPDATE' && newRecord) {
-        const orderId = newRecord.id;
-        const newStatus = newRecord.status;
-        const remaining = parseFloat(String(newRecord.amount)) - parseFloat(String(newRecord.filled_amount || 0));
-        
-        if (newStatus === 'filled' || newStatus === 'cancelled' || remaining <= 0.00000001) {
-          updatedOrders = updatedOrders.filter(o => o.id !== orderId);
-          setUserOrders(prev => {
-            const newSet = new Set(prev);
-            newSet.delete(orderId);
-            return newSet;
-          });
-        } else {
-          const orderIndex = updatedOrders.findIndex(o => o.id === orderId);
-          if (orderIndex !== -1) {
-            updatedOrders[orderIndex] = {
-              ...updatedOrders[orderIndex],
-              amount: remaining
-            };
-          } else if (newRecord.side === 'buy' || newRecord.side === 'sell') {
-            updatedOrders.push({
-              id: orderId,
-              price: parseFloat(String(newRecord.price || 0)),
-              amount: remaining,
-              side: newRecord.side as "buy" | "sell",
-              user_id: newRecord.user_id || ""
-            });
-          }
-        }
-      } else if (eventType === 'DELETE' && oldRecord) {
-        updatedOrders = updatedOrders.filter(o => o.id !== oldRecord.id);
-        setUserOrders(prev => {
-          const newSet = new Set(prev);
-          newSet.delete(oldRecord.id);
-          return newSet;
-        });
+    pollIntervalRef.current = setInterval(() => {
+      if (mountedRef.current && tokenIdRef.current) {
+        fetchOrderbook();
       }
+    }, interval);
+  }, [fetchOrderbook]);
+
+  // Visibility change handler
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      isVisibleRef.current = !document.hidden;
       
-      return updatedOrders;
-    });
-  }, [userId, throttledOrderUpdate]);
+      if (!document.hidden) {
+        // Tab became visible - fetch immediately and poll faster
+        fetchOrderbook();
+        startPolling(ACTIVE_POLL_INTERVAL);
+      } else {
+        // Tab hidden - slow down polling
+        startPolling(BACKGROUND_POLL_INTERVAL);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [fetchOrderbook, startPolling]);
 
   // Main effect - Token change handling
   useEffect(() => {
     mountedRef.current = true;
+    
     if (!token?.id) {
-      setOrders([]);
+      setBuyOrders([]);
+      setSellOrders([]);
       setIsLoading(false);
       tokenIdRef.current = null;
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
       return;
     }
 
     // Clear old data BEFORE setting new token ID
-    setOrders([]);
+    setBuyOrders([]);
+    setSellOrders([]);
     setIsLoading(true);
     tokenIdRef.current = token.id;
 
-    // Initial load
-    fetchOrders();
+    // Initial fetch
+    fetchOrderbook();
 
     // Get price from token prop
     const currentPrice = parseFloat(String(token.current_price || token.market_price || 0));
@@ -205,18 +170,9 @@ const OrderBookComponent = ({
       updatePriceWithAnimation(currentPrice);
     }
 
-    // REALTIME subscription - OPTIMISTIC UPDATES with throttling
-    const channel = supabase
-      .channel(`orderbook-optimistic-${token.id}-${Date.now()}`)
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'orders',
-        filter: `token_id=eq.${token.id}`
-      }, (payload) => {
-        handleOrderChange(payload);
-      })
-      .subscribe();
+    // Start polling based on visibility
+    const interval = document.hidden ? BACKGROUND_POLL_INTERVAL : ACTIVE_POLL_INTERVAL;
+    startPolling(interval);
 
     // Listen for trade-completed events to update price
     const handleTradeCompleted = (e: CustomEvent<TradeCompletedEventDetail>) => {
@@ -224,17 +180,22 @@ const OrderBookComponent = ({
         if (e.detail.price && e.detail.price > 0) {
           updatePriceWithAnimation(e.detail.price);
         }
+        // Fetch immediately on trade completion
+        fetchOrderbook();
       }
     };
     window.addEventListener("trade-completed", handleTradeCompleted as EventListener);
 
     return () => {
       mountedRef.current = false;
-      supabase.removeChannel(channel);
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
       window.removeEventListener("trade-completed", handleTradeCompleted as EventListener);
       tokenIdRef.current = null;
     };
-  }, [token?.id, fetchOrders, handleOrderChange, updatePriceWithAnimation]);
+  }, [token?.id, fetchOrderbook, startPolling, updatePriceWithAnimation]);
 
   // Update price from token prop changes
   useEffect(() => {
@@ -245,55 +206,6 @@ const OrderBookComponent = ({
       }
     }
   }, [token?.current_price, updatePriceWithAnimation]);
-
-  // Group orders - limit to 5 per side
-  const groupedOrders = useMemo(() => {
-    const sellGroups = new Map<number, GroupedOrder>();
-    const buyGroups = new Map<number, GroupedOrder>();
-    
-    orders.forEach(order => {
-      const roundedPrice = Math.round(order.price * 100000000) / 100000000;
-      const map = order.side === "sell" ? sellGroups : buyGroups;
-      if (!map.has(roundedPrice)) {
-        map.set(roundedPrice, {
-          price: roundedPrice,
-          amount: 0,
-          total: 0,
-          orders: []
-        });
-      }
-      const group = map.get(roundedPrice)!;
-      group.amount += order.amount;
-      group.total += order.price * order.amount;
-      group.orders.push(order);
-    });
-
-    // Sell: sort ascending (lowest at bottom near price), take top 5
-    const sellArray = Array.from(sellGroups.entries())
-      .map(([price, data]) => ({ price, ...data }))
-      .sort((a, b) => a.price - b.price)
-      .slice(0, 5);
-
-    // Buy: sort descending (highest at top near price), take top 5
-    const buyArray = Array.from(buyGroups.entries())
-      .map(([price, data]) => ({ price, ...data }))
-      .sort((a, b) => b.price - a.price)
-      .slice(0, 5);
-
-    return { sellOrders: sellArray, buyOrders: buyArray };
-  }, [orders]);
-
-  // Calculate buyer/seller ratio
-  const buyerSellerRatio = useMemo(() => {
-    const totalBuy = groupedOrders.buyOrders.reduce((sum, o) => sum + o.total, 0);
-    const totalSell = groupedOrders.sellOrders.reduce((sum, o) => sum + o.total, 0);
-    const total = totalBuy + totalSell;
-    if (total === 0) return { buyPercent: 50, sellPercent: 50 };
-    return {
-      buyPercent: Math.round(totalBuy / total * 100),
-      sellPercent: Math.round(totalSell / total * 100)
-    };
-  }, [groupedOrders]);
 
   const handlePriceClick = (price: number) => {
     window.dispatchEvent(new CustomEvent("orderbook-price-click", { detail: price }));
@@ -317,25 +229,25 @@ const OrderBookComponent = ({
 
   const currentPrice = parseFloat(String(token.current_price || token.market_price || 0));
   const displayPrice = lastPrice || currentPrice;
-  const maxSellTotal = Math.max(...groupedOrders.sellOrders.map(o => o.total), 1);
-  const maxBuyTotal = Math.max(...groupedOrders.buyOrders.map(o => o.total), 1);
+  const maxSellTotal = Math.max(...sellOrders.map(o => o.total), 1);
+  const maxBuyTotal = Math.max(...buyOrders.map(o => o.total), 1);
 
   return (
     <div className="h-full flex flex-col bg-card">
       {/* Buyer/Seller Ratio Bar */}
       <div className="px-3 py-2 border-b border-border">
         <div className="flex items-center justify-between text-xs mb-1">
-          <span className="text-success font-medium">B {buyerSellerRatio.buyPercent}%</span>
-          <span className="text-danger font-medium">S {buyerSellerRatio.sellPercent}%</span>
+          <span className="text-success font-medium">B {buyPercent}%</span>
+          <span className="text-danger font-medium">S {sellPercent}%</span>
         </div>
         <div className="h-1.5 rounded-full overflow-hidden flex">
           <div 
             className="bg-success transition-all duration-300" 
-            style={{ width: `${buyerSellerRatio.buyPercent}%` }} 
+            style={{ width: `${buyPercent}%` }} 
           />
           <div 
             className="bg-danger transition-all duration-300" 
-            style={{ width: `${buyerSellerRatio.sellPercent}%` }} 
+            style={{ width: `${sellPercent}%` }} 
           />
         </div>
       </div>
@@ -357,8 +269,7 @@ const OrderBookComponent = ({
       <div className="flex-1 overflow-hidden flex flex-col">
         <div className="flex-1 overflow-y-auto">
           {/* Sell orders - reversed so lowest price is closest to current price */}
-          {[...groupedOrders.sellOrders].reverse().map((order, idx) => {
-            const hasUserOrder = order.orders.some(o => userOrders.has(o.id));
+          {[...sellOrders].reverse().map((order, idx) => {
             const barWidth = order.total / maxSellTotal * 100;
             return (
               <div 
@@ -370,9 +281,6 @@ const OrderBookComponent = ({
                   className="absolute inset-y-0 right-0 bg-danger/10 transition-all duration-150" 
                   style={{ width: `${barWidth}%` }} 
                 />
-                {hasUserOrder && (
-                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />
-                )}
                 <span className="text-danger font-mono relative z-10 font-medium">
                   {formatPrice(order.price)}
                 </span>
@@ -384,7 +292,7 @@ const OrderBookComponent = ({
           })}
 
           {/* No orders message */}
-          {groupedOrders.sellOrders.length === 0 && groupedOrders.buyOrders.length === 0 && (
+          {sellOrders.length === 0 && buyOrders.length === 0 && (
             <div className="text-center text-muted-foreground text-sm py-4">
               No open orders
             </div>
@@ -419,8 +327,7 @@ const OrderBookComponent = ({
           )}
 
           {/* Buy orders */}
-          {groupedOrders.buyOrders.map((order, idx) => {
-            const hasUserOrder = order.orders.some(o => userOrders.has(o.id));
+          {buyOrders.map((order, idx) => {
             const barWidth = order.total / maxBuyTotal * 100;
             return (
               <div 
@@ -432,9 +339,6 @@ const OrderBookComponent = ({
                   className="absolute inset-y-0 right-0 bg-success/10 transition-all duration-150" 
                   style={{ width: `${barWidth}%` }} 
                 />
-                {hasUserOrder && (
-                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />
-                )}
                 <span className="text-success font-mono relative z-10 font-medium">
                   {formatPrice(order.price)}
                 </span>

@@ -1,1 +1,40 @@
 project_id = "ntzvekqugljcmkmbgnhq"
+
+[functions.ai-traders]
+verify_jwt = false
+
+[functions.auto-liquidation]
+verify_jwt = false
+
+[functions.candle-generator]
+verify_jwt = false
+
+[functions.card-war-game]
+verify_jwt = false
+
+[functions.cleanup-orders]
+verify_jwt = false
+
+[functions.coin-flip-game]
+verify_jwt = false
+
+[functions.init-trading]
+verify_jwt = false
+
+[functions.lottery-draw]
+verify_jwt = false
+
+[functions.reset-24h-volume]
+verify_jwt = false
+
+[functions.smart-market-maker]
+verify_jwt = false
+
+[functions.token-admin]
+verify_jwt = false
+
+[functions.trading-engine]
+verify_jwt = false
+
+[functions.orderbook-snapshot]
+verify_jwt = false
