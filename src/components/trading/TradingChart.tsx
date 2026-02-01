@@ -5,7 +5,6 @@ import { Maximize2 } from "lucide-react";
 import { clamp, getLayout, getVisibleCandleCount } from "@/components/trading/chart/layout";
 import { CubeLoader } from "@/components/ui/cube-loader";
 import type { TokenListItem, TradeCompletedEventDetail } from "@/types/trading";
-import { getCachedCandles, cacheCandles, getLatestCachedCandleTimestamp } from "@/lib/indexedDB";
 
 // Helper to calculate max scroll offset based on visible slots (accounts for virtual right padding)
 const getMaxOffset = (candleCount: number, layout: { candleSlots: number; rightPadSlots: number }) => {
@@ -18,10 +17,12 @@ const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1D"] as const;
 
 const TimeframeSelector = memo(({ 
   timeframe, 
+  isLoading, 
   onTimeframeChange,
   onResetZoom 
 }: { 
   timeframe: string; 
+  isLoading: boolean;
   onTimeframeChange: (tf: string) => void;
   onResetZoom: () => void;
 }) => {
@@ -31,11 +32,12 @@ const TimeframeSelector = memo(({
         <button
           key={tf}
           onClick={() => onTimeframeChange(tf)}
+          disabled={isLoading}
           className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors ${
             timeframe === tf
               ? "bg-primary text-primary-foreground"
               : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-          }`}
+          } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
         >
           {tf}
         </button>
@@ -233,85 +235,16 @@ export const TradingChart = memo(({
     setPatterns(detected);
   }, []);
 
-  // Load candles with IndexedDB cache-first strategy
-  // Step 1: Load from cache immediately (instant UX)
-  // Step 2: Fetch only newer candles from server (minimal network)
+  // Load candles with pagination - use ref for stable function
   const loadCandles = useCallback(async (offset = 0, append = false) => {
     const currentTokenId = tokenIdRef.current;
     if (!currentTokenId || loadingRef.current) return;
     
     loadingRef.current = true;
+    setIsLoading(true);
     const currentTimeframe = timeframeRef.current;
     
     try {
-      // STEP 1: Try to load from IndexedDB cache first (instant)
-      if (offset === 0 && !append) {
-        const cachedCandles = await getCachedCandles(currentTokenId, currentTimeframe, CANDLES_PER_LOAD);
-        
-        if (cachedCandles.length > 0) {
-          // Show cached data immediately - no loading spinner needed!
-          const mappedCached = cachedCandles.map(c => ({
-            timestamp: c.timestamp,
-            open_price: c.open_price,
-            high_price: c.high_price,
-            low_price: c.low_price,
-            close_price: c.close_price,
-            volume: c.volume
-          }));
-          
-          setCandles(mappedCached);
-          detectPatterns(mappedCached);
-          if (mappedCached.length > 0) {
-            setCurrentPrice(mappedCached[mappedCached.length - 1].close_price);
-          }
-          
-          // STEP 2: Fetch only NEW candles after last cached timestamp
-          const latestTimestamp = await getLatestCachedCandleTimestamp(currentTokenId, currentTimeframe);
-          if (latestTimestamp) {
-            // Fetch candles newer than cache (delta sync)
-            const { data: newData } = await supabase
-              .from("candles")
-              .select("timestamp, open_price, high_price, low_price, close_price, volume")
-              .eq("token_id", currentTokenId)
-              .eq("timeframe", currentTimeframe)
-              .gt("timestamp", latestTimestamp)
-              .order("timestamp", { ascending: true });
-            
-            if (newData && newData.length > 0 && tokenIdRef.current === currentTokenId) {
-              const newMapped = newData.map(c => ({
-                timestamp: c.timestamp,
-                open_price: parseFloat(String(c.open_price)),
-                high_price: parseFloat(String(c.high_price)),
-                low_price: parseFloat(String(c.low_price)),
-                close_price: parseFloat(String(c.close_price)),
-                volume: parseFloat(String(c.volume))
-              }));
-              
-              // Merge new candles with existing
-              setCandles(prev => {
-                const merged = [...prev, ...newMapped];
-                // Keep only latest CANDLES_PER_LOAD candles
-                const trimmed = merged.slice(-CANDLES_PER_LOAD);
-                return trimmed;
-              });
-              
-              // Cache the new candles
-              await cacheCandles(currentTokenId, currentTimeframe, newMapped);
-              
-              if (newMapped.length > 0) {
-                setCurrentPrice(newMapped[newMapped.length - 1].close_price);
-              }
-            }
-          }
-          
-          loadingRef.current = false;
-          return; // Done - used cache + delta sync
-        }
-      }
-      
-      // No cache or appending - do full server load (show spinner only for this case)
-      setIsLoading(true);
-      
       const { data, error } = await supabase
         .from("candles")
         .select("timestamp, open_price, high_price, low_price, close_price, volume")
@@ -346,11 +279,6 @@ export const TradingChart = memo(({
           if (mappedCandles.length > 0) {
             setCurrentPrice(mappedCandles[mappedCandles.length - 1].close_price);
           }
-          
-          // Cache the fetched candles for next time
-          if (offset === 0) {
-            await cacheCandles(currentTokenId, currentTimeframe, mappedCandles);
-          }
         }
       }
     } catch (err) {
@@ -361,16 +289,17 @@ export const TradingChart = memo(({
     }
   }, [detectPatterns]);
 
-  // Handle timeframe change - cache-first for instant switch
-  const handleTimeframeChange = useCallback(async (newTimeframe: string) => {
-    if (newTimeframe === timeframe) return;
+  // Handle timeframe change - instant switch, no debounce for faster UX
+  const handleTimeframeChange = useCallback((newTimeframe: string) => {
+    if (newTimeframe === timeframe || loadingRef.current) return;
 
     // Clear any pending timeout
     if (timeframeChangeTimeout.current) {
       clearTimeout(timeframeChangeTimeout.current);
     }
 
-    // Reset view state
+    // Instant switch - no debounce delay
+    // Don't clear candles immediately - let new ones replace to avoid flash
     scrollOffsetRef.current = 0;
     setZoom(1);
     setPatterns([]);
@@ -378,25 +307,9 @@ export const TradingChart = memo(({
     timeframeRef.current = newTimeframe;
     setTimeframe(newTimeframe);
     
-    // Try to show cached candles immediately (no blank screen!)
-    if (tokenIdRef.current) {
-      try {
-        const cachedCandles = await getCachedCandles(tokenIdRef.current, newTimeframe, CANDLES_PER_LOAD);
-        if (cachedCandles.length > 0) {
-          setCandles(cachedCandles);
-          detectPatterns(cachedCandles);
-          if (cachedCandles.length > 0) {
-            setCurrentPrice(cachedCandles[cachedCandles.length - 1].close_price);
-          }
-        } else {
-          // No cache - clear and show loading
-          setCandles([]);
-        }
-      } catch {
-        setCandles([]);
-      }
-    }
-  }, [timeframe, detectPatterns]);
+    // Clear candles only after state is set to trigger immediate fetch
+    setCandles([]);
+  }, [timeframe]);
 
   // Load candles - with realtime signal from trades
   useEffect(() => {
@@ -1457,11 +1370,18 @@ export const TradingChart = memo(({
       {/* Compact Timeframe Selector - memoized to prevent re-renders */}
       <TimeframeSelector 
         timeframe={timeframe} 
+        isLoading={isLoading} 
         onTimeframeChange={handleTimeframeChange}
         onResetZoom={resetZoom}
       />
 
       <div className="flex-1 min-h-0 relative">
+        {/* Minimal loading indicator - small spinner instead of full overlay */}
+        {isLoading && (
+          <div className="absolute top-2 right-2 z-10">
+            <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          </div>
+        )}
         {/* Full loader only on initial load with no data */}
         {candles.length === 0 && isLoading && (
           <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">

@@ -3,10 +3,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { X, Bot, Plus, RefreshCw, Wallet, DollarSign, Coins } from "lucide-react";
+import { X, Bot, TrendingUp, TrendingDown, Plus, Minus, RefreshCw, Settings2, Activity, Wallet, ArrowUpRight, ArrowDownRight, Zap, BarChart3, Users, PieChart } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { formatNumber } from "@/lib/formatNumber";
+import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Progress } from "@/components/ui/progress";
 import type { TokenListItem } from "@/types/trading";
 
 interface TokenAdminModalProps {
@@ -15,36 +16,107 @@ interface TokenAdminModalProps {
   token: TokenListItem | null;
 }
 
-interface BotInfo {
+interface BotPool {
   id: string;
-  bot_index: number;
-  token_balance: number;
+  token_id: string;
   usdt_balance: number;
-  status: string;
-  last_trade_at: string | null;
+  total_deposited: number;
+  total_withdrawn: number;
 }
+
+interface VirtualBotStats {
+  botId: string;
+  botIndex: number;
+  buyOrders: number;
+  sellOrders: number;
+  totalBuyVolume: number;
+  totalSellVolume: number;
+  openBuyOrders: number;
+  openSellOrders: number;
+  lastActivity: string | null;
+  status: 'active' | 'idle';
+}
+
+interface PoolTransaction {
+  id: string;
+  transaction_type: string;
+  amount: number;
+  description: string;
+  created_at: string;
+}
+
+interface BotTrade {
+  id: number;
+  side: string;
+  price: number;
+  amount: number;
+  created_at: string;
+  user_id: string;
+  status: string;
+}
+
+interface RealUserTrade {
+  id: number;
+  buyer_id: string;
+  seller_id: string;
+  price: number;
+  amount: number;
+  total: number;
+  created_at: string;
+}
+
+// Virtual bot IDs used by the system
+const VIRTUAL_BOT_IDS = [
+  '00000000-0001-0000-0000-000000000001',
+  '00000000-0001-0000-0000-000000000002',
+  '00000000-0001-0000-0000-000000000003',
+  '00000000-0001-0000-0000-000000000004',
+  '00000000-0001-0000-0000-000000000005',
+  '00000000-0001-0000-0000-000000000006',
+  '00000000-0001-0000-0000-000000000007',
+  '00000000-0001-0000-0000-000000000008',
+  '00000000-0001-0000-0000-000000000009',
+  '00000000-0001-0000-0000-000000000010',
+];
 
 export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) => {
   const [loading, setLoading] = useState(true);
-  const [bots, setBots] = useState<BotInfo[]>([]);
+  const [pool, setPool] = useState<BotPool | null>(null);
+  const [virtualBots, setVirtualBots] = useState<VirtualBotStats[]>([]);
+  const [transactions, setTransactions] = useState<PoolTransaction[]>([]);
+  const [recentBotTrades, setRecentBotTrades] = useState<BotTrade[]>([]);
   const [userBalance, setUserBalance] = useState(0);
-  const [userTokenHolding, setUserTokenHolding] = useState(0);
+  const [activeTab, setActiveTab] = useState<'pool' | 'bots' | 'activity'>('pool');
+  const [currentTokenData, setCurrentTokenData] = useState<TokenListItem | null>(null);
   
-  // Fund bot form
-  const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
-  const [fundUsdAmount, setFundUsdAmount] = useState("");
-  const [fundTokenAmount, setFundTokenAmount] = useState("");
+  // Real user trade stats with bots
+  const [realUserBotStats, setRealUserBotStats] = useState({
+    botSoldToUsers: 0,     // USD bots earned from selling to users
+    botBoughtFromUsers: 0, // USD bots spent buying from users
+    tradesWithUsers: 0,
+  });
   
-  // Fund ALL bots form
-  const [fundAllUsd, setFundAllUsd] = useState("");
-  const [fundAllToken, setFundAllToken] = useState("");
-  const [fundingAll, setFundingAll] = useState(false);
+  // Bot order book distribution
+  const [orderBookDistribution, setOrderBookDistribution] = useState({
+    openBuyOrders: 0,
+    openSellOrders: 0,
+    buyVolume: 0,
+    sellVolume: 0,
+  });
   
-  // Create new bot form
-  const [showCreateBot, setShowCreateBot] = useState(false);
-  const [newBotUsd, setNewBotUsd] = useState("");
-  const [newBotToken, setNewBotToken] = useState("");
+  // Initial allocation from token listing
+  const [initialAllocation, setInitialAllocation] = useState({
+    usdtLiquidity: 0,
+    tokenPercent: 0,
+    tokenAmount: 0,
+    initialPrice: 0,
+  });
+  
+  // Pool actions
+  const [depositAmount, setDepositAmount] = useState("");
+  const [withdrawAmount, setWithdrawAmount] = useState("");
 
+  // Real-time data loading
   const loadData = useCallback(async () => {
     if (!token?.id) return;
     
@@ -53,7 +125,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      // Get user USD balance
+      // Get user balance
       const { data: profile } = await supabase
         .from("profiles")
         .select("balance")
@@ -61,23 +133,185 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
         .single();
       if (profile) setUserBalance(profile.balance || 0);
 
-      // Get user token holding
-      const { data: holding } = await supabase
-        .from("holdings")
-        .select("amount")
-        .eq("user_id", user.id)
+      // Set current token data
+      setCurrentTokenData(token);
+
+      // Set initial allocation from token data
+      const initialUsdtLiquidity = parseFloat(String(token.bot_initial_liquidity_usdt || 0));
+      const tokenPercent = parseFloat(String(token.bot_token_allocation_percent || 0));
+      const totalSupply = parseFloat(String(token.total_supply || 0));
+      const tokenAmount = (totalSupply * tokenPercent) / 100;
+      const initialPrice = tokenAmount > 0 ? initialUsdtLiquidity / tokenAmount : 0;
+      
+      setInitialAllocation({
+        usdtLiquidity: initialUsdtLiquidity,
+        tokenPercent,
+        tokenAmount,
+        initialPrice,
+      });
+
+      // Get or create bot pool
+      let { data: poolData } = await supabase
+        .from("bot_pools")
+        .select("*")
         .eq("token_id", token.id)
         .maybeSingle();
-      setUserTokenHolding(holding?.amount || 0);
 
-      // Get bots for this token
-      const { data: botData } = await supabase
-        .from("market_maker_bots")
-        .select("id, bot_index, token_balance, usdt_balance, status, last_trade_at")
+      if (!poolData) {
+        const { data: newPool } = await supabase
+          .from("bot_pools")
+          .insert({ 
+            token_id: token.id, 
+            usdt_balance: initialUsdtLiquidity,
+            total_deposited: initialUsdtLiquidity 
+          })
+          .select()
+          .single();
+        poolData = newPool;
+      }
+      setPool(poolData);
+
+      // Get ALL bot orders for statistics
+      const { data: botOrders } = await supabase
+        .from("orders")
+        .select("user_id, side, price, amount, created_at, status, filled_amount")
         .eq("token_id", token.id)
-        .order("bot_index", { ascending: true });
+        .in("user_id", VIRTUAL_BOT_IDS)
+        .order("created_at", { ascending: false });
+
+      // Aggregate bot stats and order book distribution
+      const botStatsMap = new Map<string, VirtualBotStats>();
+      let totalOpenBuy = 0, totalOpenSell = 0;
+      let totalOpenBuyVolume = 0, totalOpenSellVolume = 0;
       
-      setBots(botData || []);
+      VIRTUAL_BOT_IDS.forEach((botId, idx) => {
+        botStatsMap.set(botId, {
+          botId,
+          botIndex: idx + 1,
+          buyOrders: 0,
+          sellOrders: 0,
+          totalBuyVolume: 0,
+          totalSellVolume: 0,
+          openBuyOrders: 0,
+          openSellOrders: 0,
+          lastActivity: null,
+          status: 'idle'
+        });
+      });
+
+      if (botOrders) {
+        botOrders.forEach((order) => {
+          const stats = botStatsMap.get(order.user_id || '');
+          if (stats) {
+            const orderValue = parseFloat(String(order.amount * (order.price || 0)));
+            const isOpen = order.status === 'open' || order.status === 'partial';
+            
+            if (order.side === 'buy') {
+              stats.buyOrders++;
+              stats.totalBuyVolume += orderValue;
+              if (isOpen) {
+                stats.openBuyOrders++;
+                totalOpenBuy++;
+                totalOpenBuyVolume += orderValue;
+              }
+            } else {
+              stats.sellOrders++;
+              stats.totalSellVolume += orderValue;
+              if (isOpen) {
+                stats.openSellOrders++;
+                totalOpenSell++;
+                totalOpenSellVolume += orderValue;
+              }
+            }
+            
+            if (!stats.lastActivity || new Date(order.created_at) > new Date(stats.lastActivity)) {
+              stats.lastActivity = order.created_at;
+              const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+              stats.status = new Date(order.created_at) > fiveMinutesAgo ? 'active' : 'idle';
+            }
+          }
+        });
+      }
+
+      setOrderBookDistribution({
+        openBuyOrders: totalOpenBuy,
+        openSellOrders: totalOpenSell,
+        buyVolume: totalOpenBuyVolume,
+        sellVolume: totalOpenSellVolume,
+      });
+
+      // Filter only bots with activity
+      const activeBotStats = Array.from(botStatsMap.values())
+        .filter(b => b.buyOrders > 0 || b.sellOrders > 0)
+        .sort((a, b) => b.buyOrders + b.sellOrders - a.buyOrders - a.sellOrders);
+      
+      setVirtualBots(activeBotStats);
+
+      // Get trades between bots and real users
+      const { data: realUserTrades } = await supabase
+        .from("trades")
+        .select("buyer_id, seller_id, price, amount, total")
+        .eq("token_id", token.id);
+
+      let botSoldToUsers = 0;
+      let botBoughtFromUsers = 0;
+      let tradesWithUsers = 0;
+
+      if (realUserTrades) {
+        realUserTrades.forEach((trade) => {
+          const buyerIsBot = VIRTUAL_BOT_IDS.includes(trade.buyer_id || '');
+          const sellerIsBot = VIRTUAL_BOT_IDS.includes(trade.seller_id || '');
+          
+          // Trade between bot and real user
+          if (buyerIsBot && !sellerIsBot) {
+            // Bot bought from real user
+            botBoughtFromUsers += parseFloat(String(trade.total || 0));
+            tradesWithUsers++;
+          } else if (!buyerIsBot && sellerIsBot) {
+            // Bot sold to real user
+            botSoldToUsers += parseFloat(String(trade.total || 0));
+            tradesWithUsers++;
+          }
+        });
+      }
+
+      setRealUserBotStats({
+        botSoldToUsers,
+        botBoughtFromUsers,
+        tradesWithUsers,
+      });
+
+      // Get recent bot orders for activity feed
+      const { data: recentOrders } = await supabase
+        .from("orders")
+        .select("id, side, price, amount, created_at, user_id, status")
+        .eq("token_id", token.id)
+        .in("user_id", VIRTUAL_BOT_IDS)
+        .order("created_at", { ascending: false })
+        .limit(30);
+      
+      if (recentOrders) {
+        setRecentBotTrades(recentOrders.map(o => ({
+          id: o.id,
+          side: o.side,
+          price: o.price || 0,
+          amount: o.amount,
+          created_at: o.created_at || '',
+          user_id: o.user_id,
+          status: o.status || 'open'
+        })));
+      }
+
+      // Get pool transactions
+      if (poolData) {
+        const { data: txData } = await supabase
+          .from("bot_pool_transactions")
+          .select("*")
+          .eq("pool_id", poolData.id)
+          .order("created_at", { ascending: false })
+          .limit(15);
+        setTransactions(txData || []);
+      }
     } catch (error) {
       console.error("Error loading admin data:", error);
     } finally {
@@ -85,167 +319,173 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
     }
   }, [token?.id]);
 
+  // Set up real-time subscriptions
   useEffect(() => {
     if (!open || !token?.id) return;
+    
     loadData();
+    
+    // Real-time subscription for orders (bot activity)
+    const ordersChannel = supabase
+      .channel(`admin-orders-${token.id}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'orders',
+        filter: `token_id=eq.${token.id}`,
+      }, (payload) => {
+        const order = payload.new as { id: number; user_id: string; side: string; price: number | null; amount: number; created_at: string | null; status: string | null };
+        if (order && VIRTUAL_BOT_IDS.includes(order.user_id)) {
+          // Update recent trades
+          setRecentBotTrades(prev => [{
+            id: order.id,
+            side: order.side,
+            price: order.price || 0,
+            amount: order.amount,
+            created_at: order.created_at || new Date().toISOString(),
+            user_id: order.user_id,
+            status: order.status || 'open'
+          }, ...prev].slice(0, 30));
+          
+          // Reload full data for accurate stats
+          loadData();
+        }
+      })
+      .subscribe();
+    
+    // Real-time subscription for trades (for real user stats)
+    const tradesChannel = supabase
+      .channel(`admin-trades-${token.id}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'trades',
+        filter: `token_id=eq.${token.id}`,
+      }, () => {
+        // Reload stats when new trades occur
+        loadData();
+      })
+      .subscribe();
+    
+    // Real-time subscription for token price
+    const tokenChannel = supabase
+      .channel(`admin-token-${token.id}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'tokens',
+        filter: `id=eq.${token.id}`,
+      }, (payload) => {
+        const newData = payload.new as { current_price?: number | null; market_cap?: number | null };
+        setCurrentTokenData((prev) => prev ? {
+          ...prev,
+          current_price: newData.current_price ?? prev.current_price,
+          market_cap: newData.market_cap ?? prev.market_cap,
+        } : prev);
+      })
+      .subscribe();
+    
+    // Real-time subscription for bot pool
+    const poolChannel = supabase
+      .channel(`admin-pool-${token.id}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'bot_pools',
+        filter: `token_id=eq.${token.id}`,
+      }, (payload) => {
+        if (payload.new) {
+          setPool(payload.new as BotPool);
+        }
+      })
+      .subscribe();
+    
+    return () => {
+      ordersChannel.unsubscribe();
+      tradesChannel.unsubscribe();
+      tokenChannel.unsubscribe();
+      poolChannel.unsubscribe();
+    };
   }, [open, token?.id, loadData]);
 
-  const handleFundBot = async () => {
-    if (!selectedBotId) return;
-    
-    const usdAmount = parseFloat(fundUsdAmount) || 0;
-    const tokenAmount = parseFloat(fundTokenAmount) || 0;
-    
-    if (usdAmount <= 0 && tokenAmount <= 0) {
-      toast({ title: "Enter USD or token amount", variant: "destructive" });
-      return;
-    }
-    
-    if (usdAmount > userBalance) {
-      toast({ title: "Insufficient USD balance", variant: "destructive" });
-      return;
-    }
-    
-    if (tokenAmount > userTokenHolding) {
-      toast({ title: "Insufficient token balance", variant: "destructive" });
+  const handleDeposit = async () => {
+    const amount = parseFloat(depositAmount);
+    if (!amount || amount <= 0 || amount > userBalance) {
+      toast({ title: "Invalid amount", variant: "destructive" });
       return;
     }
 
     try {
       const { data, error } = await supabase.functions.invoke("token-admin", {
-        body: { 
-          action: "fund_bot_from_owner", 
-          token_id: token?.id, 
-          bot_id: selectedBotId,
-          usd_amount: usdAmount,
-          token_amount: tokenAmount
-        }
+        body: { action: "deposit_pool", token_id: token.id, amount }
       });
-      
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
 
-      toast({ 
-        title: "Bot funded successfully",
-        description: `${usdAmount > 0 ? `$${usdAmount.toFixed(2)} USD` : ''} ${tokenAmount > 0 ? `${tokenAmount} ${token?.symbol}` : ''}`
-      });
-      
-      setFundUsdAmount("");
-      setFundTokenAmount("");
-      setSelectedBotId(null);
+      toast({ title: `Deposited $${amount.toFixed(2)}` });
+      setDepositAmount("");
       loadData();
     } catch (error) {
       const appError = error as { message?: string };
-      toast({ title: appError.message || "Failed to fund bot", variant: "destructive" });
+      toast({ title: appError.message || "Failed", variant: "destructive" });
     }
   };
 
-  const handleFundAllBots = async () => {
-    if (bots.length === 0) {
-      toast({ title: "No bots to fund", variant: "destructive" });
-      return;
-    }
-
-    const usdAmount = parseFloat(fundAllUsd) || 0;
-    const tokenAmount = parseFloat(fundAllToken) || 0;
-    
-    if (usdAmount <= 0 && tokenAmount <= 0) {
-      toast({ title: "Enter USD or token amount", variant: "destructive" });
-      return;
-    }
-    
-    if (usdAmount > userBalance) {
-      toast({ title: "Insufficient USD balance", variant: "destructive" });
-      return;
-    }
-    
-    if (tokenAmount > userTokenHolding) {
-      toast({ title: "Insufficient token balance", variant: "destructive" });
-      return;
-    }
-
-    setFundingAll(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("token-admin", {
-        body: { 
-          action: "fund_all_bots", 
-          token_id: token?.id,
-          usd_amount: usdAmount,
-          token_amount: tokenAmount
-        }
-      });
-      
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-
-      toast({ 
-        title: "All bots funded!",
-        description: `Distributed ${usdAmount > 0 ? `$${usdAmount.toFixed(2)} USD` : ''} ${tokenAmount > 0 ? `${tokenAmount} ${token?.symbol}` : ''} to ${bots.length} bots`
-      });
-      
-      setFundAllUsd("");
-      setFundAllToken("");
-      loadData();
-    } catch (error) {
-      const appError = error as { message?: string };
-      toast({ title: appError.message || "Failed to fund bots", variant: "destructive" });
-    } finally {
-      setFundingAll(false);
-    }
-  };
-
-  const handleCreateBot = async () => {
-    const usdAmount = parseFloat(newBotUsd) || 0;
-    const tokenAmount = parseFloat(newBotToken) || 0;
-    
-    if (usdAmount <= 0 && tokenAmount <= 0) {
-      toast({ title: "Enter USD or token amount for new bot", variant: "destructive" });
-      return;
-    }
-    
-    if (usdAmount > userBalance) {
-      toast({ title: "Insufficient USD balance", variant: "destructive" });
-      return;
-    }
-    
-    if (tokenAmount > userTokenHolding) {
-      toast({ title: "Insufficient token balance", variant: "destructive" });
+  const handleWithdraw = async () => {
+    const amount = parseFloat(withdrawAmount);
+    if (!amount || amount <= 0 || !pool || amount > pool.usdt_balance) {
+      toast({ title: "Invalid amount", variant: "destructive" });
       return;
     }
 
     try {
       const { data, error } = await supabase.functions.invoke("token-admin", {
-        body: { 
-          action: "create_bot_with_liquidity", 
-          token_id: token?.id,
-          usd_amount: usdAmount,
-          token_amount: tokenAmount
-        }
+        body: { action: "withdraw_pool", token_id: token.id, amount }
       });
-      
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
 
-      toast({ 
-        title: "New bot created!",
-        description: `Bot funded with ${usdAmount > 0 ? `$${usdAmount.toFixed(2)}` : ''} ${tokenAmount > 0 ? `${tokenAmount} ${token?.symbol}` : ''}`
-      });
-      
-      setNewBotUsd("");
-      setNewBotToken("");
-      setShowCreateBot(false);
+      toast({ title: `Withdrew $${amount.toFixed(2)}` });
+      setWithdrawAmount("");
       loadData();
     } catch (error) {
       const appError = error as { message?: string };
-      toast({ title: appError.message || "Failed to create bot", variant: "destructive" });
+      toast({ title: appError.message || "Failed", variant: "destructive" });
     }
   };
 
   if (!open) return null;
 
-  const totalBotUsd = bots.reduce((sum, b) => sum + (b.usdt_balance || 0), 0);
-  const totalBotTokens = bots.reduce((sum, b) => sum + (b.token_balance || 0), 0);
-  const activeBots = bots.filter(b => b.status === 'active').length;
+  // Calculate stats
+  const activeBotCount = virtualBots.filter(b => b.status === 'active').length;
+  const totalBots = virtualBots.length;
+  const totalBuyVolume = virtualBots.reduce((sum, b) => sum + b.totalBuyVolume, 0);
+  const totalSellVolume = virtualBots.reduce((sum, b) => sum + b.totalSellVolume, 0);
+  
+  // Current price and pool calculations
+  const currentPrice = parseFloat(String(currentTokenData?.current_price || token?.current_price || 0));
+  const currentTokenValue = initialAllocation.tokenAmount * currentPrice;
+  const currentPoolUSD = pool?.usdt_balance || 0;
+  const totalPoolValue = currentPoolUSD + currentTokenValue;
+  
+  // Growth calculation from initial
+  const initialTotalValue = initialAllocation.usdtLiquidity;
+  const growthAmount = totalPoolValue - initialTotalValue;
+  const growthPercent = initialTotalValue > 0 ? (growthAmount / initialTotalValue) * 100 : 0;
+  
+  // Real user trading P/L
+  const realUserTradingPL = realUserBotStats.botSoldToUsers - realUserBotStats.botBoughtFromUsers;
+  const realUserPLPercent = realUserBotStats.botBoughtFromUsers > 0 
+    ? (realUserTradingPL / realUserBotStats.botBoughtFromUsers) * 100 
+    : (realUserBotStats.botSoldToUsers > 0 ? 100 : 0);
+  
+  // Order book distribution percentages
+  const totalOpenOrders = orderBookDistribution.openBuyOrders + orderBookDistribution.openSellOrders;
+  const buyOrderPercent = totalOpenOrders > 0 ? (orderBookDistribution.openBuyOrders / totalOpenOrders) * 100 : 50;
+  const sellOrderPercent = totalOpenOrders > 0 ? (orderBookDistribution.openSellOrders / totalOpenOrders) * 100 : 50;
+  
+  const totalOpenVolume = orderBookDistribution.buyVolume + orderBookDistribution.sellVolume;
+  const buyVolumePercent = totalOpenVolume > 0 ? (orderBookDistribution.buyVolume / totalOpenVolume) * 100 : 50;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -253,24 +493,52 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
       
       {/* Modal */}
-      <div className="relative w-full max-w-md mx-4 bg-gradient-to-b from-card to-background border border-border rounded-2xl shadow-2xl max-h-[85vh] overflow-hidden">
+      <div className="relative w-full max-w-md mx-4 bg-gradient-to-b from-card to-background border border-border rounded-2xl shadow-2xl max-h-[90vh] overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-border bg-secondary/20">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center">
-              <Bot className="w-5 h-5 text-primary" />
+              <Settings2 className="w-5 h-5 text-primary" />
             </div>
             <div>
               <span className="font-bold text-lg">{token?.symbol}</span>
-              <span className="text-muted-foreground ml-1.5 text-sm">Bot Manager</span>
+              <span className="text-muted-foreground ml-1.5 text-sm">Admin</span>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-secondary rounded-xl transition-colors">
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 text-[10px] text-success bg-success/10 px-2 py-1 rounded-full animate-pulse">
+              <span className="w-1.5 h-1.5 rounded-full bg-success" />
+              Live
+            </div>
+            <button onClick={onClose} className="p-2 hover:bg-secondary rounded-xl transition-colors">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        <ScrollArea className="h-[calc(85vh-80px)]">
+        {/* Tab Navigation */}
+        <div className="flex border-b border-border bg-secondary/10">
+          {[
+            { id: 'pool', label: 'Pool', icon: Wallet },
+            { id: 'bots', label: 'Bots', icon: Bot },
+            { id: 'activity', label: 'Activity', icon: Activity },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as any)}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-sm font-medium transition-colors ${
+                activeTab === tab.id 
+                  ? 'text-primary border-b-2 border-primary bg-primary/5' 
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <tab.icon className="w-4 h-4" />
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <ScrollArea className="h-[calc(90vh-130px)]">
           <div className="p-4 space-y-4">
             {loading ? (
               <div className="flex justify-center py-12">
@@ -278,254 +546,350 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
               </div>
             ) : (
               <>
-                {/* Your Balances */}
-                <div className="bg-gradient-to-br from-primary/10 to-primary/5 rounded-xl p-4 border border-primary/20">
-                  <p className="text-xs text-muted-foreground mb-3">Your Available Balances</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-background/50 rounded-lg p-3 border border-success/20">
-                      <div className="flex items-center gap-2 mb-1">
-                        <DollarSign className="w-4 h-4 text-success" />
-                        <span className="text-xs text-muted-foreground">USD</span>
-                      </div>
-                      <p className="text-xl font-bold text-success">${formatNumber(userBalance)}</p>
-                    </div>
-                    <div className="bg-background/50 rounded-lg p-3 border border-blue-500/20">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Coins className="w-4 h-4 text-blue-400" />
-                        <span className="text-xs text-muted-foreground">{token?.symbol}</span>
-                      </div>
-                      <p className="text-xl font-bold text-blue-400">{formatNumber(userTokenHolding)}</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bot Summary */}
-                <div className="bg-secondary/20 rounded-xl p-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <Bot className="w-5 h-5 text-primary" />
-                      <span className="font-medium">Bot Fleet</span>
-                    </div>
-                    <span className="text-sm text-muted-foreground">
-                      {activeBots}/{bots.length} active
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 text-center">
-                    <div className="bg-background/40 rounded-lg p-2">
-                      <p className="text-lg font-bold text-success">${formatNumber(totalBotUsd)}</p>
-                      <p className="text-[10px] text-muted-foreground">Total Bot USD</p>
-                    </div>
-                    <div className="bg-background/40 rounded-lg p-2">
-                      <p className="text-lg font-bold text-blue-400">{formatNumber(totalBotTokens)}</p>
-                      <p className="text-[10px] text-muted-foreground">Total Bot {token?.symbol}</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Fund ALL Bots Section */}
-                {bots.length > 0 && (
-                  <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 border border-amber-500/30 rounded-xl p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Wallet className="w-5 h-5 text-amber-400" />
-                        <span className="font-medium text-amber-300">Fund All Bots</span>
-                      </div>
-                      <span className="text-xs text-muted-foreground bg-background/50 px-2 py-1 rounded-full">
-                        ÷{bots.length} bots
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Amount will be equally distributed to all {bots.length} bots
-                    </p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <Label className="text-xs text-success mb-1 block">USD (Total)</Label>
-                        <Input
-                          type="number"
-                          placeholder="0.00"
-                          value={fundAllUsd}
-                          onChange={(e) => setFundAllUsd(e.target.value)}
-                          className="h-9 bg-background/50 border-success/30 text-sm"
-                        />
-                        {fundAllUsd && bots.length > 0 && (
-                          <p className="text-[10px] text-success/70 mt-1">
-                            = ${(parseFloat(fundAllUsd) / bots.length).toFixed(2)} per bot
-                          </p>
-                        )}
-                      </div>
-                      <div>
-                        <Label className="text-xs text-blue-400 mb-1 block">{token?.symbol} (Total)</Label>
-                        <Input
-                          type="number"
-                          placeholder="0"
-                          value={fundAllToken}
-                          onChange={(e) => setFundAllToken(e.target.value)}
-                          className="h-9 bg-background/50 border-blue-500/30 text-sm"
-                        />
-                        {fundAllToken && bots.length > 0 && (
-                          <p className="text-[10px] text-blue-400/70 mt-1">
-                            = {(parseFloat(fundAllToken) / bots.length).toFixed(4)} per bot
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <Button 
-                      onClick={handleFundAllBots} 
-                      disabled={fundingAll}
-                      className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600"
-                    >
-                      {fundingAll ? (
-                        <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                      ) : (
-                        <Wallet className="w-4 h-4 mr-2" />
-                      )}
-                      Fund All {bots.length} Bots
-                    </Button>
-                  </div>
-                )}
-
-                {/* Bot List */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between px-1">
-                    <p className="text-sm font-medium">Bots ({bots.length})</p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setShowCreateBot(!showCreateBot)}
-                      className="h-7 text-xs"
-                    >
-                      <Plus className="w-3 h-3 mr-1" />
-                      New Bot
-                    </Button>
-                  </div>
-
-                  {/* Create New Bot Form */}
-                  {showCreateBot && (
-                    <div className="bg-primary/10 border border-primary/30 rounded-xl p-4 space-y-3">
-                      <p className="text-sm font-medium flex items-center gap-2">
-                        <Plus className="w-4 h-4 text-primary" />
-                        Create New Bot
-                      </p>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <Label className="text-xs text-muted-foreground mb-1 block">USD Amount</Label>
-                          <Input
-                            type="number"
-                            placeholder="0.00"
-                            value={newBotUsd}
-                            onChange={(e) => setNewBotUsd(e.target.value)}
-                            className="h-9 bg-background/50 text-sm"
-                          />
+                {/* Pool Tab */}
+                {activeTab === 'pool' && (
+                  <>
+                    {/* Pool Visualization - USD & Token Side by Side */}
+                    <div className="bg-gradient-to-br from-primary/20 to-primary/5 rounded-xl p-4 border border-primary/20">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                          <Wallet className="w-5 h-5 text-primary" />
+                          <span className="font-medium">Bot Pool</span>
                         </div>
-                        <div>
-                          <Label className="text-xs text-muted-foreground mb-1 block">{token?.symbol} Amount</Label>
-                          <Input
-                            type="number"
-                            placeholder="0"
-                            value={newBotToken}
-                            onChange={(e) => setNewBotToken(e.target.value)}
-                            className="h-9 bg-background/50 text-sm"
-                          />
+                        <span className="text-lg font-bold">${formatNumber(totalPoolValue)}</span>
+                      </div>
+                      
+                      {/* USD & Token Side by Side */}
+                      <div className="grid grid-cols-2 gap-3 mb-4">
+                        <div className="bg-background/50 rounded-xl p-3 border border-success/20">
+                          <div className="flex items-center gap-1.5 mb-1">
+                            <div className="w-2 h-2 rounded-full bg-success" />
+                            <span className="text-xs text-muted-foreground">USD Balance</span>
+                          </div>
+                          <p className="text-xl font-bold text-success">${formatNumber(currentPoolUSD)}</p>
+                        </div>
+                        <div className="bg-background/50 rounded-xl p-3 border border-blue-500/20">
+                          <div className="flex items-center gap-1.5 mb-1">
+                            <div className="w-2 h-2 rounded-full bg-blue-500" />
+                            <span className="text-xs text-muted-foreground">Token Value</span>
+                          </div>
+                          <p className="text-xl font-bold text-blue-400">${formatNumber(currentTokenValue)}</p>
+                          <p className="text-[10px] text-muted-foreground">{formatNumber(initialAllocation.tokenAmount)} {token?.symbol}</p>
                         </div>
                       </div>
-                      <div className="flex gap-2">
-                        <Button onClick={handleCreateBot} size="sm" className="flex-1">
-                          Create Bot
-                        </Button>
-                        <Button onClick={() => setShowCreateBot(false)} size="sm" variant="outline">
-                          Cancel
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Bot Cards */}
-                  {bots.length > 0 ? (
-                    bots.map((bot) => (
-                      <div 
-                        key={bot.id} 
-                        className={`bg-secondary/20 border rounded-xl p-3 transition-all ${
-                          selectedBotId === bot.id 
-                            ? 'border-primary bg-primary/5' 
-                            : 'border-border hover:border-primary/50'
-                        }`}
-                      >
-                        <div 
-                          className="flex items-center justify-between cursor-pointer"
-                          onClick={() => setSelectedBotId(selectedBotId === bot.id ? null : bot.id)}
-                        >
-                          <div className="flex items-center gap-3">
-                            <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                              bot.status === 'active' ? 'bg-success/20' : 'bg-secondary'
-                            }`}>
-                              <Bot className={`w-5 h-5 ${bot.status === 'active' ? 'text-success' : 'text-muted-foreground'}`} />
-                            </div>
-                            <div>
-                              <p className="font-medium">Bot #{bot.bot_index}</p>
-                              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                <span className={bot.status === 'active' ? 'text-success' : ''}>
-                                  {bot.status === 'active' ? '● Active' : '○ Idle'}
-                                </span>
-                              </div>
-                            </div>
+                      
+                      {/* Growth/Loss Indicator */}
+                      <div className={`rounded-lg p-3 ${growthPercent >= 0 ? 'bg-success/10 border border-success/20' : 'bg-danger/10 border border-danger/20'}`}>
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            {growthPercent >= 0 ? (
+                              <TrendingUp className="w-5 h-5 text-success" />
+                            ) : (
+                              <TrendingDown className="w-5 h-5 text-danger" />
+                            )}
+                            <span className="text-sm font-medium">Pool Growth</span>
                           </div>
                           <div className="text-right">
-                            <p className="text-sm font-mono text-success">${formatNumber(bot.usdt_balance || 0)}</p>
-                            <p className="text-xs text-blue-400">{formatNumber(bot.token_balance || 0)} {token?.symbol}</p>
+                            <p className={`text-lg font-bold ${growthPercent >= 0 ? 'text-success' : 'text-danger'}`}>
+                              {growthPercent >= 0 ? '+' : ''}{growthPercent.toFixed(2)}%
+                            </p>
+                            <p className="text-[10px] text-muted-foreground">
+                              {growthAmount >= 0 ? '+' : ''}${formatNumber(growthAmount)} from initial
+                            </p>
                           </div>
                         </div>
+                      </div>
+                    </div>
 
-                        {/* Expanded Fund Form */}
-                        {selectedBotId === bot.id && (
-                          <div className="mt-3 pt-3 border-t border-border space-y-3">
-                            <p className="text-xs text-muted-foreground">Add liquidity to this bot from your balance:</p>
-                            <div className="grid grid-cols-2 gap-3">
-                              <div>
-                                <Label className="text-xs text-success mb-1 block">USD</Label>
-                                <Input
-                                  type="number"
-                                  placeholder="0.00"
-                                  value={fundUsdAmount}
-                                  onChange={(e) => setFundUsdAmount(e.target.value)}
-                                  className="h-9 bg-background/50 border-success/30 text-sm"
-                                />
+                    {/* Real User Trading P/L */}
+                    <div className={`rounded-xl p-4 border ${realUserTradingPL >= 0 ? 'bg-success/5 border-success/20' : 'bg-danger/5 border-danger/20'}`}>
+                      <div className="flex items-center gap-2 mb-3">
+                        <Users className="w-4 h-4 text-primary" />
+                        <span className="text-sm font-medium">Real User Trading P/L</span>
+                        <span className="text-[10px] bg-secondary px-1.5 py-0.5 rounded">{realUserBotStats.tradesWithUsers} trades</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="bg-background/50 rounded-lg p-2 text-center">
+                          <p className="text-[10px] text-muted-foreground">Sold to Users</p>
+                          <p className="text-sm font-bold text-success">+${formatNumber(realUserBotStats.botSoldToUsers)}</p>
+                        </div>
+                        <div className="bg-background/50 rounded-lg p-2 text-center">
+                          <p className="text-[10px] text-muted-foreground">Bought from Users</p>
+                          <p className="text-sm font-bold text-danger">-${formatNumber(realUserBotStats.botBoughtFromUsers)}</p>
+                        </div>
+                        <div className={`rounded-lg p-2 text-center ${realUserTradingPL >= 0 ? 'bg-success/20' : 'bg-danger/20'}`}>
+                          <p className="text-[10px] text-muted-foreground">Net P/L</p>
+                          <p className={`text-sm font-bold ${realUserTradingPL >= 0 ? 'text-success' : 'text-danger'}`}>
+                            {realUserTradingPL >= 0 ? '+' : ''}{realUserPLPercent.toFixed(1)}%
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Bot Order Distribution */}
+                    <div className="bg-secondary/20 rounded-xl p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <PieChart className="w-4 h-4 text-primary" />
+                        <span className="text-sm font-medium">Bot Order Distribution</span>
+                      </div>
+                      
+                      {/* Order Count Distribution */}
+                      <div className="mb-4">
+                        <div className="flex justify-between text-xs mb-1.5">
+                          <span className="text-success">Buy Orders: {orderBookDistribution.openBuyOrders}</span>
+                          <span className="text-danger">Sell Orders: {orderBookDistribution.openSellOrders}</span>
+                        </div>
+                        <div className="h-3 rounded-full overflow-hidden flex bg-secondary">
+                          <div 
+                            className="bg-success transition-all duration-500"
+                            style={{ width: `${buyOrderPercent}%` }}
+                          />
+                          <div 
+                            className="bg-danger transition-all duration-500"
+                            style={{ width: `${sellOrderPercent}%` }}
+                          />
+                        </div>
+                        <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
+                          <span>{buyOrderPercent.toFixed(1)}% Buy Side</span>
+                          <span>{sellOrderPercent.toFixed(1)}% Sell Side</span>
+                        </div>
+                      </div>
+                      
+                      {/* Volume Distribution */}
+                      <div>
+                        <div className="flex justify-between text-xs mb-1.5">
+                          <span className="text-success">${formatNumber(orderBookDistribution.buyVolume)}</span>
+                          <span className="text-danger">${formatNumber(orderBookDistribution.sellVolume)}</span>
+                        </div>
+                        <Progress value={buyVolumePercent} className="h-2" />
+                        <p className="text-center text-[10px] text-muted-foreground mt-1">
+                          Volume Distribution
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Deposit/Withdraw */}
+                    <div className="bg-secondary/30 rounded-xl p-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-sm font-medium">Manage Pool</span>
+                        <span className="text-xs text-muted-foreground">Wallet: ${formatNumber(userBalance)}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <Label className="text-xs text-success mb-1.5 block">Deposit</Label>
+                          <div className="flex gap-2">
+                            <Input
+                              type="number"
+                              placeholder="0.00"
+                              value={depositAmount}
+                              onChange={(e) => setDepositAmount(e.target.value)}
+                              className="flex-1 h-9 bg-background/50 border-success/30 text-sm"
+                            />
+                            <Button onClick={handleDeposit} size="sm" className="h-9 bg-success hover:bg-success/80 px-3">
+                              <Plus className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        <div>
+                          <Label className="text-xs text-danger mb-1.5 block">Withdraw</Label>
+                          <div className="flex gap-2">
+                            <Input
+                              type="number"
+                              placeholder="0.00"
+                              value={withdrawAmount}
+                              onChange={(e) => setWithdrawAmount(e.target.value)}
+                              className="flex-1 h-9 bg-background/50 border-danger/30 text-sm"
+                            />
+                            <Button onClick={handleWithdraw} size="sm" variant="destructive" className="h-9 px-3">
+                              <Minus className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* Bots Tab */}
+                {activeTab === 'bots' && (
+                  <>
+                    {/* Bot Summary */}
+                    <div className="bg-gradient-to-br from-blue-500/20 to-blue-500/5 rounded-xl p-4 border border-blue-500/20">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                          <Bot className="w-5 h-5 text-blue-400" />
+                          <span className="font-medium">Virtual Market Makers</span>
+                        </div>
+                        <span className="text-sm bg-blue-500/20 px-2 py-0.5 rounded-full">
+                          <span className="text-success">{activeBotCount}</span>/{totalBots} active
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="bg-background/30 rounded-lg p-2.5 text-center">
+                          <p className="text-lg font-bold tabular-nums">${formatNumber(totalBuyVolume + totalSellVolume)}</p>
+                          <p className="text-[10px] text-muted-foreground">Total Volume</p>
+                        </div>
+                        <div className="bg-background/30 rounded-lg p-2.5 text-center">
+                          <p className="text-lg font-bold tabular-nums">
+                            {virtualBots.reduce((sum, b) => sum + b.buyOrders + b.sellOrders, 0)}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">Total Orders</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Bot List */}
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium px-1">Bot Fleet ({totalBots} bots)</p>
+                      {virtualBots.length > 0 ? (
+                        virtualBots.map((bot) => (
+                          <div key={bot.botId} className="flex items-center justify-between bg-secondary/20 border border-border rounded-xl p-3">
+                            <div className="flex items-center gap-3">
+                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                                bot.status === "active" ? 'bg-success/20' : 'bg-secondary'
+                              }`}>
+                                <Bot className={`w-4 h-4 ${bot.status === "active" ? 'text-success' : 'text-muted-foreground'}`} />
                               </div>
                               <div>
-                                <Label className="text-xs text-blue-400 mb-1 block">{token?.symbol}</Label>
-                                <Input
-                                  type="number"
-                                  placeholder="0"
-                                  value={fundTokenAmount}
-                                  onChange={(e) => setFundTokenAmount(e.target.value)}
-                                  className="h-9 bg-background/50 border-blue-500/30 text-sm"
-                                />
+                                <p className="text-sm font-medium">Bot #{bot.botIndex}</p>
+                                <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                                  <span className="text-success">{bot.buyOrders} buys</span>
+                                  <span>•</span>
+                                  <span className="text-danger">{bot.sellOrders} sells</span>
+                                  {bot.openBuyOrders + bot.openSellOrders > 0 && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-primary">{bot.openBuyOrders + bot.openSellOrders} open</span>
+                                    </>
+                                  )}
+                                </div>
                               </div>
                             </div>
-                            <Button onClick={handleFundBot} size="sm" className="w-full">
-                              <Wallet className="w-4 h-4 mr-2" />
-                              Fund Bot
-                            </Button>
+                            <div className="text-right">
+                              <p className="text-xs font-mono">${formatNumber(bot.totalBuyVolume + bot.totalSellVolume)}</p>
+                              <div className={`text-[10px] px-1.5 py-0.5 rounded ${
+                                bot.status === 'active' 
+                                  ? 'bg-success/20 text-success' 
+                                  : 'bg-secondary text-muted-foreground'
+                              }`}>
+                                {bot.status === 'active' ? '● Active' : '○ Idle'}
+                              </div>
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="text-center py-8 text-muted-foreground bg-secondary/10 rounded-xl">
+                          <Bot className="w-10 h-10 mx-auto mb-2 opacity-30" />
+                          <p className="text-sm">No bot activity yet</p>
+                          <p className="text-xs">Bots will appear here when they start trading</p>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {/* Activity Tab */}
+                {activeTab === 'activity' && (
+                  <>
+                    {/* Real-time Bot Orders */}
+                    <div className="bg-secondary/20 rounded-xl p-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                          <Activity className="w-4 h-4 text-primary animate-pulse" />
+                          <span className="text-sm font-medium">Live Bot Orders</span>
+                        </div>
+                        <span className="text-[10px] bg-primary/20 text-primary px-2 py-0.5 rounded-full">
+                          Real-time
+                        </span>
+                      </div>
+                      <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                        {recentBotTrades.length > 0 ? (
+                          recentBotTrades.map((trade) => {
+                            const botIndex = VIRTUAL_BOT_IDS.indexOf(trade.user_id) + 1;
+                            return (
+                              <div key={trade.id} className="flex items-center justify-between bg-background/40 rounded-lg px-3 py-2">
+                                <div className="flex items-center gap-2">
+                                  <div className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                                    trade.side === 'buy' ? 'bg-success/20' : 'bg-danger/20'
+                                  }`}>
+                                    {trade.side === 'buy' ? (
+                                      <ArrowUpRight className="w-3 h-3 text-success" />
+                                    ) : (
+                                      <ArrowDownRight className="w-3 h-3 text-danger" />
+                                    )}
+                                  </div>
+                                  <div>
+                                    <p className={`text-xs font-medium ${
+                                      trade.side === 'buy' ? 'text-success' : 'text-danger'
+                                    }`}>
+                                      Bot #{botIndex} {trade.side}
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground">
+                                      {new Date(trade.created_at).toLocaleTimeString()}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="text-right">
+                                  <p className="text-xs font-mono">{formatNumber(trade.amount)} {token?.symbol}</p>
+                                  <div className="flex items-center gap-1">
+                                    <p className="text-[10px] text-muted-foreground">@ ${formatPrice(trade.price)}</p>
+                                    <span className={`text-[8px] px-1 rounded ${
+                                      trade.status === 'filled' ? 'bg-success/20 text-success' :
+                                      trade.status === 'open' ? 'bg-primary/20 text-primary' :
+                                      'bg-amber-500/20 text-amber-400'
+                                    }`}>
+                                      {trade.status}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <div className="text-center py-6 text-muted-foreground">
+                            <Activity className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                            <p className="text-xs">No recent bot activity</p>
                           </div>
                         )}
                       </div>
-                    ))
-                  ) : (
-                    <div className="text-center py-8 text-muted-foreground bg-secondary/10 rounded-xl">
-                      <Bot className="w-10 h-10 mx-auto mb-2 opacity-30" />
-                      <p className="text-sm">No bots yet</p>
-                      <p className="text-xs">Create your first bot above</p>
                     </div>
-                  )}
-                </div>
 
-                {/* Info Note */}
-                <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-3 text-xs text-blue-300">
-                  <p className="font-medium mb-1">💡 Smart Bot Behavior</p>
-                  <p className="text-blue-300/80">
-                    Bots will gradually use the liquidity you provide. They won't make sudden large trades - 
-                    instead they'll place small orders over time to maintain smooth price movement.
-                  </p>
-                </div>
+                    {/* Pool Transactions */}
+                    {transactions.length > 0 && (
+                      <div className="bg-secondary/20 rounded-xl p-4">
+                        <p className="text-sm font-medium mb-3">Pool Transactions</p>
+                        <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                          {transactions.map((tx) => (
+                            <div key={tx.id} className="flex items-center justify-between bg-background/40 rounded-lg px-3 py-2">
+                              <div className="flex items-center gap-2">
+                                {tx.transaction_type === "deposit" ? (
+                                  <div className="w-6 h-6 rounded-full bg-success/20 flex items-center justify-center">
+                                    <TrendingUp className="w-3 h-3 text-success" />
+                                  </div>
+                                ) : (
+                                  <div className="w-6 h-6 rounded-full bg-danger/20 flex items-center justify-center">
+                                    <TrendingDown className="w-3 h-3 text-danger" />
+                                  </div>
+                                )}
+                                <div>
+                                  <p className="text-xs font-medium capitalize">{tx.transaction_type}</p>
+                                  <p className="text-[10px] text-muted-foreground">
+                                    {new Date(tx.created_at).toLocaleDateString()}
+                                  </p>
+                                </div>
+                              </div>
+                              <span className={`text-sm font-mono ${
+                                tx.transaction_type === "deposit" ? "text-success" : "text-danger"
+                              }`}>
+                                {tx.transaction_type === "deposit" ? "+" : "-"}${formatNumber(tx.amount)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
               </>
             )}
           </div>
