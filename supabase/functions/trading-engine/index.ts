@@ -20,17 +20,17 @@ const VIRTUAL_BOT_IDS = new Set([
   '00000000-0001-0000-0000-000000000010',
 ]);
 
-// ============== IMPROVED MATCHING ENGINE CONFIG ==============
+// ============== ANTI-MANIPULATION MATCHING ENGINE CONFIG ==============
 const CONFIG = {
-  // RELAXED price protection for better matching
-  MAX_SINGLE_TRADE_IMPACT: 0.10,      // 10% price impact per single trade (was 0.5%)
-  MAX_CUMULATIVE_IMPACT: 0.20,        // 20% cumulative impact per cycle
-  PRICE_BAND_PERCENT: 0.50,           // 50% price band (much more relaxed)
+  // HARD price protection - prevents pump/dump
+  MAX_SINGLE_TRADE_IMPACT: 0.02,      // 2% max price impact per single trade
+  MAX_CUMULATIVE_IMPACT: 0.05,        // 5% cumulative impact per matching cycle
+  PRICE_BAND_PERCENT: 0.02,           // 2% price band (matches RPC function)
   MIN_PRICE: 0.00000001,
   
   // Matching algorithm settings
   PRICE_TIME_PRIORITY: true,
-  PRO_RATA_ENABLED: false,            // Disable pro-rata for simpler matching
+  PRO_RATA_ENABLED: false,
   
   // Performance tuning
   BATCH_SIZE: 100,
@@ -45,8 +45,8 @@ const CONFIG = {
   // Real user priority
   REAL_USER_PRIORITY_BOOST: 2.0,
   
-  // Slippage control - RELAXED
-  MAX_SLIPPAGE_PERCENT: 0.50,         // 50% max slippage
+  // Slippage control - STRICT
+  MAX_SLIPPAGE_PERCENT: 0.02,         // 2% max slippage (synced with RPC)
 };
 
 // ============== TYPES ==============
