@@ -271,13 +271,78 @@ export const TradePanel = ({
       const currentMarketPrice = parseFloat(String(token.current_price));
 
       if (orderType === "market") {
+        // IMPORTANT: Enforce "partial fill + cancel" when requested size exceeds
+        // available liquidity inside the 2% safety band, to prevent large candles.
+        const requestedAmount = tokenAmount;
+
+        let bookQuery = supabase
+          .from("orders")
+          .select("price, amount, filled_amount")
+          .eq("token_id", token.id)
+          .eq("side", side === "buy" ? "sell" : "buy")
+          .in("status", ["open", "partial"])
+          .neq("user_id", userId)
+          .limit(200);
+
+        if (side === "buy") {
+          bookQuery = bookQuery
+            .lte(
+              "price",
+              currentMarketPrice * (1 + PRICE_SAFETY_CONFIG.MAX_MARKET_SLIPPAGE)
+            )
+            .order("price", { ascending: true });
+        } else {
+          bookQuery = bookQuery
+            .gte(
+              "price",
+              currentMarketPrice * (1 - PRICE_SAFETY_CONFIG.MAX_MARKET_SLIPPAGE)
+            )
+            .order("price", { ascending: false });
+        }
+
+        const { data: oppositeOrders, error: bookError } = await bookQuery;
+
+        if (bookError) {
+          console.error("[Market Order] orderbook fetch failed:", bookError);
+          toast.error("Could not load orderbook liquidity. Try again.");
+          setIsLoading(false);
+          return;
+        }
+
+        const normalizedOpposite = (oppositeOrders || [])
+          .map((o) => ({
+            price: parseFloat(String(o.price || 0)),
+            amount: parseFloat(String(o.amount || 0)),
+            filled_amount: parseFloat(String(o.filled_amount || 0)),
+          }))
+          .filter((o) => o.price > 0 && o.amount > 0);
+
+        const slippagePlan = calculateSlippageControlledAmount(
+          requestedAmount,
+          currentMarketPrice,
+          normalizedOpposite,
+          side
+        );
+
+        const cappedAmount = Math.min(requestedAmount, slippagePlan.allowedAmount);
+
+        if (!cappedAmount || cappedAmount <= 0) {
+          toast.error("No liquidity available within 2% price range", {
+            description: "Place a limit order to set your desired price",
+          });
+          setIsLoading(false);
+          return;
+        }
+
         // ANTI-MANIPULATION: All market orders go through atomic matching with 2% max impact
         const { data, error } = await supabase.rpc("atomic_match_order", {
           p_token_id: token.id,
           p_user_id: userId,
           p_side: side,
           p_price: currentMarketPrice || 0,
-          p_amount: tokenAmount,
+          // Only attempt what can be filled inside the 2% band.
+          // The remainder of the user's requestedAmount is treated as cancelled.
+          p_amount: cappedAmount,
           p_order_type: "market",
         });
 
@@ -319,6 +384,7 @@ export const TradePanel = ({
         const matched = Number(result.matched_amount || 0);
         const execPrice = Number(result.exec_price || currentMarketPrice || 0);
         const priceImpact = Number(result.price_impact || 0);
+        const remainingCancelled = Math.max(0, requestedAmount - matched);
 
         if (matched <= 0) {
           toast.error("No liquidity available within 2% price range", {
@@ -331,11 +397,14 @@ export const TradePanel = ({
         // Show success with price impact info
         const impactText = priceImpact > 0.5 ? ` (${priceImpact.toFixed(2)}% impact)` : "";
         
-        if (matched < tokenAmount * 0.99) {
-          toast.warning(`Partial fill: ${matched.toFixed(4)} of ${tokenAmount.toFixed(4)} ${token.symbol}`, {
-            description: `Filled within 2% price limit @ $${execPrice.toFixed(6)}${impactText}`,
+        if (remainingCancelled > requestedAmount * 0.01) {
+          toast.warning(
+            `Partial fill: ${matched.toFixed(4)} of ${requestedAmount.toFixed(4)} ${token.symbol}`,
+            {
+              description: `Filled within 2% price limit @ $${execPrice.toFixed(6)}${impactText}. Remaining cancelled.`,
             duration: 5000,
-          });
+            }
+          );
         } else {
           toast.success(
             side === "buy"
