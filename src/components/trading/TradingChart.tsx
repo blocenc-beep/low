@@ -1136,67 +1136,10 @@ export const TradingChart = memo(({
   }, [animateMomentum]);
 
   // Click handler for measurement tool
-  const handleChartClick = useCallback((e: React.MouseEvent) => {
-    const canvas = canvasRef.current;
-    const rect = canvas?.getBoundingClientRect();
-    if (!rect || candles.length === 0) return;
-    
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    
-    const layout = getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile);
-    
-    // Only handle clicks in chart area
-    if (x < layout.candlePlotLeft || x > layout.plotRight || y < 0 || y > layout.chartHeight) {
-      // Click outside chart area - clear measurement
-      setLockedCrosshair(null);
-      setSecondCrosshair(null);
-      setMeasurementMode(false);
-      scheduleDraw();
-      return;
-    }
-    
-    // Calculate price and candle index from click position
-    const priceRange = Math.max(...candles.map(c => c.high_price)) - Math.min(...candles.map(c => c.low_price)) || 1;
-    const maxPrice = Math.max(...candles.map(c => c.high_price));
-    const minPrice = Math.min(...candles.map(c => c.low_price));
-    const padding = priceRange * (isMobile ? 0.03 : 0.035);
-    
-    const price = maxPrice + padding - (y / layout.chartHeight) * (priceRange + padding * 2);
-    
-    // Calculate candle index
-    const visibleSlots = layout.candleSlots - layout.rightPadSlots;
-    const maxOffset = Math.max(0, candles.length - visibleSlots);
-    const clampedOffset = clamp(scrollOffsetRef.current, 0, maxOffset);
-    const rightSlotIndex = layout.candleSlots - layout.rightPadSlots - 1;
-    const rightCandleIndex = candles.length - 1 - clampedOffset;
-    const leftCandleIndexFloat = rightCandleIndex - rightSlotIndex;
-    
-    const slotPos = (x - layout.candlePlotLeft) / layout.step;
-    const candleIndex = Math.floor(leftCandleIndexFloat + slotPos);
-    
-    if (candleIndex < 0 || candleIndex >= candles.length) return;
-    
-    // Simple toggle: click to lock crosshair, click again to unlock
-    if (lockedCrosshair) {
-      // Already locked - unlock it
-      setLockedCrosshair(null);
-      setSecondCrosshair(null);
-      setMeasurementMode(false);
-      scheduleDraw();
-    } else {
-      // Not locked - lock the crosshair at current position
-      setLockedCrosshair({
-        x,
-        y,
-        price,
-        candleIndex
-      });
-      setSecondCrosshair(null);
-      setMeasurementMode(false); // No measurement mode, just lock
-      scheduleDraw();
-    }
-  }, [candles, isMobile, lockedCrosshair, measurementMode, secondCrosshair, scheduleDraw]);
+  // Click handler disabled - no locked crosshair on click
+  const handleChartClick = useCallback((_e: React.MouseEvent) => {
+    // Do nothing on click - cursor stays default, no crosshair lock
+  }, []);
 
   // Clear measurement on escape key or click outside
   useEffect(() => {
