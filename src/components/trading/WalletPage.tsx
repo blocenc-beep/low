@@ -1,20 +1,22 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Eye, EyeOff, ChevronDown, Download, Upload, Gift, RefreshCw, SlidersHorizontal, MessageCircle, X } from "lucide-react";
+import { Eye, EyeOff, ChevronDown, Download, Upload, Gift, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DepositModal } from "./DepositModal";
-import { WithdrawModal } from "./WithdrawModal";
-import { GiftModal } from "./GiftModal";
-import { ConvertModal } from "./ConvertModal";
+import { DepositPage } from "./DepositPage";
+import { WithdrawPage } from "./WithdrawPage";
+import { GiftPage } from "./GiftPage";
+import { ConvertPage } from "./ConvertPage";
+
 interface WalletPageProps {
   userId: string;
   userEmail?: string;
   balance: number;
   onTabChange: (tab: string) => void;
 }
+
 export const WalletPage = ({
   userId,
   userEmail,
@@ -28,11 +30,8 @@ export const WalletPage = ({
   const [cancelling, setCancelling] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState("overview");
   
-  // Modal states
-  const [depositOpen, setDepositOpen] = useState(false);
-  const [withdrawOpen, setWithdrawOpen] = useState(false);
-  const [giftOpen, setGiftOpen] = useState(false);
-  const [convertOpen, setConvertOpen] = useState(false);
+  // Page visibility states
+  const [activePage, setActivePage] = useState<"none" | "deposit" | "withdraw" | "gift" | "convert">("none");
   useEffect(() => {
     if (userId) {
       loadData();
@@ -263,6 +262,25 @@ export const WalletPage = ({
     label: "Convert",
     icon: RefreshCw
   }];
+
+  const handleSuccess = () => {
+    window.dispatchEvent(new CustomEvent("trade-completed", { detail: { userId } }));
+  };
+
+  // Render full-screen pages when active
+  if (activePage === "deposit") {
+    return <DepositPage userId={userId} onClose={() => setActivePage("none")} onSuccess={handleSuccess} />;
+  }
+  if (activePage === "withdraw") {
+    return <WithdrawPage userId={userId} balance={balance} onClose={() => setActivePage("none")} onSuccess={handleSuccess} />;
+  }
+  if (activePage === "gift") {
+    return <GiftPage userId={userId} userEmail={userEmail} balance={balance} onClose={() => setActivePage("none")} onSuccess={handleSuccess} />;
+  }
+  if (activePage === "convert") {
+    return <ConvertPage userId={userId} balance={balance} onClose={() => setActivePage("none")} onSuccess={handleSuccess} />;
+  }
+
   return <ScrollArea className="h-full bg-background">
       <div className="pb-24 px-4">
         {/* Header */}
@@ -321,10 +339,10 @@ export const WalletPage = ({
           {actionButtons.map(action => {
             const Icon = action.icon;
             const handleClick = () => {
-              if (action.id === "deposit") setDepositOpen(true);
-              else if (action.id === "withdraw") setWithdrawOpen(true);
-              else if (action.id === "gift") setGiftOpen(true);
-              else if (action.id === "convert") setConvertOpen(true);
+              if (action.id === "deposit") setActivePage("deposit");
+              else if (action.id === "withdraw") setActivePage("withdraw");
+              else if (action.id === "gift") setActivePage("gift");
+              else if (action.id === "convert") setActivePage("convert");
             };
             return (
               <button key={action.id} onClick={handleClick} className="flex flex-col items-center gap-2.5 py-3">
@@ -336,36 +354,6 @@ export const WalletPage = ({
             );
           })}
         </div>
-
-        {/* Modals */}
-        <DepositModal
-          open={depositOpen}
-          setOpen={setDepositOpen}
-          userId={userId}
-          onSuccess={() => window.dispatchEvent(new CustomEvent("trade-completed", { detail: { userId } }))}
-        />
-        <WithdrawModal
-          open={withdrawOpen}
-          setOpen={setWithdrawOpen}
-          userId={userId}
-          balance={balance}
-          onSuccess={() => window.dispatchEvent(new CustomEvent("trade-completed", { detail: { userId } }))}
-        />
-        <GiftModal
-          open={giftOpen}
-          setOpen={setGiftOpen}
-          userId={userId}
-          userEmail={userEmail}
-          balance={balance}
-          onSuccess={() => window.dispatchEvent(new CustomEvent("trade-completed", { detail: { userId } }))}
-        />
-        <ConvertModal
-          open={convertOpen}
-          setOpen={setConvertOpen}
-          userId={userId}
-          balance={balance}
-          onSuccess={() => window.dispatchEvent(new CustomEvent("trade-completed", { detail: { userId } }))}
-        />
 
         {/* Tabs */}
         <div className="mt-4">
