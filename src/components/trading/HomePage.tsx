@@ -542,15 +542,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           </div>
         </div>
 
-        {/* Features Grid Row 1 - Earn Money Section */}
-        <div className="px-4 mt-5">
-          <div className="flex items-center gap-2 mb-2 px-1">
-            <span className="text-[9px] font-semibold text-emerald-400/80 uppercase tracking-wider">
-              💰 Earn Money
-            </span>
-            <div className="flex-1 h-px bg-gradient-to-r from-emerald-500/30 to-transparent" />
-          </div>
-          <div className="grid grid-cols-5 gap-2 p-2 rounded-xl bg-gradient-to-r from-emerald-500/5 via-emerald-500/3 to-transparent border border-emerald-500/10">
+        {/* Features Grid Row 1 - Enhanced depth */}
+        <div className="px-4 mt-5 grid grid-cols-5 gap-2">
           {features1.map((feature) => {
             const Icon = feature.icon;
             const isHot = hottestFeature === feature.id;
@@ -594,18 +587,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               </button>
             );
           })}
-          </div>
         </div>
 
-        {/* Features Grid Row 2 - Games & Services Section */}
-        <div className="px-4 mt-3">
-          <div className="flex items-center gap-2 mb-2 px-1">
-            <span className="text-[9px] font-semibold text-purple-400/80 uppercase tracking-wider">
-              🎮 Games & More
-            </span>
-            <div className="flex-1 h-px bg-gradient-to-r from-purple-500/30 to-transparent" />
-          </div>
-          <div className="grid grid-cols-5 gap-2 p-2 rounded-xl bg-gradient-to-r from-purple-500/5 via-purple-500/3 to-transparent border border-purple-500/10">
+        {/* Features Grid Row 2 - 5 items to match row 1 - ALL FUNCTIONAL */}
+        <div className="px-4 mt-2 grid grid-cols-5 gap-2">
           {features2.map((feature) => {
             const Icon = feature.icon;
             const isHot = hottestFeature === feature.id;
@@ -649,7 +634,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               </button>
             );
           })}
-          </div>
         </div>
 
         {/* Markets Section */}
