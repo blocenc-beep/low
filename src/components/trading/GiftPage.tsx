@@ -406,8 +406,8 @@ export const GiftPage = ({
                     </Button>
                   </div>
 
-                  {/* Gift Grid - Larger cards for mobile */}
-                  <div className="grid grid-cols-3 gap-4">
+                  {/* Gift Grid - 3 columns for larger visible cards */}
+                  <div className="grid grid-cols-3 gap-3">
                     {userGifts.map((ug) => {
                       const item = giftItems.find((g) => g.id === ug.gift_item_id);
                       if (!item) return null;
@@ -415,22 +415,22 @@ export const GiftPage = ({
                       return (
                         <div
                           key={ug.id}
-                          className={`gift-card relative flex flex-col items-center p-4 rounded-2xl bg-card border-2 ${rarityBorders[item.rarity]} ${rarityColors[item.rarity]} transition-all hover:scale-105`}
+                          className={`gift-card relative flex flex-col items-center p-4 min-h-[140px] rounded-2xl bg-card border-2 ${rarityBorders[item.rarity]} ${rarityColors[item.rarity]} transition-all hover:scale-[1.02]`}
                         >
-                          <span className="text-4xl mb-2">{item.emoji}</span>
-                          <span className="text-xs text-muted-foreground truncate w-full text-center">
+                          <span className="text-5xl mb-2">{item.emoji}</span>
+                          <span className="text-[10px] text-muted-foreground truncate w-full text-center">
                             {item.name}
                           </span>
                           <span className="text-sm font-bold text-foreground mt-1">
                             x{ug.quantity}
                           </span>
-                          <span className="text-xs text-emerald-400 mt-1">
+                          <span className="text-xs text-emerald-400 mt-0.5">
                             ${formatNumber(item.resale_value * ug.quantity, 2)}
                           </span>
                           <button
                             onClick={() => handleSellGift(ug, 1)}
                             disabled={selling}
-                            className="mt-3 w-full text-xs py-2 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors font-medium"
+                            className="mt-2 w-full text-xs py-2 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors font-medium"
                           >
                             Sell 1
                           </button>
@@ -491,27 +491,30 @@ export const GiftPage = ({
                   if (!gifts || gifts.length === 0) return null;
 
                   return (
-                    <div key={rarity} className="space-y-2.5">
-                      {/* Rarity Badge */}
+                    <div key={rarity} className="space-y-3">
+                      {/* Rarity Badge - Larger & More Visible */}
                       <div className="flex items-center gap-2">
-                        <span className={`text-[10px] uppercase tracking-widest font-bold px-2 py-0.5 rounded-md ${
-                          rarity === 'common' ? 'bg-slate-500/20 text-slate-400' :
-                          rarity === 'rare' ? 'bg-purple-500/20 text-purple-400' :
-                          rarity === 'epic' ? 'bg-pink-500/20 text-pink-400' :
-                          rarity === 'legendary' ? 'bg-amber-500/20 text-amber-400' :
-                          'bg-gradient-to-r from-pink-500/20 to-violet-500/20 text-pink-300'
+                        <span className={`text-xs uppercase tracking-wider font-bold px-3 py-1 rounded-lg ${
+                          rarity === 'common' ? 'bg-slate-500/20 text-slate-400 border border-slate-500/30' :
+                          rarity === 'rare' ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30' :
+                          rarity === 'epic' ? 'bg-pink-500/20 text-pink-400 border border-pink-500/30' :
+                          rarity === 'legendary' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
+                          'bg-gradient-to-r from-pink-500/20 to-violet-500/20 text-pink-300 border border-pink-500/30'
                         }`}>
-                          {rarity}
+                          ✦ {rarity}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          ({gifts.length} gifts)
                         </span>
                       </div>
                       
-                      {/* Gift Grid - 4 columns for better sizing */}
-                      <div className="grid grid-cols-4 gap-2.5">
+                      {/* Gift Grid - 3 columns for larger cards */}
+                      <div className="grid grid-cols-3 gap-3">
                         {gifts.map((gift) => (
                           <button
                             key={gift.id}
                             onClick={() => setSelectedGift(gift)}
-                            className={`gift-card relative flex flex-col items-center justify-center p-3 rounded-2xl border-2 transition-all active:scale-95 ${
+                            className={`gift-card relative flex flex-col items-center justify-center p-4 min-h-[110px] rounded-2xl border-2 transition-all active:scale-95 ${
                               selectedGift?.id === gift.id
                                 ? `${rarityBorders[gift.rarity]} ${rarityColors[gift.rarity]} gift-selected ring-2 ring-primary shadow-lg`
                                 : `border-border/50 bg-card/50 hover:border-border hover:bg-card`
@@ -519,12 +522,15 @@ export const GiftPage = ({
                           >
                             {/* Selected Checkmark */}
                             {selectedGift?.id === gift.id && (
-                              <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-primary flex items-center justify-center">
-                                <Check className="w-3 h-3 text-primary-foreground" />
+                              <div className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-primary flex items-center justify-center shadow-md">
+                                <Check className="w-3.5 h-3.5 text-primary-foreground" />
                               </div>
                             )}
-                            <span className="text-3xl mb-1">{gift.emoji}</span>
-                            <span className="text-xs font-semibold text-foreground">
+                            <span className="text-5xl mb-2">{gift.emoji}</span>
+                            <span className="text-[10px] text-muted-foreground truncate w-full text-center mb-1">
+                              {gift.name}
+                            </span>
+                            <span className="text-sm font-bold text-foreground">
                               ${formatNumber(gift.price, 0)}
                             </span>
                           </button>
