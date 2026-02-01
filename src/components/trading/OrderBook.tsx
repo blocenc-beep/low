@@ -117,12 +117,11 @@ const OrderBookComponent = ({
     const handleVisibilityChange = () => {
       isVisibleRef.current = !document.hidden;
       
-      if (!document.hidden) {
-        // Tab became visible - fetch immediately and poll faster
+      // Only fetch if we have a valid token ID
+      if (!document.hidden && tokenIdRef.current) {
         fetchOrderbook();
         startPolling(ACTIVE_POLL_INTERVAL);
-      } else {
-        // Tab hidden - slow down polling
+      } else if (document.hidden && tokenIdRef.current) {
         startPolling(BACKGROUND_POLL_INTERVAL);
       }
     };
