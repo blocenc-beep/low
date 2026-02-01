@@ -497,7 +497,7 @@ const Trade = () => {
           setShowMining(false);
         }
         setMobileTab(tab);
-      }} onMenuClick={() => setMenuOpen(true)} balance={balance} />
+      }} onMenuClick={() => setMenuOpen(prev => !prev)} balance={balance} />
     </div>;
 };
 
