@@ -16,6 +16,7 @@ import { MobileMenu } from "@/components/trading/MobileMenu";
 import { EarnPage } from "@/components/trading/EarnPage";
 import { HomePage } from "@/components/trading/HomePage";
 import { RewardsPage } from "@/components/trading/RewardsPage";
+import { MiningPage } from "@/components/trading/MiningPage";
 import { OnboardingTutorial } from "@/components/OnboardingTutorial";
 import { WalletPage } from "@/components/trading/WalletPage";
 import { DesktopTradingLayout } from "@/components/trading/DesktopTradingLayout";
@@ -49,6 +50,7 @@ const Trade = () => {
   const [showRewards, setShowRewards] = useState(false);
   const [showBanking, setShowBanking] = useState(false);
   const [bankingSection, setBankingSection] = useState<"savings" | "credit">("savings");
+  const [showMining, setShowMining] = useState(false);
   // stats24h removed - now using client-side calculation from chart candles
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
@@ -338,6 +340,12 @@ const Trade = () => {
             <BankingDashboard onBack={() => setShowBanking(false)} userId={userId} section={bankingSection} />
           </div>
         )}
+        {/* Mining Page Overlay */}
+        {showMining && (
+          <div className="absolute inset-0 z-50 bg-background">
+            <MiningPage onBack={() => setShowMining(false)} userId={userId} />
+          </div>
+        )}
         {/* Home Tab */}
         <div className={`h-full ${mobileTab === "home" ? "block" : "hidden"}`}>
           <HomePage 
@@ -362,8 +370,7 @@ const Trade = () => {
             }}
             onLogout={handleLogout}
             onMiningClick={() => {
-              // Mining sheet is shown inside HomePage component
-              // This is a fallback - the HomePage handles it internally
+              setShowMining(true);
             }}
             onLaunchpadClick={() => {
               // Open Create Token Modal for launching new tokens
