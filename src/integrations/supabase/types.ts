@@ -1253,6 +1253,10 @@ export type Database = {
           name: string
           open_24h: number | null
           owner_reserve: number | null
+          premarket_amount: number | null
+          premarket_end_date: string | null
+          premarket_price: number | null
+          premarket_sold: number | null
           price_change_24h: number | null
           status: string | null
           symbol: string
@@ -1277,6 +1281,10 @@ export type Database = {
           name: string
           open_24h?: number | null
           owner_reserve?: number | null
+          premarket_amount?: number | null
+          premarket_end_date?: string | null
+          premarket_price?: number | null
+          premarket_sold?: number | null
           price_change_24h?: number | null
           status?: string | null
           symbol: string
@@ -1301,6 +1309,10 @@ export type Database = {
           name?: string
           open_24h?: number | null
           owner_reserve?: number | null
+          premarket_amount?: number | null
+          premarket_end_date?: string | null
+          premarket_price?: number | null
+          premarket_sold?: number | null
           price_change_24h?: number | null
           status?: string | null
           symbol?: string

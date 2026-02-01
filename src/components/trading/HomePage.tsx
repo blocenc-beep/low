@@ -555,14 +555,14 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                   trackFeatureClick(feature.id);
                   if (feature.id === "savings" && onBankingClick) {
                     onBankingClick("savings");
-                  } else if (feature.id === "bank" && onBankingClick) {
-                    onBankingClick("credit");
                   } else if (feature.id === "rain" && onEarnSectionNavigate) {
                     onEarnSectionNavigate("rain");
-                  } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
-                    onEarnSectionNavigate("coinflip");
-                  } else if (feature.id === "lottery" && onEarnSectionNavigate) {
-                    onEarnSectionNavigate("lottery");
+                  } else if (feature.id === "mining" && onMiningClick) {
+                    onMiningClick();
+                  } else if (feature.id === "rewards" && onRewardsClick) {
+                    onRewardsClick();
+                  } else if (feature.id === "invite") {
+                    setShowInviteSheet(true);
                   } else if (feature.id === "rain" || feature.id === "coinflip" || feature.id === "lottery") {
                     onTabChange("earn");
                   }
@@ -602,14 +602,12 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                   if (feature.id !== "more") trackFeatureClick(feature.id);
                   if (feature.id === "more") {
                     setShowMoreSheet(true);
-                  } else if (feature.id === "invite") {
-                    setShowInviteSheet(true);
-                  } else if (feature.id === "rewards" && onRewardsClick) {
-                    onRewardsClick();
-                  } else if (feature.id === "mining") {
-                    if (onMiningClick) {
-                      onMiningClick();
-                    }
+                  } else if (feature.id === "lottery" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("lottery");
+                  } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("coinflip");
+                  } else if (feature.id === "bank" && onBankingClick) {
+                    onBankingClick("credit");
                   } else if (feature.id === "launchpad" && onLaunchpadClick) {
                     onLaunchpadClick();
                   }
