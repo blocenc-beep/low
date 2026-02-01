@@ -318,6 +318,43 @@ serve(async (req) => {
         });
       }
 
+      // ============== SET PREMARKET (NEW) ==============
+      case 'set_premarket': {
+        const { premarket_price, premarket_amount, premarket_end_date, activate } = body;
+        
+        const updates: Record<string, unknown> = {};
+        
+        if (premarket_price !== undefined && premarket_price > 0) {
+          updates.premarket_price = premarket_price;
+        }
+        if (premarket_amount !== undefined && premarket_amount > 0) {
+          updates.premarket_amount = premarket_amount;
+        }
+        if (premarket_end_date !== undefined) {
+          updates.premarket_end_date = premarket_end_date;
+        }
+        if (activate !== undefined) {
+          updates.status = activate ? 'active' : 'premarket';
+          if (activate && tokenData.premarket_price) {
+            updates.current_price = tokenData.premarket_price;
+            updates.market_cap = parseFloat(String(tokenData.premarket_price || 0)) * parseFloat(String(tokenData.total_supply || 0));
+          }
+        }
+
+        if (Object.keys(updates).length > 0) {
+          await supabase
+            .from('tokens')
+            .update(updates)
+            .eq('id', token_id);
+
+          console.log(`[Token Admin] Updated pre-market settings for token ${token_id}:`, updates);
+        }
+
+        return new Response(JSON.stringify({ success: true, updated: updates }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
       // ============== ADD BOTS ==============
       case 'add_bots': {
         const botCount = Math.min(Math.max(count || 1, 1), 10);

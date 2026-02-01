@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { X, Bot, TrendingUp, TrendingDown, Plus, Minus, RefreshCw, Settings2, Activity, Wallet, ArrowUpRight, ArrowDownRight, Zap, BarChart3, Users, PieChart } from "lucide-react";
+import { X, Bot, TrendingUp, TrendingDown, Plus, Minus, RefreshCw, Settings2, Activity, Wallet, ArrowUpRight, ArrowDownRight, Zap, BarChart3, Users, PieChart, Rocket } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -120,6 +120,12 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [tokenDepositAmount, setTokenDepositAmount] = useState("");
   const [tokenWithdrawAmount, setTokenWithdrawAmount] = useState("");
+  
+  // Pre-market settings
+  const [premarketPrice, setPremarketPrice] = useState("");
+  const [premarketAmount, setPremarketAmount] = useState("");
+  const [premarketEndDays, setPremarketEndDays] = useState("7");
+  const [savingPremarket, setSavingPremarket] = useState(false);
 
   // Real-time data loading
   const loadData = useCallback(async () => {
@@ -510,6 +516,72 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
     }
   };
 
+  // Pre-market settings handler
+  const handleSavePremarket = async () => {
+    if (!token?.id) return;
+    
+    const price = parseFloat(premarketPrice);
+    const amount = parseFloat(premarketAmount);
+    const days = parseInt(premarketEndDays);
+    
+    if (!price || price <= 0 || !amount || amount <= 0) {
+      toast({ title: "Enter valid price and amount", variant: "destructive" });
+      return;
+    }
+    
+    setSavingPremarket(true);
+    try {
+      const endDate = new Date();
+      endDate.setDate(endDate.getDate() + (days || 7));
+      
+      const { data, error } = await supabase.functions.invoke("token-admin", {
+        body: { 
+          action: "set_premarket", 
+          token_id: token.id,
+          premarket_price: price,
+          premarket_amount: amount,
+          premarket_end_date: endDate.toISOString(),
+          activate: false // Set to premarket status
+        }
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({ 
+        title: "Pre-market configured!", 
+        description: `${amount} ${token.symbol} at $${price} for ${days} days` 
+      });
+      loadData();
+    } catch (error) {
+      const appError = error as { message?: string };
+      toast({ title: appError.message || "Failed", variant: "destructive" });
+    } finally {
+      setSavingPremarket(false);
+    }
+  };
+
+  const handleActivateToken = async () => {
+    if (!token?.id) return;
+    
+    try {
+      const { data, error } = await supabase.functions.invoke("token-admin", {
+        body: { 
+          action: "set_premarket", 
+          token_id: token.id,
+          activate: true // Activate for normal trading
+        }
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({ title: "Token activated for trading!" });
+      loadData();
+    } catch (error) {
+      const appError = error as { message?: string };
+      toast({ title: appError.message || "Failed", variant: "destructive" });
+    }
+  };
+
   if (!open) return null;
 
   // Calculate stats
@@ -809,6 +881,80 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                       </div>
                       <p className="text-[10px] text-muted-foreground mt-2 text-center">
                         💡 Pool needs both USDT and Tokens for bots to trade. Bots can only buy if USDT available, sell if Tokens available.
+                      </p>
+                    </div>
+
+                    {/* Pre-Market Settings */}
+                    <div className="bg-gradient-to-br from-indigo-500/15 to-purple-500/10 rounded-xl p-4 border border-indigo-500/20">
+                      <div className="flex items-center gap-2 mb-3">
+                        <Rocket className="w-5 h-5 text-indigo-400" />
+                        <span className="text-sm font-medium">Pre-Market Settings</span>
+                        {currentTokenData && (currentTokenData as any).status === 'premarket' && (
+                          <span className="text-[10px] bg-indigo-500/20 text-indigo-400 px-2 py-0.5 rounded-full">Active</span>
+                        )}
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-3 mb-3">
+                        <div>
+                          <Label className="text-xs text-muted-foreground mb-1 block">Price per Token</Label>
+                          <Input
+                            type="number"
+                            placeholder="$0.00"
+                            value={premarketPrice}
+                            onChange={(e) => setPremarketPrice(e.target.value)}
+                            className="h-9 bg-background/50 border-indigo-500/30 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-muted-foreground mb-1 block">Tokens for Sale</Label>
+                          <Input
+                            type="number"
+                            placeholder="0"
+                            value={premarketAmount}
+                            onChange={(e) => setPremarketAmount(e.target.value)}
+                            className="h-9 bg-background/50 border-indigo-500/30 text-sm"
+                          />
+                        </div>
+                      </div>
+                      
+                      <div className="mb-3">
+                        <Label className="text-xs text-muted-foreground mb-1 block">Duration (days)</Label>
+                        <Input
+                          type="number"
+                          placeholder="7"
+                          value={premarketEndDays}
+                          onChange={(e) => setPremarketEndDays(e.target.value)}
+                          className="h-9 bg-background/50 border-indigo-500/30 text-sm"
+                        />
+                      </div>
+                      
+                      <div className="flex gap-2">
+                        <Button 
+                          onClick={handleSavePremarket} 
+                          disabled={savingPremarket}
+                          className="flex-1 h-9 bg-indigo-500 hover:bg-indigo-600"
+                        >
+                          {savingPremarket ? (
+                            <RefreshCw className="w-4 h-4 animate-spin mr-1" />
+                          ) : (
+                            <Rocket className="w-4 h-4 mr-1" />
+                          )}
+                          Start Pre-Market
+                        </Button>
+                        {currentTokenData && (currentTokenData as any).status === 'premarket' && (
+                          <Button 
+                            onClick={handleActivateToken}
+                            variant="outline"
+                            className="h-9 border-success text-success hover:bg-success/10"
+                          >
+                            <Zap className="w-4 h-4 mr-1" />
+                            Go Live
+                          </Button>
+                        )}
+                      </div>
+                      
+                      <p className="text-[10px] text-muted-foreground mt-2 text-center">
+                        🚀 Users can buy tokens at fixed price in Pre-Market. Token activates for trading when sold out or deadline passes.
                       </p>
                     </div>
                   </>
