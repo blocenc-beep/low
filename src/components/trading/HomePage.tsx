@@ -487,21 +487,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 </button>
               );
             })}
-            
-            {/* Banner indicator dots */}
-            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-20">
-              {banners.map((_, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => setActiveBanner(idx)}
-                  className={`h-1.5 rounded-full transition-all duration-300 ${
-                    activeBanner === idx 
-                      ? 'w-6 bg-white' 
-                      : 'w-1.5 bg-white/30 hover:bg-white/50'
-                  }`}
-                />
-              ))}
-            </div>
           </div>
         </div>
 
