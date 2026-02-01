@@ -38,3 +38,6 @@ verify_jwt = false
 
 [functions.orderbook-snapshot]
 verify_jwt = false
+
+[functions.cleanup-bot-data]
+verify_jwt = false
