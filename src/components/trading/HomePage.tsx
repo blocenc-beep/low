@@ -233,11 +233,11 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   // Row 1: Primary functional features (5 items) - Enhanced gradients
   const features1 = [
-    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-teal-400", bgColor: "bg-gradient-to-br from-teal-500/20 to-emerald-500/10" },
-    { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-gradient-to-br from-emerald-500/20 to-green-500/10" },
+    { id: "savings", label: "Vault", icon: Lock, color: "text-emerald-400", bgColor: "bg-gradient-to-br from-emerald-500/25 to-teal-500/15 border border-emerald-500/20" },
+    { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-green-400", bgColor: "bg-gradient-to-br from-green-500/20 to-emerald-500/10" },
     { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/20 to-yellow-500/10" },
-    { id: "bank", label: "Credit", icon: Building2, color: "text-sky-400", bgColor: "bg-gradient-to-br from-sky-500/20 to-blue-500/10" },
-    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-violet-400", bgColor: "bg-gradient-to-br from-violet-500/20 to-purple-500/10" },
+    { id: "bank", label: "Credit", icon: CreditCard, color: "text-violet-400", bgColor: "bg-gradient-to-br from-violet-500/25 to-purple-500/15 border border-violet-500/20" },
+    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-pink-400", bgColor: "bg-gradient-to-br from-pink-500/20 to-rose-500/10" },
   ];
 
   // Row 2: Secondary features (5 items to match row 1) - ALL FUNCTIONAL
