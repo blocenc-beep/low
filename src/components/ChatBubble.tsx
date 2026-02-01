@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, memo } from "react";
-import { MessageCircle, X, Send, Gift, Maximize2, Minimize2, Plus } from "lucide-react";
+import { useState, useEffect, useRef, memo, useCallback } from "react";
+import { MessageCircle, X, Send, Gift, Maximize2, Minimize2, Reply } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -8,6 +8,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatNumber } from "@/lib/formatNumber";
 
+interface GiftItem {
+  id: string;
+  emoji: string;
+  name: string;
+  price: number;
+  rarity: string;
+}
 interface ChatMessage {
   id: string;
   sender_id: string;
@@ -28,6 +35,10 @@ export const ChatBubble = memo(() => {
   const [giftAmount, setGiftAmount] = useState("");
   const [giftRecipient, setGiftRecipient] = useState("");
   const [showGiftForm, setShowGiftForm] = useState(false);
+  const [showGiftPicker, setShowGiftPicker] = useState(false);
+  const [giftItems, setGiftItems] = useState<GiftItem[]>([]);
+  const [selectedGiftTarget, setSelectedGiftTarget] = useState<{ id: string; shortId: string } | null>(null);
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [sending, setSending] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [userBalance, setUserBalance] = useState(0);
@@ -133,13 +144,29 @@ export const ChatBubble = memo(() => {
       .from('chat_messages')
       .select('*')
       .order('created_at', { ascending: true })
-      .limit(50); // Reduced from 100 to 50 for performance
+      .limit(50);
 
     if (data) {
       setMessages(data as ChatMessage[]);
       setTimeout(scrollToBottom, 100);
     }
   };
+
+  const loadGiftItems = useCallback(async () => {
+    const { data } = await supabase
+      .from('gift_items')
+      .select('id, emoji, name, price, rarity')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true });
+    
+    if (data) {
+      setGiftItems(data as GiftItem[]);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadGiftItems();
+  }, [loadGiftItems]);
 
   const loadBalance = async (uid: string) => {
     const { data } = await supabase
@@ -286,6 +313,91 @@ export const ChatBubble = memo(() => {
       setGiftRecipient("");
       setShowGiftForm(false);
       toast.success(`Gift sent! $${formatNumber(amount, 2)} to user`);
+    } catch (error) {
+      toast.error("Failed to send gift");
+    }
+    setSending(false);
+  };
+
+  const handleSendEmojiGift = async (gift: GiftItem) => {
+    if (!userId || !selectedGiftTarget) {
+      toast.error("Please select a recipient");
+      return;
+    }
+
+    if (userBalance < gift.price) {
+      toast.error(`Insufficient balance. Need $${gift.price}`);
+      return;
+    }
+
+    setSending(true);
+    try {
+      // Get recipient balance
+      const { data: recipient } = await supabase
+        .from('profiles')
+        .select('id, balance')
+        .eq('id', selectedGiftTarget.id)
+        .single();
+
+      if (!recipient) {
+        toast.error("Recipient not found");
+        setSending(false);
+        return;
+      }
+
+      // Deduct from sender
+      const newSenderBalance = userBalance - gift.price;
+      await supabase.from('profiles').update({ balance: newSenderBalance }).eq('id', userId);
+      setUserBalance(newSenderBalance);
+
+      // Add resale value to recipient (80% of gift price)
+      const resaleValue = gift.price * 0.8;
+      const newRecipientBalance = parseFloat(String(recipient.balance || 0)) + resaleValue;
+      await supabase.from('profiles').update({ balance: newRecipientBalance }).eq('id', recipient.id);
+
+      // Record gift transaction
+      await supabase.from('gift_transactions').insert({
+        sender_id: userId,
+        recipient_id: recipient.id,
+        gift_item_id: gift.id,
+        total_value: gift.price,
+        commission: gift.price * 0.2,
+        transaction_type: 'send'
+      });
+
+      // Add to recipient's inventory
+      const { data: existingGift } = await supabase
+        .from('user_gifts')
+        .select('*')
+        .eq('user_id', recipient.id)
+        .eq('gift_item_id', gift.id)
+        .maybeSingle();
+
+      if (existingGift) {
+        await supabase
+          .from('user_gifts')
+          .update({ quantity: (existingGift.quantity || 1) + 1 })
+          .eq('id', existingGift.id);
+      } else {
+        await supabase.from('user_gifts').insert({
+          user_id: recipient.id,
+          gift_item_id: gift.id,
+          sender_id: userId,
+          quantity: 1
+        });
+      }
+
+      // Record gift message in chat
+      await supabase.from('chat_messages').insert({
+        sender_id: userId,
+        message: `${gift.emoji} Sent ${gift.name} gift to @${selectedGiftTarget.shortId}!`,
+        gift_amount: gift.price,
+        gift_recipient_id: recipient.id
+      });
+
+      setShowGiftPicker(false);
+      setSelectedGiftTarget(null);
+      toast.success(`${gift.emoji} ${gift.name} sent to @${selectedGiftTarget.shortId}!`);
     } catch (error) {
       toast.error("Failed to send gift");
     }
@@ -564,22 +676,52 @@ export const ChatBubble = memo(() => {
           messages.map((msg) => (
             <div
               key={msg.id}
-              className={`flex flex-col ${msg.sender_id === userId ? 'items-end' : 'items-start'}`}
+              className={`flex flex-col group ${msg.sender_id === userId ? 'items-end' : 'items-start'}`}
             >
-              <div className={`max-w-[85%] rounded-xl px-3 py-2 ${
-                msg.sender_id === userId 
-                  ? 'bg-primary text-primary-foreground' 
-                  : msg.gift_amount > 0 
-                    ? 'bg-amber-500/15 border border-amber-500/25' 
-                    : 'bg-muted/60'
-              }`}>
-                {msg.gift_amount > 0 && (
-                  <div className="flex items-center gap-1 text-amber-400 text-[9px] font-semibold mb-0.5">
-                    <Gift className="w-2.5 h-2.5" />
-                    ${formatNumber(msg.gift_amount, 2)}
+              <div className="relative">
+                <div className={`max-w-[85%] rounded-xl px-3 py-2 ${
+                  msg.sender_id === userId 
+                    ? 'bg-primary text-primary-foreground' 
+                    : msg.gift_amount > 0 
+                      ? 'bg-amber-500/15 border border-amber-500/25' 
+                      : 'bg-muted/60'
+                }`}>
+                  {msg.gift_amount > 0 && (
+                    <div className="flex items-center gap-1 text-amber-400 text-[9px] font-semibold mb-0.5">
+                      <Gift className="w-2.5 h-2.5" />
+                      ${formatNumber(msg.gift_amount, 2)}
+                    </div>
+                  )}
+                  <p className="text-[12px] break-words">{msg.message}</p>
+                </div>
+                
+                {/* Action buttons on hover - only for other users' messages */}
+                {msg.sender_id !== userId && (
+                  <div className="absolute -right-14 top-0 hidden group-hover:flex items-center gap-0.5">
+                    {/* Reply/Mention button */}
+                    <button
+                      onClick={() => {
+                        setReplyingTo(msg);
+                        setNewMessage(`@${msg.sender_id.slice(0, 6)} `);
+                      }}
+                      className="w-5 h-5 rounded-full bg-muted/80 hover:bg-muted flex items-center justify-center"
+                      title="Reply"
+                    >
+                      <Reply className="w-2.5 h-2.5 text-muted-foreground" />
+                    </button>
+                    {/* Gift button */}
+                    <button
+                      onClick={() => {
+                        setSelectedGiftTarget({ id: msg.sender_id, shortId: msg.sender_id.slice(0, 6) });
+                        setShowGiftPicker(true);
+                      }}
+                      className="w-5 h-5 rounded-full bg-amber-500/20 hover:bg-amber-500/40 flex items-center justify-center"
+                      title="Send Gift"
+                    >
+                      <Gift className="w-2.5 h-2.5 text-amber-500" />
+                    </button>
                   </div>
                 )}
-                <p className="text-[12px] break-words">{msg.message}</p>
               </div>
               <span className="text-[8px] text-muted-foreground/50 mt-1 px-1">
                 {msg.sender_id.slice(0, 6)}•{formatTime(msg.created_at)}
@@ -589,6 +731,63 @@ export const ChatBubble = memo(() => {
         )}
         <div ref={messagesEndRef} />
       </div>
+
+      {/* Gift Emoji Picker */}
+      {showGiftPicker && selectedGiftTarget && (
+        <div className="p-2 border-t border-border/20 bg-amber-500/5">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[10px] text-muted-foreground">
+              Send gift to <span className="font-semibold text-amber-500">@{selectedGiftTarget.shortId}</span>
+            </span>
+            <button
+              onClick={() => {
+                setShowGiftPicker(false);
+                setSelectedGiftTarget(null);
+              }}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-5 gap-1.5">
+            {giftItems.map((gift) => (
+              <button
+                key={gift.id}
+                onClick={() => handleSendEmojiGift(gift)}
+                disabled={sending || userBalance < gift.price}
+                className={`flex flex-col items-center p-1.5 rounded-lg transition-all
+                  ${userBalance >= gift.price 
+                    ? 'hover:bg-amber-500/20 hover:scale-110' 
+                    : 'opacity-40 cursor-not-allowed'
+                  }
+                  ${gift.rarity === 'legendary' ? 'bg-amber-500/10' : ''}
+                  ${gift.rarity === 'mythic' ? 'bg-purple-500/10' : ''}
+                `}
+                title={`${gift.name} - $${gift.price}`}
+              >
+                <span className="text-lg">{gift.emoji}</span>
+                <span className="text-[8px] text-muted-foreground">${gift.price}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Reply indicator */}
+      {replyingTo && (
+        <div className="px-2 py-1 border-t border-border/20 bg-muted/30 flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            <Reply className="w-3 h-3" />
+            <span>Replying to <span className="font-semibold">@{replyingTo.sender_id.slice(0, 6)}</span></span>
+          </div>
+          <button onClick={() => {
+            setReplyingTo(null);
+            setNewMessage("");
+          }}>
+            <X className="w-3 h-3 text-muted-foreground hover:text-foreground" />
+          </button>
+        </div>
+      )}
 
       {/* Gift Form - Simple */}
       {showGiftForm && (
@@ -623,18 +822,25 @@ export const ChatBubble = memo(() => {
       <div className="p-2 border-t border-border/20">
         <div className="flex items-center gap-1.5">
           <button
-            onClick={() => setShowGiftForm(!showGiftForm)}
-            aria-label="Toggle gift form"
+            onClick={() => {
+              if (!userId) {
+                toast.error("Please login to send gifts");
+                return;
+              }
+              setShowGiftPicker(!showGiftPicker);
+              setShowGiftForm(false);
+            }}
+            aria-label="Toggle gift picker"
             className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors
-              ${showGiftForm 
-                ? 'bg-primary text-primary-foreground' 
-                : 'bg-muted/40 text-muted-foreground hover:bg-muted/60'
+              ${showGiftPicker 
+                ? 'bg-amber-500 text-white' 
+                : 'bg-muted/40 text-amber-500 hover:bg-amber-500/20'
               }`}
           >
-            <Plus className="w-4 h-4" />
+            <Gift className="w-4 h-4" />
           </button>
           <Input
-            placeholder="Type a message..."
+            placeholder={replyingTo ? `Reply to @${replyingTo.sender_id.slice(0, 6)}...` : "Type a message..."}
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
             onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
