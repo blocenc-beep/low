@@ -120,13 +120,87 @@ export const DesktopTradingLayout = ({
     loadHistory();
   }, [userId]);
 
-  // Cancel order handler
+  // Cancel order handler with proper refund
   const handleCancelOrder = async (orderId: number) => {
-    await supabase
+    // First get the order details
+    const { data: order, error: fetchError } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('id', orderId)
+      .single();
+
+    if (fetchError || !order) {
+      console.error('Order not found');
+      return;
+    }
+
+    if (order.status === 'filled' || order.status === 'cancelled') {
+      return;
+    }
+
+    // Cancel order first
+    const { error } = await supabase
       .from('orders')
       .update({ status: 'cancelled' })
       .eq('id', orderId)
-      .eq('user_id', userId);
+      .eq('status', order.status);
+
+    if (error) return;
+
+    // Calculate refund
+    const price = parseFloat(String(order.price || 0));
+    const amount = parseFloat(String(order.amount || 0));
+    const filledAmount = parseFloat(String(order.filled_amount || 0));
+    const remainingAmount = amount - filledAmount;
+
+    if (remainingAmount <= 0) return;
+
+    if (order.side === 'buy') {
+      // Refund USD
+      const refundAmount = price * remainingAmount;
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('balance')
+        .eq('id', userId)
+        .single();
+
+      if (profile) {
+        await supabase
+          .from('profiles')
+          .update({ balance: parseFloat(String(profile.balance)) + refundAmount })
+          .eq('id', userId);
+      }
+    } else {
+      // Refund tokens
+      const { data: holding } = await supabase
+        .from('holdings')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('token_id', order.token_id)
+        .maybeSingle();
+
+      if (holding) {
+        await supabase
+          .from('holdings')
+          .update({
+            amount: parseFloat(String(holding.amount)) + remainingAmount,
+          })
+          .eq('user_id', userId)
+          .eq('token_id', order.token_id);
+      } else {
+        await supabase
+          .from('holdings')
+          .insert({
+            user_id: userId,
+            token_id: order.token_id,
+            amount: remainingAmount,
+            buy_price: price,
+          });
+      }
+    }
+
+    // Dispatch event to refresh data
+    window.dispatchEvent(new CustomEvent('trade-completed'));
   };
 
   // Fetch tokens for ticker
