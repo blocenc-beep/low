@@ -32,11 +32,71 @@ export const WalletPage = ({
   
   // Page visibility states
   const [activePage, setActivePage] = useState<"none" | "deposit" | "withdraw" | "gift" | "convert">("none");
+  const loadData = async () => {
+    const { data: holdingsData } = await supabase
+      .from("holdings")
+      .select("*, tokens(*)")
+      .eq("user_id", userId)
+      .gt("amount", 0);
+    if (holdingsData) {
+      setHoldings(holdingsData);
+    }
+    
+    const { data: ordersData } = await supabase
+      .from('orders')
+      .select('*, tokens(*)')
+      .eq('user_id', userId)
+      .in('status', ['open', 'partial'])
+      .order('created_at', { ascending: false });
+    if (ordersData) {
+      setOrders(ordersData);
+    }
+  };
+
   useEffect(() => {
     if (userId) {
       loadData();
+
+      // Real-time subscription for holdings
+      const holdingsChannel = supabase
+        .channel(`desktop-wallet-holdings-${userId}`)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'holdings',
+          filter: `user_id=eq.${userId}`
+        }, () => {
+          loadData();
+        })
+        .subscribe();
+
+      // Real-time subscription for orders
+      const ordersChannel = supabase
+        .channel(`desktop-wallet-orders-${userId}`)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+          filter: `user_id=eq.${userId}`
+        }, () => {
+          loadData();
+        })
+        .subscribe();
+
+      // Listen for trade-completed events
+      const handleTradeCompleted = () => {
+        loadData();
+      };
+      window.addEventListener('trade-completed', handleTradeCompleted);
+
+      return () => {
+        holdingsChannel.unsubscribe();
+        ordersChannel.unsubscribe();
+        window.removeEventListener('trade-completed', handleTradeCompleted);
+      };
     }
   }, [userId]);
+
   useEffect(() => {
     let holdingsValue = 0;
     holdings.forEach(h => {
@@ -44,22 +104,6 @@ export const WalletPage = ({
     });
     setTotalAssetsUSD(balance + holdingsValue);
   }, [balance, holdings]);
-  const loadData = async () => {
-    const {
-      data: holdingsData
-    } = await supabase.from("holdings").select("*, tokens(*)").eq("user_id", userId).gt("amount", 0);
-    if (holdingsData) {
-      setHoldings(holdingsData);
-    }
-    const {
-      data: ordersData
-    } = await supabase.from('orders').select('*, tokens(*)').eq('user_id', userId).in('status', ['open', 'partial']).order('created_at', {
-      ascending: false
-    });
-    if (ordersData) {
-      setOrders(ordersData);
-    }
-  };
   const cancelOrder = async (orderId: number) => {
     // Find the order we're cancelling to calculate refund
     const orderToCancel = orders.find(o => o.id === orderId);
