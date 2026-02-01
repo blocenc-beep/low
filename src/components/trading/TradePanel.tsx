@@ -570,73 +570,70 @@ export const TradePanel = ({
   const slPercent = stopLoss && currentPrice > 0 ? ((parseFloat(stopLoss) - currentPrice) / currentPrice * 100) : 0;
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Buy/Sell Toggle */}
-      <div className="flex border-b border-border">
+    <div className="h-full flex flex-col bg-gradient-to-b from-card/80 to-background">
+      {/* Buy/Sell Toggle - Premium Glass Design */}
+      <div className="flex p-2 gap-2 bg-secondary/30 backdrop-blur-sm">
         <button
           onClick={() => setSide("buy")}
-          className={`flex-1 py-2.5 text-base font-bold transition-all relative ${
+          className={`flex-1 py-3 text-base font-bold rounded-xl transition-all duration-300 ${
             side === "buy" 
-              ? "text-success bg-success/5" 
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
+              ? "bg-gradient-to-r from-success to-success/80 text-white shadow-lg shadow-success/30 scale-[1.02]" 
+              : "bg-secondary/50 text-muted-foreground hover:text-foreground hover:bg-secondary/70"
           }`}
         >
           Buy
-          {side === "buy" && (
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-success" />
-          )}
         </button>
         <button
           onClick={() => setSide("sell")}
-          className={`flex-1 py-2.5 text-base font-bold transition-all relative ${
+          className={`flex-1 py-3 text-base font-bold rounded-xl transition-all duration-300 ${
             side === "sell" 
-              ? "text-danger bg-danger/5" 
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
+              ? "bg-gradient-to-r from-danger to-danger/80 text-white shadow-lg shadow-danger/30 scale-[1.02]" 
+              : "bg-secondary/50 text-muted-foreground hover:text-foreground hover:bg-secondary/70"
           }`}
         >
           Sell
-          {side === "sell" && (
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-danger" />
-          )}
         </button>
       </div>
 
-      <div className="flex-1 p-3 space-y-3 overflow-auto">
-        {/* Order Type Toggle */}
-        <div className="flex gap-1 p-1 bg-secondary/50 rounded-lg">
+      <div className="flex-1 p-4 space-y-4 overflow-auto">
+        {/* Order Type Toggle - Pill Style */}
+        <div className="flex gap-1.5 p-1.5 bg-secondary/40 rounded-xl backdrop-blur-sm border border-border/30">
           <button
             onClick={() => setOrderType("market")}
-            className={`flex-1 py-2 rounded-md text-sm font-bold transition-all ${
+            className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all duration-200 ${
               orderType === "market" 
-                ? "bg-card text-foreground shadow-sm" 
-                : "text-muted-foreground hover:text-foreground"
+                ? "bg-primary text-primary-foreground shadow-md shadow-primary/20" 
+                : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
             }`}
           >
             Market
           </button>
           <button
             onClick={() => setOrderType("limit")}
-            className={`flex-1 py-2 rounded-md text-sm font-bold transition-all ${
+            className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all duration-200 ${
               orderType === "limit" 
-                ? "bg-card text-foreground shadow-sm" 
-                : "text-muted-foreground hover:text-foreground"
+                ? "bg-primary text-primary-foreground shadow-md shadow-primary/20" 
+                : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
             }`}
           >
             Limit
           </button>
         </div>
 
-        {/* Price Input for Limit Orders */}
+        {/* Price Input for Limit Orders - Enhanced */}
         {orderType === "limit" && (
-          <div className="space-y-1">
+          <div className="space-y-2 p-3 bg-secondary/20 rounded-xl border border-border/30">
             <div className="flex items-center justify-between">
-              <label className="text-sm font-bold text-foreground">Price</label>
-              <span className="text-xs font-medium text-muted-foreground">USD</span>
+              <label className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+                Price
+              </label>
+              <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">USD</span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <button
                 onClick={() => adjustPrice(-1)}
-                className="h-9 w-9 flex items-center justify-center bg-secondary hover:bg-secondary/80 rounded-lg transition-colors"
+                className="h-10 w-10 flex items-center justify-center bg-secondary hover:bg-secondary/80 rounded-xl transition-all hover:scale-105 active:scale-95 border border-border/50"
               >
                 <Minus className="w-4 h-4" />
               </button>
@@ -646,41 +643,44 @@ export const TradePanel = ({
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
                   placeholder="0.00"
-                  className={`bg-card border-border h-9 text-sm font-mono font-bold text-center focus:border-primary rounded-lg ${priceWarning ? 'border-danger/50 text-danger' : ''}`}
+                  className={`bg-card/80 backdrop-blur-sm border-border/50 h-10 text-base font-mono font-bold text-center focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all ${priceWarning ? 'border-danger/50 text-danger ring-danger/20' : ''}`}
                   step="0.00000001"
                 />
               </div>
               <button
                 onClick={() => adjustPrice(1)}
-                className="h-9 w-9 flex items-center justify-center bg-secondary hover:bg-secondary/80 rounded-lg transition-colors"
+                className="h-10 w-10 flex items-center justify-center bg-secondary hover:bg-secondary/80 rounded-xl transition-all hover:scale-105 active:scale-95 border border-border/50"
               >
                 <Plus className="w-4 h-4" />
               </button>
             </div>
             {priceWarning && (
-              <div className="flex items-center gap-1 text-xs text-danger bg-danger/10 px-2 py-1 rounded">
-                <AlertTriangle className="w-3 h-3" />
+              <div className="flex items-center gap-1.5 text-xs text-danger bg-danger/10 px-3 py-1.5 rounded-lg border border-danger/20">
+                <AlertTriangle className="w-3.5 h-3.5" />
                 {priceWarning}
               </div>
             )}
           </div>
         )}
 
-        {/* Amount Input */}
-        <div className="space-y-1">
+        {/* Amount Input - Enhanced */}
+        <div className="space-y-2 p-3 bg-secondary/20 rounded-xl border border-border/30">
           <div className="flex items-center justify-between">
-            <label className="text-sm font-bold text-foreground">Amount</label>
+            <label className="text-sm font-bold text-foreground flex items-center gap-1.5">
+              <div className={`w-1.5 h-1.5 rounded-full ${side === 'buy' ? 'bg-success' : 'bg-danger'}`} />
+              Amount
+            </label>
             <button
               onClick={() => setInputMode(inputMode === "token" ? "usd" : "token")}
-              className="text-xs text-primary hover:text-primary/80 transition-colors font-bold"
+              className="text-xs text-primary hover:text-primary/80 transition-all font-bold bg-primary/10 px-2 py-1 rounded-lg hover:bg-primary/20"
             >
-              → {inputMode === "token" ? "USD" : token?.symbol}
+              ↔ {inputMode === "token" ? "USD" : token?.symbol}
             </button>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => adjustAmount(-1)}
-              className="h-9 w-9 flex items-center justify-center bg-secondary hover:bg-secondary/80 rounded-lg transition-colors"
+              className="h-10 w-10 flex items-center justify-center bg-secondary hover:bg-secondary/80 rounded-xl transition-all hover:scale-105 active:scale-95 border border-border/50"
             >
               <Minus className="w-4 h-4" />
             </button>
@@ -690,30 +690,35 @@ export const TradePanel = ({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
-                className="bg-card border-border h-9 text-sm font-mono font-bold text-center focus:border-primary rounded-lg pr-12"
+                className="bg-card/80 backdrop-blur-sm border-border/50 h-10 text-base font-mono font-bold text-center focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl pr-14 transition-all"
                 step={inputMode === "token" ? "0.00000001" : "0.01"}
               />
-              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground font-bold">
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-bold bg-secondary/80 px-1.5 py-0.5 rounded">
                 {inputMode === "token" ? token?.symbol : "USD"}
               </span>
             </div>
             <button
               onClick={() => adjustAmount(1)}
-              className="h-9 w-9 flex items-center justify-center bg-secondary hover:bg-secondary/80 rounded-lg transition-colors"
+              className="h-10 w-10 flex items-center justify-center bg-secondary hover:bg-secondary/80 rounded-xl transition-all hover:scale-105 active:scale-95 border border-border/50"
             >
               <Plus className="w-4 h-4" />
             </button>
           </div>
-          <div className="text-sm text-muted-foreground text-center">
-            ≈ <span className="text-foreground font-bold">${totalUsd.toFixed(2)}</span> USD
+          <div className="text-sm text-center py-1.5 bg-secondary/30 rounded-lg">
+            <span className="text-muted-foreground">≈ </span>
+            <span className={`font-bold font-mono ${side === 'buy' ? 'text-success' : 'text-danger'}`}>${totalUsd.toFixed(2)}</span>
+            <span className="text-muted-foreground"> USD</span>
           </div>
         </div>
 
-        {/* Total USD Input */}
-        <div className="space-y-1">
+        {/* Total USD Input - Enhanced */}
+        <div className="space-y-2 p-3 bg-secondary/20 rounded-xl border border-border/30">
           <div className="flex items-center justify-between">
-            <label className="text-sm font-bold text-foreground">Total</label>
-            <span className="text-xs font-medium text-muted-foreground">USD</span>
+            <label className="text-sm font-bold text-foreground flex items-center gap-1.5">
+              <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+              Total
+            </label>
+            <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">USD</span>
           </div>
           <Input
             type="text"
@@ -722,66 +727,73 @@ export const TradePanel = ({
             onFocus={() => setIsEditingTotal(true)}
             onBlur={() => setIsEditingTotal(false)}
             placeholder="0.00"
-            className="bg-card border-border h-9 text-sm font-mono font-bold text-center focus:border-primary rounded-lg"
+            className="bg-card/80 backdrop-blur-sm border-border/50 h-10 text-base font-mono font-bold text-center focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl transition-all"
           />
         </div>
 
-        {/* Slider */}
-        <div className="space-y-1.5 py-1">
+        {/* Slider - Enhanced */}
+        <div className="space-y-2 p-3 bg-secondary/20 rounded-xl border border-border/30">
           <Slider
             value={sliderValue}
             onValueChange={handleSliderChange}
             max={100}
             step={1}
             showValue
-            className={`${side === 'buy' ? '[&_[role=slider]]:border-success [&_.bg-primary]:bg-success' : '[&_[role=slider]]:border-danger [&_.bg-primary]:bg-danger'}`}
+            className={`${side === 'buy' ? '[&_[role=slider]]:border-success [&_.bg-primary]:bg-success [&_[role=slider]]:shadow-success/30' : '[&_[role=slider]]:border-danger [&_.bg-primary]:bg-danger [&_[role=slider]]:shadow-danger/30'} [&_[role=slider]]:shadow-lg`}
           />
-          <div className="flex justify-between text-xs text-muted-foreground font-medium">
+          <div className="flex justify-between text-xs text-muted-foreground font-semibold px-1">
             <span>0%</span>
+            <span className={`${side === 'buy' ? 'text-success' : 'text-danger'} font-bold`}>{sliderValue[0]}%</span>
             <span>100%</span>
+          </div>
+
+          {/* Quick Percentage Buttons - Enhanced */}
+          <div className="grid grid-cols-4 gap-2 pt-1">
+            {[25, 50, 75, 100].map((percent) => (
+              <button
+                key={percent}
+                onClick={() => {
+                  setSliderValue([percent]);
+                  handleSliderChange([percent]);
+                }}
+                className={`py-2 text-sm font-bold rounded-xl transition-all duration-200 ${
+                  sliderValue[0] === percent 
+                    ? side === 'buy' 
+                      ? 'bg-gradient-to-r from-success/30 to-success/20 text-success border border-success/30 shadow-sm' 
+                      : 'bg-gradient-to-r from-danger/30 to-danger/20 text-danger border border-danger/30 shadow-sm'
+                    : 'bg-secondary/50 text-muted-foreground hover:text-foreground hover:bg-secondary/80 border border-transparent'
+                }`}
+              >
+                {percent}%
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Quick Percentage Buttons */}
-        <div className="grid grid-cols-4 gap-1.5">
-          {[25, 50, 75, 100].map((percent) => (
-            <button
-              key={percent}
-              onClick={() => {
-                setSliderValue([percent]);
-                handleSliderChange([percent]);
-              }}
-              className={`py-1.5 text-sm font-bold rounded-lg transition-all ${
-                sliderValue[0] === percent 
-                  ? side === 'buy' ? 'bg-success/20 text-success' : 'bg-danger/20 text-danger'
-                  : 'bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-secondary'
-              }`}
-            >
-              {percent}%
-            </button>
-          ))}
-        </div>
-
-        {/* TP/SL Section */}
-        <div className="bg-secondary/30 rounded-lg border border-border/50 overflow-hidden">
+        {/* TP/SL Section - Enhanced */}
+        <div className="bg-gradient-to-br from-secondary/40 to-secondary/20 rounded-xl border border-border/30 overflow-hidden backdrop-blur-sm">
           <button
             onClick={() => setShowTpSl(!showTpSl)}
-            className="w-full flex items-center justify-between p-2.5 hover:bg-secondary/50 transition-colors"
+            className="w-full flex items-center justify-between p-3 hover:bg-secondary/40 transition-all"
           >
-            <div className="flex items-center gap-2">
-              <Target className="w-4 h-4 text-primary" />
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                <Target className="w-4 h-4 text-primary" />
+              </div>
               <span className="text-sm font-bold">TP/SL</span>
               {(tpEnabled || slEnabled) && (
-                <span className="text-[10px] bg-primary/20 text-primary px-1.5 py-0.5 rounded-full font-bold">
-                  Active
+                <span className="text-[10px] bg-gradient-to-r from-success/20 to-primary/20 text-primary px-2 py-0.5 rounded-full font-bold border border-primary/20">
+                  ● Active
                 </span>
               )}
             </div>
-            {showTpSl ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            <div className={`w-6 h-6 rounded-lg bg-secondary/50 flex items-center justify-center transition-transform duration-200 ${showTpSl ? 'rotate-180' : ''}`}>
+              <ChevronDown className="w-4 h-4" />
+            </div>
           </button>
           
           {showTpSl && (
-            <div className="p-2.5 pt-0 space-y-2.5 border-t border-border/30">
+            <div className="p-3 pt-0 space-y-3 border-t border-border/30">
               {/* Take Profit */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
@@ -883,10 +895,17 @@ export const TradePanel = ({
           )}
         </div>
 
-        {/* Available Balance */}
-        <div className="flex items-center justify-between py-2.5 px-3 bg-secondary/40 rounded-lg border border-border/30">
-          <span className="text-sm text-muted-foreground font-bold">Available</span>
-          <span className="text-base font-bold font-mono">
+        {/* Available Balance - Enhanced */}
+        <div className={`flex items-center justify-between py-3 px-4 rounded-xl border ${
+          side === 'buy' 
+            ? 'bg-gradient-to-r from-success/5 to-success/10 border-success/20' 
+            : 'bg-gradient-to-r from-danger/5 to-danger/10 border-danger/20'
+        }`}>
+          <span className="text-sm text-muted-foreground font-bold flex items-center gap-2">
+            <div className={`w-2 h-2 rounded-full ${side === 'buy' ? 'bg-success animate-pulse' : 'bg-danger animate-pulse'}`} />
+            Available
+          </span>
+          <span className="text-lg font-bold font-mono">
             {side === "buy" ? (
               <span className="text-success">${balance.toFixed(2)}</span>
             ) : (
@@ -896,16 +915,16 @@ export const TradePanel = ({
         </div>
       </div>
 
-      {/* Action Button */}
-      <div className="p-3 pt-1">
+      {/* Action Button - Premium Style */}
+      <div className="p-4 pt-2 bg-gradient-to-t from-background to-transparent">
         <Button
           onClick={handleTrade}
           disabled={isLoading || canSell || !amount}
-          className={`w-full h-11 text-base font-bold transition-all rounded-lg ${
+          className={`w-full h-12 text-base font-bold transition-all duration-300 rounded-xl ${
             side === "buy" 
-              ? "bg-success hover:bg-success/90 shadow-success/25 shadow-lg" 
-              : "bg-danger hover:bg-danger/90 shadow-danger/25 shadow-lg"
-          } text-white disabled:opacity-50 disabled:shadow-none`}
+              ? "bg-gradient-to-r from-success via-success to-success/90 hover:from-success/90 hover:to-success shadow-lg shadow-success/30 hover:shadow-xl hover:shadow-success/40 hover:scale-[1.02]" 
+              : "bg-gradient-to-r from-danger via-danger to-danger/90 hover:from-danger/90 hover:to-danger shadow-lg shadow-danger/30 hover:shadow-xl hover:shadow-danger/40 hover:scale-[1.02]"
+          } text-white disabled:opacity-50 disabled:shadow-none disabled:scale-100 active:scale-[0.98]`}
         >
           {isLoading ? (
             <Loader2 className="w-5 h-5 animate-spin" />
