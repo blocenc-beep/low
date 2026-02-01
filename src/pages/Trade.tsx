@@ -271,6 +271,9 @@ const Trade = () => {
             setBankingSection(section);
             setShowBanking(true);
           }}
+          onWalletClick={() => setProfileOpen(true)}
+          onEarnClick={() => setShowRewards(true)}
+          onHomeClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         />
       </>
     );

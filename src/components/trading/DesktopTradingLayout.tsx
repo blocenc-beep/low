@@ -5,7 +5,7 @@ import { OrderBook } from "@/components/trading/OrderBook";
 import { TradePanel } from "@/components/trading/TradePanel";
 import { TokenSelector } from "@/components/trading/TokenSelector";
 import { TokenInfo } from "@/components/trading/TokenInfo";
-import { TrendingUp, TrendingDown, Wallet, Send, LogOut, BarChart3, Clock, ListOrdered, History } from "lucide-react";
+import { TrendingUp, TrendingDown, Wallet, Send, LogOut, BarChart3, Clock, ListOrdered, History, Home, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -26,6 +26,9 @@ interface DesktopTradingLayoutProps {
   onUserOrdersOpen: () => void;
   onNavigateAuth: () => void;
   onBankingClick?: (section: "savings" | "credit") => void;
+  onWalletClick?: () => void;
+  onEarnClick?: () => void;
+  onHomeClick?: () => void;
 }
 
 export const DesktopTradingLayout = ({
@@ -43,6 +46,9 @@ export const DesktopTradingLayout = ({
   onUserOrdersOpen,
   onNavigateAuth,
   onBankingClick,
+  onWalletClick,
+  onEarnClick,
+  onHomeClick,
 }: DesktopTradingLayoutProps) => {
   const [tokens, setTokens] = useState<TokenListItem[]>([]);
   const [activeBottomTab, setActiveBottomTab] = useState("orders");
@@ -92,8 +98,20 @@ export const DesktopTradingLayout = ({
         <div className="flex items-center gap-6">
           <h1 className="text-lg font-bold text-primary">Nexus</h1>
           <nav className="flex items-center gap-1 text-sm">
+            <Button variant="ghost" size="sm" className="text-muted-foreground gap-1.5" onClick={onHomeClick}>
+              <Home className="h-3.5 w-3.5" />
+              Home
+            </Button>
             <Button variant="ghost" size="sm" className="text-foreground font-medium">Exchange</Button>
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setIsMarketsOpen(true)}>Markets</Button>
+            <Button variant="ghost" size="sm" className="text-muted-foreground gap-1.5" onClick={onWalletClick}>
+              <Wallet className="h-3.5 w-3.5" />
+              Wallet
+            </Button>
+            <Button variant="ghost" size="sm" className="text-muted-foreground gap-1.5" onClick={onEarnClick}>
+              <Gift className="h-3.5 w-3.5" />
+              Earn
+            </Button>
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onBankingClick?.("savings")}>Banking</Button>
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onCreateTokenOpen}>Create Token</Button>
           </nav>
