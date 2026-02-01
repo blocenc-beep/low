@@ -320,3 +320,59 @@ All colors MUST be HSL.
 .animate-ticker-up {
   animation: ticker-up 0.3s ease-out;
 }
+
+/* Galaxy Login Page Animations */
+@keyframes twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+@keyframes twinkle-delay {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+@keyframes shooting-star {
+  0% { 
+    transform: translateX(-100px) rotate(-45deg);
+    opacity: 0;
+  }
+  10% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { 
+    transform: translateX(calc(100vw + 100px)) rotate(-45deg);
+    opacity: 0;
+  }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes gradient {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.animate-twinkle {
+  animation: twinkle 3s ease-in-out infinite;
+}
+
+.animate-twinkle-delay {
+  animation: twinkle-delay 4s ease-in-out infinite;
+  animation-delay: 1.5s;
+}
+
+.animate-shooting-star {
+  animation: shooting-star 3s linear infinite;
+}
+
+.animate-float {
+  animation: float 3s ease-in-out infinite;
+}
+
+.animate-gradient {
+  animation: gradient 4s ease infinite;
+}

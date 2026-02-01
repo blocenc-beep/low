@@ -77,74 +77,142 @@ const Auth = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-[#0a0a0f] relative overflow-hidden">
-      {/* Galaxy Background - CSS Only, No Heavy Load */}
+    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-[#050508] relative overflow-hidden">
+      {/* Enhanced Galaxy Background */}
       <div className="fixed inset-0 pointer-events-none">
-        {/* Deep space base */}
+        {/* Deep space base with multiple layers */}
         <div 
           className="absolute inset-0"
           style={{
-            background: "radial-gradient(ellipse at 50% 50%, #1a1a2e 0%, #0a0a0f 70%)",
+            background: "radial-gradient(ellipse at 50% 50%, #0f0f1a 0%, #050508 100%)",
           }}
         />
         
-        {/* Nebula glow - top */}
+        {/* Animated nebula - purple */}
         <div 
-          className="absolute -top-1/4 -left-1/4 w-full h-full opacity-40"
+          className="absolute inset-0 animate-pulse"
           style={{
-            background: "radial-gradient(ellipse at 30% 20%, rgba(139, 92, 246, 0.3) 0%, transparent 50%)",
+            background: "radial-gradient(ellipse at 20% 30%, rgba(147, 51, 234, 0.15) 0%, transparent 50%)",
+            animationDuration: "4s",
           }}
         />
         
-        {/* Nebula glow - bottom right */}
+        {/* Animated nebula - blue */}
         <div 
-          className="absolute -bottom-1/4 -right-1/4 w-full h-full opacity-30"
+          className="absolute inset-0 animate-pulse"
           style={{
-            background: "radial-gradient(ellipse at 70% 80%, rgba(59, 130, 246, 0.25) 0%, transparent 50%)",
+            background: "radial-gradient(ellipse at 80% 70%, rgba(59, 130, 246, 0.12) 0%, transparent 45%)",
+            animationDuration: "5s",
+            animationDelay: "1s",
           }}
         />
         
-        {/* Subtle star dust effect */}
+        {/* Animated nebula - pink */}
         <div 
-          className="absolute inset-0 opacity-50"
+          className="absolute inset-0 animate-pulse"
           style={{
-            backgroundImage: `radial-gradient(1px 1px at 20px 30px, rgba(255,255,255,0.3), transparent),
-                              radial-gradient(1px 1px at 40px 70px, rgba(255,255,255,0.2), transparent),
-                              radial-gradient(1px 1px at 50px 160px, rgba(255,255,255,0.3), transparent),
-                              radial-gradient(1px 1px at 90px 40px, rgba(255,255,255,0.2), transparent),
-                              radial-gradient(1px 1px at 130px 80px, rgba(255,255,255,0.25), transparent),
-                              radial-gradient(1px 1px at 160px 120px, rgba(255,255,255,0.2), transparent),
-                              radial-gradient(1.5px 1.5px at 200px 200px, rgba(139,92,246,0.4), transparent),
-                              radial-gradient(1px 1px at 220px 50px, rgba(255,255,255,0.2), transparent),
-                              radial-gradient(1px 1px at 280px 130px, rgba(255,255,255,0.25), transparent),
-                              radial-gradient(1.5px 1.5px at 320px 180px, rgba(59,130,246,0.3), transparent)`,
-            backgroundSize: "350px 350px",
+            background: "radial-gradient(ellipse at 60% 20%, rgba(236, 72, 153, 0.08) 0%, transparent 40%)",
+            animationDuration: "6s",
+            animationDelay: "2s",
           }}
         />
+
+        {/* Twinkling stars layer 1 */}
+        <div 
+          className="absolute inset-0 animate-twinkle"
+          style={{
+            backgroundImage: `
+              radial-gradient(1px 1px at 10% 20%, rgba(255,255,255,0.8), transparent),
+              radial-gradient(1.5px 1.5px at 25% 35%, rgba(255,255,255,0.6), transparent),
+              radial-gradient(1px 1px at 40% 15%, rgba(255,255,255,0.7), transparent),
+              radial-gradient(2px 2px at 55% 45%, rgba(147,51,234,0.8), transparent),
+              radial-gradient(1px 1px at 70% 25%, rgba(255,255,255,0.5), transparent),
+              radial-gradient(1.5px 1.5px at 85% 55%, rgba(59,130,246,0.7), transparent),
+              radial-gradient(1px 1px at 15% 65%, rgba(255,255,255,0.6), transparent),
+              radial-gradient(2px 2px at 30% 80%, rgba(236,72,153,0.6), transparent),
+              radial-gradient(1px 1px at 50% 70%, rgba(255,255,255,0.8), transparent),
+              radial-gradient(1.5px 1.5px at 65% 85%, rgba(255,255,255,0.5), transparent),
+              radial-gradient(1px 1px at 80% 75%, rgba(147,51,234,0.6), transparent),
+              radial-gradient(1px 1px at 95% 40%, rgba(255,255,255,0.7), transparent)
+            `,
+            backgroundSize: "100% 100%",
+          }}
+        />
+        
+        {/* Twinkling stars layer 2 - offset animation */}
+        <div 
+          className="absolute inset-0 animate-twinkle-delay"
+          style={{
+            backgroundImage: `
+              radial-gradient(1px 1px at 5% 10%, rgba(255,255,255,0.6), transparent),
+              radial-gradient(1.5px 1.5px at 20% 50%, rgba(59,130,246,0.5), transparent),
+              radial-gradient(1px 1px at 35% 30%, rgba(255,255,255,0.7), transparent),
+              radial-gradient(1px 1px at 45% 60%, rgba(255,255,255,0.5), transparent),
+              radial-gradient(2px 2px at 60% 10%, rgba(147,51,234,0.7), transparent),
+              radial-gradient(1px 1px at 75% 50%, rgba(255,255,255,0.6), transparent),
+              radial-gradient(1.5px 1.5px at 90% 30%, rgba(236,72,153,0.5), transparent),
+              radial-gradient(1px 1px at 12% 85%, rgba(255,255,255,0.8), transparent),
+              radial-gradient(1px 1px at 42% 95%, rgba(59,130,246,0.6), transparent),
+              radial-gradient(1.5px 1.5px at 72% 90%, rgba(255,255,255,0.5), transparent)
+            `,
+            backgroundSize: "100% 100%",
+          }}
+        />
+
+        {/* Shooting star effect */}
+        <div className="absolute top-1/4 left-0 w-full h-px overflow-hidden">
+          <div 
+            className="w-20 h-px bg-gradient-to-r from-transparent via-white to-transparent animate-shooting-star"
+            style={{ animationDelay: "2s" }}
+          />
+        </div>
+        <div className="absolute top-1/2 left-0 w-full h-px overflow-hidden">
+          <div 
+            className="w-16 h-px bg-gradient-to-r from-transparent via-violet-400 to-transparent animate-shooting-star"
+            style={{ animationDelay: "5s", animationDuration: "4s" }}
+          />
+        </div>
       </div>
 
       {/* Content */}
-      <div className="relative z-10 w-full max-w-sm flex flex-col items-center animate-fade-in">
+      <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
         {/* Logo / Brand */}
         <div className="mb-8 text-center">
-          <div className="relative w-20 h-20 mx-auto mb-5">
-            {/* Outer glow ring */}
-            <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-violet-500/20 to-blue-500/20 blur-xl" />
-            {/* Main logo container */}
-            <div className="relative w-full h-full rounded-2xl bg-gradient-to-br from-violet-600/20 to-blue-600/20 border border-white/10 backdrop-blur-sm flex items-center justify-center">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-blue-500 flex items-center justify-center shadow-lg shadow-violet-500/30">
-                <span className="text-white font-bold text-xl">N</span>
+          <div className="relative w-24 h-24 mx-auto mb-6">
+            {/* Pulsing outer ring */}
+            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-violet-500/30 to-blue-500/30 blur-xl animate-pulse" />
+            <div className="absolute inset-2 rounded-full bg-gradient-to-br from-violet-500/20 to-pink-500/20 blur-lg animate-pulse" style={{ animationDelay: "0.5s" }} />
+            
+            {/* Main logo container with rotation */}
+            <div className="relative w-full h-full rounded-2xl bg-gradient-to-br from-violet-900/40 to-blue-900/40 border border-white/10 backdrop-blur-xl flex items-center justify-center overflow-hidden">
+              {/* Inner glow */}
+              <div className="absolute inset-0 bg-gradient-to-t from-violet-500/10 to-transparent" />
+              
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-violet-500 via-purple-500 to-blue-500 flex items-center justify-center shadow-2xl shadow-violet-500/50 animate-float">
+                <span className="text-white font-bold text-2xl tracking-tight">N</span>
               </div>
             </div>
-            {/* Sparkle accent */}
-            <Sparkles className="absolute -top-1 -right-1 w-4 h-4 text-violet-400" />
+            
+            {/* Sparkle accents */}
+            <Sparkles className="absolute -top-1 -right-1 w-5 h-5 text-violet-400 animate-pulse" />
+            <Sparkles className="absolute -bottom-1 -left-1 w-4 h-4 text-blue-400 animate-pulse" style={{ animationDelay: "0.3s" }} />
           </div>
-          <h1 className="text-2xl font-bold bg-gradient-to-r from-white via-violet-200 to-white bg-clip-text text-transparent">
-            Welcome to Nexus
+          
+          {/* Animated title */}
+          <h1 className="text-3xl font-bold mb-3">
+            <span className="bg-gradient-to-r from-violet-400 via-purple-300 to-blue-400 bg-clip-text text-transparent animate-gradient bg-[length:200%_auto]">
+              Welcome to Nexus
+            </span>
           </h1>
-          <p className="text-sm text-violet-200/60 mt-2">
-            Enter the trading universe
-          </p>
+          
+          {/* Tagline with typing effect style */}
+          <div className="flex items-center justify-center gap-2 text-sm">
+            <span className="text-violet-300/80">🚀</span>
+            <p className="bg-gradient-to-r from-violet-200/80 via-white/90 to-blue-200/80 bg-clip-text text-transparent font-medium">
+              Your gateway to infinite possibilities
+            </p>
+            <span className="text-blue-300/80">✨</span>
+          </div>
         </div>
 
         {/* Login Card - Glassmorphism */}
