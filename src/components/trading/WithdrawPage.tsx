@@ -202,8 +202,8 @@ export const WithdrawPage = ({ userId, balance, onClose, onSuccess }: WithdrawPa
         <h1 className="text-xl font-bold">Withdraw</h1>
       </div>
 
-      <ScrollArea className="flex-1">
-        <div className="p-4 space-y-6">
+      <ScrollArea className="flex-1 pb-20">
+        <div className="p-4 space-y-6 pb-24">
           {/* Balance Card */}
           <div className="p-4 rounded-xl bg-gradient-to-br from-danger/20 to-danger/5 border border-danger/20">
             <div className="flex items-center gap-3 mb-2">
@@ -313,26 +313,9 @@ export const WithdrawPage = ({ userId, balance, onClose, onSuccess }: WithdrawPa
             </div>
           </div>
 
-          {/* Submit Button */}
-          <Button
-            onClick={handleSubmit}
-            disabled={
-              loading || 
-              !amount || 
-              withdrawAmount < selectedNetwork.minWithdraw || 
-              withdrawAmount > balance || 
-              !walletAddress ||
-              netAmount <= 0
-            }
-            variant="destructive"
-            className="w-full h-12 text-base font-semibold"
-          >
-            {loading ? "Processing..." : `Withdraw $${formatNumber(withdrawAmount, 2)}`}
-          </Button>
-
           {/* Request History */}
           {requests.length > 0 && (
-            <div className="space-y-3 mt-6">
+            <div className="space-y-3">
               <h3 className="font-semibold text-muted-foreground">Recent Requests</h3>
               {requests.map((req) => (
                 <div key={req.id} className="p-4 rounded-xl bg-card border border-border">
@@ -361,6 +344,25 @@ export const WithdrawPage = ({ userId, balance, onClose, onSuccess }: WithdrawPa
           )}
         </div>
       </ScrollArea>
+
+      {/* Fixed Withdraw Button */}
+      <div className="fixed bottom-0 left-0 right-0 p-4 bg-background border-t border-border z-10">
+        <Button
+          onClick={handleSubmit}
+          disabled={
+            loading || 
+            !amount || 
+            withdrawAmount < selectedNetwork.minWithdraw || 
+            withdrawAmount > balance || 
+            !walletAddress ||
+            netAmount <= 0
+          }
+          variant="destructive"
+          className="w-full h-12 text-base font-semibold"
+        >
+          {loading ? "Processing..." : `Withdraw $${formatNumber(withdrawAmount, 2)}`}
+        </Button>
+      </div>
     </div>
   );
 };
