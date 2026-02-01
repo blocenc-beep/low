@@ -7,6 +7,7 @@ import { X, Loader2, Plus, Minus, Info } from "lucide-react";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 import { Slider } from "@/components/ui/slider";
 import type { TokenListItem, ProcessedHolding, OrderbookPriceClickEventDetail } from "@/types/trading";
+import { LoginPromptBanner } from "./LoginPromptBanner";
 
 interface MobileTradePanelProps {
   token: TokenListItem | null;
@@ -527,12 +528,14 @@ export const MobileTradePanel = ({
       </div>;
   }
   if (!userId) {
-    return <div className="h-full flex flex-col items-center justify-center text-muted-foreground p-4 gap-3">
-        <p>Login to start trading</p>
-        <Button onClick={() => window.location.href = "/auth"} className="bg-primary hover:bg-primary/90">
-          Login / Sign Up
-        </Button>
-      </div>;
+    return (
+      <div className="h-full flex flex-col items-center justify-center p-4 gap-4">
+        <div className="text-center">
+          <p className="text-muted-foreground mb-4">Login to start trading</p>
+          <LoginPromptBanner variant="full" className="mx-0" />
+        </div>
+      </div>
+    );
   }
   const canSell = side === "sell" && (!holding || holding.amount === 0);
   const minBtc = 0.000001;
