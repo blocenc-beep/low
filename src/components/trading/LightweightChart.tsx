@@ -45,6 +45,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const [currentPrice, setCurrentPrice] = useState(0);
   const [isCrosshairLocked, setIsCrosshairLocked] = useState(false);
   const [hoverOHLC, setHoverOHLC] = useState<{ o: number; h: number; l: number; c: number } | null>(null);
+  const [isInitialLoad, setIsInitialLoad] = useState(true);
   const isPausedRef = useRef(false);
   const candlesRef = useRef<CandlestickData[]>([]);
   const currentTimeframeRef = useRef(timeframe);
@@ -245,6 +246,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       }
 
       setIsLoading(false);
+      setIsInitialLoad(false); // After first successful load, mark as not initial
     } catch (error) {
       console.error('Chart load error:', error);
       setIsLoading(false);
@@ -368,11 +370,11 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     };
   }, [loadCandles]);
 
-  // Reload on timeframe change - show loader
+  // Reload on timeframe change - keep old candles visible for smooth transition
   const handleTimeframeChange = useCallback((newTf: string) => {
     if (newTf === timeframe) return;
     setIsTimeframeChanging(true);
-    candlesRef.current = []; // Clear current candles
+    // Don't clear candlesRef.current - keep old chart visible until new data arrives
     setTimeframe(newTf);
   }, [timeframe]);
 
@@ -496,9 +498,9 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       {/* Chart container */}
       <div ref={containerRef} className="flex-1 min-h-0" />
 
-      {/* Cube Loader Overlay for timeframe change or initial load */}
-      {(isTimeframeChanging || (isLoading && candlesRef.current.length === 0)) && (
-        <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">
+      {/* Cube Loader Overlay - only on initial load, no dark background */}
+      {isLoading && isInitialLoad && (
+        <div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
           <CubeLoader size={50} />
         </div>
       )}
