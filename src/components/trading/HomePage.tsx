@@ -238,7 +238,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const features1 = [
     { id: "savings", label: "Savings", icon: PiggyBank, color: "text-emerald-400", bgColor: "bg-gradient-to-br from-emerald-500/25 to-teal-500/15 border border-emerald-500/20" },
     { id: "rain", label: "Free $8", icon: DollarSign, color: "text-green-400", bgColor: "bg-gradient-to-br from-green-500/25 to-emerald-500/15 border border-green-500/20" },
-    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/25 to-orange-500/15 border border-amber-500/20" },
+    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/30 to-orange-500/20 border border-amber-500/30 shadow-lg shadow-amber-500/20", isSpecial: true },
     { id: "rewards", label: "Rewards", icon: Gift, color: "text-rose-400", bgColor: "bg-gradient-to-br from-rose-500/25 to-pink-500/15 border border-rose-500/20" },
     { id: "invite", label: "Invite", icon: Users, color: "text-cyan-400", bgColor: "bg-gradient-to-br from-cyan-500/25 to-blue-500/15 border border-cyan-500/20" },
   ];
@@ -570,6 +570,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 }}
                 className="flex flex-col items-center gap-1.5 py-2 group relative"
               >
+                {/* Hot Badge */}
                 {isHot && (
                   <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
                     <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/40">
@@ -581,10 +582,39 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     </div>
                   </div>
                 )}
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
-                  <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
-                </div>
-                <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
+                
+                {/* Special Mining Button with animated effects */}
+                {feature.id === "mining" ? (
+                  <div className="relative">
+                    {/* Outer glow pulse */}
+                    <div className="absolute inset-0 rounded-xl bg-gradient-to-br from-amber-500/40 to-orange-500/30 blur-md animate-pulse" />
+                    
+                    {/* Main button */}
+                    <div className="relative w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500/30 via-orange-500/25 to-amber-600/20 border border-amber-500/40 flex items-center justify-center shadow-lg shadow-amber-500/25 group-hover:shadow-xl group-hover:shadow-amber-500/40 transition-all duration-300 group-hover:scale-110">
+                      {/* Inner sparkle effect */}
+                      <div className="absolute inset-1 rounded-lg bg-gradient-to-br from-amber-400/10 to-transparent" />
+                      
+                      {/* Animated pickaxe */}
+                      <Icon className="w-6 h-6 text-amber-400 drop-shadow-lg relative z-10 group-hover:rotate-12 transition-transform duration-300" />
+                      
+                      {/* Corner sparkles */}
+                      <Sparkles className="absolute -top-1 -right-1 w-3 h-3 text-amber-300 animate-pulse" />
+                    </div>
+                  </div>
+                ) : (
+                  <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
+                    <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
+                  </div>
+                )}
+                
+                {/* Label with special styling for mining */}
+                <span className={`text-[10px] font-medium transition-colors ${
+                  feature.id === "mining" 
+                    ? "text-amber-400 group-hover:text-amber-300" 
+                    : "text-muted-foreground group-hover:text-foreground"
+                }`}>
+                  {feature.label}
+                </span>
               </button>
             );
           })}
