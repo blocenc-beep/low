@@ -35,17 +35,18 @@ interface BotPersonality {
   riskTolerance: number; // 0-1
 }
 
-// ============== REDUCED BOT PERSONALITIES (Smaller Orders for Stability) ==============
+// ============== KUCOIN-LEVEL ULTRA-SMALL BOT PERSONALITIES ==============
+// 50% smaller orders than before for smooth 1-3 cent price moves
 const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[0],
     name: 'Whale',
-    minOrderUsd: 100,      // Was 500
-    maxOrderUsd: 500,      // Was 5000
-    avgOrderUsd: 250,      // Was 1500
+    minOrderUsd: 50,       // Was 100
+    maxOrderUsd: 250,      // Was 500
+    avgOrderUsd: 125,      // Was 250
     tradingStyle: 'conservative',
     preferredSide: 'both',
-    activityLevel: 0.2,
+    activityLevel: 0.15,
     holdDuration: 'long',
     reactionSpeed: 'slow',
     riskTolerance: 0.3,
@@ -53,12 +54,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[1],
     name: 'Day Trader',
-    minOrderUsd: 20,       // Was 100
-    maxOrderUsd: 150,      // Was 800
-    avgOrderUsd: 60,       // Was 350
+    minOrderUsd: 10,       // Was 20
+    maxOrderUsd: 75,       // Was 150
+    avgOrderUsd: 30,       // Was 60
     tradingStyle: 'aggressive',
     preferredSide: 'both',
-    activityLevel: 0.7,
+    activityLevel: 0.6,
     holdDuration: 'short',
     reactionSpeed: 'fast',
     riskTolerance: 0.7,
@@ -66,12 +67,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[2],
     name: 'Scalper',
-    minOrderUsd: 10,       // Was 50
-    maxOrderUsd: 50,       // Was 300
-    avgOrderUsd: 25,       // Was 120
+    minOrderUsd: 5,        // Was 10
+    maxOrderUsd: 25,       // Was 50
+    avgOrderUsd: 12,       // Was 25
     tradingStyle: 'aggressive',
     preferredSide: 'both',
-    activityLevel: 0.9,
+    activityLevel: 0.8,
     holdDuration: 'short',
     reactionSpeed: 'fast',
     riskTolerance: 0.5,
@@ -79,12 +80,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[3],
     name: 'Swing Trader',
-    minOrderUsd: 40,       // Was 200
-    maxOrderUsd: 300,      // Was 1500
-    avgOrderUsd: 120,      // Was 600
+    minOrderUsd: 20,       // Was 40
+    maxOrderUsd: 150,      // Was 300
+    avgOrderUsd: 60,       // Was 120
     tradingStyle: 'neutral',
     preferredSide: 'both',
-    activityLevel: 0.3,
+    activityLevel: 0.25,
     holdDuration: 'long',
     reactionSpeed: 'normal',
     riskTolerance: 0.4,
@@ -92,12 +93,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[4],
     name: 'FOMO Buyer',
-    minOrderUsd: 20,       // Was 80
-    maxOrderUsd: 100,      // Was 600
-    avgOrderUsd: 50,       // Was 250
+    minOrderUsd: 10,       // Was 20
+    maxOrderUsd: 50,       // Was 100
+    avgOrderUsd: 25,       // Was 50
     tradingStyle: 'aggressive',
     preferredSide: 'buy',
-    activityLevel: 0.6,
+    activityLevel: 0.5,
     holdDuration: 'short',
     reactionSpeed: 'fast',
     riskTolerance: 0.8,
@@ -105,12 +106,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[5],
     name: 'Value Hunter',
-    minOrderUsd: 30,       // Was 150
-    maxOrderUsd: 200,      // Was 1000
-    avgOrderUsd: 80,       // Was 400
+    minOrderUsd: 15,       // Was 30
+    maxOrderUsd: 100,      // Was 200
+    avgOrderUsd: 40,       // Was 80
     tradingStyle: 'conservative',
     preferredSide: 'buy',
-    activityLevel: 0.4,
+    activityLevel: 0.35,
     holdDuration: 'medium',
     reactionSpeed: 'slow',
     riskTolerance: 0.3,
@@ -118,12 +119,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[6],
     name: 'Profit Taker',
-    minOrderUsd: 20,       // Was 100
-    maxOrderUsd: 150,      // Was 800
-    avgOrderUsd: 60,       // Was 350
+    minOrderUsd: 10,       // Was 20
+    maxOrderUsd: 75,       // Was 150
+    avgOrderUsd: 30,       // Was 60
     tradingStyle: 'conservative',
     preferredSide: 'sell',
-    activityLevel: 0.5,
+    activityLevel: 0.4,
     holdDuration: 'medium',
     reactionSpeed: 'normal',
     riskTolerance: 0.4,
@@ -131,12 +132,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[7],
     name: 'Accumulator',
-    minOrderUsd: 20,       // Was 100
-    maxOrderUsd: 100,      // Was 500
-    avgOrderUsd: 50,       // Was 250
+    minOrderUsd: 10,       // Was 20
+    maxOrderUsd: 50,       // Was 100
+    avgOrderUsd: 25,       // Was 50
     tradingStyle: 'neutral',
     preferredSide: 'buy',
-    activityLevel: 0.5,
+    activityLevel: 0.4,
     holdDuration: 'long',
     reactionSpeed: 'normal',
     riskTolerance: 0.3,
@@ -144,12 +145,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[8],
     name: 'Distributor',
-    minOrderUsd: 20,       // Was 100
-    maxOrderUsd: 100,      // Was 500
-    avgOrderUsd: 50,       // Was 250
+    minOrderUsd: 10,       // Was 20
+    maxOrderUsd: 50,       // Was 100
+    avgOrderUsd: 25,       // Was 50
     tradingStyle: 'neutral',
     preferredSide: 'sell',
-    activityLevel: 0.5,
+    activityLevel: 0.4,
     holdDuration: 'long',
     reactionSpeed: 'normal',
     riskTolerance: 0.3,
@@ -157,12 +158,12 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[9],
     name: 'Random Retail',
-    minOrderUsd: 10,       // Was 30
-    maxOrderUsd: 80,       // Was 400
-    avgOrderUsd: 30,       // Was 150
+    minOrderUsd: 5,        // Was 10
+    maxOrderUsd: 40,       // Was 80
+    avgOrderUsd: 15,       // Was 30
     tradingStyle: 'neutral',
     preferredSide: 'both',
-    activityLevel: 0.6,
+    activityLevel: 0.5,
     holdDuration: 'medium',
     reactionSpeed: 'normal',
     riskTolerance: 0.6,
@@ -238,47 +239,47 @@ class HumanOrderSizer {
   }
 }
 
-// ============== ADAPTIVE TIGHT SPREAD CONFIGURATION ==============
-// REDUCED ORDER SIZES for realistic market stability
+// ============== KUCOIN-LEVEL TIGHT SPREAD CONFIGURATION ==============
+// 50% smaller order sizes for micro price movements
 const SPREAD_CONFIG = {
   // Ultra-tight spread mode for realistic trading
   TIGHT_SPREAD_ENABLED: true,
-  HALF_SPREAD_PERCENT: 0.0005,  // 0.05% per side (ultra-tight)
-  TOTAL_SPREAD_PERCENT: 0.001,  // 0.1% total spread
+  HALF_SPREAD_PERCENT: 0.0003,  // 0.03% per side (KuCoin-level)
+  TOTAL_SPREAD_PERCENT: 0.0006, // 0.06% total spread (ultra-tight)
   
-  // Price drift guard - very tight
-  PRICE_DRIFT_THRESHOLD: 0.001, // 0.1% max drift
+  // Price drift guard - ultra-tight
+  PRICE_DRIFT_THRESHOLD: 0.0005, // 0.05% max drift (was 0.1%)
   CLEANUP_BATCH_SIZE: 100,
   
-  // Deviation guard - ultra-tight to prevent gaps
-  MAX_GAP_PERCENT: 0.001, // 0.1% max gap
+  // Deviation guard - KuCoin-level to prevent gaps
+  MAX_GAP_PERCENT: 0.0005, // 0.05% max gap (was 0.1%)
   
   // Legacy spread parameters
-  MAX_SPREAD_PERCENT: 0.005,
+  MAX_SPREAD_PERCENT: 0.002,
   MIN_SPREAD_PERCENT: 0.0001,
-  EXCHANGE_FEE_PERCENT: 0.0001,
-  MIN_PROFIT_MARGIN: 0.00005,
+  EXCHANGE_FEE_PERCENT: 0.00005,
+  MIN_PROFIT_MARGIN: 0.00002,
   
   // A-S parameters
-  GAMMA: 0.05,
-  KAPPA: 1.5,
+  GAMMA: 0.03,
+  KAPPA: 1.2,
   
   // Order book - ULTRA-PRECISE TICK SIZE
   TICK_SIZE: 0.0001,        // 4 decimal precision
-  LEVELS_PER_SIDE: 30,      // More levels for dense book
-  LEVEL_INCREMENT_PERCENT: 0.0001, // 0.01% between levels
+  LEVELS_PER_SIDE: 40,      // More levels for denser book
+  LEVEL_INCREMENT_PERCENT: 0.00005, // 0.005% between levels (was 0.01%)
   
-  // REDUCED order sizes (was 5-10x larger)
-  BASE_ORDER_USD: 50,       // Was 200
-  MIN_ORDER_USD: 10,        // Was 50
-  MAX_ORDER_USD: 200,       // Was 2000
-  WHALE_ORDER_USD: 500,     // Was 5000
+  // KUCOIN-LEVEL ultra-small order sizes
+  BASE_ORDER_USD: 25,       // Was 50
+  MIN_ORDER_USD: 5,         // Was 10
+  MAX_ORDER_USD: 100,       // Was 200
+  WHALE_ORDER_USD: 250,     // Was 500
   
   // Volatility lookback
   VOLATILITY_WINDOW_MS: 60_000,
   
   // Safety
-  SAFETY_SPREAD_LIMIT: 0.01,
+  SAFETY_SPREAD_LIMIT: 0.005,
 };
 
 // ============== INVENTORY MANIPULATION CONFIGURATION ==============
@@ -729,11 +730,11 @@ class SmartOrderBook {
   }
 }
 
-// ============== HUMAN-LIKE TRADE GENERATOR ==============
+// ============== HUMAN-LIKE TRADE GENERATOR (KuCoin-style micro-steps) ==============
 class HumanTradeGenerator {
   /**
-   * Generate realistic trades between bots
-   * Simulates actual market activity with human-like patterns
+   * Generate realistic trades between bots with micro price steps
+   * KuCoin-style: max 0.01% price change per trade for smooth candles
    */
   static generateTrades(
     lastPrice: number,
@@ -744,15 +745,22 @@ class HumanTradeGenerator {
   ): any[] {
     const trades: any[] = [];
     
-    // Determine how many trades to generate (more in volatile markets)
-    const baseTradeCount = 2 + Math.floor(Math.random() * 3);
-    const volatilityBonus = Math.floor(volatility * 30);
-    const tradeCount = Math.min(baseTradeCount + volatilityBonus, 8);
-    
     if (activeBots.length < 2) return trades;
     
+    // KuCoin-style: more trades with smaller steps
+    const baseTradeCount = 4 + Math.floor(Math.random() * 4);
+    const volatilityBonus = Math.floor(volatility * 50); // More trades in volatile
+    const tradeCount = Math.min(baseTradeCount + volatilityBonus, 12);
+    
     let currentPrice = lastPrice;
-    const priceStep = (targetPrice - lastPrice) / (tradeCount + 1);
+    
+    // KuCoin-style micro-step: max 0.01% per trade
+    const MAX_STEP_PERCENT = 0.0001; // 0.01% max per trade
+    const rawStep = (targetPrice - lastPrice) / (tradeCount + 1);
+    const maxStep = lastPrice * MAX_STEP_PERCENT;
+    
+    // Clamp step to micro-level
+    const priceStep = Math.sign(rawStep) * Math.min(Math.abs(rawStep), maxStep);
     
     for (let i = 0; i < tradeCount; i++) {
       // Select buyer and seller from active bots
@@ -771,13 +779,14 @@ class HumanTradeGenerator {
       
       if (seller.id === buyer.id) continue;
       
-      // Calculate trade price with noise
-      currentPrice += priceStep + HumanOrderSizer.gaussianRandom(0, Math.abs(priceStep) * 0.3);
+      // Micro-step with tiny noise (KuCoin-style smooth progression)
+      const microNoise = HumanOrderSizer.gaussianRandom(0, Math.abs(priceStep) * 0.2);
+      currentPrice += priceStep + microNoise;
       
-      // Trade size - use the smaller of the two bots' typical sizes
-      const buyerSize = HumanOrderSizer.generateOrderSize(buyer, volatility > 0.03 ? 'volatile' : 'normal');
-      const sellerSize = HumanOrderSizer.generateOrderSize(seller, volatility > 0.03 ? 'volatile' : 'normal');
-      const tradeUsd = Math.min(buyerSize, sellerSize) * (0.3 + Math.random() * 0.7);
+      // Smaller trade sizes for more frequent, gentler trades
+      const buyerSize = HumanOrderSizer.generateOrderSize(buyer, 'normal') * 0.5;
+      const sellerSize = HumanOrderSizer.generateOrderSize(seller, 'normal') * 0.5;
+      const tradeUsd = Math.min(buyerSize, sellerSize) * (0.2 + Math.random() * 0.5);
       const tradeAmount = tradeUsd / currentPrice;
       
       trades.push({
@@ -969,12 +978,13 @@ class MeanReversionGuard {
   
   /**
    * Clamp the target price to prevent oversized moves
-   * Max move per tick: 0.15%
+   * KuCoin-style: Max move per tick: 0.03% (ultra-tight)
+   * For $14 token: max $0.0042 per tick = smooth 1-3 cent candles
    */
   static clampPriceMove(
     currentPrice: number,
     targetPrice: number,
-    maxMovePercent: number = 0.0015 // 0.15% max move per tick
+    maxMovePercent: number = 0.0003 // 0.03% max move per tick (KuCoin-level)
   ): number {
     const maxMove = currentPrice * maxMovePercent;
     const actualMove = targetPrice - currentPrice;
@@ -1052,37 +1062,37 @@ class TAPatternEngine {
     };
   }
 
-  // REDUCED PATTERN MOVES (75% smaller for realistic market behavior)
+  // ULTRA-TIGHT PATTERN MOVES (KuCoin-style: 0.1-0.3% per pattern)
   static getPatternTargetMove(pattern: TAPattern): number {
     const randomizer = 0.8 + Math.random() * 0.4;
     
     switch (pattern) {
-      // Was 3-8%, now 0.5-2%
-      case 'ascending_triangle': return (0.005 + Math.random() * 0.015) * randomizer;
-      case 'descending_triangle': return -(0.005 + Math.random() * 0.015) * randomizer;
-      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.005 + Math.random() * 0.01) * randomizer;
+      // KuCoin-style: 0.1-0.3% moves (was 0.5-2%)
+      case 'ascending_triangle': return (0.001 + Math.random() * 0.002) * randomizer;
+      case 'descending_triangle': return -(0.001 + Math.random() * 0.002) * randomizer;
+      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.001 + Math.random() * 0.0015) * randomizer;
       
-      // Was 5-13%, now 1-3%
-      case 'double_bottom': return (0.01 + Math.random() * 0.02) * randomizer;
-      case 'double_top': return -(0.01 + Math.random() * 0.02) * randomizer;
-      case 'head_and_shoulders': return -(0.01 + Math.random() * 0.02) * randomizer;
+      // KuCoin-style: 0.2-0.5% moves (was 1-3%)
+      case 'double_bottom': return (0.002 + Math.random() * 0.003) * randomizer;
+      case 'double_top': return -(0.002 + Math.random() * 0.003) * randomizer;
+      case 'head_and_shoulders': return -(0.002 + Math.random() * 0.003) * randomizer;
       
-      // Was 2-6%, now 0.3-1%
-      case 'bull_flag': return (0.003 + Math.random() * 0.007) * randomizer;
-      case 'bear_flag': return -(0.003 + Math.random() * 0.007) * randomizer;
+      // KuCoin-style: 0.1-0.2% moves (was 0.3-1%)
+      case 'bull_flag': return (0.001 + Math.random() * 0.001) * randomizer;
+      case 'bear_flag': return -(0.001 + Math.random() * 0.001) * randomizer;
       
-      // Was ±3%, now ±0.5%
-      case 'channel': return (Math.random() - 0.5) * 0.005 * randomizer;
-      // Was ±2%, now ±0.3%
-      case 'consolidation': return (Math.random() - 0.5) * 0.003 * randomizer;
+      // KuCoin-style: ±0.1% (was ±0.5%)
+      case 'channel': return (Math.random() - 0.5) * 0.001 * randomizer;
+      // KuCoin-style: ±0.05% (was ±0.3%)
+      case 'consolidation': return (Math.random() - 0.5) * 0.0005 * randomizer;
       
-      // Was 6-16%, now 1-3%
-      case 'breakout_up': return (0.01 + Math.random() * 0.02) * randomizer;
-      case 'breakout_down': return -(0.01 + Math.random() * 0.02) * randomizer;
+      // KuCoin-style: 0.2-0.4% moves (was 1-3%)
+      case 'breakout_up': return (0.002 + Math.random() * 0.002) * randomizer;
+      case 'breakout_down': return -(0.002 + Math.random() * 0.002) * randomizer;
       
-      // Was 4-10%, now 0.5-1.5%
-      case 'accumulation': return (0.005 + Math.random() * 0.01) * randomizer;
-      case 'distribution': return -(0.005 + Math.random() * 0.01) * randomizer;
+      // KuCoin-style: 0.1-0.25% moves (was 0.5-1.5%)
+      case 'accumulation': return (0.001 + Math.random() * 0.0015) * randomizer;
+      case 'distribution': return -(0.001 + Math.random() * 0.0015) * randomizer;
       
       default: return 0;
     }
@@ -1315,12 +1325,12 @@ serve(async (req) => {
       let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise);
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // Update market state with TIGHTER volatility controls
+      // Update market state with ULTRA-TIGHT volatility controls (KuCoin-level)
       const priceChange = (patternPrice - anchorPrice) / anchorPrice;
       marketState.sentiment = clamp(marketState.sentiment * 0.9 + priceChange * 5, -1, 1);
       marketState.trend = clamp(marketState.trend * 0.95 + priceChange * 2, -1, 1);
-      // REDUCED volatility cap: max 1.5% instead of 10%
-      marketState.volatility = clamp(0.005 + Math.abs(priceChange) * 0.5, 0.002, 0.015);
+      // KuCoin-level volatility cap: max 0.3% (was 1.5%)
+      marketState.volatility = clamp(0.001 + Math.abs(priceChange) * 0.3, 0.0005, 0.003);
 
       // Delete old bot orders
       await supabase
