@@ -38,3 +38,6 @@ verify_jwt = false
 
 [functions.orderbook-snapshot]
 verify_jwt = false
+
+[functions.token-liquidation]
+verify_jwt = false

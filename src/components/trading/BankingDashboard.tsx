@@ -7,6 +7,7 @@ import { SavingsVault } from "@/components/banking/SavingsVault";
 import { CreditCenter } from "@/components/banking/CreditCenter";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
+import type { HoldingWithToken } from "@/types/trading";
 
 interface BankingDashboardProps {
   onBack: () => void;
@@ -20,7 +21,11 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
   const [loanAmount, setLoanAmount] = useState("");
   const [collateralAmount, setCollateralAmount] = useState(0);
   const [selectedDuration, setSelectedDuration] = useState(30);
-  // Type-safe interfaces for savings and loans
+  const [collateralType, setCollateralType] = useState<"balance" | "token">("balance");
+  const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
+  const [selectedTokenAmount, setSelectedTokenAmount] = useState(0);
+  const [userHoldings, setUserHoldings] = useState<HoldingWithToken[]>([]);
+
   interface SavingsDeposit {
     id: string;
     amount: number;
@@ -43,6 +48,12 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
     created_at: string;
     amount_repaid?: number;
     status: string;
+    collateral_type?: string;
+    collateral_token_id?: string;
+    collateral_token_amount?: number;
+    collateral_locked_price?: number;
+    health_factor?: number;
+    liquidation_price?: number;
   }
 
   interface PoolStats {
@@ -53,6 +64,9 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
     loan_interest_rate: number;
     min_pool_threshold: number;
     updated_at: string;
+    total_interest_earned?: number;
+    saver_share_percent?: number;
+    admin_share_percent?: number;
   }
 
   const [userSavings, setUserSavings] = useState<SavingsDeposit[]>([]);
@@ -61,8 +75,10 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
   const [poolStats, setPoolStats] = useState<PoolStats | null>(null);
 
   const LTV_RATIO = 0.75;
+  const TOKEN_LTV_RATIO = 0.65;
   const BASE_SAVINGS_APY = 5;
   const LOAN_APR = 12;
+  const TOKEN_LOAN_APR = 18;
 
   const durations = [
     { days: 7, bonus: 0 },
@@ -114,6 +130,21 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
     return userSavings.reduce((sum, s) => sum + s.amount, 0);
   }, [userSavings]);
 
+  // Calculate token holdings value
+  const tokenHoldingsValue = useMemo(() => {
+    return userHoldings.reduce((sum, h) => {
+      const price = h.tokens?.current_price || 0;
+      return sum + (h.amount * price);
+    }, 0);
+  }, [userHoldings]);
+
+  // Calculate total credit limit including token collateral
+  const totalCreditLimit = useMemo(() => {
+    const balanceLimit = userBalance * LTV_RATIO;
+    const tokenLimit = tokenHoldingsValue * TOKEN_LTV_RATIO;
+    return balanceLimit + tokenLimit;
+  }, [userBalance, tokenHoldingsValue]);
+
   useEffect(() => {
     loadData();
     
@@ -123,19 +154,19 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
       .on('postgres_changes', { event: '*', schema: 'public', table: 'savings_deposits' }, loadData)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'loans' }, loadData)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'collateral_locks' }, loadData)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'token_collateral_locks' }, loadData)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'holdings' }, loadData)
       .subscribe();
 
     return () => { channel.unsubscribe(); };
   }, [userId]);
 
   const loadData = async () => {
-    // Use maybeSingle to avoid error if no pool exists
     let { data: pool } = await supabase
       .from("savings_pool")
       .select("*")
       .maybeSingle();
     
-    // Auto-create pool if not exists
     if (!pool) {
       const { data: newPool } = await supabase
         .from("savings_pool")
@@ -144,7 +175,10 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
           total_loans: 0,
           saving_interest_rate: 5,
           loan_interest_rate: 12,
-          min_pool_threshold: 1000
+          min_pool_threshold: 1000,
+          total_interest_earned: 0,
+          saver_share_percent: 55,
+          admin_share_percent: 28
         })
         .select()
         .single();
@@ -179,6 +213,15 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
         .order("created_at", { ascending: false });
       
       if (loans) setUserLoans(loans);
+
+      // Fetch user holdings with token data
+      const { data: holdings } = await supabase
+        .from("holdings")
+        .select("*, tokens(*)")
+        .eq("user_id", userId)
+        .gt("amount", 0);
+
+      if (holdings) setUserHoldings(holdings);
     }
   };
 
@@ -307,11 +350,13 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
           amount,
           collateral_amount: collateralAmount,
           collateral_status: 'locked',
+          collateral_type: 'balance',
           duration_days: selectedDuration,
           interest_rate: LOAN_APR,
           daily_interest: interest / selectedDuration,
           total_repayment: totalRepayment,
           repayment_date: repaymentDate.toISOString(),
+          health_factor: 999,
         })
         .select()
         .single();
@@ -346,6 +391,112 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
     setIsLoading(false);
   };
 
+  const handleBorrowWithToken = async (tokenId: string, tokenAmount: number, loanAmt: number) => {
+    const holding = userHoldings.find(h => h.token_id === tokenId);
+    if (!holding || !holding.tokens) {
+      toast({ title: "Token not found", variant: "destructive" });
+      return;
+    }
+
+    const tokenPrice = holding.tokens.current_price || 0;
+    const collateralValue = tokenAmount * tokenPrice;
+    const maxLoan = collateralValue * TOKEN_LTV_RATIO;
+
+    if (loanAmt > maxLoan || tokenAmount > holding.amount) {
+      toast({ title: "Invalid loan amount", variant: "destructive" });
+      return;
+    }
+    if (!poolStats?.id) {
+      toast({ title: "Pool not ready", description: "Please try again", variant: "destructive" });
+      await loadData();
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const dailyRate = TOKEN_LOAN_APR / 365 / 100;
+      const interest = loanAmt * dailyRate * selectedDuration;
+      const totalRepayment = loanAmt + interest;
+      const repaymentDate = new Date();
+      repaymentDate.setDate(repaymentDate.getDate() + selectedDuration);
+
+      // Calculate health factor and liquidation price
+      const healthFactor = (collateralValue * TOKEN_LTV_RATIO) / loanAmt;
+      const liquidationPrice = loanAmt / (tokenAmount * TOKEN_LTV_RATIO);
+
+      // Reduce user's token holdings
+      const newTokenAmount = holding.amount - tokenAmount;
+      await supabase
+        .from("holdings")
+        .update({ amount: newTokenAmount })
+        .eq("user_id", userId)
+        .eq("token_id", tokenId);
+
+      // Add loan amount to user balance
+      await supabase
+        .from("profiles")
+        .update({ balance: userBalance + loanAmt })
+        .eq("id", userId);
+
+      // Create loan with token collateral info
+      const { data: loan } = await supabase
+        .from("loans")
+        .insert({
+          user_id: userId,
+          amount: loanAmt,
+          collateral_amount: collateralValue,
+          collateral_status: 'locked',
+          collateral_type: 'token',
+          collateral_token_id: tokenId,
+          collateral_token_amount: tokenAmount,
+          collateral_locked_price: tokenPrice,
+          duration_days: selectedDuration,
+          interest_rate: TOKEN_LOAN_APR,
+          daily_interest: interest / selectedDuration,
+          total_repayment: totalRepayment,
+          repayment_date: repaymentDate.toISOString(),
+          health_factor: healthFactor,
+          liquidation_price: liquidationPrice,
+        })
+        .select()
+        .single();
+
+      if (loan) {
+        // Create token collateral lock
+        await supabase
+          .from("token_collateral_locks")
+          .insert({
+            user_id: userId,
+            loan_id: loan.id,
+            token_id: tokenId,
+            token_amount: tokenAmount,
+            locked_price: tokenPrice,
+            current_value: collateralValue,
+            status: 'locked',
+          });
+      }
+
+      await supabase
+        .from("savings_pool")
+        .update({ total_loans: (poolStats?.total_loans || 0) + loanAmt })
+        .eq("id", poolStats?.id);
+
+      toast({ 
+        title: "Token loan approved", 
+        description: `$${formatNumber(loanAmt)} borrowed against ${formatNumber(tokenAmount)} ${holding.tokens.symbol}` 
+      });
+      setLoanAmount("");
+      setSelectedTokenId(null);
+      setSelectedTokenAmount(0);
+      setCollateralType("balance");
+      loadData();
+    } catch (error) {
+      console.error("Token borrow error:", error);
+      toast({ title: "Error", description: "Failed to process token loan", variant: "destructive" });
+    }
+    setIsLoading(false);
+  };
+
   const handleRepayFull = async (loanId: string) => {
     const loan = userLoans.find(l => l.id === loanId);
     if (!loan) return;
@@ -358,11 +509,62 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
 
     setIsLoading(true);
     try {
-      const newBalance = userBalance - remaining + (loan.collateral_amount || 0);
+      let newBalance = userBalance - remaining;
+
+      if (loan.collateral_type === 'token' && loan.collateral_token_id && loan.collateral_token_amount) {
+        // Return token collateral
+        const { data: holding } = await supabase
+          .from("holdings")
+          .select("*")
+          .eq("user_id", userId)
+          .eq("token_id", loan.collateral_token_id)
+          .single();
+
+        if (holding) {
+          await supabase
+            .from("holdings")
+            .update({ amount: holding.amount + loan.collateral_token_amount })
+            .eq("id", holding.id);
+        } else {
+          await supabase
+            .from("holdings")
+            .insert({
+              user_id: userId,
+              token_id: loan.collateral_token_id,
+              amount: loan.collateral_token_amount,
+              buy_price: loan.collateral_locked_price,
+            });
+        }
+
+        // Mark token collateral as released
+        await supabase
+          .from("token_collateral_locks")
+          .update({ status: 'released' })
+          .eq("loan_id", loanId);
+      } else {
+        // Balance collateral - return it
+        newBalance += (loan.collateral_amount || 0);
+
+        await supabase
+          .from("collateral_locks")
+          .update({ status: 'released' })
+          .eq("loan_id", loanId);
+      }
+
       await supabase
         .from("profiles")
         .update({ balance: newBalance })
         .eq("id", userId);
+
+      // Track interest earned
+      const interestPaid = remaining - loan.amount;
+      await supabase
+        .from("savings_pool")
+        .update({ 
+          total_loans: Math.max(0, (poolStats?.total_loans || 0) - loan.amount),
+          total_interest_earned: (poolStats?.total_interest_earned || 0) + interestPaid
+        })
+        .eq("id", poolStats?.id);
 
       await supabase
         .from("loans")
@@ -372,19 +574,13 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
         })
         .eq("id", loanId);
 
-      await supabase
-        .from("collateral_locks")
-        .update({ status: 'released' })
-        .eq("loan_id", loanId);
-
-      await supabase
-        .from("savings_pool")
-        .update({ total_loans: Math.max(0, (poolStats?.total_loans || 0) - loan.amount) })
-        .eq("id", poolStats?.id);
+      const collateralMsg = loan.collateral_type === 'token' 
+        ? `${formatNumber(loan.collateral_token_amount || 0)} tokens returned`
+        : `$${formatNumber(loan.collateral_amount || 0)} collateral released`;
 
       toast({ 
         title: "Loan repaid", 
-        description: `$${formatNumber(loan.collateral_amount || 0)} collateral released.` 
+        description: collateralMsg
       });
       loadData();
     } catch (error) {
@@ -423,7 +619,6 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
   const [activeTab, setActiveTab] = useState<"savings" | "credit">(section);
   const isMobile = useIsMobile();
   
-  // Scroll hide/show header on mobile
   const [headerVisible, setHeaderVisible] = useState(true);
   const lastScrollY = useRef(0);
   
@@ -436,13 +631,10 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
       const scrollThreshold = 50;
       
       if (currentScrollY < scrollThreshold) {
-        // Always show header at top
         setHeaderVisible(true);
       } else if (scrollingDown && currentScrollY > scrollThreshold) {
-        // Hide when scrolling down
         setHeaderVisible(false);
       } else if (!scrollingDown) {
-        // Show when scrolling up
         setHeaderVisible(true);
       }
       
@@ -455,16 +647,14 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
 
   return (
     <div className="min-h-screen phantom-bg">
-      {/* Phantom-style Header - Hide on scroll down (mobile only) */}
+      {/* Phantom-style Header */}
       <div className={cn(
         "sticky top-0 z-20 transition-all duration-300 ease-out",
         isMobile && !headerVisible && "-translate-y-full opacity-0 pointer-events-none"
       )}>
-        {/* Gradient overlay */}
         <div className="absolute inset-0 bg-gradient-to-b from-[hsl(260,60%,8%)] via-[hsl(260,50%,6%)] to-transparent pointer-events-none" />
         
         <div className="relative px-4 pt-4 pb-6">
-          {/* Top Row - Back & Balance */}
           <div className="flex items-center justify-between mb-6">
             <button 
               onClick={onBack} 
@@ -479,7 +669,6 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
             </div>
           </div>
 
-          {/* Hero Balance Display */}
           <div className="text-center mb-8">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 mb-3">
               <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -488,15 +677,53 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
               </span>
             </div>
             <h1 className="text-5xl font-bold text-white tabular-nums tracking-tight phantom-glow-text">
-              ${formatNumber(activeTab === "savings" ? totalSaved : userBalance * LTV_RATIO)}
+              ${formatNumber(activeTab === "savings" ? totalSaved : totalCreditLimit)}
             </h1>
             {activeTab === "savings" && totalEarned > 0 && (
               <p className="text-emerald-400 text-sm font-medium mt-2 tabular-nums">
                 +${formatNumber(totalEarned)} earned
               </p>
             )}
+            {activeTab === "credit" && tokenHoldingsValue > 0 && (
+              <p className="text-violet-400 text-xs font-medium mt-2">
+                Includes ${formatNumber(tokenHoldingsValue * TOKEN_LTV_RATIO)} from token holdings
+              </p>
+            )}
           </div>
 
+        </div>
+      </div>
+
+      {/* Tab Selector */}
+      <div className={cn(
+        "sticky z-10 px-4 py-3 bg-gradient-to-b from-[hsl(260,50%,6%)] to-transparent transition-all",
+        isMobile && !headerVisible ? "top-0" : "top-[200px]"
+      )}>
+        <div className="flex gap-2 p-1.5 bg-white/5 rounded-2xl border border-white/10 backdrop-blur-xl">
+          <button
+            onClick={() => setActiveTab("savings")}
+            className={cn(
+              "flex-1 py-3 px-4 rounded-xl font-semibold text-sm transition-all flex items-center justify-center gap-2",
+              activeTab === "savings"
+                ? "bg-gradient-to-r from-emerald-500/30 to-teal-500/20 text-emerald-400 shadow-lg shadow-emerald-500/10"
+                : "text-white/50 hover:text-white/70 hover:bg-white/5"
+            )}
+          >
+            <Shield className="w-4 h-4" />
+            Savings
+          </button>
+          <button
+            onClick={() => setActiveTab("credit")}
+            className={cn(
+              "flex-1 py-3 px-4 rounded-xl font-semibold text-sm transition-all flex items-center justify-center gap-2",
+              activeTab === "credit"
+                ? "bg-gradient-to-r from-violet-500/30 to-purple-500/20 text-violet-400 shadow-lg shadow-violet-500/10"
+                : "text-white/50 hover:text-white/70 hover:bg-white/5"
+            )}
+          >
+            <CreditCard className="w-4 h-4" />
+            Credit
+          </button>
         </div>
       </div>
 
@@ -519,6 +746,7 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
               onDeposit={handleDeposit}
               onWithdrawEarly={handleWithdrawEarly}
               isLoading={isLoading}
+              poolStats={poolStats}
             />
           ) : (
             <CreditCenter
@@ -532,9 +760,18 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
               selectedDuration={selectedDuration}
               setSelectedDuration={setSelectedDuration}
               onBorrow={handleBorrow}
+              onBorrowWithToken={handleBorrowWithToken}
               onRepayFull={handleRepayFull}
               isLoading={isLoading}
               loanAPR={LOAN_APR}
+              tokenLoanAPR={TOKEN_LOAN_APR}
+              userHoldings={userHoldings}
+              collateralType={collateralType}
+              setCollateralType={setCollateralType}
+              selectedTokenId={selectedTokenId}
+              setSelectedTokenId={setSelectedTokenId}
+              selectedTokenAmount={selectedTokenAmount}
+              setSelectedTokenAmount={setSelectedTokenAmount}
             />
           )}
         </div>
