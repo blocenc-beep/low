@@ -75,7 +75,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   // More features list - Coming Soon items
   const moreFeatures = [
-    { id: "staking", label: "Staking", icon: Lock, color: "text-blue-400", bgColor: "bg-blue-400/20", desc: "Earn passive income" },
     { id: "nft", label: "NFT Market", icon: Gem, color: "text-purple-400", bgColor: "bg-purple-400/20", desc: "Buy & sell NFTs" },
     { id: "futures", label: "Futures", icon: Target, color: "text-orange-400", bgColor: "bg-orange-400/20", desc: "Leverage trading" },
     { id: "options", label: "Options", icon: Zap, color: "text-yellow-400", bgColor: "bg-yellow-400/20", desc: "Call & Put options" },
