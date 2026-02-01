@@ -63,12 +63,6 @@ const OrderBookComponent = ({
     if (!currentTokenId || !mountedRef.current) return;
 
     try {
-      const { data, error } = await supabase.functions.invoke<OrderbookSnapshot>(
-        "orderbook-snapshot",
-        { body: null, method: "GET" as any, headers: {} }
-      );
-
-      // Use fetch directly for GET with query params
       const response = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/orderbook-snapshot?tokenId=${currentTokenId}`,
         {
