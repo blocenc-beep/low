@@ -280,13 +280,13 @@ export const LevelProgressModal = ({
               </h3>
               <div className="space-y-1.5">
                 {[
-                  { level: 10, benefit: "5% deposit bonus", color: "orange" },
-                  { level: 20, benefit: "Priority withdrawal", color: "slate" },
-                  { level: 30, benefit: "Priority support", color: "amber" },
-                  { level: 50, benefit: "VIP badge", color: "blue" },
-                  { level: 70, benefit: "Exclusive events", color: "pink" },
-                  { level: 90, benefit: "Zero withdrawal fees", color: "violet" },
-                  { level: 100, benefit: "Nexus God - All perks", color: "yellow" },
+                  { level: 10, benefit: "Bronze profile badge", color: "orange" },
+                  { level: 20, benefit: "Priority queue position", color: "slate" },
+                  { level: 30, benefit: "Priority support queue", color: "amber" },
+                  { level: 50, benefit: "VIP badge & border", color: "blue" },
+                  { level: 70, benefit: "Exclusive events invite", color: "pink" },
+                  { level: 90, benefit: "Premium profile themes", color: "violet" },
+                  { level: 100, benefit: "Nexus God - All features", color: "yellow" },
                 ].map((milestone) => {
                   const isUnlocked = currentLevel >= milestone.level;
                   return (
