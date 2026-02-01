@@ -9,7 +9,7 @@ import {
   Flame, TrendingDown, Sparkles, Zap, Shield, Heart, Star,
   Trophy, Target, Gamepad2, Crown, Gem, Lock, Clock, Percent,
   CreditCard, BadgeDollarSign, Banknote, HandCoins, CircleDollarSign,
-  Bitcoin, X, User, Bell
+  Bitcoin, X, User, Bell, ChevronRight
 } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -261,138 +261,73 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     return () => clearInterval(interval);
   }, []);
 
-  // Premium Promotional Banners with Color Psychology
-  // 🔴 Red = Urgency/Excitement | 💚 Green = Money/Trust | 💜 Purple = Luxury | 💙 Blue = Security | 🟡 Gold = Wealth
+  // Compact Premium Promotional Banners
   const banners = [
     { 
       id: "lottery",
-      title: "🎰 MEGA JACKPOT", 
-      subtitle: "Someone won $8,432 today!", 
-      badge: "🔴 LIVE",
-      badgeColor: "bg-gradient-to-r from-red-600 to-orange-500 text-white animate-pulse",
-      gradient: "from-red-950/80 via-card to-orange-950/60",
-      borderColor: "border-red-500/50",
+      title: "MEGA JACKPOT", 
+      subtitle: "Win up to $10,000", 
+      badge: "LIVE",
+      badgeColor: "bg-red-500 text-white",
+      gradient: "from-red-900/60 to-orange-900/40",
+      borderColor: "border-red-500/40",
       icon: Ticket,
-      iconBg: "bg-gradient-to-br from-red-500/30 to-orange-500/20",
       iconColor: "text-red-400",
-      glowColor: "shadow-red-500/20"
     },
     { 
       id: "rain",
-      title: "💸 FREE MONEY", 
-      subtitle: "Claim $8 every day • No deposit", 
+      title: "FREE $8 DAILY", 
+      subtitle: "No deposit required", 
       badge: "FREE",
-      badgeColor: "bg-gradient-to-r from-emerald-500 to-green-400 text-white",
-      gradient: "from-emerald-950/80 via-card to-green-950/60",
-      borderColor: "border-emerald-500/50",
+      badgeColor: "bg-emerald-500 text-white",
+      gradient: "from-emerald-900/60 to-green-900/40",
+      borderColor: "border-emerald-500/40",
       icon: DollarSign,
-      iconBg: "bg-gradient-to-br from-emerald-500/30 to-green-500/20",
       iconColor: "text-emerald-400",
-      glowColor: "shadow-emerald-500/20"
     },
     { 
       id: "coinflip",
-      title: "🪙 DOUBLE OR NOTHING", 
-      subtitle: "50/50 chance • Instant payout", 
-      badge: "🔥 HOT",
-      badgeColor: "bg-gradient-to-r from-orange-500 to-amber-400 text-black font-bold",
-      gradient: "from-orange-950/80 via-card to-yellow-950/60",
-      borderColor: "border-orange-500/50",
+      title: "DOUBLE OR NOTHING", 
+      subtitle: "50/50 instant payout", 
+      badge: "HOT",
+      badgeColor: "bg-orange-500 text-black",
+      gradient: "from-orange-900/60 to-amber-900/40",
+      borderColor: "border-orange-500/40",
       icon: Coins,
-      iconBg: "bg-gradient-to-br from-orange-500/30 to-yellow-500/20",
       iconColor: "text-orange-400",
-      glowColor: "shadow-orange-500/20"
     },
     { 
       id: "savings",
-      title: "🏦 SAVINGS VAULT", 
-      subtitle: "8% APY • Bank-level security", 
-      badge: "8% APY",
-      badgeColor: "bg-gradient-to-r from-teal-500 to-cyan-400 text-white",
-      gradient: "from-teal-950/80 via-card to-cyan-950/60",
-      borderColor: "border-teal-500/50",
+      title: "SAVINGS VAULT", 
+      subtitle: "Earn 8% APY", 
+      badge: "8%",
+      badgeColor: "bg-teal-500 text-white",
+      gradient: "from-teal-900/60 to-cyan-900/40",
+      borderColor: "border-teal-500/40",
       icon: PiggyBank,
-      iconBg: "bg-gradient-to-br from-teal-500/30 to-cyan-500/20",
       iconColor: "text-teal-400",
-      glowColor: "shadow-teal-500/20"
-    },
-    { 
-      id: "bank",
-      title: "💳 INSTANT CREDIT", 
-      subtitle: "Get cash in 5 minutes • 75% LTV", 
-      badge: "FAST",
-      badgeColor: "bg-gradient-to-r from-violet-600 to-purple-500 text-white",
-      gradient: "from-violet-950/80 via-card to-purple-950/60",
-      borderColor: "border-violet-500/50",
-      icon: Building2,
-      iconBg: "bg-gradient-to-br from-violet-500/30 to-purple-500/20",
-      iconColor: "text-violet-400",
-      glowColor: "shadow-violet-500/20"
     },
     { 
       id: "mining",
-      title: "⛏️ CRYPTO MINING", 
-      subtitle: "Earn while you sleep • 24/7", 
-      badge: "PASSIVE",
-      badgeColor: "bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-bold",
-      gradient: "from-amber-950/80 via-card to-yellow-950/60",
-      borderColor: "border-amber-500/50",
+      title: "CRYPTO MINING", 
+      subtitle: "Passive income 24/7", 
+      badge: "NEW",
+      badgeColor: "bg-amber-500 text-black",
+      gradient: "from-amber-900/60 to-yellow-900/40",
+      borderColor: "border-amber-500/40",
       icon: Pickaxe,
-      iconBg: "bg-gradient-to-br from-amber-500/30 to-yellow-500/20",
       iconColor: "text-amber-400",
-      glowColor: "shadow-amber-500/20"
     },
     { 
       id: "referral",
-      title: "👥 INVITE FRIENDS", 
-      subtitle: "Earn 10% of everything they trade", 
-      badge: "10% BONUS",
-      badgeColor: "bg-gradient-to-r from-sky-500 to-blue-400 text-white",
-      gradient: "from-sky-950/80 via-card to-blue-950/60",
-      borderColor: "border-sky-500/50",
+      title: "INVITE & EARN", 
+      subtitle: "Get 10% commission", 
+      badge: "10%",
+      badgeColor: "bg-sky-500 text-white",
+      gradient: "from-sky-900/60 to-blue-900/40",
+      borderColor: "border-sky-500/40",
       icon: Users,
-      iconBg: "bg-gradient-to-br from-sky-500/30 to-blue-500/20",
       iconColor: "text-sky-400",
-      glowColor: "shadow-sky-500/20"
-    },
-    { 
-      id: "launchpad",
-      title: "🚀 CREATE TOKEN", 
-      subtitle: "Launch your own crypto in minutes", 
-      badge: "🆕 NEW",
-      badgeColor: "bg-gradient-to-r from-indigo-500 to-blue-500 text-white",
-      gradient: "from-indigo-950/80 via-card to-blue-950/60",
-      borderColor: "border-indigo-500/50",
-      icon: Rocket,
-      iconBg: "bg-gradient-to-br from-indigo-500/30 to-blue-500/20",
-      iconColor: "text-indigo-400",
-      glowColor: "shadow-indigo-500/20"
-    },
-    { 
-      id: "staking",
-      title: "🔒 STAKE & EARN", 
-      subtitle: "Lock tokens for 12% yearly returns", 
-      badge: "12% APY",
-      badgeColor: "bg-gradient-to-r from-fuchsia-500 to-pink-400 text-white",
-      gradient: "from-fuchsia-950/80 via-card to-pink-950/60",
-      borderColor: "border-fuchsia-500/50",
-      icon: Lock,
-      iconBg: "bg-gradient-to-br from-fuchsia-500/30 to-pink-500/20",
-      iconColor: "text-fuchsia-400",
-      glowColor: "shadow-fuchsia-500/20"
-    },
-    { 
-      id: "rewards",
-      title: "🎁 DAILY REWARDS", 
-      subtitle: "Login daily for free tokens", 
-      badge: "DAILY",
-      badgeColor: "bg-gradient-to-r from-rose-500 to-red-400 text-white",
-      gradient: "from-rose-950/80 via-card to-red-950/60",
-      borderColor: "border-rose-500/50",
-      icon: Gift,
-      iconBg: "bg-gradient-to-br from-rose-500/30 to-red-500/20",
-      iconColor: "text-rose-400",
-      glowColor: "shadow-rose-500/20"
     },
   ];
 
@@ -529,35 +464,26 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                       onRewardsClick();
                     }
                   }}
-                  className={`${activeBanner === index ? "flex animate-fade-in" : "hidden"} w-full bg-gradient-to-r ${banner.gradient} border-2 ${banner.borderColor} px-4 py-4 items-center gap-4 text-left transition-all duration-500 relative group overflow-hidden`}
+                  className={`${activeBanner === index ? "flex animate-fade-in" : "hidden"} w-full bg-gradient-to-r ${banner.gradient} border ${banner.borderColor} px-3 py-2.5 items-center gap-3 text-left transition-all duration-300 relative group`}
                 >
-                  {/* Animated background glow */}
-                  <div className={`absolute inset-0 bg-gradient-to-r ${banner.gradient} opacity-50 blur-xl`} />
-                  <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_left,_var(--tw-gradient-stops))] from-white/5 via-transparent to-transparent" />
-                  
-                  {/* Icon with glow effect */}
-                  <div className="relative">
-                    <div className={`absolute inset-0 ${banner.iconBg} rounded-2xl blur-md opacity-60`} />
-                    <div className={`relative w-14 h-14 ${banner.iconBg} rounded-2xl flex items-center justify-center flex-shrink-0 border border-white/10 shadow-lg ${banner.glowColor}`}>
-                      <BannerIcon className={`w-7 h-7 ${banner.iconColor} drop-shadow-lg`} />
-                    </div>
+                  {/* Icon */}
+                  <div className={`w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center flex-shrink-0`}>
+                    <BannerIcon className={`w-5 h-5 ${banner.iconColor}`} />
                   </div>
                   
                   {/* Content */}
-                  <div className="flex-1 min-w-0 relative z-10">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-base font-bold text-foreground tracking-tight">{banner.title}</h3>
-                      <span className={`px-2 py-0.5 text-[10px] font-bold ${banner.badgeColor} rounded-full shadow-lg flex-shrink-0`}>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-foreground">{banner.title}</h3>
+                      <span className={`px-1.5 py-0.5 text-[9px] font-bold ${banner.badgeColor} rounded`}>
                         {banner.badge}
                       </span>
                     </div>
-                    <p className="text-sm text-muted-foreground mt-1 font-medium">{banner.subtitle}</p>
+                    <p className="text-xs text-muted-foreground">{banner.subtitle}</p>
                   </div>
                   
-                  {/* Arrow with hover effect */}
-                  <div className="relative w-9 h-9 bg-white/10 backdrop-blur-sm rounded-xl flex items-center justify-center flex-shrink-0 group-hover:bg-white/20 group-hover:scale-110 transition-all duration-300 border border-white/10">
-                    <Zap className={`w-4 h-4 ${banner.iconColor} group-hover:scale-110 transition-transform`} />
-                  </div>
+                  {/* Arrow */}
+                  <ChevronRight className={`w-4 h-4 ${banner.iconColor} opacity-60 group-hover:opacity-100 transition-opacity`} />
                 </button>
               );
             })}
