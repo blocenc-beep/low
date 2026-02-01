@@ -72,7 +72,13 @@ serve(async (req) => {
     if (!pool) {
       const { data: newPool, error: createError } = await supabase
         .from('bot_pools')
-        .insert({ token_id, usdt_balance: 0 })
+        .insert({ 
+          token_id, 
+          usdt_balance: 0,
+          token_balance: 0,
+          max_usdt_per_trade: 100,
+          max_token_per_trade: 500,
+        })
         .select()
         .single();
       
@@ -81,6 +87,7 @@ serve(async (req) => {
     }
 
     switch (action) {
+      // ============== USDT DEPOSIT ==============
       case 'deposit_pool': {
         if (!amount || amount <= 0) {
           return new Response(JSON.stringify({ error: 'Invalid amount' }), {
@@ -89,7 +96,6 @@ serve(async (req) => {
           });
         }
 
-        // Get user balance
         const { data: profile } = await supabase
           .from('profiles')
           .select('balance')
@@ -103,13 +109,11 @@ serve(async (req) => {
           });
         }
 
-        // Deduct from user
         await supabase
           .from('profiles')
           .update({ balance: profile.balance - amount })
           .eq('id', userId);
 
-        // Add to pool
         await supabase
           .from('bot_pools')
           .update({ 
@@ -119,23 +123,24 @@ serve(async (req) => {
           })
           .eq('id', pool.id);
 
-        // Log transaction
         await supabase
           .from('bot_pool_transactions')
           .insert({
             pool_id: pool.id,
             transaction_type: 'deposit',
             amount,
-            description: `Deposited by owner`
+            asset_type: 'usdt',
+            description: `USDT deposited by owner`
           });
 
-        console.log(`[Token Admin] Deposited $${amount} to pool ${pool.id}`);
+        console.log(`[Token Admin] Deposited $${amount} USDT to pool ${pool.id}`);
 
-        return new Response(JSON.stringify({ success: true, deposited: amount }), {
+        return new Response(JSON.stringify({ success: true, deposited: amount, asset: 'usdt' }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
 
+      // ============== USDT WITHDRAW ==============
       case 'withdraw_pool': {
         if (!amount || amount <= 0) {
           return new Response(JSON.stringify({ error: 'Invalid amount' }), {
@@ -145,26 +150,23 @@ serve(async (req) => {
         }
 
         if (pool.usdt_balance < amount) {
-          return new Response(JSON.stringify({ error: 'Insufficient pool balance' }), {
+          return new Response(JSON.stringify({ error: 'Insufficient pool USDT balance' }), {
             status: 400,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
         }
 
-        // Get user profile
         const { data: profile } = await supabase
           .from('profiles')
           .select('balance')
           .eq('id', userId)
           .single();
 
-        // Add to user
         await supabase
           .from('profiles')
           .update({ balance: (profile?.balance || 0) + amount })
           .eq('id', userId);
 
-        // Deduct from pool
         await supabase
           .from('bot_pools')
           .update({ 
@@ -174,27 +176,152 @@ serve(async (req) => {
           })
           .eq('id', pool.id);
 
-        // Log transaction
         await supabase
           .from('bot_pool_transactions')
           .insert({
             pool_id: pool.id,
             transaction_type: 'withdraw',
             amount,
-            description: `Withdrawn by owner`
+            asset_type: 'usdt',
+            description: `USDT withdrawn by owner`
           });
 
-        console.log(`[Token Admin] Withdrew $${amount} from pool ${pool.id}`);
+        console.log(`[Token Admin] Withdrew $${amount} USDT from pool ${pool.id}`);
 
-        return new Response(JSON.stringify({ success: true, withdrawn: amount }), {
+        return new Response(JSON.stringify({ success: true, withdrawn: amount, asset: 'usdt' }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
 
-      case 'add_bots': {
-        const botCount = Math.min(Math.max(count || 1, 1), 10); // 1-10 bots
+      // ============== TOKEN DEPOSIT (NEW) ==============
+      case 'deposit_token': {
+        if (!amount || amount <= 0) {
+          return new Response(JSON.stringify({ error: 'Invalid amount' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
 
-        // Get current max bot index
+        // Check owner_reserve
+        const ownerReserve = parseFloat(String(tokenData.owner_reserve || 0));
+        if (ownerReserve < amount) {
+          return new Response(JSON.stringify({ error: 'Insufficient owner reserve' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        // Deduct from owner_reserve
+        await supabase
+          .from('tokens')
+          .update({ owner_reserve: ownerReserve - amount })
+          .eq('id', token_id);
+
+        // Add to pool token_balance
+        await supabase
+          .from('bot_pools')
+          .update({ 
+            token_balance: (pool.token_balance || 0) + amount,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', pool.id);
+
+        await supabase
+          .from('bot_pool_transactions')
+          .insert({
+            pool_id: pool.id,
+            transaction_type: 'deposit',
+            amount,
+            asset_type: 'token',
+            description: `${amount.toFixed(2)} tokens deposited from owner reserve`
+          });
+
+        console.log(`[Token Admin] Deposited ${amount} tokens to pool ${pool.id}`);
+
+        return new Response(JSON.stringify({ success: true, deposited: amount, asset: 'token' }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      // ============== TOKEN WITHDRAW (NEW) ==============
+      case 'withdraw_token': {
+        if (!amount || amount <= 0) {
+          return new Response(JSON.stringify({ error: 'Invalid amount' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        const poolTokenBalance = pool.token_balance || 0;
+        if (poolTokenBalance < amount) {
+          return new Response(JSON.stringify({ error: 'Insufficient pool token balance' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        // Deduct from pool
+        await supabase
+          .from('bot_pools')
+          .update({ 
+            token_balance: poolTokenBalance - amount,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', pool.id);
+
+        // Add to owner_reserve
+        const ownerReserve = parseFloat(String(tokenData.owner_reserve || 0));
+        await supabase
+          .from('tokens')
+          .update({ owner_reserve: ownerReserve + amount })
+          .eq('id', token_id);
+
+        await supabase
+          .from('bot_pool_transactions')
+          .insert({
+            pool_id: pool.id,
+            transaction_type: 'withdraw',
+            amount,
+            asset_type: 'token',
+            description: `${amount.toFixed(2)} tokens withdrawn to owner reserve`
+          });
+
+        console.log(`[Token Admin] Withdrew ${amount} tokens from pool ${pool.id}`);
+
+        return new Response(JSON.stringify({ success: true, withdrawn: amount, asset: 'token' }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      // ============== SET TRADE LIMITS (NEW) ==============
+      case 'set_trade_limits': {
+        const { max_usdt_per_trade, max_token_per_trade } = body;
+        
+        const updates: any = { updated_at: new Date().toISOString() };
+        
+        if (max_usdt_per_trade !== undefined && max_usdt_per_trade > 0) {
+          updates.max_usdt_per_trade = max_usdt_per_trade;
+        }
+        if (max_token_per_trade !== undefined && max_token_per_trade > 0) {
+          updates.max_token_per_trade = max_token_per_trade;
+        }
+
+        await supabase
+          .from('bot_pools')
+          .update(updates)
+          .eq('id', pool.id);
+
+        console.log(`[Token Admin] Updated trade limits for pool ${pool.id}`);
+
+        return new Response(JSON.stringify({ success: true, updated: updates }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      // ============== ADD BOTS ==============
+      case 'add_bots': {
+        const botCount = Math.min(Math.max(count || 1, 1), 10);
+
         const { data: existingBots } = await supabase
           .from('market_maker_bots')
           .select('bot_index')
@@ -204,10 +331,9 @@ serve(async (req) => {
 
         const startIndex = (existingBots?.[0]?.bot_index || 0) + 1;
 
-        // Calculate initial allocation from pool
-        const allocationPerBot = Math.min(pool.usdt_balance / botCount / 2, 500); // Max $500 per bot
+        const allocationPerBot = Math.min(pool.usdt_balance / botCount / 2, 500);
         const tokenPrice = tokenData.current_price || 1;
-        const tokenAllocationPerBot = allocationPerBot / tokenPrice;
+        const tokenAllocationPerBot = Math.min((pool.token_balance || 0) / botCount / 2, allocationPerBot / tokenPrice);
 
         const newBots = [];
         for (let i = 0; i < botCount; i++) {
@@ -230,27 +356,6 @@ serve(async (req) => {
 
         if (insertError) throw insertError;
 
-        // Deduct from pool
-        const totalDeducted = allocationPerBot * botCount * 2;
-        if (totalDeducted > 0 && totalDeducted <= pool.usdt_balance) {
-          await supabase
-            .from('bot_pools')
-            .update({ 
-              usdt_balance: pool.usdt_balance - totalDeducted,
-              updated_at: new Date().toISOString()
-            })
-            .eq('id', pool.id);
-
-          await supabase
-            .from('bot_pool_transactions')
-            .insert({
-              pool_id: pool.id,
-              transaction_type: 'bot_usage',
-              amount: totalDeducted,
-              description: `Initial allocation for ${botCount} new bot(s)`
-            });
-        }
-
         console.log(`[Token Admin] Added ${botCount} bots for token ${token_id}`);
 
         return new Response(JSON.stringify({ success: true, bots_added: botCount }), {
@@ -258,8 +363,8 @@ serve(async (req) => {
         });
       }
 
+      // ============== FUND BOT ==============
       case 'fund_bot': {
-        // Auto-funding logic - called by smart market maker
         const { bot_id, requested_amount } = body;
 
         if (!bot_id || !requested_amount) {
@@ -269,7 +374,6 @@ serve(async (req) => {
           });
         }
 
-        // Get bot
         const { data: bot } = await supabase
           .from('market_maker_bots')
           .select('*')
@@ -283,7 +387,6 @@ serve(async (req) => {
           });
         }
 
-        // Check if bot needs funding
         if (bot.usdt_balance >= bot.min_usdt_threshold) {
           return new Response(JSON.stringify({ error: 'Bot does not need funding' }), {
             status: 400,
@@ -291,7 +394,6 @@ serve(async (req) => {
           });
         }
 
-        // Calculate funding amount (min of requested, max allowed, and pool balance)
         const fundingAmount = Math.min(
           requested_amount,
           bot.max_funding_request,
@@ -305,13 +407,11 @@ serve(async (req) => {
           });
         }
 
-        // Fund the bot
         await supabase
           .from('market_maker_bots')
           .update({ usdt_balance: bot.usdt_balance + fundingAmount })
           .eq('id', bot_id);
 
-        // Deduct from pool
         await supabase
           .from('bot_pools')
           .update({ 
@@ -320,13 +420,13 @@ serve(async (req) => {
           })
           .eq('id', pool.id);
 
-        // Log transaction
         await supabase
           .from('bot_pool_transactions')
           .insert({
             pool_id: pool.id,
             transaction_type: 'bot_usage',
             amount: fundingAmount,
+            asset_type: 'usdt',
             description: `Auto-funded Bot #${bot.bot_index}`,
             bot_id: bot_id
           });

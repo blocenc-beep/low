@@ -20,6 +20,9 @@ interface BotPool {
   id: string;
   token_id: string;
   usdt_balance: number;
+  token_balance: number;
+  max_usdt_per_trade: number;
+  max_token_per_trade: number;
   total_deposited: number;
   total_withdrawn: number;
 }
@@ -115,6 +118,8 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   // Pool actions
   const [depositAmount, setDepositAmount] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [tokenDepositAmount, setTokenDepositAmount] = useState("");
+  const [tokenWithdrawAmount, setTokenWithdrawAmount] = useState("");
 
   // Real-time data loading
   const loadData = useCallback(async () => {
@@ -163,6 +168,9 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
           .insert({ 
             token_id: token.id, 
             usdt_balance: initialUsdtLiquidity,
+            token_balance: tokenAmount,
+            max_usdt_per_trade: 100,
+            max_token_per_trade: 500,
             total_deposited: initialUsdtLiquidity 
           })
           .select()
@@ -454,6 +462,54 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
     }
   };
 
+  // Token deposit handler
+  const handleTokenDeposit = async () => {
+    const amount = parseFloat(tokenDepositAmount);
+    if (!amount || amount <= 0 || !token) {
+      toast({ title: "Invalid amount", variant: "destructive" });
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase.functions.invoke("token-admin", {
+        body: { action: "deposit_token", token_id: token.id, amount }
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({ title: `Deposited ${amount.toFixed(2)} ${token.symbol} tokens` });
+      setTokenDepositAmount("");
+      loadData();
+    } catch (error) {
+      const appError = error as { message?: string };
+      toast({ title: appError.message || "Failed", variant: "destructive" });
+    }
+  };
+
+  // Token withdraw handler
+  const handleTokenWithdraw = async () => {
+    const amount = parseFloat(tokenWithdrawAmount);
+    if (!amount || amount <= 0 || !pool || amount > (pool.token_balance || 0)) {
+      toast({ title: "Invalid amount", variant: "destructive" });
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase.functions.invoke("token-admin", {
+        body: { action: "withdraw_token", token_id: token?.id, amount }
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast({ title: `Withdrew ${amount.toFixed(2)} ${token?.symbol} tokens` });
+      setTokenWithdrawAmount("");
+      loadData();
+    } catch (error) {
+      const appError = error as { message?: string };
+      toast({ title: appError.message || "Failed", variant: "destructive" });
+    }
+  };
+
   if (!open) return null;
 
   // Calculate stats
@@ -464,12 +520,16 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   
   // Current price and pool calculations
   const currentPrice = parseFloat(String(currentTokenData?.current_price || token?.current_price || 0));
-  const currentTokenValue = initialAllocation.tokenAmount * currentPrice;
+  const poolTokenBalance = pool?.token_balance || 0;
+  const currentTokenValue = poolTokenBalance * currentPrice;
   const currentPoolUSD = pool?.usdt_balance || 0;
   const totalPoolValue = currentPoolUSD + currentTokenValue;
   
+  // Owner reserve for token deposits
+  const ownerReserve = parseFloat(String(token?.owner_reserve || 0));
+  
   // Growth calculation from initial
-  const initialTotalValue = initialAllocation.usdtLiquidity;
+  const initialTotalValue = initialAllocation.usdtLiquidity + (initialAllocation.tokenAmount * initialAllocation.initialPrice);
   const growthAmount = totalPoolValue - initialTotalValue;
   const growthPercent = initialTotalValue > 0 ? (growthAmount / initialTotalValue) * 100 : 0;
   
@@ -564,17 +624,18 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                         <div className="bg-background/50 rounded-xl p-3 border border-success/20">
                           <div className="flex items-center gap-1.5 mb-1">
                             <div className="w-2 h-2 rounded-full bg-success" />
-                            <span className="text-xs text-muted-foreground">USD Balance</span>
+                            <span className="text-xs text-muted-foreground">USDT Balance</span>
                           </div>
                           <p className="text-xl font-bold text-success">${formatNumber(currentPoolUSD)}</p>
+                          <p className="text-[10px] text-muted-foreground">Max/trade: ${pool?.max_usdt_per_trade || 100}</p>
                         </div>
                         <div className="bg-background/50 rounded-xl p-3 border border-blue-500/20">
                           <div className="flex items-center gap-1.5 mb-1">
                             <div className="w-2 h-2 rounded-full bg-blue-500" />
-                            <span className="text-xs text-muted-foreground">Token Value</span>
+                            <span className="text-xs text-muted-foreground">Token Balance</span>
                           </div>
-                          <p className="text-xl font-bold text-blue-400">${formatNumber(currentTokenValue)}</p>
-                          <p className="text-[10px] text-muted-foreground">{formatNumber(initialAllocation.tokenAmount)} {token?.symbol}</p>
+                          <p className="text-xl font-bold text-blue-400">{formatNumber(poolTokenBalance)}</p>
+                          <p className="text-[10px] text-muted-foreground">≈ ${formatNumber(currentTokenValue)} | Max/trade: {pool?.max_token_per_trade || 500}</p>
                         </div>
                       </div>
                       
@@ -668,15 +729,15 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                       </div>
                     </div>
 
-                    {/* Deposit/Withdraw */}
+                    {/* USDT Deposit/Withdraw */}
                     <div className="bg-secondary/30 rounded-xl p-4">
                       <div className="flex items-center justify-between mb-3">
-                        <span className="text-sm font-medium">Manage Pool</span>
+                        <span className="text-sm font-medium">💵 USDT Management</span>
                         <span className="text-xs text-muted-foreground">Wallet: ${formatNumber(userBalance)}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <Label className="text-xs text-success mb-1.5 block">Deposit</Label>
+                          <Label className="text-xs text-success mb-1.5 block">Deposit USDT</Label>
                           <div className="flex gap-2">
                             <Input
                               type="number"
@@ -691,7 +752,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                           </div>
                         </div>
                         <div>
-                          <Label className="text-xs text-danger mb-1.5 block">Withdraw</Label>
+                          <Label className="text-xs text-danger mb-1.5 block">Withdraw USDT</Label>
                           <div className="flex gap-2">
                             <Input
                               type="number"
@@ -706,6 +767,49 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                           </div>
                         </div>
                       </div>
+                    </div>
+
+                    {/* Token Deposit/Withdraw */}
+                    <div className="bg-blue-500/10 rounded-xl p-4 border border-blue-500/20">
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-sm font-medium">🪙 Token Management</span>
+                        <span className="text-xs text-muted-foreground">Reserve: {formatNumber(ownerReserve)} {token?.symbol}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <Label className="text-xs text-blue-400 mb-1.5 block">Deposit Tokens</Label>
+                          <div className="flex gap-2">
+                            <Input
+                              type="number"
+                              placeholder="0.00"
+                              value={tokenDepositAmount}
+                              onChange={(e) => setTokenDepositAmount(e.target.value)}
+                              className="flex-1 h-9 bg-background/50 border-blue-500/30 text-sm"
+                            />
+                            <Button onClick={handleTokenDeposit} size="sm" className="h-9 bg-blue-500 hover:bg-blue-600 px-3">
+                              <Plus className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        <div>
+                          <Label className="text-xs text-orange-400 mb-1.5 block">Withdraw Tokens</Label>
+                          <div className="flex gap-2">
+                            <Input
+                              type="number"
+                              placeholder="0.00"
+                              value={tokenWithdrawAmount}
+                              onChange={(e) => setTokenWithdrawAmount(e.target.value)}
+                              className="flex-1 h-9 bg-background/50 border-orange-500/30 text-sm"
+                            />
+                            <Button onClick={handleTokenWithdraw} size="sm" className="h-9 bg-orange-500 hover:bg-orange-600 px-3">
+                              <Minus className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-[10px] text-muted-foreground mt-2 text-center">
+                        💡 Pool needs both USDT and Tokens for bots to trade. Bots can only buy if USDT available, sell if Tokens available.
+                      </p>
                     </div>
                   </>
                 )}
