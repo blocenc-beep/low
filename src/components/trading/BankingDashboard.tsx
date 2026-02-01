@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowLeft, Shield, CreditCard, Wallet } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
@@ -6,6 +6,7 @@ import { toast } from "@/hooks/use-toast";
 import { SavingsVault } from "@/components/banking/SavingsVault";
 import { CreditCenter } from "@/components/banking/CreditCenter";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface BankingDashboardProps {
   onBack: () => void;
@@ -420,11 +421,45 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
   };
 
   const [activeTab, setActiveTab] = useState<"savings" | "credit">(section);
+  const isMobile = useIsMobile();
+  
+  // Scroll hide/show header on mobile
+  const [headerVisible, setHeaderVisible] = useState(true);
+  const lastScrollY = useRef(0);
+  
+  useEffect(() => {
+    if (!isMobile) return;
+    
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+      const scrollingDown = currentScrollY > lastScrollY.current;
+      const scrollThreshold = 50;
+      
+      if (currentScrollY < scrollThreshold) {
+        // Always show header at top
+        setHeaderVisible(true);
+      } else if (scrollingDown && currentScrollY > scrollThreshold) {
+        // Hide when scrolling down
+        setHeaderVisible(false);
+      } else if (!scrollingDown) {
+        // Show when scrolling up
+        setHeaderVisible(true);
+      }
+      
+      lastScrollY.current = currentScrollY;
+    };
+    
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [isMobile]);
 
   return (
     <div className="min-h-screen phantom-bg">
-      {/* Phantom-style Header */}
-      <div className="sticky top-0 z-20">
+      {/* Phantom-style Header - Hide on scroll down (mobile only) */}
+      <div className={cn(
+        "sticky top-0 z-20 transition-all duration-300 ease-out",
+        isMobile && !headerVisible && "-translate-y-full opacity-0 pointer-events-none"
+      )}>
         {/* Gradient overlay */}
         <div className="absolute inset-0 bg-gradient-to-b from-[hsl(260,60%,8%)] via-[hsl(260,50%,6%)] to-transparent pointer-events-none" />
         
