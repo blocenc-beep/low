@@ -917,23 +917,32 @@ export const TradePanel = ({
 
       {/* Action Button - Premium Style */}
       <div className="p-4 pt-2 bg-gradient-to-t from-background to-transparent">
-        <Button
-          onClick={handleTrade}
-          disabled={isLoading || canSell || !amount}
-          className={`w-full h-12 text-base font-bold transition-all duration-300 rounded-xl ${
-            side === "buy" 
-              ? "bg-gradient-to-r from-success via-success to-success/90 hover:from-success/90 hover:to-success shadow-lg shadow-success/30 hover:shadow-xl hover:shadow-success/40 hover:scale-[1.02]" 
-              : "bg-gradient-to-r from-danger via-danger to-danger/90 hover:from-danger/90 hover:to-danger shadow-lg shadow-danger/30 hover:shadow-xl hover:shadow-danger/40 hover:scale-[1.02]"
-          } text-white disabled:opacity-50 disabled:shadow-none disabled:scale-100 active:scale-[0.98]`}
-        >
-          {isLoading ? (
-            <Loader2 className="w-5 h-5 animate-spin" />
-          ) : canSell ? (
-            "No tokens to sell"
-          ) : (
-            `${side === "buy" ? "Buy" : "Sell"} ${token?.symbol}`
-          )}
-        </Button>
+        {!userId ? (
+          <Button
+            onClick={() => window.location.href = '/auth'}
+            className="w-full h-12 text-base font-bold transition-all duration-300 rounded-xl bg-gradient-to-r from-primary via-primary to-primary/90 hover:from-primary/90 hover:to-primary shadow-lg shadow-primary/30 hover:shadow-xl hover:shadow-primary/40 hover:scale-[1.02] text-white active:scale-[0.98]"
+          >
+            Login to Trade
+          </Button>
+        ) : (
+          <Button
+            onClick={handleTrade}
+            disabled={isLoading || canSell || !amount}
+            className={`w-full h-12 text-base font-bold transition-all duration-300 rounded-xl ${
+              side === "buy" 
+                ? "bg-gradient-to-r from-success via-success to-success/90 hover:from-success/90 hover:to-success shadow-lg shadow-success/30 hover:shadow-xl hover:shadow-success/40 hover:scale-[1.02]" 
+                : "bg-gradient-to-r from-danger via-danger to-danger/90 hover:from-danger/90 hover:to-danger shadow-lg shadow-danger/30 hover:shadow-xl hover:shadow-danger/40 hover:scale-[1.02]"
+            } text-white disabled:opacity-50 disabled:shadow-none disabled:scale-100 active:scale-[0.98]`}
+          >
+            {isLoading ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : canSell ? (
+              "No tokens to sell"
+            ) : (
+              `${side === "buy" ? "Buy" : "Sell"} ${token?.symbol}`
+            )}
+          </Button>
+        )}
         
         {/* TP/SL Summary under button */}
         {(tpEnabled || slEnabled) && (
