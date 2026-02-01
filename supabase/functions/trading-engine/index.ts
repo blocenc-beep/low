@@ -21,16 +21,16 @@ const VIRTUAL_BOT_IDS = new Set([
 ]);
 
 // ============== PROGRESSIVE PRICE DISCOVERY CONFIG ==============
-// ULTRA-TIGHT LIMITS for realistic market stability
+// KUCOIN-LEVEL ULTRA-TIGHT LIMITS for realistic smooth price movements
 const CONFIG = {
-  // Price safety - ANTI-MANIPULATION (TIGHTENED 5-10x)
-  MAX_SINGLE_ORDER_IMPACT: 0.003,  // Max 0.3% price impact per single order (was 2%)
-  MAX_CUMULATIVE_IMPACT: 0.01,     // Max 1% cumulative impact per cycle (was 5%)
-  PRICE_STEP_LIMIT: 0.001,         // Max 0.1% price step between fills (was 0.5%)
+  // Price safety - KUCOIN-STYLE (10x tighter than before)
+  MAX_SINGLE_ORDER_IMPACT: 0.0005,  // Max 0.05% price impact per single order (was 0.3%)
+  MAX_CUMULATIVE_IMPACT: 0.002,     // Max 0.2% cumulative impact per cycle (was 1%)
+  PRICE_STEP_LIMIT: 0.0002,         // Max 0.02% price step between fills (was 0.1%)
   MIN_PRICE: 0.00000001,
   
   // Progressive fill settings
-  FILL_PRIORITY_LEVELS: 10,        // Fill through 10 price levels max
+  FILL_PRIORITY_LEVELS: 15,        // Fill through 15 price levels for smoother fills
   MIN_LIQUIDITY_RATIO: 0.1,        // Minimum 10% of order must be fillable
   
   // Performance tuning
