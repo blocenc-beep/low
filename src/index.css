@@ -224,3 +224,99 @@ All colors MUST be HSL.
   transform: translateY(-2px);
   transition: transform 0.2s ease;
 }
+
+/* Mining Particle Animation */
+@keyframes mining-particle {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-50px) scale(0.5);
+  }
+}
+
+.animate-mining-particle {
+  animation: mining-particle 3s ease-out infinite;
+}
+
+/* Hash rate pulse */
+@keyframes hash-pulse {
+  0%, 100% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.animate-hash-pulse {
+  animation: hash-pulse 1s ease-in-out infinite;
+}
+
+/* Mining glow effect */
+@keyframes mining-glow {
+  0%, 100% {
+    box-shadow: 0 0 20px hsla(142, 76%, 36%, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 40px hsla(142, 76%, 36%, 0.4);
+  }
+}
+
+.animate-mining-glow {
+  animation: mining-glow 2s ease-in-out infinite;
+}
+
+/* GPU temperature bar animation */
+@keyframes temp-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
+/* Block found celebration */
+@keyframes block-found {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.2);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-block-found {
+  animation: block-found 0.5s ease-out;
+}
+
+/* Earnings ticker */
+@keyframes ticker-up {
+  0% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-ticker-up {
+  animation: ticker-up 0.3s ease-out;
+}
