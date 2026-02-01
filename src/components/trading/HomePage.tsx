@@ -389,7 +389,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   return (
     <>
     <ScrollArea className="h-full w-full bg-background">
-      <div className="pb-24 w-full max-w-full overflow-x-hidden">
+      <div className="pb-24 w-full overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3">
           {/* Profile Avatar with Level Ring */}
@@ -461,24 +461,24 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         </div>
 
         {/* Balance Card - Enhanced depth */}
-        <div className="mx-4 mt-2 bg-gradient-to-br from-card to-card/80 border border-border/60 rounded-xl p-4 shadow-lg shadow-black/5 backdrop-blur-sm">
-          <div className="flex items-center justify-between">
-            <div>
+        <div className="mx-4 mt-2 bg-gradient-to-br from-card to-card/80 border border-border/60 rounded-xl p-4 shadow-lg shadow-black/5 backdrop-blur-sm overflow-hidden">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-shrink-0">
               <span className="text-xs text-muted-foreground uppercase tracking-wide">Balance</span>
-              <p className="text-2xl font-bold text-foreground drop-shadow-sm">${formatNumber(userBalance)}</p>
+              <p className="text-xl font-bold text-foreground drop-shadow-sm truncate">${formatNumber(userBalance)}</p>
             </div>
-            <div className="flex gap-6">
+            <div className="flex gap-3 flex-shrink-0">
               <div className="text-center">
-                <span className="text-lg font-bold text-foreground">{holdingsCount}</span>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Holdings</p>
+                <span className="text-base font-bold text-foreground">{holdingsCount}</span>
+                <p className="text-[9px] text-muted-foreground uppercase tracking-wide">Holdings</p>
               </div>
               <div className="text-center">
-                <span className="text-lg font-bold text-foreground">${formatNumber(totalProfit)}</span>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Profit</p>
+                <span className="text-base font-bold text-foreground">${formatNumber(totalProfit)}</span>
+                <p className="text-[9px] text-muted-foreground uppercase tracking-wide">Profit</p>
               </div>
               <div className="text-center">
-                <span className="text-lg font-bold text-foreground">{tradesCount}</span>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Trades</p>
+                <span className="text-base font-bold text-foreground">{tradesCount}</span>
+                <p className="text-[9px] text-muted-foreground uppercase tracking-wide">Trades</p>
               </div>
             </div>
           </div>
@@ -670,10 +670,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             })}
           </div>
 
-          {/* Horizontal Token Cards */}
-          <div className="relative w-full max-w-full">
+          {/* Horizontal Token Cards - Fixed overflow */}
+          <div className="relative w-full overflow-hidden">
             <div 
-              className="flex gap-2 overflow-x-auto scrollbar-hide pb-3 snap-x snap-mandatory -mx-4 px-4"
+              className="flex gap-2 overflow-x-auto scrollbar-hide pb-3 snap-x snap-mandatory"
               style={{ 
                 scrollbarWidth: 'none', 
                 msOverflowStyle: 'none',
@@ -682,7 +682,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             >
               {isLoading ? (
                 [1, 2, 3].map(i => (
-                  <div key={i} className="min-w-[110px] w-[110px] flex-shrink-0 bg-card rounded-xl p-3 animate-pulse border border-border shadow-sm snap-start">
+                  <div key={i} className="min-w-[100px] w-[100px] flex-shrink-0 bg-card rounded-xl p-3 animate-pulse border border-border shadow-sm snap-start">
                     <div className="h-4 bg-muted rounded w-12 mb-2" />
                     <div className="h-5 bg-muted rounded w-16 mb-1" />
                     <div className="h-3 bg-muted rounded w-10" />
@@ -698,7 +698,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     <button 
                       key={token.id}
                       onClick={() => handleTradeClick(token)}
-                      className="min-w-[110px] w-[110px] flex-shrink-0 bg-gradient-to-br from-card to-card/80 rounded-xl p-2.5 border border-border/60 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all duration-200 group snap-start"
+                      className="min-w-[100px] w-[100px] flex-shrink-0 bg-gradient-to-br from-card to-card/80 rounded-xl p-2.5 border border-border/60 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all duration-200 group snap-start"
                     >
                       <div className="flex items-center gap-1.5 mb-1.5">
                         <div className={`w-5 h-5 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-[9px] font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm`}>
