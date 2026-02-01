@@ -55,7 +55,7 @@ function groupOrders(orders: OrderRow[], side: "buy" | "sell"): GroupedOrder[] {
     result.sort((a, b) => a.price - b.price);
   }
 
-  return result.slice(0, 10); // Limit to 10 price levels per side
+  return result.slice(0, 5); // Limit to 5 price levels per side
 }
 
 Deno.serve(async (req) => {
