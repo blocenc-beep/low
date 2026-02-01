@@ -6,6 +6,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { toast } from "sonner";
 import { Send, Search } from "lucide-react";
 
+const TRANSFER_FEE = 5; // $5 fixed fee
+
 export const SendMoneyModal = ({ userId, open, setOpen }: { userId: string; open: boolean; setOpen: (open: boolean) => void }) => {
   const [email, setEmail] = useState("");
   const [amount, setAmount] = useState("");
@@ -42,8 +44,9 @@ export const SendMoneyModal = ({ userId, open, setOpen }: { userId: string; open
       return;
     }
 
-    if (sendAmount > senderBalance) {
-      toast.error("Insufficient balance");
+    const totalDeducted = sendAmount + TRANSFER_FEE;
+    if (totalDeducted > senderBalance) {
+      toast.error(`Insufficient balance (need $${totalDeducted.toFixed(2)} including $${TRANSFER_FEE} fee)`);
       return;
     }
 
@@ -83,18 +86,19 @@ export const SendMoneyModal = ({ userId, open, setOpen }: { userId: string; open
       }
 
       const currentSenderBalance = parseFloat(String(freshSender.balance || 0));
-      if (currentSenderBalance < sendAmount) {
-        toast.error("Insufficient balance");
+      const totalDeducted = sendAmount + TRANSFER_FEE;
+      if (currentSenderBalance < totalDeducted) {
+        toast.error(`Insufficient balance (need $${totalDeducted.toFixed(2)} including $${TRANSFER_FEE} fee)`);
         setLoading(false);
         return;
       }
 
       const receiverBalance = parseFloat(String(receiverProfile.balance || 0));
 
-      // Deduct from sender
+      // Deduct from sender (amount + fee)
       const { error: deductError } = await supabase
         .from("profiles")
-        .update({ balance: currentSenderBalance - sendAmount })
+        .update({ balance: currentSenderBalance - totalDeducted })
         .eq("id", userId);
 
       if (deductError) {
@@ -176,25 +180,33 @@ export const SendMoneyModal = ({ userId, open, setOpen }: { userId: string; open
           </div>
 
           {parseFloat(amount) > 0 && (
-            <div className="p-3 bg-secondary/50 rounded-lg text-sm">
+            <div className="p-3 bg-secondary/50 rounded-lg text-sm space-y-1">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Amount to send:</span>
                 <span className="font-medium">${parseFloat(amount).toFixed(2)}</span>
               </div>
-              <div className="flex justify-between mt-1">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Transfer Fee:</span>
+                <span className="font-medium text-destructive">+${TRANSFER_FEE.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between border-t border-border pt-1">
+                <span className="text-muted-foreground">Total Deducted:</span>
+                <span className="font-bold">${(parseFloat(amount) + TRANSFER_FEE).toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between">
                 <span className="text-muted-foreground">Balance after:</span>
-                <span className="font-medium">${(senderBalance - parseFloat(amount || "0")).toFixed(2)}</span>
+                <span className="font-medium">${(senderBalance - parseFloat(amount || "0") - TRANSFER_FEE).toFixed(2)}</span>
               </div>
             </div>
           )}
 
           <Button 
             onClick={handleSend} 
-            disabled={loading || !email.trim() || !parseFloat(amount)} 
+            disabled={loading || !email.trim() || !parseFloat(amount) || (parseFloat(amount) + TRANSFER_FEE) > senderBalance} 
             className="w-full"
           >
             <Send className="h-4 w-4 mr-2" />
-            {loading ? "Sending..." : "Send Money"}
+            {loading ? "Sending..." : `Send $${parseFloat(amount || "0").toFixed(2)}`}
           </Button>
         </div>
       </DialogContent>
