@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { getLevelColor, getLevelGlow } from "@/lib/imageCompression";
 import { 
   TrendingUp, Search, PiggyBank, DollarSign, Coins, 
   Building2, Pickaxe, Gift, Ticket, Users, Rocket, LayoutGrid,
@@ -37,6 +38,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [activeFilter, setActiveFilter] = useState("hot");
   const [userBalance, setUserBalance] = useState(0);
   const [userId, setUserId] = useState<string | null>(null);
+  const [userLevel, setUserLevel] = useState(1);
+  const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
   const [holdingsCount, setHoldingsCount] = useState(0);
   const [tradesCount, setTradesCount] = useState(0);
   const [totalProfit, setTotalProfit] = useState(0);
@@ -143,12 +146,14 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
       setUserId(user.id);
       const { data: profile } = await supabase
         .from("profiles")
-        .select("balance")
+        .select("balance, level, avatar_url")
         .eq("id", user.id)
         .single();
       
       if (profile) {
         setUserBalance(profile.balance || 0);
+        setUserLevel(profile.level || 1);
+        setUserAvatarUrl(profile.avatar_url || null);
       }
 
       const { data: holdings } = await supabase
@@ -366,12 +371,30 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
       <div className="pb-24 w-full max-w-full overflow-x-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3">
+          {/* Profile Avatar with Level Ring */}
           <button 
             onClick={() => setShowProfileModal(true)}
-            className="group relative w-10 h-10 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 flex items-center justify-center hover:bg-card hover:border-border hover:shadow-lg hover:shadow-black/10 transition-all duration-200"
+            className="group relative"
           >
-            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary/30 to-primary/50 border border-primary/40 flex items-center justify-center group-hover:scale-105 transition-transform">
-              <User className="w-3.5 h-3.5 text-primary" />
+            {/* Level-based colored ring */}
+            <div className={`p-0.5 rounded-full bg-gradient-to-br ${getLevelColor(userLevel)} shadow-md ${getLevelGlow(userLevel)} group-hover:scale-105 transition-transform`}>
+              <div className="w-9 h-9 rounded-full bg-background overflow-hidden flex items-center justify-center">
+                {userAvatarUrl ? (
+                  <img 
+                    src={userAvatarUrl} 
+                    alt="Profile" 
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-primary/30 to-primary/50 flex items-center justify-center">
+                    <User className="w-4 h-4 text-primary" />
+                  </div>
+                )}
+              </div>
+            </div>
+            {/* Level badge */}
+            <div className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-gradient-to-r ${getLevelColor(userLevel)} flex items-center justify-center text-[8px] font-bold text-white shadow-sm border border-background`}>
+              {userLevel}
             </div>
           </button>
           
@@ -816,6 +839,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         userId={userId}
         balance={userBalance}
         onLogout={onLogout || (() => {})}
+        onAvatarChange={(url) => setUserAvatarUrl(url)}
       />
     )}
 

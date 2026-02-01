@@ -1,12 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/formatNumber";
+import { compressImage, getLevelColor, getLevelGlow, getLevelTier } from "@/lib/imageCompression";
 import { 
   User, Camera, ChevronRight, Shield, Bell, Globe, LogOut, 
   Wallet, Star, X, Pencil, Check, Zap, Lock, TrendingUp,
-  Briefcase, Settings, Sparkles, Trophy, Users, Ticket, Gift
+  Briefcase, Settings, Sparkles, Trophy, Users, Ticket, Gift,
+  Loader2
 } from "lucide-react";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
@@ -18,6 +20,7 @@ interface ProfileSettingsSheetProps {
   userId: string;
   balance: number;
   onLogout: () => void;
+  onAvatarChange?: (url: string | null) => void;
 }
 
 export const ProfileSettingsSheet = ({ 
@@ -25,7 +28,8 @@ export const ProfileSettingsSheet = ({
   setOpen, 
   userId, 
   balance,
-  onLogout 
+  onLogout,
+  onAvatarChange
 }: ProfileSettingsSheetProps) => {
   const [userName, setUserName] = useState("User");
   const [isEditingName, setIsEditingName] = useState(false);
@@ -33,14 +37,28 @@ export const ProfileSettingsSheet = ({
   const [holdingsCount, setHoldingsCount] = useState(0);
   const [totalProfit, setTotalProfit] = useState(0);
   const [tradesCount, setTradesCount] = useState(0);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Use real referral/XP data
   const { xp, levelInfo } = useReferral(userId);
 
-  // Load user stats
+  // Load user stats and avatar
   useEffect(() => {
     const loadStats = async () => {
       if (!userId) return;
+      
+      // Load profile with avatar
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("avatar_url")
+        .eq("id", userId)
+        .single();
+      
+      if (profile?.avatar_url) {
+        setAvatarUrl(profile.avatar_url);
+      }
       
       const { data: holdings } = await supabase
         .from("holdings")
@@ -59,6 +77,69 @@ export const ProfileSettingsSheet = ({
     
     loadStats();
   }, [userId]);
+
+  // Handle avatar upload with compression
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !userId) return;
+
+    // Validate file type
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast.error("Please upload a JPG, PNG or WebP image");
+      return;
+    }
+
+    setIsUploadingAvatar(true);
+    try {
+      // Compress image to ~20-50KB (200x200, 60% quality, webp)
+      const compressedBlob = await compressImage(file, {
+        maxWidth: 200,
+        maxHeight: 200,
+        quality: 0.6,
+        outputType: 'image/webp'
+      });
+
+      const fileName = `${userId}/avatar.webp`;
+
+      // Delete old avatar if exists
+      await supabase.storage.from('avatars').remove([fileName]);
+
+      // Upload compressed image
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(fileName, compressedBlob, {
+          contentType: 'image/webp',
+          upsert: true
+        });
+
+      if (uploadError) throw uploadError;
+
+      // Get public URL
+      const { data: { publicUrl } } = supabase.storage
+        .from('avatars')
+        .getPublicUrl(fileName);
+
+      // Add cache-busting timestamp
+      const urlWithTimestamp = `${publicUrl}?t=${Date.now()}`;
+
+      // Update profile
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: urlWithTimestamp })
+        .eq('id', userId);
+
+      if (updateError) throw updateError;
+
+      setAvatarUrl(urlWithTimestamp);
+      onAvatarChange?.(urlWithTimestamp);
+      toast.success("Profile picture updated!");
+    } catch (error) {
+      console.error('Avatar upload error:', error);
+      toast.error("Failed to upload image");
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
 
   const handleSaveName = () => {
     setUserName(tempName);
@@ -104,15 +185,48 @@ export const ProfileSettingsSheet = ({
           
           {/* Avatar & Info */}
           <div className="relative flex flex-col items-center">
-            {/* Avatar with clean ring */}
+            {/* Hidden file input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleAvatarUpload}
+              className="hidden"
+            />
+            
+            {/* Avatar with level-based colored ring */}
             <div className="relative">
-              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center text-2xl font-bold text-primary-foreground ring-4 ring-background shadow-xl">
-                {userName.charAt(0).toUpperCase()}
+              <div className={`p-1 rounded-full bg-gradient-to-br ${getLevelColor(levelInfo.level)} shadow-lg ${getLevelGlow(levelInfo.level)}`}>
+                <div className="w-20 h-20 rounded-full bg-background flex items-center justify-center overflow-hidden">
+                  {avatarUrl ? (
+                    <img 
+                      src={avatarUrl} 
+                      alt="Profile" 
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center text-2xl font-bold text-primary-foreground">
+                      {userName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                </div>
               </div>
               {/* Camera button */}
-              <button className="absolute -bottom-1 -right-1 p-2 rounded-full bg-card border border-border shadow-md hover:scale-110 transition-transform">
-                <Camera className="w-3.5 h-3.5 text-primary" />
+              <button 
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploadingAvatar}
+                className="absolute -bottom-1 -right-1 p-2 rounded-full bg-card border border-border shadow-md hover:scale-110 transition-transform disabled:opacity-50"
+              >
+                {isUploadingAvatar ? (
+                  <Loader2 className="w-3.5 h-3.5 text-primary animate-spin" />
+                ) : (
+                  <Camera className="w-3.5 h-3.5 text-primary" />
+                )}
               </button>
+              {/* Level tier indicator */}
+              <div className={`absolute -top-1 -left-1 px-1.5 py-0.5 rounded-full bg-gradient-to-r ${getLevelColor(levelInfo.level)} text-[8px] font-bold text-white shadow-md`}>
+                {getLevelTier(levelInfo.level)}
+              </div>
             </div>
             
             {/* Name */}
