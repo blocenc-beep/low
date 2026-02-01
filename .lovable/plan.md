@@ -1,311 +1,244 @@
 
 
-# Investment Queue Mining System - FIFO MLM Design
+# Unpredictable & Stable Chart Pattern Algorithm
 
-## System Overview
+## সমস্যা বিশ্লেষণ
 
-এটি একটি Queue-based Investment System যেখানে:
-- User invest করবে (যেকোনো amount বা packages)
-- Investment করার পর সে queue তে যোগ হবে
-- পরবর্তী investors এর টাকা থেকে তার payout হবে (FIFO - First In, First Out)
-- Hash rate visual metric হিসেবে দেখাবে investment size অনুযায়ী
+বর্তমান সিস্টেমে দুইটা সমস্যা আছে:
+
+1. **Pattern Swing অত্যন্ত ছোট** - 0.005% - 0.02% swing চার্টে দেখাই যায় না
+2. **Price Clamp অতিরিক্ত Tight** - 0.002% limit pattern তৈরি হতে দিচ্ছে না
+3. **Predictable Algorithm** - বর্তমান momentum-based system সহজে বোঝা যায়
+
+## সমাধান: Multi-Layer Unpredictability System
+
+### 1. Chaos Engine - Random Seed Based
+
+প্রতিটি tick এ multiple random factors combine করা হবে যাতে কেউ predict করতে না পারে:
+
+```
+Final Price = Pattern Price × Chaos Factor × Momentum Factor × Volume Factor
+```
+
+**Chaos Factors:**
+- Time-based seed (millisecond precision)
+- Previous 5 candles এর hash
+- Order book depth ratio
+- Random walk component
+
+### 2. Pattern Visible করতে - মাঝারি Swing
+
+Pattern moves কে এমন level এ রাখা যাতে:
+- চার্টে visible হয় (0.03% - 0.15%)
+- কিন্তু wild swing না হয় (loss control)
+- Max move per tick: 0.01% (was 0.002%)
 
 ```text
-Investment Flow:
-================
+Pattern Swing Ranges:
+=====================
+double_bottom: 0.03% - 0.05%  (আগে 0.01%)
+impulse_wave: 0.05% - 0.08%   (আগে 0.02%)
+channel: 0.02% - 0.04%        (আগে 0.005%)
+```
 
-User A invests $100 → Queue Position #1
-        ↓
-User B invests $50 → Queue Position #2
-        ↓
-[New Money Comes In]
-        ↓
-User C invests $150 → Pool gets $150
-        ↓
-$100 goes to User A (150% = $150 payout)
-$50 goes to User B (partial, awaiting more)
-        ↓
-User D invests $80 → Pool gets $80
-        ↓
-$30 completes User B (150% = $75 payout)
-$50 starts User C's payout...
+### 3. Anti-Prediction Layer
+
+কেউ যাতে algorithm বুঝতে না পারে:
+
+```text
+Randomization Layers:
+=====================
+Layer 1: Pattern selection (weighted random)
+Layer 2: Duration randomization (±30%)
+Layer 3: Phase noise injection
+Layer 4: Sudden micro-reversals (5% chance)
+Layer 5: Volume-based drift
+```
+
+### 4. Realistic Candle Wicks
+
+Proper upper/lower shadow generation:
+
+```text
+Candle Structure:
+=================
+Upper Wick: 0.01% - 0.05% (random)
+Body: Pattern-determined
+Lower Wick: 0.01% - 0.05% (random)
 ```
 
 ---
 
-## Investment Plans (Psychological Pricing)
+## Implementation Details
 
-| Package | Amount | Target Return | Visual Hash Rate | Psychology |
-|---------|--------|---------------|------------------|------------|
-| Micro | $1+ (custom) | 150% | 100 H/s per $ | "Test the system" |
-| Starter | $10 | 150% ($15) | 1,000 H/s | "Low risk entry" |
-| Basic | $50 | 150% ($75) | 5,000 H/s | "Popular choice" |
-| Growth | $100 | 150% ($150) | 12,000 H/s | **MOST POPULAR** |
-| Premium | $300 | 160% ($480) | 40,000 H/s | "Faster returns" |
-| Elite | $1,000 | 170% ($1,700) | 150,000 H/s | "VIP Priority" |
+### পরিবর্তিত ফাইলসমূহ
 
-**Unique Features:**
-- Higher investment = Higher multiplier (150% → 170%)
-- Queue priority for bigger investors (optional premium feature)
-- Real-time queue position tracking
-- Estimated time to payout based on investment velocity
+| File | Changes |
+|------|---------|
+| `supabase/functions/smart-market-maker/index.ts` | Chaos Engine, Pattern scaling, Anti-prediction |
+| `supabase/functions/candle-generator/index.ts` | Realistic wicks, Volume tracking |
 
 ---
 
-## Database Schema
+### Part 1: Chaos Engine (smart-market-maker)
 
-### New Table: `investment_queue`
+নতুন `ChaosEngine` class যোগ করা হবে:
 
-| Column | Type | Purpose |
-|--------|------|---------|
-| id | uuid | Primary key |
-| user_id | uuid | Investor |
-| amount | numeric | Investment amount |
-| target_payout | numeric | Expected return (150-170%) |
-| hash_rate | numeric | Visual hash rate |
-| queue_position | integer | Position in payout queue |
-| amount_paid | numeric | How much paid so far |
-| status | text | 'pending', 'partial', 'completed' |
-| created_at | timestamp | Investment time |
-| completed_at | timestamp | When fully paid |
-
-### New Table: `investment_pool`
-
-| Column | Type | Purpose |
-|--------|------|---------|
-| id | uuid | Single row ID |
-| total_invested | numeric | All-time investments |
-| total_paid_out | numeric | All-time payouts |
-| pool_balance | numeric | Available for payouts |
-| active_queue_count | integer | Pending payouts |
-| global_hash_rate | numeric | Sum of all hash rates |
-| last_payout_at | timestamp | Last payout time |
-
-### New Table: `investment_payouts`
-
-| Column | Type | Purpose |
-|--------|------|---------|
-| id | uuid | Primary key |
-| investment_id | uuid | Which investment |
-| amount | numeric | Payout amount |
-| from_investment_id | uuid | Which new investment funded this |
-| created_at | timestamp | Payout time |
-
----
-
-## UI/UX Design
-
-### Tab Structure: 4 Tabs
-
-**1. Dashboard (My Investments)**
-- Active investments with queue position
-- Total invested / Total earned
-- Payout progress bar
-- Withdraw available earnings
-
-**2. Invest Tab**
-- Custom amount slider ($1 - $10,000)
-- Package cards with psychological elements
-- Live ROI calculator
-- Queue position preview
-
-**3. Queue Live View**
-- Real-time queue visualization
-- Recent payouts feed
-- Estimated time to payout
-
-**4. Stats**
-- Global pool metrics
-- Total investors
-- Average payout time
-- Live hash rate counter
-
-### Dashboard Layout
-
-```text
-+------------------------------------------------+
-|  [<] Cloud Mining                    [$1,234]  |
-+------------------------------------------------+
-|  [ Invest ]  [ My Queue ]  [ Live ]  [ Stats ] |
-+------------------------------------------------+
-|                                                 |
-|  ┌─────────────────────────────────────────┐   |
-|  │  🎯 YOUR ACTIVE INVESTMENT              │   |
-|  │                                          │   |
-|  │  Invested: $100      Target: $150       │   |
-|  │  ████████████░░░░░░ 67% ($100.50 paid)  │   |
-|  │                                          │   |
-|  │  Queue Position: #12 of 45              │   |
-|  │  Est. Time: ~2 hours                     │   |
-|  │                                          │   |
-|  │  [Withdraw $100.50]                      │   |
-|  └─────────────────────────────────────────┘   |
-|                                                 |
-|  ┌─────────────────────────────────────────┐   |
-|  │  📊 GLOBAL STATS                         │   |
-|  │                                          │   |
-|  │  Total Pool: $45,000   Paid: $32,000    │   |
-|  │  Active Queue: 145     Hash: 2.5M H/s   │   |
-|  │                                          │   |
-|  │  Last Payout: 3 seconds ago             │   |
-|  └─────────────────────────────────────────┘   |
-|                                                 |
-|  ┌─────────────────────────────────────────┐   |
-|  │  💸 RECENT PAYOUTS (Live)               │   |
-|  │                                          │   |
-|  │  🟢 alex*** received $75.00    2s ago   │   |
-|  │  🟢 john*** received $150.00   15s ago  │   |
-|  │  🟢 moon*** received $25.00    34s ago  │   |
-|  └─────────────────────────────────────────┘   |
-+------------------------------------------------+
-```
-
-### Investment Selection UI
-
-```text
-+------------------------------------------------+
-|           Choose Investment Amount              |
-+------------------------------------------------+
-|                                                 |
-|  ┌──────────────────────────────────────────┐  |
-|  │  Custom Amount                           │  |
-|  │                                          │  |
-|  │  $[====●====================] $500      │  |
-|  │         ↑ Slide to invest                │  |
-|  │                                          │  |
-|  │  📈 Return: $750 (150%)                  │  |
-|  │  ⚡ Hash Rate: 50,000 H/s                │  |
-|  │  📍 Est. Queue Position: #46             │  |
-|  │                                          │  |
-|  │  [     INVEST $500     ]                │  |
-|  └──────────────────────────────────────────┘  |
-|                                                 |
-|  ────── OR CHOOSE A PACKAGE ──────             |
-|                                                 |
-|  ┌────────┐ ┌────────┐ ┌────────┐             |
-|  │ $10    │ │ $50    │ │ $100   │             |
-|  │ 150%   │ │ 150%   │ │ 150%   │             |
-|  │ 1K H/s │ │ 5K H/s │ │ 12K H/s│             |
-|  └────────┘ └────────┘ └────────┘             |
-|                                                 |
-|  ┌──────────────────────────────────────────┐  |
-|  │  ⭐ PREMIUM $300                         │  |
-|  │  160% Return = $480                      │  |
-|  │  40,000 H/s | Priority Queue             │  |
-|  │  [     INVEST     ]                     │  |
-|  └──────────────────────────────────────────┘  |
-|                                                 |
-|  ┌──────────────────────────────────────────┐  |
-|  │  👑 ELITE $1,000                  VIP    │  |
-|  │  170% Return = $1,700                    │  |
-|  │  150,000 H/s | Priority Queue | VIP      │  |
-|  │  [     INVEST     ]                     │  |
-|  └──────────────────────────────────────────┘  |
-+------------------------------------------------+
-```
-
-### Psychological Elements
-
-**Scarcity & Urgency:**
-- "Only 12 spots ahead of you!"
-- "Last 5 payouts completed in under 10 minutes"
-- Real-time queue movement animation
-
-**Social Proof:**
-- Live payout feed (names anonymized)
-- "1,247 investors paid today"
-- "Average payout time: 4.2 hours"
-
-**Visual Feedback:**
-- Hash rate mining animation
-- Progress bar filling in real-time
-- Confetti on payout completion
-- Queue position countdown
-
----
-
-## Implementation Steps
-
-### Phase 1: Database Setup
-1. Create `investment_queue` table
-2. Create `investment_pool` table  
-3. Create `investment_payouts` table
-4. Add RLS policies for user access
-5. Initialize pool with starting values
-6. Enable realtime for live updates
-
-### Phase 2: Investment Processing Logic
-1. Investment creation function
-   - Deduct user balance
-   - Calculate target payout (150-170%)
-   - Add to queue with position
-   - Update pool stats
-2. Payout distribution function
-   - When new investment comes in
-   - Distribute to front of queue (FIFO)
-   - Update queue positions
-   - Record payout transactions
-
-### Phase 3: Complete UI Rewrite
-1. Remove all old mining logic (token mining, upgrades, hash packages)
-2. Build new 4-tab layout:
-   - **Invest**: Custom slider + packages
-   - **My Queue**: Active investments, progress, withdraw
-   - **Live**: Real-time queue and payout feed
-   - **Stats**: Global metrics
-3. Add psychological UI elements
-4. Real-time subscriptions for queue/payouts
-
-### Phase 4: Polish & Animations
-1. Hash rate mining animation
-2. Queue position updates
-3. Payout celebration effects
-4. Number counters animation
-5. Mobile-optimized touch interactions
-
----
-
-## Technical Notes
-
-**Files to Modify:**
-- `src/components/trading/MiningPage.tsx` - Complete rewrite (~800-1000 lines)
-- Database migration for new tables
-
-**Files to Delete/Deprecate:**
-- `mineable_tokens` table usage (old system)
-- `mining_upgrades` table usage (old system)
-- `mining_sessions` table (will be replaced)
-- Token-based mining logic
-
-**Key Features:**
-- FIFO queue ensures fair payout order
-- Real-time updates via Supabase subscriptions
-- All processing happens client-side (no edge functions needed)
-- Pool balance validation prevents over-payouts
-- Queue position calculation on investment
-
-**Payout Logic:**
-```text
-When User X invests $100:
-1. Add $100 to pool_balance
-2. While pool_balance > 0 AND queue has pending investments:
-   a. Get first pending investment in queue
-   b. Calculate remaining payout needed
-   c. Pay min(pool_balance, remaining)
-   d. Update investment.amount_paid
-   e. If fully paid, mark 'completed', remove from active queue
-   f. Record payout transaction
-3. Update global stats
+```typescript
+class ChaosEngine {
+  // Multiple random sources combined
+  static generateChaosFactor(
+    timestamp: number,
+    priceHistory: number[],
+    orderbookDepth: number
+  ): number {
+    // Time-based seed (changes every tick)
+    const timeSeed = Math.sin(timestamp * 0.001) * 0.5 + 0.5;
+    
+    // Price history hash
+    const historyHash = priceHistory.slice(-5).reduce(
+      (a, p, i) => a + p * Math.sin(i + 1), 0
+    );
+    const historySeed = (Math.sin(historyHash) * 0.5 + 0.5);
+    
+    // Orderbook seed
+    const bookSeed = Math.sin(orderbookDepth * 0.01) * 0.5 + 0.5;
+    
+    // Random walk component
+    const randomWalk = Math.random() * 2 - 1;
+    
+    // Combine with weights
+    return (timeSeed * 0.2 + historySeed * 0.3 + bookSeed * 0.2 + randomWalk * 0.3);
+  }
+  
+  // Anti-prediction: sudden reversals
+  static shouldReverse(): boolean {
+    return Math.random() < 0.05; // 5% chance
+  }
+  
+  // Anti-prediction: skip pattern temporarily
+  static shouldSkipPattern(): boolean {
+    return Math.random() < 0.08; // 8% chance
+  }
+}
 ```
 
 ---
 
-## Unique Selling Points
+### Part 2: Pattern Scaling (smart-market-maker)
 
-1. **Transparent Queue** - Users see exactly where they are in line
-2. **Real-time Updates** - Watch money flow live
-3. **Guaranteed Returns** - 150-170% when queue completes
-4. **No Time Lock** - Withdraw partial earnings anytime
-5. **Hash Rate Gamification** - Visual mining experience
-6. **Priority Tiers** - Higher investment = better position
+`getPatternTargetMove()` এ swing size বাড়ানো:
+
+```typescript
+// Triangle patterns
+case 'ascending_triangle': 
+  return (0.0003 + Math.random() * 0.0002) * base; // 0.03-0.05%
+
+// Double/Triple patterns  
+case 'double_bottom': 
+  return (0.0004 + Math.random() * 0.0003) * base; // 0.04-0.07%
+
+// Wave patterns
+case 'impulse_wave': 
+  return (Math.random() > 0.5 ? 1 : -1) * (0.0005 + Math.random() * 0.0003) * base;
+
+// Range patterns
+case 'channel': 
+  return (Math.random() - 0.5) * 0.0003 * base;
+```
+
+---
+
+### Part 3: Price Clamp Relaxation (smart-market-maker)
+
+```typescript
+// আগে: 0.002% (patterns invisible)
+clampPriceMove(anchorPrice, patternPrice, 0.00002)
+
+// পরে: 0.01% (patterns visible but controlled)
+clampPriceMove(anchorPrice, patternPrice, 0.0001)
+```
+
+---
+
+### Part 4: Candle Wick Generation (candle-generator)
+
+Proper high/low shadow তৈরি:
+
+```typescript
+// Generate realistic wicks
+const wickPercent = 0.0001 + Math.random() * 0.0004; // 0.01% - 0.05%
+const candleDirection = newPrice >= openPrice ? 1 : -1;
+
+// Upper wick (stronger on bearish candles)
+const upperWickMult = candleDirection === -1 ? 1.5 : 1;
+const upperWick = Math.max(newPrice, openPrice) * (1 + wickPercent * upperWickMult * Math.random());
+
+// Lower wick (stronger on bullish candles)
+const lowerWickMult = candleDirection === 1 ? 1.5 : 1;
+const lowerWick = Math.min(newPrice, openPrice) * (1 - wickPercent * lowerWickMult * Math.random());
+
+const highPrice = Math.max(existingHigh, upperWick, newPrice, openPrice);
+const lowPrice = Math.min(existingLow, lowerWick, newPrice, openPrice);
+```
+
+---
+
+### Part 5: Volume Tracking (candle-generator)
+
+Real trades থেকে volume:
+
+```typescript
+// Fetch actual trades in this candle period
+const { data: trades } = await supabase
+  .from('trades')
+  .select('amount, price')
+  .eq('token_id', token.id)
+  .gte('created_at', roundedTimestamp.toISOString());
+
+const realVolume = trades?.reduce(
+  (sum, t) => sum + (parseFloat(String(t.amount)) * parseFloat(String(t.price))),
+  0
+) || 0;
+```
+
+---
+
+## Safety & Stability
+
+| Protection | Value | Purpose |
+|------------|-------|---------|
+| Max move per tick | 0.01% | Visible patterns without wild swings |
+| Pattern swing | 0.03% - 0.15% | Visible candle patterns |
+| Mean reversion threshold | 3% | Auto-correction |
+| Exchange exposure limit | $10,000 | PnL guard |
+| Anti-prediction layers | 5 | Algorithm unpredictability |
+
+---
+
+## প্রত্যাশিত ফলাফল
+
+- ✅ Visible candlestick patterns (W, M, Head & Shoulders)
+- ✅ Unpredictable price movements (no one can predict)
+- ✅ Proper wicks (upper/lower shadows)
+- ✅ Real volume data
+- ✅ Loss protection intact
+- ✅ System never breaks (stable)
+
+---
+
+## Algorithm Unpredictability Summary
+
+```text
+Why No One Can Predict:
+=======================
+1. Time seed changes every millisecond
+2. Price history hash constantly evolves
+3. Order book depth ratio fluctuates
+4. Random walk adds noise
+5. 5% sudden reversal chance
+6. 8% pattern skip chance
+7. ±30% duration randomization
+8. Multiple personality types per token
+```
 
