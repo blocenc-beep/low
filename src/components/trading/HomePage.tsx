@@ -552,6 +552,216 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             </div>
           </div>
         </div>
+
+        {/* Features Grid Row 1 - Enhanced depth */}
+        <div className="px-4 mt-5 grid grid-cols-5 gap-2">
+          {features1.map((feature) => {
+            const Icon = feature.icon;
+            const isHot = hottestFeature === feature.id;
+            return (
+              <button
+                key={feature.id}
+                onClick={() => {
+                  trackFeatureClick(feature.id);
+                  if (feature.id === "savings" && onBankingClick) {
+                    onBankingClick("savings");
+                  } else if (feature.id === "bank" && onBankingClick) {
+                    onBankingClick("credit");
+                  } else if (feature.id === "rain" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("rain");
+                  } else if (feature.id === "mining" && onMiningClick) {
+                    onMiningClick();
+                  } else if (feature.id === "rewards" && onRewardsClick) {
+                    onRewardsClick();
+                  } else if (feature.id === "invite") {
+                    setShowInviteSheet(true);
+                  }
+                }}
+                className="flex flex-col items-center gap-1.5 py-2 group relative"
+              >
+                {isHot && (
+                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
+                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/40">
+                      <div className="absolute inset-0 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-sm opacity-60" />
+                      <div className="relative flex items-center gap-0.5">
+                        <Flame className="w-2 h-2 text-white" />
+                        <span className="text-[7px] font-bold text-white uppercase tracking-wide">Hot</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
+                  <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
+                </div>
+                <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Features Grid Row 2 */}
+        <div className="px-4 mt-2 grid grid-cols-5 gap-2">
+          {features2.map((feature) => {
+            const Icon = feature.icon;
+            const isHot = hottestFeature === feature.id;
+            return (
+              <button
+                key={feature.id}
+                onClick={() => {
+                  trackFeatureClick(feature.id);
+                  if (feature.id === "lottery" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("lottery");
+                  } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("coinflip");
+                  } else if (feature.id === "bank" && onBankingClick) {
+                    onBankingClick("credit");
+                  } else if (feature.id === "launchpad" && onLaunchpadClick) {
+                    onLaunchpadClick();
+                  } else if (feature.id === "more") {
+                    setShowMoreSheet(true);
+                  }
+                }}
+                className="flex flex-col items-center gap-1.5 py-2 group relative"
+              >
+                {isHot && (
+                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
+                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/40">
+                      <div className="absolute inset-0 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-sm opacity-60" />
+                      <div className="relative flex items-center gap-0.5">
+                        <Flame className="w-2 h-2 text-white" />
+                        <span className="text-[7px] font-bold text-white uppercase tracking-wide">Hot</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
+                  <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
+                </div>
+                <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Token Filter Tabs */}
+        <div className="px-4 mt-5">
+          <div className="flex items-center gap-2 mb-3">
+            {[
+              { id: "hot", label: "Hot", icon: Flame },
+              { id: "gainers", label: "Gainers", icon: TrendingUp },
+              { id: "new", label: "New", icon: Sparkles },
+            ].map((filter) => {
+              const Icon = filter.icon;
+              const isActive = activeFilter === filter.id;
+              return (
+                <button
+                  key={filter.id}
+                  onClick={() => setActiveFilter(filter.id)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+                    isActive
+                      ? "bg-primary text-primary-foreground shadow-md shadow-primary/25"
+                      : "bg-card border border-border text-muted-foreground hover:text-foreground hover:border-primary/30"
+                  }`}
+                >
+                  <Icon className="w-3 h-3" />
+                  {filter.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Horizontal Token Cards */}
+          <div className="relative w-full max-w-full">
+            <div 
+              className="flex gap-2 overflow-x-auto scrollbar-hide pb-3 snap-x snap-mandatory -mx-4 px-4"
+              style={{ 
+                scrollbarWidth: 'none', 
+                msOverflowStyle: 'none',
+                WebkitOverflowScrolling: 'touch'
+              }}
+            >
+              {isLoading ? (
+                [1, 2, 3].map(i => (
+                  <div key={i} className="min-w-[110px] w-[110px] flex-shrink-0 bg-card rounded-xl p-3 animate-pulse border border-border shadow-sm snap-start">
+                    <div className="h-4 bg-muted rounded w-12 mb-2" />
+                    <div className="h-5 bg-muted rounded w-16 mb-1" />
+                    <div className="h-3 bg-muted rounded w-10" />
+                  </div>
+                ))
+              ) : (
+              filteredTokens.slice(0, 3).map((token) => {
+                  const price = parseFloat(String(token.current_price || token.market_price || 0));
+                  const change = parseFloat(String(token.price_change_24h || 0));
+                  const isPositive = change >= 0;
+
+                  return (
+                    <button 
+                      key={token.id}
+                      onClick={() => handleTradeClick(token)}
+                      className="min-w-[110px] w-[110px] flex-shrink-0 bg-gradient-to-br from-card to-card/80 rounded-xl p-2.5 border border-border/60 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all duration-200 group snap-start"
+                    >
+                      <div className="flex items-center gap-1.5 mb-1.5">
+                        <div className={`w-5 h-5 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-[9px] font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm`}>
+                          {token.symbol.slice(0, 2)}
+                        </div>
+                        <span className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors truncate">{token.symbol}</span>
+                      </div>
+                      <div className="text-sm font-bold text-foreground tabular-nums truncate">
+                        ${formatPrice(price)}
+                      </div>
+                      <div className={`text-[10px] flex items-center gap-0.5 tabular-nums ${isPositive ? "text-success" : "text-danger"}`}>
+                        {isPositive ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
+                        {isPositive ? "+" : ""}{change.toFixed(2)}%
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Token List */}
+        <div className="px-4 mt-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold text-foreground">All Tokens</h3>
+            <span className="text-xs text-muted-foreground">{filteredTokens.length} tokens</span>
+          </div>
+          
+          <div className="space-y-2">
+            {filteredTokens.slice(0, 10).map((token) => {
+              const price = parseFloat(String(token.current_price || token.market_price || 0));
+              const change = parseFloat(String(token.price_change_24h || 0));
+              const isPositive = change >= 0;
+              const volume = parseFloat(String(token.volume_24h || 0));
+
+              return (
+                <button
+                  key={token.id}
+                  onClick={() => handleTradeClick(token)}
+                  className="w-full flex items-center gap-3 p-3 bg-card/50 hover:bg-card border border-border/50 hover:border-border rounded-xl transition-all group"
+                >
+                  <div className={`w-10 h-10 rounded-full ${isPositive ? 'bg-success/10' : 'bg-danger/10'} flex items-center justify-center text-xs font-bold ${isPositive ? 'text-success' : 'text-danger'}`}>
+                    {token.symbol.slice(0, 2)}
+                  </div>
+                  <div className="flex-1 text-left">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-foreground text-sm">{token.symbol}</span>
+                      <span className="text-[10px] text-muted-foreground">{token.name}</span>
+                    </div>
+                    <div className="text-[10px] text-muted-foreground">Vol: ${formatNumber(volume)}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-semibold text-foreground text-sm tabular-nums">${formatPrice(price)}</div>
+                    <div className={`text-xs tabular-nums ${isPositive ? 'text-success' : 'text-danger'}`}>
+                      {isPositive ? '+' : ''}{change.toFixed(2)}%
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </ScrollArea>
 
