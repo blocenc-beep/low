@@ -46,6 +46,7 @@ export const DesktopTradingLayout = ({
 }: DesktopTradingLayoutProps) => {
   const [tokens, setTokens] = useState<TokenListItem[]>([]);
   const [activeBottomTab, setActiveBottomTab] = useState("orders");
+  const [isMarketsOpen, setIsMarketsOpen] = useState(false);
 
   // Fetch tokens for ticker
   useEffect(() => {
@@ -92,7 +93,7 @@ export const DesktopTradingLayout = ({
           <h1 className="text-lg font-bold text-primary">Nexus</h1>
           <nav className="flex items-center gap-1 text-sm">
             <Button variant="ghost" size="sm" className="text-foreground font-medium">Exchange</Button>
-            <Button variant="ghost" size="sm" className="text-muted-foreground">Markets</Button>
+            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setIsMarketsOpen(true)}>Markets</Button>
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onBankingClick?.("savings")}>Banking</Button>
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onCreateTokenOpen}>Create Token</Button>
           </nav>
@@ -126,7 +127,7 @@ export const DesktopTradingLayout = ({
 
       {/* Token Info Bar */}
       <div className="h-14 border-b border-border px-4 flex items-center gap-6 bg-card/50 shrink-0">
-        <TokenSelector selectedToken={selectedToken} onSelectToken={onSelectToken} userId={userId} />
+        <TokenSelector selectedToken={selectedToken} onSelectToken={onSelectToken} userId={userId} externalOpen={isMarketsOpen} onOpenChange={setIsMarketsOpen} />
         
         {selectedToken && (
           <>

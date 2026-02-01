@@ -34,11 +34,18 @@ interface TokenSelectorProps {
   selectedToken: TokenListItem | null;
   onSelectToken: (token: TokenListItem | null) => void;
   userId: string;
+  onOpenChange?: (open: boolean) => void;
+  externalOpen?: boolean;
 }
 
-export const TokenSelector = ({ selectedToken, onSelectToken, userId }: TokenSelectorProps) => {
+export const TokenSelector = ({ selectedToken, onSelectToken, userId, onOpenChange, externalOpen }: TokenSelectorProps) => {
   const [tokens, setTokens] = useState<TokenListItem[]>([]);
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpenInternal, setIsOpenInternal] = useState(false);
+  const isOpen = externalOpen !== undefined ? externalOpen : isOpenInternal;
+  const setIsOpen = (open: boolean) => {
+    setIsOpenInternal(open);
+    onOpenChange?.(open);
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterTab>("hot");
   const defaultTokenSet = React.useRef(false);
