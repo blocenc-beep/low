@@ -193,11 +193,33 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
 
     chart.subscribeCrosshairMove(handleCrosshairMove);
 
+    // Prevent over-scrolling to the right (blank area)
+    const handleVisibleTimeRangeChange = () => {
+      const timeScale = chart.timeScale();
+      const logicalRange = timeScale.getVisibleLogicalRange();
+      
+      if (logicalRange && candlesRef.current.length > 0) {
+        const maxBarIndex = candlesRef.current.length - 1;
+        const maxRightOffset = 10; // Maximum 10 bars of empty space on right
+        
+        // If scrolled too far right (past data + offset), snap back
+        if (logicalRange.from > maxBarIndex + maxRightOffset) {
+          timeScale.setVisibleLogicalRange({
+            from: maxBarIndex - 50,
+            to: maxBarIndex + maxRightOffset,
+          });
+        }
+      }
+    };
+
+    chart.timeScale().subscribeVisibleLogicalRangeChange(handleVisibleTimeRangeChange);
+
     const container = containerRef.current;
     return () => {
       window.removeEventListener('resize', handleResize);
       container?.removeEventListener('click', handleChartClick);
       chart.unsubscribeCrosshairMove(handleCrosshairMove);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleVisibleTimeRangeChange);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
