@@ -1468,50 +1468,50 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
           </div>
         </div>
 
-        {/* Quick Buy Buttons - Premium Tiers */}
+        {/* Quick Buy Buttons - Premium Tiers (Unified Purple/Pink Theme) */}
         <div className="grid grid-cols-4 gap-1.5 mb-3">
           <button
             onClick={() => setTicketAmount(5)}
             className={`p-2 rounded-lg border transition-all text-center ${
               ticketAmount === 5 
-                ? 'border-blue-400 bg-blue-500/30' 
-                : 'border-blue-400/30 bg-blue-500/10 hover:bg-blue-500/20'
+                ? 'border-purple-400/60 bg-purple-500/25' 
+                : 'border-purple-400/30 bg-purple-500/10 hover:bg-purple-500/20'
             }`}
           >
-            <div className="text-sm font-bold text-blue-400">5</div>
-            <div className="text-[8px] text-blue-300/70">Basic</div>
+            <div className="text-sm font-bold text-purple-400/90">5</div>
+            <div className="text-[8px] text-purple-300/60">Basic</div>
           </button>
           <button
             onClick={() => setTicketAmount(10)}
             className={`p-2 rounded-lg border transition-all text-center ${
               ticketAmount === 10 
-                ? 'border-green-400 bg-green-500/30' 
-                : 'border-green-400/30 bg-green-500/10 hover:bg-green-500/20'
+                ? 'border-purple-400/70 bg-purple-500/30' 
+                : 'border-purple-400/40 bg-purple-500/15 hover:bg-purple-500/25'
             }`}
           >
-            <div className="text-sm font-bold text-green-400">10</div>
-            <div className="text-[8px] text-green-300/70">Standard</div>
+            <div className="text-sm font-bold text-purple-400">10</div>
+            <div className="text-[8px] text-purple-300/70">Standard</div>
           </button>
           <button
             onClick={() => setTicketAmount(50)}
             className={`p-2 rounded-lg border transition-all text-center relative overflow-hidden ${
               ticketAmount === 50 
-                ? 'border-amber-400 bg-gradient-to-br from-amber-500/40 to-orange-500/40' 
-                : 'border-amber-400/30 bg-gradient-to-br from-amber-500/10 to-orange-500/10 hover:from-amber-500/20 hover:to-orange-500/20'
+                ? 'border-pink-400/70 bg-gradient-to-br from-purple-500/35 to-pink-500/35' 
+                : 'border-pink-400/40 bg-gradient-to-br from-purple-500/15 to-pink-500/15 hover:from-purple-500/25 hover:to-pink-500/25'
             }`}
           >
-            <div className="text-sm font-bold text-amber-400">50</div>
-            <div className="text-[8px] text-amber-300/70 font-medium">Premium</div>
+            <div className="text-sm font-bold text-pink-400">50</div>
+            <div className="text-[8px] text-pink-300/70 font-medium">Premium</div>
           </button>
           <button
             onClick={() => setTicketAmount(100)}
             className={`p-2 rounded-lg border transition-all text-center relative overflow-hidden ${
               ticketAmount === 100 
-                ? 'border-purple-400 bg-gradient-to-br from-purple-500/40 via-pink-500/40 to-rose-500/40 shadow-md shadow-purple-500/30' 
-                : 'border-purple-400/30 bg-gradient-to-br from-purple-500/10 via-pink-500/10 to-rose-500/10 hover:from-purple-500/20 hover:via-pink-500/20 hover:to-rose-500/20'
+                ? 'border-purple-400 bg-gradient-to-br from-purple-500/40 via-pink-500/40 to-purple-500/40 shadow-md shadow-purple-500/40' 
+                : 'border-purple-400/50 bg-gradient-to-br from-purple-500/20 via-pink-500/20 to-purple-500/20 hover:from-purple-500/30 hover:via-pink-500/30 hover:to-purple-500/30'
             }`}
           >
-            <div className="text-sm font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-rose-400 bg-clip-text text-transparent">100</div>
+            <div className="text-sm font-bold bg-gradient-to-r from-purple-300 via-pink-300 to-purple-300 bg-clip-text text-transparent">100</div>
             <div className="text-[8px] text-purple-300/80 font-semibold uppercase">VIP</div>
           </button>
         </div>
