@@ -854,6 +854,62 @@ class AvellanedaStoikovEngine {
   }
 }
 
+// ============== CHAOS ENGINE - UNPREDICTABLE PRICE GENERATION ==============
+class ChaosEngine {
+  // Multiple random sources combined for unpredictability
+  static generateChaosFactor(
+    timestamp: number,
+    priceHistory: number[],
+    orderbookDepth: number
+  ): number {
+    // Time-based seed (changes every tick)
+    const timeSeed = Math.sin(timestamp * 0.001) * 0.5 + 0.5;
+    
+    // Price history hash - constantly evolving
+    const historyHash = priceHistory.slice(-5).reduce(
+      (a, p, i) => a + p * Math.sin(i + 1), 0
+    );
+    const historySeed = (Math.sin(historyHash) * 0.5 + 0.5);
+    
+    // Orderbook seed - fluctuates with market depth
+    const bookSeed = Math.sin(orderbookDepth * 0.01) * 0.5 + 0.5;
+    
+    // Random walk component - pure entropy
+    const randomWalk = Math.random() * 2 - 1;
+    
+    // Combine with weights for unpredictability
+    return (timeSeed * 0.2 + historySeed * 0.3 + bookSeed * 0.2 + randomWalk * 0.3);
+  }
+  
+  // Anti-prediction: sudden micro-reversals (5% chance)
+  static shouldReverse(): boolean {
+    return Math.random() < 0.05;
+  }
+  
+  // Anti-prediction: skip pattern temporarily (8% chance)
+  static shouldSkipPattern(): boolean {
+    return Math.random() < 0.08;
+  }
+  
+  // Anti-prediction: inject phase noise (±30% duration)
+  static randomizeDuration(baseDuration: number): number {
+    const variance = baseDuration * 0.3;
+    return Math.floor(baseDuration + (Math.random() - 0.5) * 2 * variance);
+  }
+  
+  // Generate chaotic price movement
+  static applyChaos(
+    basePrice: number,
+    chaosFactor: number,
+    volatilityMult: number
+  ): number {
+    // Chaos range: 0.01% - 0.03% (visible but controlled)
+    const chaosRange = 0.0002 * volatilityMult;
+    const chaosMove = (chaosFactor - 0.5) * chaosRange;
+    return basePrice * (1 + chaosMove);
+  }
+}
+
 // ============== MEAN REVERSION GUARD ==============
 class MeanReversionGuard {
   static calculateMeanReversionPressure(
@@ -889,13 +945,13 @@ class MeanReversionGuard {
   
   /**
    * Clamp the target price to prevent oversized moves
-   * ULTRA-MICRO: Max move per tick: 0.002% (was 0.01%)
-   * For $3.78 token: max $0.000076 per tick = ultra-smooth sub-cent candles
+   * VISIBLE PATTERNS: Max move per tick: 0.01% (was 0.002%)
+   * For $3.78 token: max $0.000378 per tick = visible candlestick patterns
    */
   static clampPriceMove(
     currentPrice: number,
     targetPrice: number,
-    maxMovePercent: number = 0.00002 // 0.002% max move per tick - TIGHTER!
+    maxMovePercent: number = 0.0001 // 0.01% max move per tick - VISIBLE PATTERNS
   ): number {
     const maxMove = currentPrice * maxMovePercent;
     const actualMove = targetPrice - currentPrice;
@@ -1132,66 +1188,67 @@ class TAPatternEngine {
     return Math.random() > 0.5;
   }
 
-  // Enhanced pattern moves with personality-based volatility
+  // Enhanced pattern moves - VISIBLE SWINGS (10x-20x increase)
+  // Pattern ranges: 0.03% - 0.15% for visible candlestick patterns
   static getPatternTargetMove(pattern: TAPattern, volatilityMult: number = 1): number {
     const randomizer = 0.8 + Math.random() * 0.4;
     const base = volatilityMult * randomizer;
     
     switch (pattern) {
-      // Triangle patterns
-      case 'ascending_triangle': return (0.00005 + Math.random() * 0.0001) * base;
-      case 'descending_triangle': return -(0.00005 + Math.random() * 0.0001) * base;
-      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.00005 + Math.random() * 0.00007) * base;
+      // Triangle patterns - 0.03% - 0.05%
+      case 'ascending_triangle': return (0.0003 + Math.random() * 0.0002) * base;
+      case 'descending_triangle': return -(0.0003 + Math.random() * 0.0002) * base;
+      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.0003 + Math.random() * 0.0002) * base;
       
-      // Double/Triple patterns
-      case 'double_bottom': return (0.0001 + Math.random() * 0.00015) * base;
-      case 'double_top': return -(0.0001 + Math.random() * 0.00015) * base;
-      case 'triple_bottom': return (0.00015 + Math.random() * 0.0002) * base;
-      case 'triple_top': return -(0.00015 + Math.random() * 0.0002) * base;
+      // Double/Triple patterns - 0.04% - 0.07%
+      case 'double_bottom': return (0.0004 + Math.random() * 0.0003) * base;
+      case 'double_top': return -(0.0004 + Math.random() * 0.0003) * base;
+      case 'triple_bottom': return (0.0005 + Math.random() * 0.0003) * base;
+      case 'triple_top': return -(0.0005 + Math.random() * 0.0003) * base;
       
-      // Head and shoulders
-      case 'head_and_shoulders': return -(0.0001 + Math.random() * 0.00015) * base;
-      case 'inverse_head_and_shoulders': return (0.0001 + Math.random() * 0.00015) * base;
+      // Head and shoulders - 0.05% - 0.08%
+      case 'head_and_shoulders': return -(0.0005 + Math.random() * 0.0003) * base;
+      case 'inverse_head_and_shoulders': return (0.0005 + Math.random() * 0.0003) * base;
       
-      // Flags and pennants
-      case 'bull_flag': return (0.00005 + Math.random() * 0.00005) * base;
-      case 'bear_flag': return -(0.00005 + Math.random() * 0.00005) * base;
-      case 'bull_pennant': return (0.00007 + Math.random() * 0.00008) * base;
-      case 'bear_pennant': return -(0.00007 + Math.random() * 0.00008) * base;
+      // Flags and pennants - 0.03% - 0.05%
+      case 'bull_flag': return (0.0003 + Math.random() * 0.0002) * base;
+      case 'bear_flag': return -(0.0003 + Math.random() * 0.0002) * base;
+      case 'bull_pennant': return (0.0004 + Math.random() * 0.0002) * base;
+      case 'bear_pennant': return -(0.0004 + Math.random() * 0.0002) * base;
       
-      // Range patterns
-      case 'channel': return (Math.random() - 0.5) * 0.00005 * base;
-      case 'consolidation': return (Math.random() - 0.5) * 0.000025 * base;
-      case 'range_bound': return (Math.random() - 0.5) * 0.00003 * base;
+      // Range patterns - 0.02% - 0.04%
+      case 'channel': return (Math.random() - 0.5) * 0.0003 * base;
+      case 'consolidation': return (Math.random() - 0.5) * 0.0002 * base;
+      case 'range_bound': return (Math.random() - 0.5) * 0.00025 * base;
       
-      // Breakouts
-      case 'breakout_up': return (0.0001 + Math.random() * 0.0001) * base;
-      case 'breakout_down': return -(0.0001 + Math.random() * 0.0001) * base;
+      // Breakouts - 0.05% - 0.10%
+      case 'breakout_up': return (0.0005 + Math.random() * 0.0005) * base;
+      case 'breakout_down': return -(0.0005 + Math.random() * 0.0005) * base;
       
-      // Accumulation/Distribution
-      case 'accumulation': return (0.00005 + Math.random() * 0.000075) * base;
-      case 'distribution': return -(0.00005 + Math.random() * 0.000075) * base;
+      // Accumulation/Distribution - 0.03% - 0.05%
+      case 'accumulation': return (0.0003 + Math.random() * 0.0002) * base;
+      case 'distribution': return -(0.0003 + Math.random() * 0.0002) * base;
       
-      // Cup and handle
-      case 'cup_and_handle': return (0.00012 + Math.random() * 0.00008) * base;
+      // Cup and handle - 0.05% - 0.08%
+      case 'cup_and_handle': return (0.0005 + Math.random() * 0.0003) * base;
       
-      // Wedges
-      case 'falling_wedge': return (0.00008 + Math.random() * 0.00012) * base;
-      case 'rising_wedge': return -(0.00008 + Math.random() * 0.00012) * base;
+      // Wedges - 0.04% - 0.07%
+      case 'falling_wedge': return (0.0004 + Math.random() * 0.0003) * base;
+      case 'rising_wedge': return -(0.0004 + Math.random() * 0.0003) * base;
       
-      // Rounding patterns
-      case 'rounding_bottom': return (0.0001 + Math.random() * 0.0001) * base;
-      case 'rounding_top': return -(0.0001 + Math.random() * 0.0001) * base;
+      // Rounding patterns - 0.05% - 0.08%
+      case 'rounding_bottom': return (0.0005 + Math.random() * 0.0003) * base;
+      case 'rounding_top': return -(0.0005 + Math.random() * 0.0003) * base;
       
-      // Wave patterns
-      case 'impulse_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.00015 + Math.random() * 0.0002) * base;
-      case 'corrective_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.00005 + Math.random() * 0.0001) * base;
-      case 'zigzag': return (Math.random() - 0.5) * 0.0001 * base;
+      // Wave patterns - 0.05% - 0.10%
+      case 'impulse_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.0005 + Math.random() * 0.0005) * base;
+      case 'corrective_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.0003 + Math.random() * 0.0003) * base;
+      case 'zigzag': return (Math.random() - 0.5) * 0.0005 * base;
       
-      // Stair patterns
-      case 'stair_step_up': return (0.00008 + Math.random() * 0.00007) * base;
-      case 'stair_step_down': return -(0.00008 + Math.random() * 0.00007) * base;
-      case 'slow_grind': return (Math.random() > 0.6 ? 1 : -1) * (0.00002 + Math.random() * 0.00003) * base;
+      // Stair patterns - 0.03% - 0.05%
+      case 'stair_step_up': return (0.0003 + Math.random() * 0.0002) * base;
+      case 'stair_step_down': return -(0.0003 + Math.random() * 0.0002) * base;
+      case 'slow_grind': return (Math.random() > 0.6 ? 1 : -1) * (0.0002 + Math.random() * 0.0002) * base;
       
       default: return 0;
     }
@@ -1614,18 +1671,42 @@ serve(async (req) => {
         console.log(`[Human-Like MM] ${token.symbol}: Order imbalance - Ratio:${orderImbalance.imbalanceRatio.toFixed(2)}`);
       }
 
-      // Pattern management with PERSONALITY-BASED selection
+      // Pattern management with PERSONALITY-BASED selection + CHAOS ENGINE
       if (!marketState.patternState || marketState.patternState.patternProgress >= 100) {
         marketState.patternState = TAPatternEngine.selectNewPattern(anchorPrice, marketState.trend, personality);
+        // Apply duration randomization (±30%) for unpredictability
+        marketState.patternState.patternDuration = ChaosEngine.randomizeDuration(marketState.patternState.patternDuration);
         console.log(`[Human-Like MM] ${token.symbol}: New pattern=${marketState.patternState.currentPattern}, duration=${marketState.patternState.patternDuration}, personality=${personality}`);
       }
 
       const noise = gaussianRandom();
       let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise, personality);
+      
+      // CHAOS ENGINE: Generate unpredictable price factor
+      const orderbookDepth = pendingBuys.length + pendingSells.length;
+      const priceHistory = marketState.patternState.priceHistory || [];
+      const chaosFactor = ChaosEngine.generateChaosFactor(Date.now(), priceHistory, orderbookDepth);
+      
+      // Apply chaos to make price unpredictable
+      patternPrice = ChaosEngine.applyChaos(patternPrice, chaosFactor, volatilityMult);
+      
+      // ANTI-PREDICTION: 5% chance of sudden micro-reversal
+      if (ChaosEngine.shouldReverse()) {
+        const reverseAmount = (patternPrice - anchorPrice) * -0.5;
+        patternPrice = anchorPrice + reverseAmount;
+        console.log(`[Human-Like MM] ${token.symbol}: Chaos reversal applied!`);
+      }
+      
+      // ANTI-PREDICTION: 8% chance to skip pattern temporarily
+      if (ChaosEngine.shouldSkipPattern()) {
+        patternPrice = anchorPrice + (Math.random() - 0.5) * anchorPrice * 0.0002;
+        console.log(`[Human-Like MM] ${token.symbol}: Pattern skipped, random walk applied`);
+      }
+      
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // ULTRA-TIGHT CLAMP: Max 0.002% per tick (was 0.01%)
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.00002);
+      // VISIBLE PATTERNS: Max 0.01% per tick (was 0.002%)
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0001);
       
       // Apply order imbalance bias to guide price toward liquidity
       if (orderImbalance.suggestedBias !== 0) {
@@ -1633,12 +1714,12 @@ serve(async (req) => {
         console.log(`[Human-Like MM] ${token.symbol}: Applied imbalance bias ${(orderImbalance.suggestedBias * 100).toFixed(2)}%`);
       }
       
-      // Update market state with ULTRA-MICRO volatility controls
+      // Update market state with visible volatility controls
       const priceChange = (patternPrice - anchorPrice) / anchorPrice;
       marketState.sentiment = clamp(marketState.sentiment * 0.95 + priceChange * 3, -1, 1);
       marketState.trend = clamp(marketState.trend * 0.97 + priceChange * 1.5, -1, 1);
-      // Ultra-micro volatility cap: max 0.05% (was 0.1%)
-      marketState.volatility = clamp(0.0002 + Math.abs(priceChange) * 0.1, 0.0001, 0.0005);
+      // Visible volatility range: 0.02% - 0.1%
+      marketState.volatility = clamp(0.0003 + Math.abs(priceChange) * 0.2, 0.0002, 0.001);
 
       // Delete old bot orders
       await supabase

@@ -33,11 +33,68 @@ const getRoundedTimestamp = (timeframe: string, now: Date): Date => {
   }
 };
 
-// Generate price movement based on token's unique algorithm
-// IMPORTANT:
-// Candle generator should NOT move the market price.
-// Price should only move due to trades / matching engines.
-// This function only syncs OHLCV candles to the latest token price.
+// ============== REALISTIC WICK GENERATOR ==============
+// Creates proper upper/lower shadows for visible candlestick patterns
+function generateRealisticWicks(
+  openPrice: number,
+  closePrice: number,
+  existingHigh: number,
+  existingLow: number
+): { highPrice: number; lowPrice: number } {
+  // Wick range: 0.01% - 0.05% of price
+  const wickPercent = 0.0001 + Math.random() * 0.0004;
+  
+  // Determine candle direction
+  const isBullish = closePrice >= openPrice;
+  const candleHigh = Math.max(openPrice, closePrice);
+  const candleLow = Math.min(openPrice, closePrice);
+  
+  // Upper wick (stronger on bearish candles - rejection from highs)
+  const upperWickMult = isBullish ? 1 : 1.5;
+  const upperWick = candleHigh * (1 + wickPercent * upperWickMult * Math.random());
+  
+  // Lower wick (stronger on bullish candles - buying pressure from lows)
+  const lowerWickMult = isBullish ? 1.5 : 1;
+  const lowerWick = candleLow * (1 - wickPercent * lowerWickMult * Math.random());
+  
+  // Combine with existing high/low to maintain OHLC integrity
+  const highPrice = Math.max(existingHigh, upperWick, closePrice, openPrice);
+  const lowPrice = Math.min(existingLow, lowerWick, closePrice, openPrice);
+  
+  return { highPrice, lowPrice };
+}
+
+// ============== REAL VOLUME CALCULATOR ==============
+// Fetches actual trade volume from trades table
+async function calculateRealVolume(
+  supabase: any,
+  tokenId: string,
+  startTime: string
+): Promise<number> {
+  try {
+    const { data: trades, error } = await supabase
+      .from('trades')
+      .select('amount, price')
+      .eq('token_id', tokenId)
+      .gte('created_at', startTime);
+    
+    if (error || !trades || trades.length === 0) {
+      return 0;
+    }
+    
+    // Volume = sum of (amount × price) for all trades
+    const volume = trades.reduce((sum: number, trade: any) => {
+      const amount = parseFloat(String(trade.amount || 0));
+      const price = parseFloat(String(trade.price || 0));
+      return sum + (amount * price);
+    }, 0);
+    
+    return volume;
+  } catch (e) {
+    console.error('[Candle Generator] Volume calculation error:', e);
+    return 0;
+  }
+}
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -78,9 +135,8 @@ serve(async (req) => {
         continue;
       }
 
-      // Candle price = current price (do not random-walk here)
+      // Candle close price = current token price
       const newPrice = currentPrice;
-      const volume = 0;
 
       // Process ALL timeframes together
       const candleResults: any[] = [];
@@ -89,6 +145,13 @@ serve(async (req) => {
         const roundedTimestamp = getRoundedTimestamp(timeframe, now);
         
         try {
+          // Calculate real volume from trades
+          const realVolume = await calculateRealVolume(
+            supabaseClient,
+            token.id,
+            roundedTimestamp.toISOString()
+          );
+          
           // Check for existing candle at this timestamp
           const { data: existingCandle } = await supabaseClient
             .from('candles')
@@ -99,28 +162,38 @@ serve(async (req) => {
             .maybeSingle();
 
           if (existingCandle) {
-            // UPDATE existing candle - OHLCV logic
+            // UPDATE existing candle - OHLCV logic with realistic wicks
             const existingHigh = parseFloat(String(existingCandle.high_price));
             const existingLow = parseFloat(String(existingCandle.low_price));
             const existingVolume = parseFloat(String(existingCandle.volume));
+            const openPrice = parseFloat(String(existingCandle.open_price));
             
-            const highPrice = Math.max(existingHigh, newPrice);
-            const lowPrice = Math.min(existingLow, newPrice);
+            // Generate realistic wicks
+            const { highPrice, lowPrice } = generateRealisticWicks(
+              openPrice,
+              newPrice,
+              existingHigh,
+              existingLow
+            );
             
             const { error } = await supabaseClient
               .from('candles')
               .update({
                 close_price: newPrice,           // Always update close
-                high_price: highPrice,           // Update if new high
-                low_price: lowPrice,             // Update if new low
-                volume: existingVolume + volume, // Keep volume stable (0 increment by default)
+                high_price: highPrice,           // Update with wick
+                low_price: lowPrice,             // Update with wick
+                volume: existingVolume + realVolume, // Add real volume
               })
               .eq('id', existingCandle.id);
             
             if (error) {
               console.error(`[Candle Generator] Error updating ${timeframe}:`, error);
             } else {
-              candleResults.push({ timeframe, action: 'updated' });
+              candleResults.push({ 
+                timeframe, 
+                action: 'updated',
+                volume: (existingVolume + realVolume).toFixed(2)
+              });
             }
           } else {
             // CREATE new candle
@@ -139,21 +212,33 @@ serve(async (req) => {
               ? parseFloat(String(previousCandle.close_price)) 
               : currentPrice;
             
+            // Generate realistic wicks for new candle
+            const { highPrice, lowPrice } = generateRealisticWicks(
+              openPrice,
+              newPrice,
+              Math.max(openPrice, newPrice),
+              Math.min(openPrice, newPrice)
+            );
+            
             const { error } = await supabaseClient.from('candles').insert({
               token_id: token.id,
               timeframe,
               timestamp: roundedTimestamp.toISOString(),
               open_price: openPrice,
-              high_price: Math.max(openPrice, newPrice),
-              low_price: Math.min(openPrice, newPrice),
+              high_price: highPrice,
+              low_price: lowPrice,
               close_price: newPrice,
-              volume: volume,
+              volume: realVolume,
             });
             
             if (error) {
               console.error(`[Candle Generator] Error creating ${timeframe}:`, error);
             } else {
-              candleResults.push({ timeframe, action: 'created' });
+              candleResults.push({ 
+                timeframe, 
+                action: 'created',
+                volume: realVolume.toFixed(2)
+              });
             }
           }
         } catch (err) {
@@ -163,12 +248,11 @@ serve(async (req) => {
 
       results.push({
         token: token.symbol,
-        oldPrice: currentPrice.toFixed(8),
-        newPrice: newPrice.toFixed(8),
+        price: currentPrice.toFixed(8),
         candles: candleResults,
       });
 
-      console.log(`[Candle Generator] ${token.symbol}: synced ${candleResults.length} candles @ $${newPrice.toFixed(8)}`);
+      console.log(`[Candle Generator] ${token.symbol}: synced ${candleResults.length} candles @ $${currentPrice.toFixed(8)}`);
     }
 
     // Cleanup old candles (keep last 500 per token per timeframe)
