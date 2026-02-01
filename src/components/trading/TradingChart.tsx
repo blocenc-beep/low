@@ -315,12 +315,26 @@ export const TradingChart = memo(({
     setCandles([]);
   }, [timeframe]);
 
+  // Track previous token ID for change detection
+  const prevTokenIdRef = useRef<string | null>(null);
+  
   // Load candles - with realtime signal from trades
   useEffect(() => {
     if (!token?.id) {
       setCandles([]);
       return;
     }
+    
+    // DETECT TOKEN CHANGE: Clear old candles to show CubeLoader and prevent stale display
+    if (prevTokenIdRef.current !== null && prevTokenIdRef.current !== token.id) {
+      // Token changed - clear old candles immediately to show CubeLoader
+      setCandles([]);
+      scrollOffsetRef.current = 0;
+      setZoom(1);
+      setPatterns([]);
+      setCandleOffset(0);
+    }
+    prevTokenIdRef.current = token.id;
     
     timeframeRef.current = timeframe;
     setCandleOffset(0);
