@@ -462,6 +462,45 @@ export type Database = {
           },
         ]
       }
+      deposit_requests: {
+        Row: {
+          admin_notes: string | null
+          amount: number
+          confirmed_at: string | null
+          created_at: string
+          id: string
+          network: string
+          status: string
+          transaction_id: string | null
+          user_id: string
+          wallet_address: string
+        }
+        Insert: {
+          admin_notes?: string | null
+          amount: number
+          confirmed_at?: string | null
+          created_at?: string
+          id?: string
+          network?: string
+          status?: string
+          transaction_id?: string | null
+          user_id: string
+          wallet_address: string
+        }
+        Update: {
+          admin_notes?: string | null
+          amount?: number
+          confirmed_at?: string | null
+          created_at?: string
+          id?: string
+          network?: string
+          status?: string
+          transaction_id?: string | null
+          user_id?: string
+          wallet_address?: string
+        }
+        Relationships: []
+      }
       holdings: {
         Row: {
           amount: number
@@ -1213,6 +1252,42 @@ export type Database = {
           },
         ]
       }
+      transfers: {
+        Row: {
+          amount: number
+          created_at: string
+          fee: number
+          fee_type: string
+          id: string
+          net_amount: number
+          recipient_id: string
+          sender_id: string
+          status: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          fee?: number
+          fee_type?: string
+          id?: string
+          net_amount: number
+          recipient_id: string
+          sender_id: string
+          status?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          fee?: number
+          fee_type?: string
+          id?: string
+          net_amount?: number
+          recipient_id?: string
+          sender_id?: string
+          status?: string
+        }
+        Relationships: []
+      }
       user_rewards: {
         Row: {
           amount: number
@@ -1260,6 +1335,48 @@ export type Database = {
           balance?: number | null
           created_at?: string | null
           id?: string
+          wallet_address?: string
+        }
+        Relationships: []
+      }
+      withdraw_requests: {
+        Row: {
+          admin_notes: string | null
+          amount: number
+          created_at: string
+          fee: number
+          id: string
+          net_amount: number
+          network: string
+          processed_at: string | null
+          status: string
+          user_id: string
+          wallet_address: string
+        }
+        Insert: {
+          admin_notes?: string | null
+          amount: number
+          created_at?: string
+          fee?: number
+          id?: string
+          net_amount: number
+          network?: string
+          processed_at?: string | null
+          status?: string
+          user_id: string
+          wallet_address: string
+        }
+        Update: {
+          admin_notes?: string | null
+          amount?: number
+          created_at?: string
+          fee?: number
+          id?: string
+          net_amount?: number
+          network?: string
+          processed_at?: string | null
+          status?: string
+          user_id?: string
           wallet_address?: string
         }
         Relationships: []
