@@ -1448,6 +1448,7 @@ export const TradingChart = memo(({
           onMouseUp={handleMouseUp}
           onMouseLeave={handleMouseLeave}
           onClick={handleChartClick}
+          onDoubleClick={resetZoom}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
