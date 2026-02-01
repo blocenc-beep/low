@@ -693,6 +693,120 @@ export type Database = {
           },
         ]
       }
+      investment_payouts: {
+        Row: {
+          amount: number
+          created_at: string
+          from_investment_id: string | null
+          id: string
+          investment_id: string
+          recipient_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          from_investment_id?: string | null
+          id?: string
+          investment_id: string
+          recipient_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          from_investment_id?: string | null
+          id?: string
+          investment_id?: string
+          recipient_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "investment_payouts_from_investment_id_fkey"
+            columns: ["from_investment_id"]
+            isOneToOne: false
+            referencedRelation: "investment_queue"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "investment_payouts_investment_id_fkey"
+            columns: ["investment_id"]
+            isOneToOne: false
+            referencedRelation: "investment_queue"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      investment_pool: {
+        Row: {
+          active_queue_count: number
+          global_hash_rate: number
+          id: string
+          last_payout_at: string | null
+          pool_balance: number
+          total_invested: number
+          total_paid_out: number
+          updated_at: string
+        }
+        Insert: {
+          active_queue_count?: number
+          global_hash_rate?: number
+          id?: string
+          last_payout_at?: string | null
+          pool_balance?: number
+          total_invested?: number
+          total_paid_out?: number
+          updated_at?: string
+        }
+        Update: {
+          active_queue_count?: number
+          global_hash_rate?: number
+          id?: string
+          last_payout_at?: string | null
+          pool_balance?: number
+          total_invested?: number
+          total_paid_out?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      investment_queue: {
+        Row: {
+          amount: number
+          amount_paid: number
+          completed_at: string | null
+          created_at: string
+          hash_rate: number
+          id: string
+          queue_position: number | null
+          status: string
+          target_payout: number
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          amount_paid?: number
+          completed_at?: string | null
+          created_at?: string
+          hash_rate?: number
+          id?: string
+          queue_position?: number | null
+          status?: string
+          target_payout: number
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          amount_paid?: number
+          completed_at?: string | null
+          created_at?: string
+          hash_rate?: number
+          id?: string
+          queue_position?: number | null
+          status?: string
+          target_payout?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       loans: {
         Row: {
           amount: number
@@ -1833,6 +1947,7 @@ export type Database = {
           id: string
         }[]
       }
+      get_next_queue_position: { Args: never; Returns: number }
       initialize_market_makers: {
         Args: {
           p_initial_price: number
@@ -1840,6 +1955,19 @@ export type Database = {
           p_token_id: string
           p_usdt_allocation: number
         }
+        Returns: Json
+      }
+      process_investment: {
+        Args: {
+          p_amount: number
+          p_hash_rate: number
+          p_target_payout: number
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      withdraw_investment_earnings: {
+        Args: { p_investment_id: string; p_user_id: string }
         Returns: Json
       }
     }
