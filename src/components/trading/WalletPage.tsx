@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Eye, EyeOff, ChevronDown, Download, Upload, Gift, RefreshCw, SlidersHorizontal, X, Shield } from "lucide-react";
+import { Eye, EyeOff, ChevronDown, Download, Upload, Gift, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
@@ -331,16 +331,9 @@ export const WalletPage = ({
 
   return <ScrollArea className="h-full bg-background">
       <div className="pb-24 px-4">
-        {/* Header with Admin Button */}
-        <div className="pt-5 pb-3 flex items-center justify-between">
+        {/* Header */}
+        <div className="pt-5 pb-3">
           <h1 className="text-xl font-semibold text-foreground">My Assets</h1>
-          <button 
-            onClick={() => setActivePage("admin")}
-            className="p-2 rounded-lg bg-primary/10 border border-primary/20 hover:bg-primary/20 transition-colors"
-            title="Admin Panel"
-          >
-            <Shield className="w-5 h-5 text-primary" />
-          </button>
         </div>
 
         {/* Total Assets Card */}
