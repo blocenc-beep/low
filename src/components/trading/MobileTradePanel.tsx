@@ -236,6 +236,47 @@ export const MobileTradePanel = ({
       const fee = 0; // No trading fee
       const orderPrice = orderType === "market" ? Number(token.current_price) : parseFloat(price);
       if (orderType === "market") {
+        // Execute market order atomically on backend to prevent "fake" price moves
+        // and reduce network load (single RPC call instead of many row updates).
+        const useLegacyMarketFlow = (window as any).__legacy_market_flow === true;
+        if (!useLegacyMarketFlow) {
+          const { data, error } = await supabase.rpc("atomic_match_order", {
+            p_token_id: token.id,
+            p_user_id: userId,
+            p_side: side,
+            p_price: orderPrice || 0,
+            p_amount: tokenAmount,
+            p_order_type: "market",
+          });
+
+          const result = data as any;
+          if (error || !result?.success) {
+            toast.error(result?.error || "Market order failed");
+            return;
+          }
+
+          const matched = Number(result.matched_amount || 0);
+          const execPrice = Number(result.exec_price || orderPrice || 0);
+          if (matched <= 0 || execPrice <= 0) {
+            toast.error("No liquidity to fill at market");
+            return;
+          }
+
+          toast.success(
+            side === "buy"
+              ? `Bought ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(8)}`
+              : `Sold ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(8)}`
+          );
+
+          window.dispatchEvent(
+            new CustomEvent("trade-completed", {
+              detail: { userId, tokenId: token.id, price: execPrice, amount: matched },
+            })
+          );
+
+          return;
+        }
+
         // MARKET ORDER - Sweep the orderbook with price-time priority
         if (side === "buy") {
           const {
