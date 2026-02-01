@@ -325,9 +325,9 @@ export const GiftPage = ({
   const rarityOrder = ["common", "rare", "epic", "legendary", "mythic"];
 
   return (
-    <div className="fixed inset-0 bg-background z-50 flex flex-col">
+    <div className="fixed inset-0 bg-background z-50 flex flex-col overflow-hidden">
       {/* Header */}
-      <div className="flex items-center gap-3 p-4 border-b border-border">
+      <div className="flex items-center gap-3 p-4 border-b border-border shrink-0">
         <button onClick={onClose} className="p-2 rounded-lg hover:bg-muted/50">
           <ArrowLeft className="w-5 h-5" />
         </button>
@@ -340,7 +340,7 @@ export const GiftPage = ({
       <Tabs
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as "collection" | "send")}
-        className="flex-1 flex flex-col"
+        className="flex-1 flex flex-col min-h-0"
       >
         <TabsList className="w-full bg-muted/30 rounded-none h-12 p-1 gap-1 shrink-0">
           <TabsTrigger
@@ -365,9 +365,9 @@ export const GiftPage = ({
         </TabsList>
 
         {/* Collection Tab */}
-        <TabsContent value="collection" className="flex-1 m-0">
-          <ScrollArea className="h-full">
-            <div className="p-4 pb-24">
+        <TabsContent value="collection" className="flex-1 m-0 overflow-hidden">
+          <div className="h-full overflow-y-auto">
+            <div className="p-4 pb-32">
               {loading ? (
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
@@ -441,13 +441,13 @@ export const GiftPage = ({
                 </div>
               )}
             </div>
-          </ScrollArea>
+          </div>
         </TabsContent>
 
         {/* Send Tab */}
-        <TabsContent value="send" className="flex-1 m-0">
-          <ScrollArea className="h-full">
-            <div className="p-4 pb-24 space-y-5">
+        <TabsContent value="send" className="flex-1 m-0 overflow-hidden">
+          <div className="h-full overflow-y-auto">
+            <div className="p-4 pb-32 space-y-5">
               {/* Balance Display */}
               <div className="flex items-center justify-between p-4 rounded-xl bg-card border border-border">
                 <span className="text-muted-foreground">Your Balance:</span>
@@ -508,13 +508,13 @@ export const GiftPage = ({
                         </span>
                       </div>
                       
-                      {/* Gift Grid - 3 columns for larger cards */}
-                      <div className="grid grid-cols-3 gap-3">
+                      {/* Gift Grid - Better visibility with larger cards */}
+                      <div className="grid grid-cols-3 gap-2">
                         {gifts.map((gift) => (
                           <button
                             key={gift.id}
                             onClick={() => setSelectedGift(gift)}
-                            className={`gift-card relative flex flex-col items-center justify-center p-4 min-h-[110px] rounded-2xl border-2 transition-all active:scale-95 ${
+                            className={`gift-card relative flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all active:scale-95 ${
                               selectedGift?.id === gift.id
                                 ? `${rarityBorders[gift.rarity]} ${rarityColors[gift.rarity]} gift-selected ring-2 ring-primary shadow-lg`
                                 : `border-border/50 bg-card/50 hover:border-border hover:bg-card`
@@ -522,15 +522,15 @@ export const GiftPage = ({
                           >
                             {/* Selected Checkmark */}
                             {selectedGift?.id === gift.id && (
-                              <div className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-primary flex items-center justify-center shadow-md">
-                                <Check className="w-3.5 h-3.5 text-primary-foreground" />
+                              <div className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-primary flex items-center justify-center shadow-md">
+                                <Check className="w-3 h-3 text-primary-foreground" />
                               </div>
                             )}
-                            <span className="text-5xl mb-2">{gift.emoji}</span>
-                            <span className="text-[10px] text-muted-foreground truncate w-full text-center mb-1">
+                            <span className="text-3xl mb-1">{gift.emoji}</span>
+                            <span className="text-[9px] text-muted-foreground truncate w-full text-center leading-tight">
                               {gift.name}
                             </span>
-                            <span className="text-sm font-bold text-foreground">
+                            <span className="text-xs font-bold text-foreground mt-0.5">
                               ${formatNumber(gift.price, 0)}
                             </span>
                           </button>
@@ -601,7 +601,7 @@ export const GiftPage = ({
                 )}
               </Button>
             </div>
-          </ScrollArea>
+          </div>
         </TabsContent>
       </Tabs>
     </div>
