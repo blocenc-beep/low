@@ -411,7 +411,15 @@ const Trade = () => {
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <MobileBottomNav activeTab={mobileTab} onTabChange={setMobileTab} onMenuClick={() => setMenuOpen(true)} balance={balance} />
+      <MobileBottomNav activeTab={mobileTab} onTabChange={(tab) => {
+        // Close banking/rewards/mining overlays when switching tabs
+        if (tab === "wallet" || tab === "earn") {
+          setShowBanking(false);
+          setShowRewards(false);
+          setShowMining(false);
+        }
+        setMobileTab(tab);
+      }} onMenuClick={() => setMenuOpen(true)} balance={balance} />
     </div>;
 };
 
