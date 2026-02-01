@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
-import { useReferral, getLevelInfo } from "@/hooks/useReferral";
+import { useReferral, getLevelInfo, LEVEL_TIERS } from "@/hooks/useReferral";
+import { LevelProgressModal } from "./LevelProgressModal";
 
 interface ProfileSettingsSheetProps {
   open: boolean;
@@ -39,6 +40,7 @@ export const ProfileSettingsSheet = ({
   const [tradesCount, setTradesCount] = useState(0);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [showLevelModal, setShowLevelModal] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Use real referral/XP data
@@ -178,10 +180,11 @@ export const ProfileSettingsSheet = ({
           <X className="w-5 h-5 text-muted-foreground" />
         </button>
 
-        {/* Header - Clean & Modern */}
+        {/* Header - Premium Professional Design */}
         <div className="relative px-6 pt-2 pb-8">
-          {/* Subtle gradient background */}
-          <div className="absolute inset-0 bg-gradient-to-b from-primary/8 via-primary/3 to-transparent" />
+          {/* Premium gradient background */}
+          <div className="absolute inset-0 bg-gradient-to-b from-primary/10 via-primary/5 to-transparent" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/8 via-transparent to-transparent" />
           
           {/* Avatar & Info */}
           <div className="relative flex flex-col items-center">
@@ -194,92 +197,116 @@ export const ProfileSettingsSheet = ({
               className="hidden"
             />
             
-            {/* Avatar with level-based colored ring */}
+            {/* Enhanced Avatar with animated level ring */}
             <div className="relative">
-              <div className={`p-1 rounded-full bg-gradient-to-br ${getLevelColor(levelInfo.level)} shadow-lg ${getLevelGlow(levelInfo.level)}`}>
-                <div className="w-20 h-20 rounded-full bg-background flex items-center justify-center overflow-hidden">
-                  {avatarUrl ? (
-                    <img 
-                      src={avatarUrl} 
-                      alt="Profile" 
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center text-2xl font-bold text-primary-foreground">
-                      {userName.charAt(0).toUpperCase()}
-                    </div>
-                  )}
+              {/* Outer glow ring */}
+              <div className={`absolute -inset-1.5 rounded-full bg-gradient-to-br ${getLevelColor(levelInfo.level)} opacity-30 blur-md animate-pulse`} />
+              
+              {/* Main avatar container with level-based gradient ring */}
+              <div className={`relative p-1 rounded-full bg-gradient-to-br ${getLevelColor(levelInfo.level)} shadow-xl ${getLevelGlow(levelInfo.level)}`}>
+                <div className="w-24 h-24 rounded-full bg-background p-0.5 overflow-hidden">
+                  <div className="w-full h-full rounded-full overflow-hidden bg-muted">
+                    {avatarUrl ? (
+                      <img 
+                        src={avatarUrl} 
+                        alt="Profile" 
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-primary via-primary/80 to-primary/60 flex items-center justify-center text-3xl font-bold text-primary-foreground">
+                        {userName.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-              {/* Camera button */}
+              
+              {/* Camera button - enhanced */}
               <button 
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploadingAvatar}
-                className="absolute -bottom-1 -right-1 p-2 rounded-full bg-card border border-border shadow-md hover:scale-110 transition-transform disabled:opacity-50"
+                className="absolute -bottom-1 -right-1 p-2.5 rounded-full bg-card border-2 border-background shadow-lg hover:scale-110 transition-all disabled:opacity-50"
               >
                 {isUploadingAvatar ? (
-                  <Loader2 className="w-3.5 h-3.5 text-primary animate-spin" />
+                  <Loader2 className="w-4 h-4 text-primary animate-spin" />
                 ) : (
-                  <Camera className="w-3.5 h-3.5 text-primary" />
+                  <Camera className="w-4 h-4 text-primary" />
                 )}
               </button>
-              {/* Level tier indicator */}
-              <div className={`absolute -top-1 -left-1 px-1.5 py-0.5 rounded-full bg-gradient-to-r ${getLevelColor(levelInfo.level)} text-[8px] font-bold text-white shadow-md`}>
+              
+              {/* Level tier badge - top left */}
+              <div className={`absolute -top-2 -left-2 px-2 py-1 rounded-full bg-gradient-to-r ${getLevelColor(levelInfo.level)} text-[10px] font-bold text-white shadow-lg border border-white/20`}>
                 {getLevelTier(levelInfo.level)}
               </div>
             </div>
             
-            {/* Name */}
-            <div className="mt-4 text-center">
+            {/* Name section */}
+            <div className="mt-5 text-center">
               {isEditingName ? (
                 <div className="flex items-center gap-2 justify-center">
                   <Input 
                     value={tempName}
                     onChange={(e) => setTempName(e.target.value)}
-                    className="h-9 text-base font-semibold bg-card border-border text-center max-w-[140px]"
+                    className="h-10 text-base font-semibold bg-card border-border text-center max-w-[160px]"
                     autoFocus
                   />
                   <button 
                     onClick={handleSaveName} 
-                    className="p-2 rounded-lg bg-primary text-primary-foreground"
+                    className="p-2.5 rounded-lg bg-primary text-primary-foreground shadow-md"
                   >
                     <Check className="w-4 h-4" />
                   </button>
                 </div>
               ) : (
-                <div className="flex items-center justify-center gap-1.5">
-                  <h2 className="text-xl font-bold text-foreground">{userName}</h2>
+                <div className="flex items-center justify-center gap-2">
+                  <h2 className="text-2xl font-bold text-foreground">{userName}</h2>
                   <button 
                     onClick={() => { setTempName(userName); setIsEditingName(true); }}
-                    className="p-1.5 rounded-md hover:bg-muted/50 transition-colors"
+                    className="p-1.5 rounded-lg hover:bg-muted/50 transition-colors"
                   >
-                    <Pencil className="w-3.5 h-3.5 text-muted-foreground" />
+                    <Pencil className="w-4 h-4 text-muted-foreground" />
                   </button>
                 </div>
               )}
             </div>
 
-            {/* Level Badge - Compact */}
-            <div className="mt-3 flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500/10 border border-amber-500/20">
-              <Trophy className="w-4 h-4 text-amber-500" />
-              <span className="text-sm font-bold text-amber-500">Level {levelInfo.level}</span>
-              <div className="w-px h-4 bg-amber-500/30" />
-              <span className="text-xs text-amber-600/80">{levelInfo.progress}%</span>
+            {/* XP Display */}
+            <div className="mt-2 flex items-center gap-1.5 text-muted-foreground">
+              <Zap className="w-3.5 h-3.5 text-amber-500" />
+              <span className="text-sm font-medium">{xp.toLocaleString()} XP</span>
             </div>
 
-            {/* Status Pills */}
-            <div className="flex items-center gap-1.5 mt-3">
-              <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/15">
-                <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
-                <span className="text-[10px] font-semibold text-amber-500">Bronze</span>
+            {/* Clickable Level Badge */}
+            <button 
+              onClick={() => setShowLevelModal(true)}
+              className="mt-4 group flex items-center gap-3 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-orange-500/15 border border-amber-500/25 hover:border-amber-500/40 hover:shadow-lg hover:shadow-amber-500/10 transition-all"
+            >
+              <div className="text-2xl">{levelInfo.badge}</div>
+              <div className="text-left">
+                <p className="text-sm font-bold text-amber-500">Level {levelInfo.level}</p>
+                <p className="text-[11px] text-amber-600/80">{levelInfo.title}</p>
               </div>
-              <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/15">
-                <Zap className="w-3 h-3 text-primary" />
-                <span className="text-[10px] font-semibold text-primary">Active</span>
+              <div className="w-px h-8 bg-amber-500/20" />
+              <div className="text-right">
+                <p className="text-xs font-semibold text-amber-500">{Math.round(levelInfo.progress)}%</p>
+                <p className="text-[10px] text-muted-foreground">Progress</p>
               </div>
-              <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-500/10 border border-blue-500/15">
-                <Shield className="w-3 h-3 text-blue-500" />
-                <span className="text-[10px] font-semibold text-blue-500">Verified</span>
+              <ChevronRight className="w-4 h-4 text-amber-500/60 group-hover:translate-x-0.5 transition-transform" />
+            </button>
+
+            {/* Status Pills - Redesigned */}
+            <div className="flex items-center gap-2 mt-4">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500/10 to-orange-500/10 border border-amber-500/20">
+                <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                <span className="text-[11px] font-semibold text-amber-500">{getLevelTier(levelInfo.level)}</span>
+              </div>
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-primary/10 to-violet-500/10 border border-primary/20">
+                <Zap className="w-3.5 h-3.5 text-primary" />
+                <span className="text-[11px] font-semibold text-primary">Active</span>
+              </div>
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-blue-500/10 to-cyan-500/10 border border-blue-500/20">
+                <Shield className="w-3.5 h-3.5 text-blue-500" />
+                <span className="text-[11px] font-semibold text-blue-500">Verified</span>
               </div>
             </div>
           </div>
@@ -388,6 +415,14 @@ export const ProfileSettingsSheet = ({
 
         {/* Bottom spacing for safe area */}
         <div className="h-10" />
+
+        {/* Level Progress Modal */}
+        <LevelProgressModal
+          open={showLevelModal}
+          onClose={() => setShowLevelModal(false)}
+          currentXP={xp}
+          currentLevel={levelInfo.level}
+        />
       </SheetContent>
     </Sheet>
   );
