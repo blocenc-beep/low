@@ -440,10 +440,10 @@ export const DesktopTradingLayout = ({
           </div>
         </div>
 
-        {/* Right: Trade Panel */}
-        <div className="w-[320px] flex flex-col shrink-0">
-          <div className="h-9 border-b border-border flex items-center px-3 bg-card/30">
-            <span className="text-xs font-medium">Spot</span>
+        {/* Right: Trade Panel - Wider */}
+        <div className="w-[380px] flex flex-col shrink-0 border-l border-border">
+          <div className="h-11 border-b border-border flex items-center px-4 bg-card/50">
+            <span className="text-sm font-semibold">Spot Trading</span>
           </div>
           <div className="flex-1 overflow-auto">
             <TradePanel 
