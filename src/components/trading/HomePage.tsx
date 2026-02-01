@@ -260,108 +260,127 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     return () => clearInterval(interval);
   }, []);
 
-  // Psychology-based color grading banners
-  // Red/Orange = Urgency/Excitement, Green = Money/Trust, Gold = Value, Blue = Security, Purple = Premium
+  // Professional dark theme banners - matching exchange aesthetic
   const banners = [
     { 
       id: "lottery",
       title: "Mega Jackpot", 
-      subtitle: "Win up to $10,000 • Try now!", 
-      badge: "🔴 LIVE",
-      gradient: "from-red-600 via-orange-500 to-amber-500",
+      subtitle: "Win up to $10,000", 
+      badge: "LIVE",
+      badgeColor: "bg-danger/90 text-white",
+      gradient: "from-card via-card to-danger/20",
+      borderColor: "border-danger/30",
       icon: Ticket,
-      accent: "text-amber-100",
-      glow: "shadow-xl shadow-red-500/40"
+      iconBg: "bg-danger/20",
+      iconColor: "text-danger"
     },
     { 
       id: "rain",
       title: "Watch & Earn", 
-      subtitle: "Free $8 daily rewards • 0 risk", 
-      badge: "💰 FREE",
-      gradient: "from-emerald-600 via-green-500 to-teal-500",
+      subtitle: "Free $8 daily rewards", 
+      badge: "FREE",
+      badgeColor: "bg-success/90 text-white",
+      gradient: "from-card via-card to-success/20",
+      borderColor: "border-success/30",
       icon: DollarSign,
-      accent: "text-emerald-100",
-      glow: "shadow-xl shadow-emerald-500/40"
+      iconBg: "bg-success/20",
+      iconColor: "text-success"
     },
     { 
       id: "coinflip",
-      title: "Coin Flip Battle", 
-      subtitle: "2x your money • 50/50 odds", 
-      badge: "🔥 HOT",
-      gradient: "from-orange-600 via-red-500 to-rose-500",
+      title: "Coin Flip", 
+      subtitle: "2x your money • 50/50", 
+      badge: "HOT",
+      badgeColor: "bg-orange-500/90 text-white",
+      gradient: "from-card via-card to-orange-500/20",
+      borderColor: "border-orange-500/30",
       icon: Coins,
-      accent: "text-orange-100",
-      glow: "shadow-xl shadow-orange-500/40"
+      iconBg: "bg-orange-500/20",
+      iconColor: "text-orange-400"
     },
     { 
       id: "savings",
       title: "Savings Vault", 
-      subtitle: "Earn 8% APY • Guaranteed returns", 
-      badge: "✅ 8% APY",
-      gradient: "from-green-600 via-emerald-500 to-teal-500",
+      subtitle: "Earn 8% APY guaranteed", 
+      badge: "8% APY",
+      badgeColor: "bg-emerald-600/90 text-white",
+      gradient: "from-card via-card to-emerald-500/20",
+      borderColor: "border-emerald-500/30",
       icon: PiggyBank,
-      accent: "text-green-100",
-      glow: "shadow-xl shadow-green-500/40"
+      iconBg: "bg-emerald-500/20",
+      iconColor: "text-emerald-400"
     },
     { 
       id: "bank",
       title: "Instant Credit", 
-      subtitle: "Get loans at 75% LTV • Fast approval", 
-      badge: "🏦 75% LTV",
-      gradient: "from-blue-600 via-indigo-500 to-cyan-500",
+      subtitle: "75% LTV • Fast approval", 
+      badge: "CREDIT",
+      badgeColor: "bg-primary/90 text-white",
+      gradient: "from-card via-card to-primary/20",
+      borderColor: "border-primary/30",
       icon: Building2,
-      accent: "text-blue-100",
-      glow: "shadow-xl shadow-blue-500/40"
+      iconBg: "bg-primary/20",
+      iconColor: "text-primary"
     },
     { 
       id: "mining",
       title: "Cloud Mining", 
-      subtitle: "Earn crypto 24/7 • Auto pilot", 
-      badge: "⚡ 24/7",
-      gradient: "from-amber-500 via-yellow-500 to-orange-400",
+      subtitle: "Earn crypto 24/7", 
+      badge: "24/7",
+      badgeColor: "bg-amber-500/90 text-white",
+      gradient: "from-card via-card to-amber-500/20",
+      borderColor: "border-amber-500/30",
       icon: Pickaxe,
-      accent: "text-amber-100",
-      glow: "shadow-xl shadow-amber-500/40"
+      iconBg: "bg-amber-500/20",
+      iconColor: "text-amber-400"
     },
     { 
       id: "referral",
       title: "Invite & Earn", 
-      subtitle: "Get 10% of friends' trades forever", 
-      badge: "🎁 10% BONUS",
-      gradient: "from-violet-600 via-purple-500 to-fuchsia-500",
+      subtitle: "10% of friends' trades", 
+      badge: "10%",
+      badgeColor: "bg-cyan-500/90 text-white",
+      gradient: "from-card via-card to-cyan-500/20",
+      borderColor: "border-cyan-500/30",
       icon: Users,
-      accent: "text-violet-100",
-      glow: "shadow-xl shadow-purple-500/40"
+      iconBg: "bg-cyan-500/20",
+      iconColor: "text-cyan-400"
     },
     { 
       id: "launchpad",
-      title: "Token Launchpad", 
-      subtitle: "Create your own token • Go viral", 
-      badge: "🚀 NEW",
-      gradient: "from-indigo-600 via-blue-500 to-sky-500",
+      title: "Token Launch", 
+      subtitle: "Create your own token", 
+      badge: "NEW",
+      badgeColor: "bg-indigo-500/90 text-white",
+      gradient: "from-card via-card to-indigo-500/20",
+      borderColor: "border-indigo-500/30",
       icon: Rocket,
-      accent: "text-indigo-100",
-      glow: "shadow-xl shadow-indigo-500/40"
+      iconBg: "bg-indigo-500/20",
+      iconColor: "text-indigo-400"
     },
     { 
       id: "staking",
       title: "Stake & Earn", 
-      subtitle: "Lock tokens • Get rewards daily", 
-      badge: "💎 12% APY",
-      gradient: "from-yellow-500 via-amber-500 to-orange-500",
+      subtitle: "Lock tokens • 12% APY", 
+      badge: "12% APY",
+      badgeColor: "bg-violet-500/90 text-white",
+      gradient: "from-card via-card to-violet-500/20",
+      borderColor: "border-violet-500/30",
       icon: Lock,
-      accent: "text-yellow-100",
-      glow: "shadow-xl shadow-yellow-500/40"
+      iconBg: "bg-violet-500/20",
+      iconColor: "text-violet-400"
     },
     { 
       id: "rewards",
       title: "Daily Rewards", 
-      subtitle: "Claim free tokens every day", 
-      badge: "🎉 DAILY",
-      gradient: "from-fuchsia-600 via-pink-500 to-rose-500",
+      subtitle: "Claim free tokens", 
+      badge: "DAILY",
+      badgeColor: "bg-rose-500/90 text-white",
+      gradient: "from-card via-card to-rose-500/20",
+      borderColor: "border-rose-500/30",
       icon: Gift,
-      accent: "text-pink-100",
-      glow: "shadow-xl shadow-pink-500/40"
+      iconBg: "bg-rose-500/20",
+      iconColor: "text-rose-400"
     },
   ];
 
@@ -465,9 +484,9 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           </div>
         </div>
 
-        {/* Promotional Ads Carousel - Compact & Professional */}
+        {/* Promotional Banner - Professional Dark Theme */}
         <div className="mx-4 mt-3">
-          <div className="relative overflow-hidden rounded-2xl">
+          <div className="relative overflow-hidden rounded-xl">
             {banners.map((banner, index) => {
               const BannerIcon = banner.icon;
               return (
@@ -497,284 +516,39 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                       onRewardsClick();
                     }
                   }}
-                  className={`${activeBanner === index ? "flex animate-fade-in" : "hidden"} w-full bg-gradient-to-r ${banner.gradient} ${banner.glow} px-4 py-4 items-center gap-4 text-left transition-all duration-500 relative overflow-hidden`}
+                  className={`${activeBanner === index ? "flex animate-fade-in" : "hidden"} w-full bg-gradient-to-r ${banner.gradient} border ${banner.borderColor} px-4 py-3.5 items-center gap-3 text-left transition-all duration-300 relative group`}
                 >
-                  {/* Animated background shimmer */}
-                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full animate-[shimmer_3s_infinite]" 
-                       style={{ animation: 'shimmer 3s infinite' }} />
-                  
-                  {/* Icon - Enhanced with glow */}
-                  <div className="w-12 h-12 bg-white/20 backdrop-blur-sm rounded-2xl flex items-center justify-center flex-shrink-0 border border-white/20 shadow-inner">
-                    <BannerIcon className="w-6 h-6 text-white drop-shadow-lg" />
+                  {/* Icon */}
+                  <div className={`w-11 h-11 ${banner.iconBg} rounded-xl flex items-center justify-center flex-shrink-0 border border-border/50`}>
+                    <BannerIcon className={`w-5 h-5 ${banner.iconColor}`} />
                   </div>
                   
-                  {/* Content - Better styling */}
-                  <div className="flex-1 min-w-0 relative z-10">
+                  {/* Content */}
+                  <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <h3 className="text-base font-bold text-white truncate drop-shadow-md">{banner.title}</h3>
-                      <span className="px-2 py-0.5 text-[9px] font-bold bg-white/25 backdrop-blur-sm rounded-full text-white border border-white/20 flex-shrink-0 shadow-sm">
+                      <h3 className="text-sm font-semibold text-foreground truncate">{banner.title}</h3>
+                      <span className={`px-1.5 py-0.5 text-[9px] font-bold ${banner.badgeColor} rounded flex-shrink-0`}>
                         {banner.badge}
                       </span>
                     </div>
-                    <p className={`text-xs ${banner.accent} truncate mt-0.5 font-medium`}>{banner.subtitle}</p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">{banner.subtitle}</p>
                   </div>
                   
-                  {/* Arrow indicator - Enhanced */}
-                  <div className="w-8 h-8 bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center flex-shrink-0 border border-white/20 group-hover:scale-110 transition-transform">
-                    <Zap className="w-4 h-4 text-white" />
+                  {/* Arrow */}
+                  <div className="w-7 h-7 bg-secondary/50 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-secondary transition-colors">
+                    <Zap className="w-3.5 h-3.5 text-muted-foreground group-hover:text-foreground transition-colors" />
                   </div>
                 </button>
               );
             })}
           </div>
           
-          {/* Progress dots - More visible */}
-          <div className="flex justify-center gap-2 mt-3">
-            {banners.map((banner, index) => (
-              <button
-                key={banner.id}
-                onClick={() => setActiveBanner(index)}
-                className={`rounded-full transition-all duration-300 ${
-                  activeBanner === index 
-                    ? "bg-primary w-6 h-2 shadow-lg shadow-primary/50" 
-                    : "bg-muted-foreground/30 w-2 h-2 hover:bg-muted-foreground/50"
-                }`}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Features Grid Row 1 - Enhanced depth */}
-        <div className="px-4 mt-5 grid grid-cols-5 gap-2">
-          {features1.map((feature) => {
-            const Icon = feature.icon;
-            const isHot = hottestFeature === feature.id;
-            return (
-              <button
-                key={feature.id}
-                onClick={() => {
-                  trackFeatureClick(feature.id);
-                  if (feature.id === "savings" && onBankingClick) {
-                    onBankingClick("savings");
-                  } else if (feature.id === "bank" && onBankingClick) {
-                    onBankingClick("credit");
-                  } else if (feature.id === "rain" && onEarnSectionNavigate) {
-                    onEarnSectionNavigate("rain");
-                  } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
-                    onEarnSectionNavigate("coinflip");
-                  } else if (feature.id === "lottery" && onEarnSectionNavigate) {
-                    onEarnSectionNavigate("lottery");
-                  } else if (feature.id === "rain" || feature.id === "coinflip" || feature.id === "lottery") {
-                    onTabChange("earn");
-                  }
-                }}
-                className="flex flex-col items-center gap-1.5 py-2 group relative"
-              >
-                {/* Hot Badge */}
-                {isHot && (
-                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
-                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/40">
-                      <div className="absolute inset-0 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-sm opacity-60" />
-                      <div className="relative flex items-center gap-0.5">
-                        <Flame className="w-2 h-2 text-white" />
-                        <span className="text-[7px] font-bold text-white uppercase tracking-wide">Hot</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
-                  <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
-                </div>
-                <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Features Grid Row 2 - 5 items to match row 1 - ALL FUNCTIONAL */}
-        <div className="px-4 mt-2 grid grid-cols-5 gap-2">
-          {features2.map((feature) => {
-            const Icon = feature.icon;
-            const isHot = hottestFeature === feature.id;
-            return (
-              <button
-                key={feature.id}
-                onClick={() => {
-                  if (feature.id !== "more") trackFeatureClick(feature.id);
-                  if (feature.id === "more") {
-                    setShowMoreSheet(true);
-                  } else if (feature.id === "invite") {
-                    setShowInviteSheet(true);
-                  } else if (feature.id === "rewards" && onRewardsClick) {
-                    onRewardsClick();
-                  } else if (feature.id === "mining") {
-                    if (onMiningClick) {
-                      onMiningClick();
-                    }
-                  } else if (feature.id === "launchpad" && onLaunchpadClick) {
-                    onLaunchpadClick();
-                  }
-                }}
-                className="flex flex-col items-center gap-1.5 py-2 relative group"
-              >
-                {/* Hot Badge - Animated */}
-                {isHot && (
-                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
-                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/50 animate-pulse">
-                      <div className="absolute -inset-1 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-md opacity-70 animate-pulse" />
-                      <div className="relative flex items-center gap-0.5">
-                        <Flame className="w-2.5 h-2.5 text-white animate-bounce" style={{ animationDuration: '1s' }} />
-                        <span className="text-[7px] font-bold text-white uppercase tracking-wide">Hot</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 border border-white/5 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
-                  <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
-                </div>
-                <span className="text-[10px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">{feature.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Markets Section */}
-        <div className="mt-6 px-4">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-base font-bold text-foreground drop-shadow-sm">Markets</h3>
-            <button 
-              onClick={() => onTabChange("exchange")}
-              className="text-xs text-primary font-medium hover:text-primary/80 transition-colors"
-            >
-              See all &gt;
-            </button>
-          </div>
-
-          {/* Filter Tabs - Enhanced styling */}
-          <div className="flex gap-2 mb-4">
-            {[
-              { id: "hot", label: "Hot", icon: Flame },
-              { id: "gainers", label: "Gainers", icon: TrendingUp },
-              { id: "new", label: "New", icon: Sparkles },
-            ].map((filter) => {
-              const Icon = filter.icon;
-              return (
-                <button
-                  key={filter.id}
-                  onClick={() => setActiveFilter(filter.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 ${
-                    activeFilter === filter.id
-                      ? "bg-primary text-primary-foreground shadow-md shadow-primary/30"
-                      : "bg-card/80 border border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
-                  }`}
-                >
-                  <Icon className="w-3 h-3" />
-                  {filter.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Horizontal Token Cards - Swipeable */}
-          <div className="relative w-full max-w-full">
-            <div 
-              className="flex gap-2 overflow-x-auto scrollbar-hide pb-3 snap-x snap-mandatory -mx-4 px-4"
-              style={{ 
-                scrollbarWidth: 'none', 
-                msOverflowStyle: 'none',
-                WebkitOverflowScrolling: 'touch'
-              }}
-            >
-              {isLoading ? (
-                [1, 2, 3].map(i => (
-                  <div key={i} className="min-w-[110px] w-[110px] flex-shrink-0 bg-card rounded-xl p-3 animate-pulse border border-border shadow-sm snap-start">
-                    <div className="h-4 bg-muted rounded w-12 mb-2" />
-                    <div className="h-5 bg-muted rounded w-16 mb-1" />
-                    <div className="h-3 bg-muted rounded w-10" />
-                  </div>
-                ))
-              ) : (
-              filteredTokens.slice(0, 3).map((token) => {
-                  const price = parseFloat(String(token.current_price || token.market_price || 0));
-                  const change = parseFloat(String(token.price_change_24h || 0));
-                  const isPositive = change >= 0;
-
-                  return (
-                    <button 
-                      key={token.id}
-                      onClick={() => handleTradeClick(token)}
-                      className="min-w-[110px] w-[110px] flex-shrink-0 bg-gradient-to-br from-card to-card/80 rounded-xl p-2.5 border border-border/60 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all duration-200 group snap-start"
-                    >
-                      <div className="flex items-center gap-1.5 mb-1.5">
-                        <div className={`w-5 h-5 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-[9px] font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm`}>
-                          {token.symbol.slice(0, 2)}
-                        </div>
-                        <span className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors truncate">{token.symbol}</span>
-                      </div>
-                      <div className="text-sm font-bold text-foreground tabular-nums truncate">
-                        ${formatPrice(price)}
-                      </div>
-                      <div className={`text-[10px] flex items-center gap-0.5 tabular-nums ${isPositive ? "text-success" : "text-danger"}`}>
-                        {isPositive ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
-                        {isPositive ? "+" : ""}{change.toFixed(2)}%
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Token List - Enhanced styling */}
-          <div className="mt-4">
-            {/* Header */}
-            <div className="flex items-center justify-between px-2 py-2 text-[10px] text-muted-foreground uppercase tracking-wider font-medium border-b border-border/40">
-              <span className="flex-1">Pair</span>
-              <span className="w-20 text-right">Price</span>
-              <span className="w-16 text-right">24H</span>
-            </div>
-
-            {/* List */}
-            <div className="space-y-0.5">
-              {filteredTokens.map((token) => {
-                const price = parseFloat(String(token.current_price || token.market_price || 0));
-                const change = parseFloat(String(token.price_change_24h || 0));
-                const volume = parseFloat(String(token.volume_24h || 0));
-                const isPositive = change >= 0;
-
-                return (
-                  <button
-                    key={token.id}
-                    onClick={() => handleTradeClick(token)}
-                    className="w-full flex items-center justify-between py-3 px-2 rounded-xl hover:bg-secondary/40 active:bg-secondary/60 transition-all duration-150 group"
-                  >
-                    <div className="flex items-center gap-3 flex-1">
-                      <div className={`w-8 h-8 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-xs font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm ring-1 ring-inset ${isPositive ? 'ring-success/20' : 'ring-danger/20'}`}>
-                        {token.symbol.slice(0, 2)}
-                      </div>
-                      <div className="text-left">
-                        <div className="flex items-center gap-1">
-                          <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{token.symbol}</span>
-                          <span className="text-[10px] text-muted-foreground/80">/USDT</span>
-                        </div>
-                        <div className="text-[10px] text-muted-foreground/70">${formatNumber(volume)} vol</div>
-                      </div>
-                    </div>
-                    <div className="w-20 text-right">
-                      <span className="text-sm font-semibold text-foreground tabular-nums">${formatPrice(price)}</span>
-                    </div>
-                    <div className="w-16 text-right">
-                      <span className={`text-xs px-2 py-1 rounded-md font-medium tabular-nums ${
-                        isPositive 
-                          ? "bg-success/15 text-success shadow-sm shadow-success/10" 
-                          : "bg-danger/15 text-danger shadow-sm shadow-danger/10"
-                      }`}>
-                        {isPositive ? "+" : ""}{change.toFixed(2)}%
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
+          {/* Minimal progress indicator */}
+          <div className="flex justify-center gap-1 mt-2">
+            <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-secondary/30">
+              <span className="text-[10px] text-muted-foreground font-medium tabular-nums">
+                {activeBanner + 1}/{banners.length}
+              </span>
             </div>
           </div>
         </div>
