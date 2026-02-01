@@ -37,7 +37,7 @@ serve(async (req) => {
 
     const userId = user.id;
     const body = await req.json();
-    const { action, token_id, amount, count } = body;
+    const { action, token_id, bot_id, usd_amount, token_amount } = body;
 
     console.log(`[Token Admin] Action: ${action}, Token: ${token_id}, User: ${userId}`);
 
@@ -62,17 +62,35 @@ serve(async (req) => {
       });
     }
 
+    // Get user's current balance and holdings
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('balance')
+      .eq('id', userId)
+      .single();
+    
+    const userBalance = profile?.balance || 0;
+
+    const { data: holding } = await supabase
+      .from('holdings')
+      .select('amount')
+      .eq('user_id', userId)
+      .eq('token_id', token_id)
+      .maybeSingle();
+    
+    const userTokenHolding = holding?.amount || 0;
+
     // Get or create bot pool
     let { data: pool } = await supabase
       .from('bot_pools')
       .select('*')
       .eq('token_id', token_id)
-      .single();
+      .maybeSingle();
 
     if (!pool) {
       const { data: newPool, error: createError } = await supabase
         .from('bot_pools')
-        .insert({ token_id, usdt_balance: 0 })
+        .insert({ token_id, usdt_balance: 0, token_balance: 0 })
         .select()
         .single();
       
@@ -81,120 +99,132 @@ serve(async (req) => {
     }
 
     switch (action) {
-      case 'deposit_pool': {
-        if (!amount || amount <= 0) {
-          return new Response(JSON.stringify({ error: 'Invalid amount' }), {
+      // Fund existing bot from owner's balance
+      case 'fund_bot_from_owner': {
+        const usdAmt = parseFloat(usd_amount) || 0;
+        const tokenAmt = parseFloat(token_amount) || 0;
+
+        if (usdAmt <= 0 && tokenAmt <= 0) {
+          return new Response(JSON.stringify({ error: 'Must provide USD or token amount' }), {
             status: 400,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
         }
 
-        // Get user balance
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('balance')
-          .eq('id', userId)
+        if (usdAmt > userBalance) {
+          return new Response(JSON.stringify({ error: 'Insufficient USD balance' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        if (tokenAmt > userTokenHolding) {
+          return new Response(JSON.stringify({ error: 'Insufficient token balance' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        // Get the bot
+        const { data: bot } = await supabase
+          .from('market_maker_bots')
+          .select('*')
+          .eq('id', bot_id)
+          .eq('token_id', token_id)
           .single();
 
-        if (!profile || profile.balance < amount) {
-          return new Response(JSON.stringify({ error: 'Insufficient balance' }), {
-            status: 400,
+        if (!bot) {
+          return new Response(JSON.stringify({ error: 'Bot not found' }), {
+            status: 404,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
         }
 
-        // Deduct from user
-        await supabase
-          .from('profiles')
-          .update({ balance: profile.balance - amount })
-          .eq('id', userId);
+        // Deduct from owner's USD balance
+        if (usdAmt > 0) {
+          await supabase
+            .from('profiles')
+            .update({ balance: userBalance - usdAmt })
+            .eq('id', userId);
+        }
 
-        // Add to pool
+        // Deduct from owner's token holding
+        if (tokenAmt > 0) {
+          const newHolding = userTokenHolding - tokenAmt;
+          if (newHolding <= 0.00000001) {
+            await supabase
+              .from('holdings')
+              .delete()
+              .eq('user_id', userId)
+              .eq('token_id', token_id);
+          } else {
+            await supabase
+              .from('holdings')
+              .update({ amount: newHolding })
+              .eq('user_id', userId)
+              .eq('token_id', token_id);
+          }
+        }
+
+        // Add to bot's balance (gradual release - bot will use slowly)
         await supabase
-          .from('bot_pools')
-          .update({ 
-            usdt_balance: pool.usdt_balance + amount,
-            total_deposited: (pool.total_deposited || 0) + amount,
-            updated_at: new Date().toISOString()
+          .from('market_maker_bots')
+          .update({
+            usdt_balance: (bot.usdt_balance || 0) + usdAmt,
+            token_balance: (bot.token_balance || 0) + tokenAmt,
+            status: 'active'
           })
-          .eq('id', pool.id);
+          .eq('id', bot_id);
 
         // Log transaction
         await supabase
           .from('bot_pool_transactions')
           .insert({
             pool_id: pool.id,
-            transaction_type: 'deposit',
-            amount,
-            description: `Deposited by owner`
+            transaction_type: 'owner_fund',
+            amount: usdAmt,
+            asset_type: 'mixed',
+            description: `Owner funded Bot #${bot.bot_index}: $${usdAmt.toFixed(2)} USD + ${tokenAmt} tokens`
           });
 
-        console.log(`[Token Admin] Deposited $${amount} to pool ${pool.id}`);
+        console.log(`[Token Admin] Funded Bot #${bot.bot_index}: $${usdAmt} USD, ${tokenAmt} tokens`);
 
-        return new Response(JSON.stringify({ success: true, deposited: amount }), {
+        return new Response(JSON.stringify({ 
+          success: true, 
+          funded_usd: usdAmt,
+          funded_token: tokenAmt
+        }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
 
-      case 'withdraw_pool': {
-        if (!amount || amount <= 0) {
-          return new Response(JSON.stringify({ error: 'Invalid amount' }), {
+      // Create new bot with initial liquidity from owner
+      case 'create_bot_with_liquidity': {
+        const usdAmt = parseFloat(usd_amount) || 0;
+        const tokenAmt = parseFloat(token_amount) || 0;
+
+        if (usdAmt <= 0 && tokenAmt <= 0) {
+          return new Response(JSON.stringify({ error: 'Must provide USD or token amount' }), {
             status: 400,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
         }
 
-        if (pool.usdt_balance < amount) {
-          return new Response(JSON.stringify({ error: 'Insufficient pool balance' }), {
+        if (usdAmt > userBalance) {
+          return new Response(JSON.stringify({ error: 'Insufficient USD balance' }), {
             status: 400,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
         }
 
-        // Get user profile
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('balance')
-          .eq('id', userId)
-          .single();
-
-        // Add to user
-        await supabase
-          .from('profiles')
-          .update({ balance: (profile?.balance || 0) + amount })
-          .eq('id', userId);
-
-        // Deduct from pool
-        await supabase
-          .from('bot_pools')
-          .update({ 
-            usdt_balance: pool.usdt_balance - amount,
-            total_withdrawn: (pool.total_withdrawn || 0) + amount,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', pool.id);
-
-        // Log transaction
-        await supabase
-          .from('bot_pool_transactions')
-          .insert({
-            pool_id: pool.id,
-            transaction_type: 'withdraw',
-            amount,
-            description: `Withdrawn by owner`
+        if (tokenAmt > userTokenHolding) {
+          return new Response(JSON.stringify({ error: 'Insufficient token balance' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           });
+        }
 
-        console.log(`[Token Admin] Withdrew $${amount} from pool ${pool.id}`);
-
-        return new Response(JSON.stringify({ success: true, withdrawn: amount }), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-      }
-
-      case 'add_bots': {
-        const botCount = Math.min(Math.max(count || 1, 1), 10); // 1-10 bots
-
-        // Get current max bot index
+        // Get next bot index
         const { data: existingBots } = await supabase
           .from('market_maker_bots')
           .select('bot_index')
@@ -202,138 +232,77 @@ serve(async (req) => {
           .order('bot_index', { ascending: false })
           .limit(1);
 
-        const startIndex = (existingBots?.[0]?.bot_index || 0) + 1;
+        const nextIndex = (existingBots?.[0]?.bot_index || 0) + 1;
 
-        // Calculate initial allocation from pool
-        const allocationPerBot = Math.min(pool.usdt_balance / botCount / 2, 500); // Max $500 per bot
-        const tokenPrice = tokenData.current_price || 1;
-        const tokenAllocationPerBot = allocationPerBot / tokenPrice;
+        // Deduct from owner's USD balance
+        if (usdAmt > 0) {
+          await supabase
+            .from('profiles')
+            .update({ balance: userBalance - usdAmt })
+            .eq('id', userId);
+        }
 
-        const newBots = [];
-        for (let i = 0; i < botCount; i++) {
-          newBots.push({
+        // Deduct from owner's token holding
+        if (tokenAmt > 0) {
+          const newHolding = userTokenHolding - tokenAmt;
+          if (newHolding <= 0.00000001) {
+            await supabase
+              .from('holdings')
+              .delete()
+              .eq('user_id', userId)
+              .eq('token_id', token_id);
+          } else {
+            await supabase
+              .from('holdings')
+              .update({ amount: newHolding })
+              .eq('user_id', userId)
+              .eq('token_id', token_id);
+          }
+        }
+
+        // Create new bot with liquidity
+        const { data: newBot, error: botError } = await supabase
+          .from('market_maker_bots')
+          .insert({
             token_id,
-            bot_index: startIndex + i,
+            bot_index: nextIndex,
             pool_id: pool.id,
-            token_balance: tokenAllocationPerBot,
-            usdt_balance: allocationPerBot,
+            token_balance: tokenAmt,
+            usdt_balance: usdAmt,
             status: 'active',
-            auto_funding_enabled: true,
-            min_usdt_threshold: 100,
-            max_funding_request: 500,
-          });
-        }
-
-        const { error: insertError } = await supabase
-          .from('market_maker_bots')
-          .insert(newBots);
-
-        if (insertError) throw insertError;
-
-        // Deduct from pool
-        const totalDeducted = allocationPerBot * botCount * 2;
-        if (totalDeducted > 0 && totalDeducted <= pool.usdt_balance) {
-          await supabase
-            .from('bot_pools')
-            .update({ 
-              usdt_balance: pool.usdt_balance - totalDeducted,
-              updated_at: new Date().toISOString()
-            })
-            .eq('id', pool.id);
-
-          await supabase
-            .from('bot_pool_transactions')
-            .insert({
-              pool_id: pool.id,
-              transaction_type: 'bot_usage',
-              amount: totalDeducted,
-              description: `Initial allocation for ${botCount} new bot(s)`
-            });
-        }
-
-        console.log(`[Token Admin] Added ${botCount} bots for token ${token_id}`);
-
-        return new Response(JSON.stringify({ success: true, bots_added: botCount }), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
-      }
-
-      case 'fund_bot': {
-        // Auto-funding logic - called by smart market maker
-        const { bot_id, requested_amount } = body;
-
-        if (!bot_id || !requested_amount) {
-          return new Response(JSON.stringify({ error: 'Missing bot_id or requested_amount' }), {
-            status: 400,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
-        }
-
-        // Get bot
-        const { data: bot } = await supabase
-          .from('market_maker_bots')
-          .select('*')
-          .eq('id', bot_id)
+            // Smart settings - bot will trade gradually
+            auto_funding_enabled: false, // Owner manually funds
+            min_usdt_threshold: 10,
+            max_funding_request: 100,
+            defensive_mode: true, // Prevents large trades
+            trades_last_minute: 0
+          })
+          .select()
           .single();
 
-        if (!bot || !bot.auto_funding_enabled) {
-          return new Response(JSON.stringify({ error: 'Bot not found or auto-funding disabled' }), {
-            status: 400,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
-        }
-
-        // Check if bot needs funding
-        if (bot.usdt_balance >= bot.min_usdt_threshold) {
-          return new Response(JSON.stringify({ error: 'Bot does not need funding' }), {
-            status: 400,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
-        }
-
-        // Calculate funding amount (min of requested, max allowed, and pool balance)
-        const fundingAmount = Math.min(
-          requested_amount,
-          bot.max_funding_request,
-          pool.usdt_balance
-        );
-
-        if (fundingAmount <= 0) {
-          return new Response(JSON.stringify({ error: 'Insufficient pool balance' }), {
-            status: 400,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
-        }
-
-        // Fund the bot
-        await supabase
-          .from('market_maker_bots')
-          .update({ usdt_balance: bot.usdt_balance + fundingAmount })
-          .eq('id', bot_id);
-
-        // Deduct from pool
-        await supabase
-          .from('bot_pools')
-          .update({ 
-            usdt_balance: pool.usdt_balance - fundingAmount,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', pool.id);
+        if (botError) throw botError;
 
         // Log transaction
         await supabase
           .from('bot_pool_transactions')
           .insert({
             pool_id: pool.id,
-            transaction_type: 'bot_usage',
-            amount: fundingAmount,
-            description: `Auto-funded Bot #${bot.bot_index}`,
-            bot_id: bot_id
+            transaction_type: 'bot_created',
+            amount: usdAmt,
+            asset_type: 'mixed',
+            description: `Created Bot #${nextIndex}: $${usdAmt.toFixed(2)} USD + ${tokenAmt} tokens`,
+            bot_id: newBot.id
           });
 
-        console.log(`[Token Admin] Auto-funded Bot #${bot.bot_index} with $${fundingAmount}`);
+        console.log(`[Token Admin] Created Bot #${nextIndex} with $${usdAmt} USD, ${tokenAmt} tokens`);
 
-        return new Response(JSON.stringify({ success: true, funded: fundingAmount }), {
+        return new Response(JSON.stringify({ 
+          success: true, 
+          bot_id: newBot.id,
+          bot_index: nextIndex,
+          funded_usd: usdAmt,
+          funded_token: tokenAmt
+        }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
