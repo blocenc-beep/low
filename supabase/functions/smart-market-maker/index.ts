@@ -29,21 +29,20 @@ interface BotPersonality {
   avgOrderUsd: number;
   tradingStyle: 'aggressive' | 'conservative' | 'neutral';
   preferredSide: 'buy' | 'sell' | 'both';
-  activityLevel: number; // 0-1, higher = more active
+  activityLevel: number;
   holdDuration: 'short' | 'medium' | 'long';
   reactionSpeed: 'fast' | 'normal' | 'slow';
-  riskTolerance: number; // 0-1
+  riskTolerance: number;
 }
 
-// ============== KUCOIN-LEVEL ULTRA-SMALL BOT PERSONALITIES ==============
-// 50% smaller orders than before for smooth 1-3 cent price moves
+// KUCOIN-LEVEL ULTRA-SMALL BOT PERSONALITIES
 const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[0],
     name: 'Whale',
-    minOrderUsd: 50,       // Was 100
-    maxOrderUsd: 250,      // Was 500
-    avgOrderUsd: 125,      // Was 250
+    minOrderUsd: 50,
+    maxOrderUsd: 250,
+    avgOrderUsd: 125,
     tradingStyle: 'conservative',
     preferredSide: 'both',
     activityLevel: 0.15,
@@ -54,9 +53,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[1],
     name: 'Day Trader',
-    minOrderUsd: 10,       // Was 20
-    maxOrderUsd: 75,       // Was 150
-    avgOrderUsd: 30,       // Was 60
+    minOrderUsd: 10,
+    maxOrderUsd: 75,
+    avgOrderUsd: 30,
     tradingStyle: 'aggressive',
     preferredSide: 'both',
     activityLevel: 0.6,
@@ -67,9 +66,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[2],
     name: 'Scalper',
-    minOrderUsd: 5,        // Was 10
-    maxOrderUsd: 25,       // Was 50
-    avgOrderUsd: 12,       // Was 25
+    minOrderUsd: 5,
+    maxOrderUsd: 25,
+    avgOrderUsd: 12,
     tradingStyle: 'aggressive',
     preferredSide: 'both',
     activityLevel: 0.8,
@@ -80,9 +79,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[3],
     name: 'Swing Trader',
-    minOrderUsd: 20,       // Was 40
-    maxOrderUsd: 150,      // Was 300
-    avgOrderUsd: 60,       // Was 120
+    minOrderUsd: 20,
+    maxOrderUsd: 150,
+    avgOrderUsd: 60,
     tradingStyle: 'neutral',
     preferredSide: 'both',
     activityLevel: 0.25,
@@ -93,9 +92,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[4],
     name: 'FOMO Buyer',
-    minOrderUsd: 10,       // Was 20
-    maxOrderUsd: 50,       // Was 100
-    avgOrderUsd: 25,       // Was 50
+    minOrderUsd: 10,
+    maxOrderUsd: 50,
+    avgOrderUsd: 25,
     tradingStyle: 'aggressive',
     preferredSide: 'buy',
     activityLevel: 0.5,
@@ -106,9 +105,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[5],
     name: 'Value Hunter',
-    minOrderUsd: 15,       // Was 30
-    maxOrderUsd: 100,      // Was 200
-    avgOrderUsd: 40,       // Was 80
+    minOrderUsd: 15,
+    maxOrderUsd: 100,
+    avgOrderUsd: 40,
     tradingStyle: 'conservative',
     preferredSide: 'buy',
     activityLevel: 0.35,
@@ -119,9 +118,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[6],
     name: 'Profit Taker',
-    minOrderUsd: 10,       // Was 20
-    maxOrderUsd: 75,       // Was 150
-    avgOrderUsd: 30,       // Was 60
+    minOrderUsd: 10,
+    maxOrderUsd: 75,
+    avgOrderUsd: 30,
     tradingStyle: 'conservative',
     preferredSide: 'sell',
     activityLevel: 0.4,
@@ -132,9 +131,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[7],
     name: 'Accumulator',
-    minOrderUsd: 10,       // Was 20
-    maxOrderUsd: 50,       // Was 100
-    avgOrderUsd: 25,       // Was 50
+    minOrderUsd: 10,
+    maxOrderUsd: 50,
+    avgOrderUsd: 25,
     tradingStyle: 'neutral',
     preferredSide: 'buy',
     activityLevel: 0.4,
@@ -145,9 +144,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[8],
     name: 'Distributor',
-    minOrderUsd: 10,       // Was 20
-    maxOrderUsd: 50,       // Was 100
-    avgOrderUsd: 25,       // Was 50
+    minOrderUsd: 10,
+    maxOrderUsd: 50,
+    avgOrderUsd: 25,
     tradingStyle: 'neutral',
     preferredSide: 'sell',
     activityLevel: 0.4,
@@ -158,9 +157,9 @@ const BOT_PERSONALITIES: BotPersonality[] = [
   {
     id: VIRTUAL_BOT_IDS[9],
     name: 'Random Retail',
-    minOrderUsd: 5,        // Was 10
-    maxOrderUsd: 40,       // Was 80
-    avgOrderUsd: 15,       // Was 30
+    minOrderUsd: 5,
+    maxOrderUsd: 40,
+    avgOrderUsd: 15,
     tradingStyle: 'neutral',
     preferredSide: 'both',
     activityLevel: 0.5,
@@ -171,20 +170,13 @@ const BOT_PERSONALITIES: BotPersonality[] = [
 ];
 
 // ============== HUMAN-LIKE ORDER SIZE DISTRIBUTION ==============
-// Real traders don't use perfectly rounded numbers - they use psychological sizes
 class HumanOrderSizer {
-  // Psychological price points humans use
   static readonly COMMON_ENDINGS = [0, 25, 50, 75, 100, 200, 250, 500, 1000];
   static readonly ROUND_NUMBERS = [100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 5000];
   
-  /**
-   * Generate a human-like order size based on personality
-   * Humans tend to use round numbers, but with some variation
-   */
   static generateOrderSize(personality: BotPersonality, marketCondition: 'normal' | 'volatile' | 'calm'): number {
     const { minOrderUsd, maxOrderUsd, avgOrderUsd, tradingStyle, riskTolerance } = personality;
     
-    // Market condition adjustment
     let volatilityMultiplier = 1;
     if (marketCondition === 'volatile') {
       volatilityMultiplier = tradingStyle === 'aggressive' ? 1.5 : 0.7;
@@ -192,42 +184,32 @@ class HumanOrderSizer {
       volatilityMultiplier = tradingStyle === 'conservative' ? 1.3 : 0.9;
     }
     
-    // Base size using log-normal distribution (most orders are medium, few are very large)
     const logMean = Math.log(avgOrderUsd);
     const logStd = 0.5 + riskTolerance * 0.5;
     const rawSize = Math.exp(this.gaussianRandom(logMean, logStd)) * volatilityMultiplier;
     
-    // Clamp to personality limits
     let size = Math.max(minOrderUsd, Math.min(maxOrderUsd, rawSize));
     
-    // 60% chance: round to psychological number
     if (Math.random() < 0.6) {
       size = this.roundToPsychological(size);
     }
     
-    // 15% chance: add small random amount (looks like partial fill or specific calculation)
     if (Math.random() < 0.15) {
-      size += Math.floor(Math.random() * 10) - 5; // ±$5
+      size += Math.floor(Math.random() * 10) - 5;
     }
     
     return Math.max(minOrderUsd, size);
   }
   
-  /**
-   * Round to a psychologically common number
-   */
   static roundToPsychological(value: number): number {
-    // Find nearest round number
     const nearest = this.ROUND_NUMBERS.reduce((prev, curr) => 
       Math.abs(curr - value) < Math.abs(prev - value) ? curr : prev
     );
     
-    // 70% use the round number, 30% stay close to original
     if (Math.random() < 0.7) {
       return nearest;
     }
     
-    // Round to nearest 25
     return Math.round(value / 25) * 25;
   }
   
@@ -240,45 +222,27 @@ class HumanOrderSizer {
 }
 
 // ============== KUCOIN-LEVEL TIGHT SPREAD CONFIGURATION ==============
-// 50% smaller order sizes for micro price movements
 const SPREAD_CONFIG = {
-  // Ultra-tight spread mode for realistic trading
   TIGHT_SPREAD_ENABLED: true,
-  HALF_SPREAD_PERCENT: 0.0003,  // 0.03% per side (KuCoin-level)
-  TOTAL_SPREAD_PERCENT: 0.0006, // 0.06% total spread (ultra-tight)
-  
-  // Price drift guard - ultra-tight
-  PRICE_DRIFT_THRESHOLD: 0.0005, // 0.05% max drift (was 0.1%)
+  HALF_SPREAD_PERCENT: 0.0003,
+  TOTAL_SPREAD_PERCENT: 0.0006,
+  PRICE_DRIFT_THRESHOLD: 0.0005,
   CLEANUP_BATCH_SIZE: 100,
-  
-  // Deviation guard - KuCoin-level to prevent gaps
-  MAX_GAP_PERCENT: 0.0005, // 0.05% max gap (was 0.1%)
-  
-  // Legacy spread parameters
+  MAX_GAP_PERCENT: 0.0005,
   MAX_SPREAD_PERCENT: 0.002,
   MIN_SPREAD_PERCENT: 0.0001,
   EXCHANGE_FEE_PERCENT: 0.00005,
   MIN_PROFIT_MARGIN: 0.00002,
-  
-  // A-S parameters
   GAMMA: 0.03,
   KAPPA: 1.2,
-  
-  // Order book - ULTRA-PRECISE TICK SIZE
-  TICK_SIZE: 0.0001,        // 4 decimal precision
-  LEVELS_PER_SIDE: 40,      // More levels for denser book
-  LEVEL_INCREMENT_PERCENT: 0.00005, // 0.005% between levels (was 0.01%)
-  
-  // KUCOIN-LEVEL ultra-small order sizes
-  BASE_ORDER_USD: 25,       // Was 50
-  MIN_ORDER_USD: 5,         // Was 10
-  MAX_ORDER_USD: 100,       // Was 200
-  WHALE_ORDER_USD: 250,     // Was 500
-  
-  // Volatility lookback
+  TICK_SIZE: 0.0001,
+  LEVELS_PER_SIDE: 40,
+  LEVEL_INCREMENT_PERCENT: 0.00005,
+  BASE_ORDER_USD: 25,
+  MIN_ORDER_USD: 5,
+  MAX_ORDER_USD: 100,
+  WHALE_ORDER_USD: 250,
   VOLATILITY_WINDOW_MS: 60_000,
-  
-  // Safety
   SAFETY_SPREAD_LIMIT: 0.005,
 };
 
@@ -287,21 +251,15 @@ const INVENTORY_MANIPULATION_CONFIG = {
   TARGET_INVENTORY: 50000,
   HIGH_THRESHOLD: 75000,
   LOW_THRESHOLD: 25000,
-  
   FOMO_BUY_MULTIPLIER: 2.5,
-  SELL_WALL_SIZE_USD: 1000, // Larger walls
+  SELL_WALL_SIZE_USD: 1000,
   OFFLOAD_ASK_DISCOUNT: 0.003,
   ACCUMULATION_BID_PREMIUM: 0.002,
-  
   MANIPULATION_COOLDOWN_MS: 30000,
 };
 
 // ============== HUMAN-LIKE TRADING BEHAVIOR ENGINE ==============
 class HumanTradingBehavior {
-  /**
-   * Decide which bots should trade based on current market conditions
-   * Not all bots trade every tick - humans don't do that
-   */
   static selectActiveBots(
     currentPrice: number,
     priceChange: number,
@@ -310,43 +268,32 @@ class HumanTradingBehavior {
   ): BotPersonality[] {
     const activeBots: BotPersonality[] = [];
     
-    // Market condition assessment
     const isVolatile = volatility > 0.03;
-    const isCalm = volatility < 0.01;
     const isBullish = priceChange > 0.005;
     const isBearish = priceChange < -0.005;
-    const isPeakHour = (hour >= 9 && hour <= 11) || (hour >= 14 && hour <= 16); // Trading hours
+    const isPeakHour = (hour >= 9 && hour <= 11) || (hour >= 14 && hour <= 16);
     
     for (const bot of BOT_PERSONALITIES) {
       let activationChance = bot.activityLevel;
       
-      // Time-based adjustment (less trading at night)
       if (hour >= 22 || hour <= 6) {
         activationChance *= 0.3;
       } else if (isPeakHour) {
         activationChance *= 1.5;
       }
       
-      // Volatility-based adjustment
       if (isVolatile) {
         if (bot.tradingStyle === 'aggressive') activationChance *= 1.5;
         if (bot.tradingStyle === 'conservative') activationChance *= 0.5;
       }
       
-      // Sentiment-based adjustment
       if (isBullish && bot.preferredSide === 'buy') activationChance *= 1.3;
       if (isBearish && bot.preferredSide === 'sell') activationChance *= 1.3;
       
-      // FOMO buyer activates on momentum
       if (bot.name === 'FOMO Buyer' && isBullish) activationChance *= 2;
-      
-      // Value hunter activates on dips
       if (bot.name === 'Value Hunter' && isBearish) activationChance *= 2;
-      
-      // Profit taker activates on rallies
       if (bot.name === 'Profit Taker' && isBullish) activationChance *= 1.8;
       
-      // Random element (humans are unpredictable)
       activationChance *= 0.7 + Math.random() * 0.6;
       
       if (Math.random() < activationChance) {
@@ -354,64 +301,44 @@ class HumanTradingBehavior {
       }
     }
     
-    // Ensure at least 2-4 bots are active for market liquidity
     if (activeBots.length < 2) {
       const inactiveBots = BOT_PERSONALITIES.filter(b => !activeBots.includes(b));
       const shuffled = inactiveBots.sort(() => Math.random() - 0.5);
       activeBots.push(...shuffled.slice(0, 2 - activeBots.length));
     }
     
-    // Cap at 6 active bots (not everyone trades at once)
     return activeBots.slice(0, 6);
   }
   
-  /**
-   * Generate human-like order placement pattern
-   * Humans don't place orders at exact intervals
-   */
   static generateOrderTiming(): { delay: number; shouldPlace: boolean } {
-    // 30% chance to skip this tick entirely (human hesitation)
     if (Math.random() < 0.3) {
       return { delay: 0, shouldPlace: false };
     }
-    
-    // Random delay 0-500ms to simulate human reaction time
     const delay = Math.floor(Math.random() * 500);
-    
     return { delay, shouldPlace: true };
   }
   
-  /**
-   * Determine order side based on bot personality and market conditions
-   */
   static determineOrderSide(
     bot: BotPersonality,
     sentiment: number,
     priceChange: number
   ): 'buy' | 'sell' {
     if (bot.preferredSide === 'buy') {
-      // Buy-focused bot, but might sell 20% of the time
       return Math.random() < 0.8 ? 'buy' : 'sell';
     }
     if (bot.preferredSide === 'sell') {
       return Math.random() < 0.8 ? 'sell' : 'buy';
     }
     
-    // Neutral bots follow sentiment with some noise
     const buyProbability = 0.5 + sentiment * 0.2 + (Math.random() - 0.5) * 0.3;
     
-    // Aggressive traders might counter-trade
     if (bot.tradingStyle === 'aggressive' && Math.random() < 0.2) {
-      return priceChange > 0 ? 'sell' : 'buy'; // Contrarian
+      return priceChange > 0 ? 'sell' : 'buy';
     }
     
     return Math.random() < buyProbability ? 'buy' : 'sell';
   }
   
-  /**
-   * Calculate price offset for limit orders
-   * Humans don't always place at exact market price
-   */
   static calculatePriceOffset(
     bot: BotPersonality,
     side: 'buy' | 'sell',
@@ -419,33 +346,22 @@ class HumanTradingBehavior {
     spread: number
   ): number {
     const halfSpread = spread / 2;
-    
-    // Base offset (within spread)
     let offset = halfSpread * (0.5 + Math.random() * 0.5);
     
-    // Aggressive traders place closer to market
     if (bot.tradingStyle === 'aggressive') {
       offset *= 0.5;
     }
-    
-    // Conservative traders place further
     if (bot.tradingStyle === 'conservative') {
       offset *= 1.5;
     }
     
-    // Add human-like imprecision
     offset += currentPrice * (Math.random() - 0.5) * 0.0005;
-    
     return side === 'buy' ? -offset : offset;
   }
 }
 
 // ============== SMART ORDER BOOK GENERATOR ==============
 class SmartOrderBook {
-  /**
-   * Build a realistic order book with human-like characteristics
-   * Now includes DENSE ORDER LADDER and GAP REPAIR for ultra-tight spreads
-   */
   static build(
     currentPrice: number,
     sentiment: number,
@@ -458,14 +374,11 @@ class SmartOrderBook {
     const bestBid = roundToTick(currentPrice - spread / 2, tickSize);
     const bestAsk = roundToTick(currentPrice + spread / 2, tickSize);
     
-    // Determine market condition
     const marketCondition: 'normal' | 'volatile' | 'calm' = 
       volatility > 0.03 ? 'volatile' : volatility < 0.01 ? 'calm' : 'normal';
     
-    // Step 1: Generate DENSE BASE LAYER first (NEW - gap prevention)
     const { denseBuys, denseSells } = this.generateDenseOrderLadder(currentPrice, tickSize);
     
-    // Step 2: Generate personality-based orders from active bots
     const personalityBuys: any[] = [];
     const personalitySells: any[] = [];
     
@@ -478,12 +391,10 @@ class SmartOrderBook {
         const side = HumanTradingBehavior.determineOrderSide(bot, sentiment, 0);
         const orderSizeUsd = HumanOrderSizer.generateOrderSize(bot, marketCondition);
         
-        // Price offset from best bid/ask
         const priceOffset = HumanTradingBehavior.calculatePriceOffset(bot, side, currentPrice, spread);
         const basePrice = side === 'buy' ? bestBid : bestAsk;
         const orderPrice = roundToTick(basePrice + priceOffset, tickSize);
         
-        // Some orders go deeper in the book
         const depthMultiplier = 1 + Math.random() * (bot.riskTolerance * 2);
         const finalPrice = side === 'buy' ?
           roundToTick(orderPrice - spread * i * depthMultiplier, tickSize) :
@@ -508,32 +419,23 @@ class SmartOrderBook {
       }
     }
     
-    // Step 3: Merge dense + personality orders
     const mergedBuys = this.mergeAndDedupe([...denseBuys, ...personalityBuys], currentPrice, tickSize);
     const mergedSells = this.mergeAndDedupe([...denseSells, ...personalitySells], currentPrice, tickSize);
     
-    // Step 4: Repair any remaining gaps
     const repairedBuys = this.repairGaps(mergedBuys, 'buy', currentPrice, tickSize);
     const repairedSells = this.repairGaps(mergedSells, 'sell', currentPrice, tickSize);
     
-    // Step 5: Add support/resistance levels with large orders
     this.addSupportResistanceLevels(repairedBuys, repairedSells, currentPrice, tickSize);
     
-    // Step 6: Filter to ±1% range for display efficiency and sort
     const buyOrders = this.filterToRange(repairedBuys, currentPrice, 0.01);
     const sellOrders = this.filterToRange(repairedSells, currentPrice, 0.01);
     
-    // Sort orders
     buyOrders.sort((a, b) => b.price - a.price);
     sellOrders.sort((a, b) => a.price - b.price);
     
     return { buyOrders, sellOrders };
   }
   
-  /**
-   * Generate a DENSE ORDER LADDER to fill the order book with tight gaps
-   * Creates 30 levels per side with 0.01% spacing
-   */
   static generateDenseOrderLadder(
     midPrice: number,
     tickSize: number
@@ -541,11 +443,9 @@ class SmartOrderBook {
     const denseBuys: any[] = [];
     const denseSells: any[] = [];
     
-    const levelsPerSide = SPREAD_CONFIG.LEVELS_PER_SIDE; // 40
-    const levelIncrement = SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT; // 0.005% = 0.00005
+    const levelsPerSide = SPREAD_CONFIG.LEVELS_PER_SIDE;
+    const levelIncrement = SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT;
     
-    // Use price-seeded pseudo-random for stable order sizes
-    // This prevents orderbook from flickering between refreshes
     const seed = Math.floor(midPrice * 10000) % 1000;
     const seededRandom = (index: number) => {
       const x = Math.sin((seed + index) * 12.9898) * 43758.5453;
@@ -555,13 +455,9 @@ class SmartOrderBook {
     for (let i = 0; i < levelsPerSide; i++) {
       const offset = midPrice * levelIncrement * (i + 1);
       
-      // Buy side (below mid price)
       const buyPrice = roundToTick(midPrice - offset, tickSize);
-      // Stable order size based on level index: $30-$60
       const buyUsd = 30 + seededRandom(i) * 30;
       const buyAmount = buyUsd / buyPrice;
-      
-      // Stable bot assignment based on level
       const buyBotIdx = (i * 3) % VIRTUAL_BOT_IDS.length;
       
       denseBuys.push({
@@ -575,13 +471,9 @@ class SmartOrderBook {
         status: 'open',
       });
       
-      // Sell side (above mid price)
       const sellPrice = roundToTick(midPrice + offset, tickSize);
-      // Stable order size based on level index: $30-$60
       const sellUsd = 30 + seededRandom(i + 100) * 30;
       const sellAmount = sellUsd / sellPrice;
-      
-      // Stable bot assignment based on level
       const sellBotIdx = (i * 3 + 1) % VIRTUAL_BOT_IDS.length;
       
       denseSells.push({
@@ -599,9 +491,6 @@ class SmartOrderBook {
     return { denseBuys, denseSells };
   }
   
-  /**
-   * Merge orders and deduplicate by price (combine amounts at same price level)
-   */
   static mergeAndDedupe(orders: any[], midPrice: number, tickSize: number): any[] {
     const priceMap = new Map<number, any>();
     
@@ -609,7 +498,6 @@ class SmartOrderBook {
       const priceKey = roundToTick(order.price, tickSize);
       
       if (priceMap.has(priceKey)) {
-        // Combine amounts at same price level
         const existing = priceMap.get(priceKey);
         existing.amount += order.amount;
       } else {
@@ -620,19 +508,14 @@ class SmartOrderBook {
     return Array.from(priceMap.values());
   }
   
-  /**
-   * Repair gaps in order book by inserting filler orders
-   * Ensures maximum gap of 0.1% between adjacent orders
-   */
   static repairGaps(
     orders: any[],
     side: 'buy' | 'sell',
     midPrice: number,
     tickSize: number
   ): any[] {
-    const maxGapPercent = SPREAD_CONFIG.MAX_GAP_PERCENT; // 0.1% = 0.001
+    const maxGapPercent = SPREAD_CONFIG.MAX_GAP_PERCENT;
     
-    // Sort orders: buy = descending (highest first), sell = ascending (lowest first)
     const sorted = [...orders].sort((a, b) => 
       side === 'buy' ? b.price - a.price : a.price - b.price
     );
@@ -644,18 +527,13 @@ class SmartOrderBook {
       const gap = Math.abs(order.price - lastPrice) / lastPrice;
       
       if (gap > maxGapPercent) {
-        // Insert filler orders to close the gap
         const steps = Math.ceil(gap / maxGapPercent);
         const stepSize = (order.price - lastPrice) / steps;
         
         for (let i = 1; i < steps; i++) {
           const fillerPrice = roundToTick(lastPrice + stepSize * i, tickSize);
-          
-          // Random filler order size $25-$50
           const fillerUsd = 25 + Math.random() * 25;
           const fillerAmount = fillerUsd / fillerPrice;
-          
-          // Pick random bot ID
           const botId = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
           
           repairedOrders.push({
@@ -678,40 +556,30 @@ class SmartOrderBook {
     return repairedOrders;
   }
   
-  /**
-   * Filter orders to within a specified percentage range from mid price
-   */
   static filterToRange(orders: any[], midPrice: number, rangePercent: number): any[] {
     const minPrice = midPrice * (1 - rangePercent);
     const maxPrice = midPrice * (1 + rangePercent);
-    
     return orders.filter(o => o.price >= minPrice && o.price <= maxPrice);
   }
   
-  /**
-   * Add psychological support and resistance levels
-   */
   static addSupportResistanceLevels(
     buyOrders: any[],
     sellOrders: any[],
     currentPrice: number,
     tickSize: number
   ): void {
-    // Find round number levels near current price
     const levels = [
-      Math.floor(currentPrice * 0.95 / 0.1) * 0.1, // -5% rounded
-      Math.floor(currentPrice * 0.97 / 0.1) * 0.1, // -3% rounded
-      Math.ceil(currentPrice * 1.03 / 0.1) * 0.1,  // +3% rounded
-      Math.ceil(currentPrice * 1.05 / 0.1) * 0.1,  // +5% rounded
+      Math.floor(currentPrice * 0.95 / 0.1) * 0.1,
+      Math.floor(currentPrice * 0.97 / 0.1) * 0.1,
+      Math.ceil(currentPrice * 1.03 / 0.1) * 0.1,
+      Math.ceil(currentPrice * 1.05 / 0.1) * 0.1,
     ];
     
-    // Add large orders at these levels (support/resistance)
     for (const level of levels) {
       if (level < currentPrice) {
-        // Support level - large buy order
         const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
         buyOrders.push({
-          user_id: VIRTUAL_BOT_IDS[0], // Whale
+          user_id: VIRTUAL_BOT_IDS[0],
           side: 'buy',
           order_type: 'limit',
           price: roundToTick(level, tickSize),
@@ -721,10 +589,9 @@ class SmartOrderBook {
           status: 'open',
         });
       } else {
-        // Resistance level - large sell order
         const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
         sellOrders.push({
-          user_id: VIRTUAL_BOT_IDS[0], // Whale
+          user_id: VIRTUAL_BOT_IDS[0],
           side: 'sell',
           order_type: 'limit',
           price: roundToTick(level, tickSize),
@@ -742,7 +609,7 @@ class SmartOrderBook {
 class HumanTradeGenerator {
   /**
    * Generate realistic trades between bots with ULTRA-MICRO price steps
-   * Max 0.005% price change per trade for super-smooth candles
+   * FIXED: Max 0.002% price change per trade for super-smooth candles
    */
   static generateTrades(
     lastPrice: number,
@@ -756,14 +623,14 @@ class HumanTradeGenerator {
     if (activeBots.length < 2) return trades;
     
     // More trades with smaller steps for smoother movement
-    const baseTradeCount = 6 + Math.floor(Math.random() * 6);
-    const volatilityBonus = Math.floor(volatility * 30);
-    const tradeCount = Math.min(baseTradeCount + volatilityBonus, 15);
+    const baseTradeCount = 8 + Math.floor(Math.random() * 8);
+    const volatilityBonus = Math.floor(volatility * 20);
+    const tradeCount = Math.min(baseTradeCount + volatilityBonus, 20);
     
     let currentPrice = lastPrice;
     
-    // ULTRA-MICRO step: max 0.005% per trade (was 0.01%)
-    const MAX_STEP_PERCENT = 0.00005; // 0.005% max per trade
+    // ULTRA-MICRO step: max 0.002% per trade (was 0.005%)
+    const MAX_STEP_PERCENT = 0.00002; // 0.002% max per trade - TIGHTER!
     const rawStep = (targetPrice - lastPrice) / (tradeCount + 1);
     const maxStep = lastPrice * MAX_STEP_PERCENT;
     
@@ -771,7 +638,6 @@ class HumanTradeGenerator {
     const priceStep = Math.sign(rawStep) * Math.min(Math.abs(rawStep), maxStep);
     
     for (let i = 0; i < tradeCount; i++) {
-      // Select buyer and seller from active bots
       const buyerCandidates = activeBots.filter(b => b.preferredSide !== 'sell');
       const sellerCandidates = activeBots.filter(b => b.preferredSide !== 'buy');
       
@@ -780,7 +646,6 @@ class HumanTradeGenerator {
       const buyer = buyerCandidates[Math.floor(Math.random() * buyerCandidates.length)];
       let seller = sellerCandidates[Math.floor(Math.random() * sellerCandidates.length)];
       
-      // Ensure buyer and seller are different
       while (seller.id === buyer.id && sellerCandidates.length > 1) {
         seller = sellerCandidates[Math.floor(Math.random() * sellerCandidates.length)];
       }
@@ -788,13 +653,13 @@ class HumanTradeGenerator {
       if (seller.id === buyer.id) continue;
       
       // Ultra-micro step with minimal noise
-      const microNoise = HumanOrderSizer.gaussianRandom(0, Math.abs(priceStep) * 0.1); // Reduced noise
+      const microNoise = HumanOrderSizer.gaussianRandom(0, Math.abs(priceStep) * 0.05);
       currentPrice += priceStep + microNoise;
       
       // Smaller trade sizes for more frequent, gentler trades
-      const buyerSize = HumanOrderSizer.generateOrderSize(buyer, 'normal') * 0.3; // Smaller trades
-      const sellerSize = HumanOrderSizer.generateOrderSize(seller, 'normal') * 0.3;
-      const tradeUsd = Math.min(buyerSize, sellerSize) * (0.15 + Math.random() * 0.35);
+      const buyerSize = HumanOrderSizer.generateOrderSize(buyer, 'normal') * 0.25;
+      const sellerSize = HumanOrderSizer.generateOrderSize(seller, 'normal') * 0.25;
+      const tradeUsd = Math.min(buyerSize, sellerSize) * (0.1 + Math.random() * 0.3);
       const tradeAmount = tradeUsd / currentPrice;
       
       trades.push({
@@ -870,7 +735,8 @@ class InventoryManipulationEngine {
     const randomizedCount = Math.max(2, Math.floor(count * (0.7 + Math.random() * 0.6)));
     
     for (let i = 0; i < randomizedCount; i++) {
-      const priceIncrease = 0.0005 + Math.random() * 0.001;
+      // REDUCED: 0.02% per FOMO trade (was 0.05-0.1%)
+      const priceIncrease = 0.0001 + Math.random() * 0.0001;
       const tradePrice = currentPrice * (1 + priceIncrease * (i + 1));
       
       const buyer = buyerBots[i % buyerBots.length];
@@ -878,7 +744,7 @@ class InventoryManipulationEngine {
       
       if (buyer.id === seller.id) continue;
       
-      const baseUsd = HumanOrderSizer.generateOrderSize(buyer, 'volatile') * 0.5;
+      const baseUsd = HumanOrderSizer.generateOrderSize(buyer, 'volatile') * 0.3;
       const amount = baseUsd / tradePrice;
       
       trades.push({
@@ -944,13 +810,8 @@ class AvellanedaStoikovEngine {
   }
 }
 
-// ============== MEAN REVERSION GUARD (NEW) ==============
-// Prevents oversized moves by applying counter-pressure
+// ============== MEAN REVERSION GUARD ==============
 class MeanReversionGuard {
-  /**
-   * Calculate pressure to apply when price deviates too far from recent average
-   * This prevents unrealistic pumps/dumps by making bots counter-trade
-   */
   static calculateMeanReversionPressure(
     currentPrice: number,
     recentAvgPrice: number
@@ -961,7 +822,6 @@ class MeanReversionGuard {
     
     const deviation = (currentPrice - recentAvgPrice) / recentAvgPrice;
     
-    // If price is more than 3% above recent average, increase sell pressure
     if (deviation > 0.03) {
       const pressure = Math.min(2.5, 1 + (deviation - 0.03) * 20);
       return { 
@@ -971,7 +831,6 @@ class MeanReversionGuard {
       };
     }
     
-    // If price is more than 3% below recent average, increase buy pressure
     if (deviation < -0.03) {
       const pressure = Math.min(2.5, 1 + (Math.abs(deviation) - 0.03) * 20);
       return { 
@@ -986,13 +845,13 @@ class MeanReversionGuard {
   
   /**
    * Clamp the target price to prevent oversized moves
-   * ULTRA-MICRO: Max move per tick: 0.01% (10x tighter than before)
-   * For $14 token: max $0.0014 per tick = smooth sub-cent candles
+   * ULTRA-MICRO: Max move per tick: 0.002% (was 0.01%)
+   * For $3.78 token: max $0.000076 per tick = ultra-smooth sub-cent candles
    */
   static clampPriceMove(
     currentPrice: number,
     targetPrice: number,
-    maxMovePercent: number = 0.0001 // 0.01% max move per tick (ULTRA-MICRO)
+    maxMovePercent: number = 0.00002 // 0.002% max move per tick - TIGHTER!
   ): number {
     const maxMove = currentPrice * maxMovePercent;
     const actualMove = targetPrice - currentPrice;
@@ -1004,9 +863,6 @@ class MeanReversionGuard {
     return targetPrice;
   }
   
-  /**
-   * Get the recent average price from history
-   */
   static getRecentAvgPrice(priceHistory: number[], lookback: number = 20): number {
     if (!priceHistory || priceHistory.length === 0) return 0;
     
@@ -1015,7 +871,7 @@ class MeanReversionGuard {
   }
 }
 
-
+// ============== PROFESSIONAL TA PATTERN ENGINE ==============
 type TAPattern = 
   | 'ascending_triangle' | 'descending_triangle' | 'symmetrical_triangle'
   | 'double_bottom' | 'double_top' | 'head_and_shoulders'
@@ -1029,6 +885,7 @@ interface PatternState {
   patternStartPrice: number;
   patternTargetPrice: number;
   priceHistory: number[];
+  trendDirection: number; // NEW: Track trend for momentum continuation
 }
 
 class TAPatternEngine {
@@ -1044,6 +901,10 @@ class TAPatternEngine {
     'breakout_up', 'accumulation',
   ];
 
+  /**
+   * Select new pattern with LONGER durations for professional look
+   * NEW: Duration 100-300 ticks (was 30-100)
+   */
   static selectNewPattern(currentPrice: number, trend: number): PatternState {
     const trendRandom = trend + (Math.random() - 0.5) * 0.4;
     
@@ -1057,7 +918,9 @@ class TAPatternEngine {
     }
     
     const pattern = patternPool[Math.floor(Math.random() * patternPool.length)];
-    const duration = 30 + Math.floor(Math.random() * 70);
+    
+    // LONGER DURATION: 100-300 ticks (was 30-100)
+    const duration = 100 + Math.floor(Math.random() * 200);
     const targetMove = this.getPatternTargetMove(pattern);
     
     return {
@@ -1067,41 +930,57 @@ class TAPatternEngine {
       patternStartPrice: currentPrice,
       patternTargetPrice: currentPrice * (1 + targetMove),
       priceHistory: [currentPrice],
+      trendDirection: trend > 0 ? 1 : trend < 0 ? -1 : 0,
     };
   }
 
-  // ULTRA-MICRO PATTERN MOVES (KuCoin-level: max 0.05% per pattern)
-  // Prevents big candles by keeping pattern moves microscopic
+  /**
+   * Check if trend should continue (momentum)
+   * 70% chance to continue current trend, 30% to reverse
+   */
+  static shouldContinueTrend(priceHistory: number[]): boolean {
+    if (priceHistory.length < 3) return Math.random() > 0.5;
+    
+    const last3 = priceHistory.slice(-3);
+    const isUpTrend = last3[2] > last3[1] && last3[1] > last3[0];
+    const isDownTrend = last3[2] < last3[1] && last3[1] < last3[0];
+    
+    // 70% chance to continue trend, 30% to reverse
+    if (isUpTrend || isDownTrend) return Math.random() < 0.7;
+    return Math.random() > 0.5;
+  }
+
+  // ULTRA-MICRO PATTERN MOVES (50% smaller than before)
   static getPatternTargetMove(pattern: TAPattern): number {
     const randomizer = 0.8 + Math.random() * 0.4;
     
     switch (pattern) {
-      // Micro moves: 0.01-0.03% (was 0.1-0.3%)
-      case 'ascending_triangle': return (0.0001 + Math.random() * 0.0002) * randomizer;
-      case 'descending_triangle': return -(0.0001 + Math.random() * 0.0002) * randomizer;
-      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.0001 + Math.random() * 0.00015) * randomizer;
+      // Ultra-micro moves: 0.005-0.015%
+      case 'ascending_triangle': return (0.00005 + Math.random() * 0.0001) * randomizer;
+      case 'descending_triangle': return -(0.00005 + Math.random() * 0.0001) * randomizer;
+      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.00005 + Math.random() * 0.00007) * randomizer;
       
-      // Micro moves: 0.02-0.05% (was 0.2-0.5%)
-      case 'double_bottom': return (0.0002 + Math.random() * 0.0003) * randomizer;
-      case 'double_top': return -(0.0002 + Math.random() * 0.0003) * randomizer;
-      case 'head_and_shoulders': return -(0.0002 + Math.random() * 0.0003) * randomizer;
+      // Ultra-micro moves: 0.01-0.025%
+      case 'double_bottom': return (0.0001 + Math.random() * 0.00015) * randomizer;
+      case 'double_top': return -(0.0001 + Math.random() * 0.00015) * randomizer;
+      case 'head_and_shoulders': return -(0.0001 + Math.random() * 0.00015) * randomizer;
       
-      // Micro moves: 0.01-0.02% (was 0.1-0.2%)
-      case 'bull_flag': return (0.0001 + Math.random() * 0.0001) * randomizer;
-      case 'bear_flag': return -(0.0001 + Math.random() * 0.0001) * randomizer;
+      // Ultra-micro moves: 0.005-0.01%
+      case 'bull_flag': return (0.00005 + Math.random() * 0.00005) * randomizer;
+      case 'bear_flag': return -(0.00005 + Math.random() * 0.00005) * randomizer;
       
-      // Micro moves: ±0.01% (was ±0.1%)
-      case 'channel': return (Math.random() - 0.5) * 0.0001 * randomizer;
-      // Micro moves: ±0.005% (was ±0.05%)
-      case 'consolidation': return (Math.random() - 0.5) * 0.00005 * randomizer;
+      // Ultra-micro moves: ±0.005%
+      case 'channel': return (Math.random() - 0.5) * 0.00005 * randomizer;
+      // Ultra-micro moves: ±0.0025%
+      case 'consolidation': return (Math.random() - 0.5) * 0.000025 * randomizer;
       
-      // Micro moves: 0.02-0.04% (was 0.2-0.4%)
-      case 'breakout_up': return (0.0002 + Math.random() * 0.0002) * randomizer;
-      case 'breakout_down': return -(0.0002 + Math.random() * 0.0002) * randomizer;
+      // Ultra-micro moves: 0.01-0.02%
+      case 'breakout_up': return (0.0001 + Math.random() * 0.0001) * randomizer;
+      case 'breakout_down': return -(0.0001 + Math.random() * 0.0001) * randomizer;
       
-      // Micro moves: 0.01-0.025% (was 0.1-0.25%)
-      case 'accumulation': return (0.0001 + Math.random() * 0.00015) * randomizer;
-      case 'distribution': return -(0.0001 + Math.random() * 0.00015) * randomizer;
+      // Ultra-micro moves: 0.005-0.0125%
+      case 'accumulation': return (0.00005 + Math.random() * 0.000075) * randomizer;
+      case 'distribution': return -(0.00005 + Math.random() * 0.000075) * randomizer;
       
       default: return 0;
     }
@@ -1114,14 +993,14 @@ class TAPatternEngine {
     
     let patternPrice: number;
     
-    // MICRO-STEP pattern calculation - all oscillations reduced 10x
+    // MICRO-STEP pattern calculation - all oscillations reduced
     switch (currentPattern) {
       case 'ascending_triangle':
       case 'bull_flag':
       case 'accumulation':
       case 'breakout_up': {
         const eased = progress < 0.7 
-          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.002 // Was 0.02
+          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.001
           : 0.3 + (progress - 0.7) / 0.3 * 0.7;
         patternPrice = patternStartPrice + totalMove * eased;
         break;
@@ -1132,26 +1011,26 @@ class TAPatternEngine {
       case 'distribution':
       case 'breakout_down': {
         const eased = progress < 0.7
-          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.002 // Was 0.02
+          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.001
           : 0.3 + (progress - 0.7) / 0.3 * 0.7;
         patternPrice = patternStartPrice + totalMove * eased;
         break;
       }
       
-      // MICRO double_bottom: 0.5% swing reduced to 0.05%
+      // MICRO double_bottom: 0.025% swing
       case 'double_bottom': {
-        if (progress < 0.3) patternPrice = patternStartPrice * (1 - 0.005 * (progress / 0.3)); // Was 0.05
-        else if (progress < 0.5) patternPrice = patternStartPrice * (0.995 + 0.003 * ((progress - 0.3) / 0.2)); // Was 0.95 + 0.03
-        else if (progress < 0.7) patternPrice = patternStartPrice * (0.998 - 0.003 * ((progress - 0.5) / 0.2)); // Was 0.98 - 0.03
+        if (progress < 0.3) patternPrice = patternStartPrice * (1 - 0.00025 * (progress / 0.3));
+        else if (progress < 0.5) patternPrice = patternStartPrice * (0.99975 + 0.00015 * ((progress - 0.3) / 0.2));
+        else if (progress < 0.7) patternPrice = patternStartPrice * (0.9999 - 0.00015 * ((progress - 0.5) / 0.2));
         else patternPrice = patternStartPrice + totalMove * ((progress - 0.7) / 0.3);
         break;
       }
       
-      // MICRO double_top: 0.5% swing reduced to 0.05%
+      // MICRO double_top: 0.025% swing
       case 'double_top': {
-        if (progress < 0.3) patternPrice = patternStartPrice * (1 + 0.005 * (progress / 0.3)); // Was 0.05
-        else if (progress < 0.5) patternPrice = patternStartPrice * (1.005 - 0.003 * ((progress - 0.3) / 0.2)); // Was 1.05 - 0.03
-        else if (progress < 0.7) patternPrice = patternStartPrice * (1.002 + 0.003 * ((progress - 0.5) / 0.2)); // Was 1.02 + 0.03
+        if (progress < 0.3) patternPrice = patternStartPrice * (1 + 0.00025 * (progress / 0.3));
+        else if (progress < 0.5) patternPrice = patternStartPrice * (1.00025 - 0.00015 * ((progress - 0.3) / 0.2));
+        else if (progress < 0.7) patternPrice = patternStartPrice * (1.0001 + 0.00015 * ((progress - 0.5) / 0.2));
         else patternPrice = patternStartPrice + totalMove * ((progress - 0.7) / 0.3);
         break;
       }
@@ -1160,14 +1039,14 @@ class TAPatternEngine {
       case 'consolidation':
       case 'symmetrical_triangle':
       default: {
-        const oscillation = Math.sin(progress * Math.PI * 6) * 0.0015 * (1 - progress * 0.5); // Was 0.015
+        const oscillation = Math.sin(progress * Math.PI * 6) * 0.00075 * (1 - progress * 0.5);
         patternPrice = patternStartPrice * (1 + oscillation) + totalMove * progress;
         break;
       }
     }
     
-    // MICRO noise: 0.02% max (was 0.2%)
-    const noiseAmount = patternPrice * noise * 0.0002;
+    // MICRO noise: 0.01% max
+    const noiseAmount = patternPrice * noise * 0.0001;
     return patternPrice + noiseAmount;
   }
 
@@ -1326,25 +1205,25 @@ serve(async (req) => {
       const oraclePrice = await PriceOracle.getGlobalPrice(token.symbol);
       let anchorPrice = PriceOracle.correctPrice(lastTradedPrice, oraclePrice);
 
-      // Pattern management
+      // Pattern management with longer durations
       if (!marketState.patternState || marketState.patternState.patternProgress >= 100) {
         marketState.patternState = TAPatternEngine.selectNewPattern(anchorPrice, marketState.trend);
-        console.log(`[Human-Like MM] ${token.symbol}: New pattern=${marketState.patternState.currentPattern}`);
+        console.log(`[Human-Like MM] ${token.symbol}: New pattern=${marketState.patternState.currentPattern}, duration=${marketState.patternState.patternDuration}`);
       }
 
       const noise = gaussianRandom();
       let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise);
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // CLAMP pattern price to prevent big jumps
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0001); // Max 0.01% per tick
+      // ULTRA-TIGHT CLAMP: Max 0.002% per tick (was 0.01%)
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.00002);
       
       // Update market state with ULTRA-MICRO volatility controls
       const priceChange = (patternPrice - anchorPrice) / anchorPrice;
       marketState.sentiment = clamp(marketState.sentiment * 0.95 + priceChange * 3, -1, 1);
       marketState.trend = clamp(marketState.trend * 0.97 + priceChange * 1.5, -1, 1);
-      // Ultra-micro volatility cap: max 0.1% (was 0.3%)
-      marketState.volatility = clamp(0.0005 + Math.abs(priceChange) * 0.2, 0.0002, 0.001);
+      // Ultra-micro volatility cap: max 0.05% (was 0.1%)
+      marketState.volatility = clamp(0.0002 + Math.abs(priceChange) * 0.1, 0.0001, 0.0005);
 
       // Delete old bot orders
       await supabase
@@ -1400,7 +1279,6 @@ serve(async (req) => {
             marketState.inventory
           );
           
-          // Add sell walls
           for (const wall of strategy.sellWalls) {
             sellOrders.push({
               user_id: VIRTUAL_BOT_IDS[0],
@@ -1427,7 +1305,7 @@ serve(async (req) => {
         totalOrders += allOrders.length;
       }
 
-      // Generate human-like trades
+      // Generate human-like trades with ultra-micro steps
       const regularTrades = HumanTradeGenerator.generateTrades(
         lastTradedPrice,
         patternPrice,
@@ -1440,9 +1318,6 @@ serve(async (req) => {
 
       if (allTrades.length > 0) {
         const lastTradePrice = allTrades[allTrades.length - 1].price;
-        
-        // Note: We don't save bot-only trades to reduce DB load
-        // but we do update the token price
         
         await supabase
           .from('tokens')
@@ -1459,7 +1334,6 @@ serve(async (req) => {
 
         totalTrades += allTrades.length;
       } else {
-        // Just save state
         await supabase
           .from('tokens')
           .update({
@@ -1476,15 +1350,16 @@ serve(async (req) => {
         symbol: token.symbol,
         orders: allOrders.length,
         trades: allTrades.length,
-        activeBots: activeBots.length,
+        price: allTrades.length > 0 ? allTrades[allTrades.length - 1].price : currentPrice,
         pattern: marketState.patternState?.currentPattern,
-        newPrice: patternPrice,
+        patternProgress: marketState.patternState?.patternProgress?.toFixed(1),
       });
     }
 
-    return new Response(JSON.stringify({ 
-      success: true, 
-      totalOrders, 
+    return new Response(JSON.stringify({
+      success: true,
+      tokens: results.length,
+      totalOrders,
       totalTrades,
       results,
     }), {
@@ -1493,8 +1368,8 @@ serve(async (req) => {
   } catch (error) {
     console.error('[Human-Like MM] Error:', error);
     return new Response(JSON.stringify({ error: String(error) }), {
-      status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status: 500,
     });
   }
 });
