@@ -315,8 +315,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   return (
     <>
-    <ScrollArea className="h-full bg-background">
-      <div className="pb-24">
+    <ScrollArea className="h-full w-full bg-background">
+      <div className="pb-24 w-full max-w-full overflow-x-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3">
           <button 
@@ -593,9 +593,9 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           </div>
 
           {/* Horizontal Token Cards - Swipeable */}
-          <div className="relative w-full overflow-hidden">
+          <div className="relative w-full max-w-full">
             <div 
-              className="flex gap-2 overflow-x-auto scrollbar-hide pb-3 snap-x snap-mandatory"
+              className="flex gap-2 overflow-x-auto scrollbar-hide pb-3 snap-x snap-mandatory -mx-4 px-4"
               style={{ 
                 scrollbarWidth: 'none', 
                 msOverflowStyle: 'none',
@@ -604,7 +604,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             >
               {isLoading ? (
                 [1, 2, 3].map(i => (
-                  <div key={i} className="min-w-[120px] w-[120px] flex-shrink-0 bg-card rounded-xl p-3 animate-pulse border border-border shadow-sm snap-start">
+                  <div key={i} className="min-w-[110px] w-[110px] flex-shrink-0 bg-card rounded-xl p-3 animate-pulse border border-border shadow-sm snap-start">
                     <div className="h-4 bg-muted rounded w-12 mb-2" />
                     <div className="h-5 bg-muted rounded w-16 mb-1" />
                     <div className="h-3 bg-muted rounded w-10" />
@@ -620,10 +620,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     <button 
                       key={token.id}
                       onClick={() => handleTradeClick(token)}
-                      className="min-w-[120px] w-[120px] flex-shrink-0 bg-gradient-to-br from-card to-card/80 rounded-xl p-3 border border-border/60 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all duration-200 group snap-start"
+                      className="min-w-[110px] w-[110px] flex-shrink-0 bg-gradient-to-br from-card to-card/80 rounded-xl p-2.5 border border-border/60 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all duration-200 group snap-start"
                     >
-                      <div className="flex items-center gap-2 mb-2">
-                        <div className={`w-6 h-6 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-[10px] font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm`}>
+                      <div className="flex items-center gap-1.5 mb-1.5">
+                        <div className={`w-5 h-5 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-[9px] font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm`}>
                           {token.symbol.slice(0, 2)}
                         </div>
                         <span className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors truncate">{token.symbol}</span>
@@ -640,10 +640,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 })
               )}
             </div>
-            {/* Scroll hint - fade effect on right */}
-            {!isLoading && filteredTokens.length > 2 && (
-              <div className="absolute right-0 top-0 bottom-3 w-8 bg-gradient-to-l from-background to-transparent pointer-events-none" />
-            )}
           </div>
 
           {/* Token List - Enhanced styling */}
