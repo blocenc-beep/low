@@ -65,6 +65,65 @@ export type Database = {
         }
         Relationships: []
       }
+      bot_learning_memory: {
+        Row: {
+          best_hours: Json | null
+          bot_id: string
+          created_at: string | null
+          id: string
+          last_entry_amount: number | null
+          last_entry_price: number | null
+          last_entry_side: string | null
+          optimal_conditions: Json | null
+          pattern_success: Json | null
+          profitable_trades: number | null
+          token_id: string | null
+          total_pnl: number | null
+          total_trades: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          best_hours?: Json | null
+          bot_id: string
+          created_at?: string | null
+          id?: string
+          last_entry_amount?: number | null
+          last_entry_price?: number | null
+          last_entry_side?: string | null
+          optimal_conditions?: Json | null
+          pattern_success?: Json | null
+          profitable_trades?: number | null
+          token_id?: string | null
+          total_pnl?: number | null
+          total_trades?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          best_hours?: Json | null
+          bot_id?: string
+          created_at?: string | null
+          id?: string
+          last_entry_amount?: number | null
+          last_entry_price?: number | null
+          last_entry_side?: string | null
+          optimal_conditions?: Json | null
+          pattern_success?: Json | null
+          profitable_trades?: number | null
+          token_id?: string | null
+          total_pnl?: number | null
+          total_trades?: number | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_learning_memory_token_id_fkey"
+            columns: ["token_id"]
+            isOneToOne: false
+            referencedRelation: "tokens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bot_pool_transactions: {
         Row: {
           amount: number

@@ -258,6 +258,50 @@ const INVENTORY_MANIPULATION_CONFIG = {
   MANIPULATION_COOLDOWN_MS: 30000,
 };
 
+// ============== ORDER IMBALANCE DETECTION ==============
+interface OrderImbalance {
+  buyPressure: number;    // Total buy order value
+  sellPressure: number;   // Total sell order value
+  imbalanceRatio: number; // >1 = more buys, <1 = more sells
+  suggestedBias: number;  // Pattern bias direction (-0.001 to +0.001)
+}
+
+function detectOrderImbalance(
+  buyOrders: any[],
+  sellOrders: any[]
+): OrderImbalance {
+  const buyPressure = buyOrders.reduce(
+    (sum, o) => sum + (o.amount - (o.filled_amount || 0)) * o.price, 0
+  );
+  const sellPressure = sellOrders.reduce(
+    (sum, o) => sum + (o.amount - (o.filled_amount || 0)) * o.price, 0
+  );
+  
+  const imbalanceRatio = sellPressure > 0 
+    ? buyPressure / sellPressure 
+    : buyPressure > 0 ? 2 : 1;
+  
+  // If more buyers waiting, bias price DOWN to attract sellers
+  // If more sellers waiting, bias price UP to attract buyers
+  let suggestedBias = 0;
+  if (imbalanceRatio > 1.5) {
+    suggestedBias = -0.001; // Move price down 0.1% to find sellers
+  } else if (imbalanceRatio < 0.67) {
+    suggestedBias = 0.001;  // Move price up 0.1% to find buyers
+  }
+  
+  return { buyPressure, sellPressure, imbalanceRatio, suggestedBias };
+}
+
+function applyImbalanceBias(
+  patternPrice: number,
+  imbalance: OrderImbalance,
+  currentPrice: number
+): number {
+  const biasedPrice = patternPrice + currentPrice * imbalance.suggestedBias;
+  return MeanReversionGuard.clampPriceMove(currentPrice, biasedPrice, 0.00005);
+}
+
 // ============== HUMAN-LIKE TRADING BEHAVIOR ENGINE ==============
 class HumanTradingBehavior {
   static selectActiveBots(
@@ -1205,6 +1249,32 @@ serve(async (req) => {
       const oraclePrice = await PriceOracle.getGlobalPrice(token.symbol);
       let anchorPrice = PriceOracle.correctPrice(lastTradedPrice, oraclePrice);
 
+      // NEW: Fetch pending orders to detect imbalance
+      const [pendingBuysResult, pendingSellsResult] = await Promise.all([
+        supabase
+          .from('orders')
+          .select('price, amount, filled_amount')
+          .eq('token_id', token.id)
+          .eq('side', 'buy')
+          .in('status', ['open', 'partial'])
+          .limit(50),
+        supabase
+          .from('orders')
+          .select('price, amount, filled_amount')
+          .eq('token_id', token.id)
+          .eq('side', 'sell')
+          .in('status', ['open', 'partial'])
+          .limit(50),
+      ]);
+      
+      const pendingBuys = pendingBuysResult.data || [];
+      const pendingSells = pendingSellsResult.data || [];
+      const orderImbalance = detectOrderImbalance(pendingBuys, pendingSells);
+      
+      if (orderImbalance.imbalanceRatio !== 1) {
+        console.log(`[Human-Like MM] ${token.symbol}: Order imbalance detected - Buy:$${orderImbalance.buyPressure.toFixed(0)} Sell:$${orderImbalance.sellPressure.toFixed(0)} Ratio:${orderImbalance.imbalanceRatio.toFixed(2)}`);
+      }
+
       // Pattern management with longer durations
       if (!marketState.patternState || marketState.patternState.patternProgress >= 100) {
         marketState.patternState = TAPatternEngine.selectNewPattern(anchorPrice, marketState.trend);
@@ -1217,6 +1287,12 @@ serve(async (req) => {
 
       // ULTRA-TIGHT CLAMP: Max 0.002% per tick (was 0.01%)
       patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.00002);
+      
+      // Apply order imbalance bias to guide price toward liquidity
+      if (orderImbalance.suggestedBias !== 0) {
+        patternPrice = applyImbalanceBias(patternPrice, orderImbalance, anchorPrice);
+        console.log(`[Human-Like MM] ${token.symbol}: Applied imbalance bias ${(orderImbalance.suggestedBias * 100).toFixed(2)}%`);
+      }
       
       // Update market state with ULTRA-MICRO volatility controls
       const priceChange = (patternPrice - anchorPrice) / anchorPrice;
