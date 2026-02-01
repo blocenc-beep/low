@@ -541,23 +541,31 @@ class SmartOrderBook {
     const denseBuys: any[] = [];
     const denseSells: any[] = [];
     
-    const levelsPerSide = SPREAD_CONFIG.LEVELS_PER_SIDE; // 30
-    const levelIncrement = SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT; // 0.01% = 0.0001
+    const levelsPerSide = SPREAD_CONFIG.LEVELS_PER_SIDE; // 40
+    const levelIncrement = SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT; // 0.005% = 0.00005
+    
+    // Use price-seeded pseudo-random for stable order sizes
+    // This prevents orderbook from flickering between refreshes
+    const seed = Math.floor(midPrice * 10000) % 1000;
+    const seededRandom = (index: number) => {
+      const x = Math.sin((seed + index) * 12.9898) * 43758.5453;
+      return x - Math.floor(x);
+    };
     
     for (let i = 0; i < levelsPerSide; i++) {
       const offset = midPrice * levelIncrement * (i + 1);
       
       // Buy side (below mid price)
       const buyPrice = roundToTick(midPrice - offset, tickSize);
-      // Random order size $25-$75 for realistic appearance
-      const buyUsd = 25 + Math.random() * 50;
+      // Stable order size based on level index: $30-$60
+      const buyUsd = 30 + seededRandom(i) * 30;
       const buyAmount = buyUsd / buyPrice;
       
-      // Pick a random bot ID for realistic appearance
-      const buyBotId = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
+      // Stable bot assignment based on level
+      const buyBotIdx = (i * 3) % VIRTUAL_BOT_IDS.length;
       
       denseBuys.push({
-        user_id: buyBotId,
+        user_id: VIRTUAL_BOT_IDS[buyBotIdx],
         side: 'buy',
         order_type: 'limit',
         price: buyPrice,
@@ -569,15 +577,15 @@ class SmartOrderBook {
       
       // Sell side (above mid price)
       const sellPrice = roundToTick(midPrice + offset, tickSize);
-      // Random order size $25-$75 for realistic appearance
-      const sellUsd = 25 + Math.random() * 50;
+      // Stable order size based on level index: $30-$60
+      const sellUsd = 30 + seededRandom(i + 100) * 30;
       const sellAmount = sellUsd / sellPrice;
       
-      // Pick a random bot ID for realistic appearance
-      const sellBotId = VIRTUAL_BOT_IDS[Math.floor(Math.random() * VIRTUAL_BOT_IDS.length)];
+      // Stable bot assignment based on level
+      const sellBotIdx = (i * 3 + 1) % VIRTUAL_BOT_IDS.length;
       
       denseSells.push({
-        user_id: sellBotId,
+        user_id: VIRTUAL_BOT_IDS[sellBotIdx],
         side: 'sell',
         order_type: 'limit',
         price: sellPrice,
@@ -730,11 +738,11 @@ class SmartOrderBook {
   }
 }
 
-// ============== HUMAN-LIKE TRADE GENERATOR (KuCoin-style micro-steps) ==============
+// ============== HUMAN-LIKE TRADE GENERATOR (ULTRA-MICRO steps) ==============
 class HumanTradeGenerator {
   /**
-   * Generate realistic trades between bots with micro price steps
-   * KuCoin-style: max 0.01% price change per trade for smooth candles
+   * Generate realistic trades between bots with ULTRA-MICRO price steps
+   * Max 0.005% price change per trade for super-smooth candles
    */
   static generateTrades(
     lastPrice: number,
@@ -747,19 +755,19 @@ class HumanTradeGenerator {
     
     if (activeBots.length < 2) return trades;
     
-    // KuCoin-style: more trades with smaller steps
-    const baseTradeCount = 4 + Math.floor(Math.random() * 4);
-    const volatilityBonus = Math.floor(volatility * 50); // More trades in volatile
-    const tradeCount = Math.min(baseTradeCount + volatilityBonus, 12);
+    // More trades with smaller steps for smoother movement
+    const baseTradeCount = 6 + Math.floor(Math.random() * 6);
+    const volatilityBonus = Math.floor(volatility * 30);
+    const tradeCount = Math.min(baseTradeCount + volatilityBonus, 15);
     
     let currentPrice = lastPrice;
     
-    // KuCoin-style micro-step: max 0.01% per trade
-    const MAX_STEP_PERCENT = 0.0001; // 0.01% max per trade
+    // ULTRA-MICRO step: max 0.005% per trade (was 0.01%)
+    const MAX_STEP_PERCENT = 0.00005; // 0.005% max per trade
     const rawStep = (targetPrice - lastPrice) / (tradeCount + 1);
     const maxStep = lastPrice * MAX_STEP_PERCENT;
     
-    // Clamp step to micro-level
+    // Clamp step to ultra-micro level
     const priceStep = Math.sign(rawStep) * Math.min(Math.abs(rawStep), maxStep);
     
     for (let i = 0; i < tradeCount; i++) {
@@ -779,14 +787,14 @@ class HumanTradeGenerator {
       
       if (seller.id === buyer.id) continue;
       
-      // Micro-step with tiny noise (KuCoin-style smooth progression)
-      const microNoise = HumanOrderSizer.gaussianRandom(0, Math.abs(priceStep) * 0.2);
+      // Ultra-micro step with minimal noise
+      const microNoise = HumanOrderSizer.gaussianRandom(0, Math.abs(priceStep) * 0.1); // Reduced noise
       currentPrice += priceStep + microNoise;
       
       // Smaller trade sizes for more frequent, gentler trades
-      const buyerSize = HumanOrderSizer.generateOrderSize(buyer, 'normal') * 0.5;
-      const sellerSize = HumanOrderSizer.generateOrderSize(seller, 'normal') * 0.5;
-      const tradeUsd = Math.min(buyerSize, sellerSize) * (0.2 + Math.random() * 0.5);
+      const buyerSize = HumanOrderSizer.generateOrderSize(buyer, 'normal') * 0.3; // Smaller trades
+      const sellerSize = HumanOrderSizer.generateOrderSize(seller, 'normal') * 0.3;
+      const tradeUsd = Math.min(buyerSize, sellerSize) * (0.15 + Math.random() * 0.35);
       const tradeAmount = tradeUsd / currentPrice;
       
       trades.push({
@@ -978,13 +986,13 @@ class MeanReversionGuard {
   
   /**
    * Clamp the target price to prevent oversized moves
-   * KuCoin-style: Max move per tick: 0.03% (ultra-tight)
-   * For $14 token: max $0.0042 per tick = smooth 1-3 cent candles
+   * ULTRA-MICRO: Max move per tick: 0.01% (10x tighter than before)
+   * For $14 token: max $0.0014 per tick = smooth sub-cent candles
    */
   static clampPriceMove(
     currentPrice: number,
     targetPrice: number,
-    maxMovePercent: number = 0.0003 // 0.03% max move per tick (KuCoin-level)
+    maxMovePercent: number = 0.0001 // 0.01% max move per tick (ULTRA-MICRO)
   ): number {
     const maxMove = currentPrice * maxMovePercent;
     const actualMove = targetPrice - currentPrice;
@@ -1062,37 +1070,38 @@ class TAPatternEngine {
     };
   }
 
-  // ULTRA-TIGHT PATTERN MOVES (KuCoin-style: 0.1-0.3% per pattern)
+  // ULTRA-MICRO PATTERN MOVES (KuCoin-level: max 0.05% per pattern)
+  // Prevents big candles by keeping pattern moves microscopic
   static getPatternTargetMove(pattern: TAPattern): number {
     const randomizer = 0.8 + Math.random() * 0.4;
     
     switch (pattern) {
-      // KuCoin-style: 0.1-0.3% moves (was 0.5-2%)
-      case 'ascending_triangle': return (0.001 + Math.random() * 0.002) * randomizer;
-      case 'descending_triangle': return -(0.001 + Math.random() * 0.002) * randomizer;
-      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.001 + Math.random() * 0.0015) * randomizer;
+      // Micro moves: 0.01-0.03% (was 0.1-0.3%)
+      case 'ascending_triangle': return (0.0001 + Math.random() * 0.0002) * randomizer;
+      case 'descending_triangle': return -(0.0001 + Math.random() * 0.0002) * randomizer;
+      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.0001 + Math.random() * 0.00015) * randomizer;
       
-      // KuCoin-style: 0.2-0.5% moves (was 1-3%)
-      case 'double_bottom': return (0.002 + Math.random() * 0.003) * randomizer;
-      case 'double_top': return -(0.002 + Math.random() * 0.003) * randomizer;
-      case 'head_and_shoulders': return -(0.002 + Math.random() * 0.003) * randomizer;
+      // Micro moves: 0.02-0.05% (was 0.2-0.5%)
+      case 'double_bottom': return (0.0002 + Math.random() * 0.0003) * randomizer;
+      case 'double_top': return -(0.0002 + Math.random() * 0.0003) * randomizer;
+      case 'head_and_shoulders': return -(0.0002 + Math.random() * 0.0003) * randomizer;
       
-      // KuCoin-style: 0.1-0.2% moves (was 0.3-1%)
-      case 'bull_flag': return (0.001 + Math.random() * 0.001) * randomizer;
-      case 'bear_flag': return -(0.001 + Math.random() * 0.001) * randomizer;
+      // Micro moves: 0.01-0.02% (was 0.1-0.2%)
+      case 'bull_flag': return (0.0001 + Math.random() * 0.0001) * randomizer;
+      case 'bear_flag': return -(0.0001 + Math.random() * 0.0001) * randomizer;
       
-      // KuCoin-style: ±0.1% (was ±0.5%)
-      case 'channel': return (Math.random() - 0.5) * 0.001 * randomizer;
-      // KuCoin-style: ±0.05% (was ±0.3%)
-      case 'consolidation': return (Math.random() - 0.5) * 0.0005 * randomizer;
+      // Micro moves: ±0.01% (was ±0.1%)
+      case 'channel': return (Math.random() - 0.5) * 0.0001 * randomizer;
+      // Micro moves: ±0.005% (was ±0.05%)
+      case 'consolidation': return (Math.random() - 0.5) * 0.00005 * randomizer;
       
-      // KuCoin-style: 0.2-0.4% moves (was 1-3%)
-      case 'breakout_up': return (0.002 + Math.random() * 0.002) * randomizer;
-      case 'breakout_down': return -(0.002 + Math.random() * 0.002) * randomizer;
+      // Micro moves: 0.02-0.04% (was 0.2-0.4%)
+      case 'breakout_up': return (0.0002 + Math.random() * 0.0002) * randomizer;
+      case 'breakout_down': return -(0.0002 + Math.random() * 0.0002) * randomizer;
       
-      // KuCoin-style: 0.1-0.25% moves (was 0.5-1.5%)
-      case 'accumulation': return (0.001 + Math.random() * 0.0015) * randomizer;
-      case 'distribution': return -(0.001 + Math.random() * 0.0015) * randomizer;
+      // Micro moves: 0.01-0.025% (was 0.1-0.25%)
+      case 'accumulation': return (0.0001 + Math.random() * 0.00015) * randomizer;
+      case 'distribution': return -(0.0001 + Math.random() * 0.00015) * randomizer;
       
       default: return 0;
     }
@@ -1105,14 +1114,14 @@ class TAPatternEngine {
     
     let patternPrice: number;
     
-    // Simplified pattern calculation with natural progression
+    // MICRO-STEP pattern calculation - all oscillations reduced 10x
     switch (currentPattern) {
       case 'ascending_triangle':
       case 'bull_flag':
       case 'accumulation':
       case 'breakout_up': {
         const eased = progress < 0.7 
-          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.02
+          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.002 // Was 0.02
           : 0.3 + (progress - 0.7) / 0.3 * 0.7;
         patternPrice = patternStartPrice + totalMove * eased;
         break;
@@ -1123,24 +1132,26 @@ class TAPatternEngine {
       case 'distribution':
       case 'breakout_down': {
         const eased = progress < 0.7
-          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.02
+          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.002 // Was 0.02
           : 0.3 + (progress - 0.7) / 0.3 * 0.7;
         patternPrice = patternStartPrice + totalMove * eased;
         break;
       }
       
+      // MICRO double_bottom: 0.5% swing reduced to 0.05%
       case 'double_bottom': {
-        if (progress < 0.3) patternPrice = patternStartPrice * (1 - 0.05 * (progress / 0.3));
-        else if (progress < 0.5) patternPrice = patternStartPrice * (0.95 + 0.03 * ((progress - 0.3) / 0.2));
-        else if (progress < 0.7) patternPrice = patternStartPrice * (0.98 - 0.03 * ((progress - 0.5) / 0.2));
+        if (progress < 0.3) patternPrice = patternStartPrice * (1 - 0.005 * (progress / 0.3)); // Was 0.05
+        else if (progress < 0.5) patternPrice = patternStartPrice * (0.995 + 0.003 * ((progress - 0.3) / 0.2)); // Was 0.95 + 0.03
+        else if (progress < 0.7) patternPrice = patternStartPrice * (0.998 - 0.003 * ((progress - 0.5) / 0.2)); // Was 0.98 - 0.03
         else patternPrice = patternStartPrice + totalMove * ((progress - 0.7) / 0.3);
         break;
       }
       
+      // MICRO double_top: 0.5% swing reduced to 0.05%
       case 'double_top': {
-        if (progress < 0.3) patternPrice = patternStartPrice * (1 + 0.05 * (progress / 0.3));
-        else if (progress < 0.5) patternPrice = patternStartPrice * (1.05 - 0.03 * ((progress - 0.3) / 0.2));
-        else if (progress < 0.7) patternPrice = patternStartPrice * (1.02 + 0.03 * ((progress - 0.5) / 0.2));
+        if (progress < 0.3) patternPrice = patternStartPrice * (1 + 0.005 * (progress / 0.3)); // Was 0.05
+        else if (progress < 0.5) patternPrice = patternStartPrice * (1.005 - 0.003 * ((progress - 0.3) / 0.2)); // Was 1.05 - 0.03
+        else if (progress < 0.7) patternPrice = patternStartPrice * (1.002 + 0.003 * ((progress - 0.5) / 0.2)); // Was 1.02 + 0.03
         else patternPrice = patternStartPrice + totalMove * ((progress - 0.7) / 0.3);
         break;
       }
@@ -1149,14 +1160,14 @@ class TAPatternEngine {
       case 'consolidation':
       case 'symmetrical_triangle':
       default: {
-        const oscillation = Math.sin(progress * Math.PI * 6) * 0.015 * (1 - progress * 0.5);
+        const oscillation = Math.sin(progress * Math.PI * 6) * 0.0015 * (1 - progress * 0.5); // Was 0.015
         patternPrice = patternStartPrice * (1 + oscillation) + totalMove * progress;
         break;
       }
     }
     
-    // Add natural noise
-    const noiseAmount = patternPrice * noise * 0.002;
+    // MICRO noise: 0.02% max (was 0.2%)
+    const noiseAmount = patternPrice * noise * 0.0002;
     return patternPrice + noiseAmount;
   }
 
@@ -1325,12 +1336,15 @@ serve(async (req) => {
       let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise);
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // Update market state with ULTRA-TIGHT volatility controls (KuCoin-level)
+      // CLAMP pattern price to prevent big jumps
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0001); // Max 0.01% per tick
+      
+      // Update market state with ULTRA-MICRO volatility controls
       const priceChange = (patternPrice - anchorPrice) / anchorPrice;
-      marketState.sentiment = clamp(marketState.sentiment * 0.9 + priceChange * 5, -1, 1);
-      marketState.trend = clamp(marketState.trend * 0.95 + priceChange * 2, -1, 1);
-      // KuCoin-level volatility cap: max 0.3% (was 1.5%)
-      marketState.volatility = clamp(0.001 + Math.abs(priceChange) * 0.3, 0.0005, 0.003);
+      marketState.sentiment = clamp(marketState.sentiment * 0.95 + priceChange * 3, -1, 1);
+      marketState.trend = clamp(marketState.trend * 0.97 + priceChange * 1.5, -1, 1);
+      // Ultra-micro volatility cap: max 0.1% (was 0.3%)
+      marketState.volatility = clamp(0.0005 + Math.abs(priceChange) * 0.2, 0.0002, 0.001);
 
       // Delete old bot orders
       await supabase
