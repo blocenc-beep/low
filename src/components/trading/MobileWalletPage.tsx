@@ -35,12 +35,6 @@ export const MobileWalletPage = ({ userId, balance, onClose, onTabChange, onRefr
   const [showTransfer, setShowTransfer] = useState(false);
   const [showConvert, setShowConvert] = useState(false);
 
-  useEffect(() => {
-    if (userId) {
-      loadData();
-    }
-  }, [userId]);
-
   const loadData = async () => {
     setIsLoading(true);
     
@@ -48,7 +42,8 @@ export const MobileWalletPage = ({ userId, balance, onClose, onTabChange, onRefr
     const { data: holdingsData } = await supabase
       .from('holdings')
       .select('*, tokens(*)')
-      .eq('user_id', userId);
+      .eq('user_id', userId)
+      .gt('amount', 0);
     
     if (holdingsData) {
       setHoldings(holdingsData);
@@ -68,6 +63,64 @@ export const MobileWalletPage = ({ userId, balance, onClose, onTabChange, onRefr
 
     setIsLoading(false);
   };
+
+  useEffect(() => {
+    if (userId) {
+      loadData();
+
+      // Real-time subscription for holdings
+      const holdingsChannel = supabase
+        .channel(`wallet-holdings-${userId}`)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'holdings',
+          filter: `user_id=eq.${userId}`
+        }, () => {
+          loadData();
+        })
+        .subscribe();
+
+      // Real-time subscription for orders
+      const ordersChannel = supabase
+        .channel(`wallet-orders-${userId}`)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+          filter: `user_id=eq.${userId}`
+        }, () => {
+          loadData();
+        })
+        .subscribe();
+
+      // Real-time subscription for token prices
+      const tokensChannel = supabase
+        .channel('wallet-tokens-prices')
+        .on('postgres_changes', {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'tokens'
+        }, () => {
+          loadData();
+        })
+        .subscribe();
+
+      // Listen for trade-completed events
+      const handleTradeCompleted = () => {
+        loadData();
+        onRefresh?.();
+      };
+      window.addEventListener('trade-completed', handleTradeCompleted);
+
+      return () => {
+        holdingsChannel.unsubscribe();
+        ordersChannel.unsubscribe();
+        tokensChannel.unsubscribe();
+        window.removeEventListener('trade-completed', handleTradeCompleted);
+      };
+    }
+  }, [userId, onRefresh]);
 
   const cancelOrder = async (orderId: number) => {
     setCancelling(orderId);
@@ -283,43 +336,6 @@ export const MobileWalletPage = ({ userId, balance, onClose, onTabChange, onRefr
                   </button>
                 );
               })}
-            </div>
-
-            {/* My Accounts */}
-            <div className="px-4 mt-6">
-              <h3 className="text-sm font-semibold text-foreground mb-3">My Accounts</h3>
-              <div className="space-y-1">
-                {accounts.map((account) => (
-                  <button
-                    key={account.id}
-                    onClick={() => {
-                      if (account.id === "earn") onTabChange("earn");
-                      else if (account.id === "spot") onTabChange("exchange");
-                    }}
-                    className="w-full flex items-center justify-between py-3 px-3 rounded-lg hover:bg-secondary/50 transition-colors"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-foreground">{account.label}</span>
-                      {account.hint && !account.isCount && (
-                        <span className="text-[10px] px-1.5 py-0.5 bg-primary/20 text-primary rounded">
-                          {account.hint}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">
-                        {account.isCount 
-                          ? `${account.balance}` 
-                          : showBalance 
-                            ? `${formatNumber(account.balance, 2)} USD` 
-                            : "****"
-                        }
-                      </span>
-                      <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                    </div>
-                  </button>
-                ))}
-              </div>
             </div>
 
           {/* My Accounts */}
