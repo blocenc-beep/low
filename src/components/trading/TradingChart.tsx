@@ -1470,7 +1470,7 @@ export const TradingChart = memo(({
         <canvas
           ref={canvasRef}
           className="absolute inset-0 w-full h-full touch-none"
-          style={{ cursor: lockedCrosshair ? 'crosshair' : 'default' }}
+          style={{ cursor: 'default' }}
           onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
