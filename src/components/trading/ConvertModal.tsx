@@ -4,7 +4,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/formatNumber";
-import { RefreshCw, ArrowDown, ChevronDown } from "lucide-react";
+import { RefreshCw, ArrowDown, ChevronDown, Info } from "lucide-react";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
@@ -28,6 +28,8 @@ interface Holding {
   amount: number;
   tokens: Token;
 }
+
+const CONVERSION_FEE_PERCENT = 0.005; // 0.5% fee
 
 export const ConvertModal = ({ open, setOpen, userId, balance, onSuccess }: ConvertModalProps) => {
   const [holdings, setHoldings] = useState<Holding[]>([]);
@@ -72,14 +74,23 @@ export const ConvertModal = ({ open, setOpen, userId, balance, onSuccess }: Conv
     }
   };
 
+  const convertAmount = parseFloat(amount) || 0;
+  const fee = convertAmount * CONVERSION_FEE_PERCENT;
+  const amountAfterFee = convertAmount - fee;
+  
+  const outputAmount = fromType === "usd" && toToken
+    ? amountAfterFee / parseFloat(String(toToken.current_price))
+    : fromToken
+      ? amountAfterFee * parseFloat(String(fromToken.tokens.current_price))
+      : 0;
+
   const handleConvert = async () => {
-    const convertAmount = parseFloat(amount);
     if (!convertAmount || convertAmount <= 0) {
       toast.error("Enter a valid amount");
       return;
     }
 
-    if (!toToken) {
+    if (!toToken && fromType === "usd") {
       toast.error("Select a token to convert to");
       return;
     }
@@ -94,7 +105,8 @@ export const ConvertModal = ({ open, setOpen, userId, balance, onSuccess }: Conv
           return;
         }
 
-        const tokenAmount = convertAmount / parseFloat(String(toToken.current_price));
+        const tokenPrice = parseFloat(String(toToken!.current_price));
+        const tokenAmount = amountAfterFee / tokenPrice;
 
         // Deduct USD
         await supabase
@@ -107,14 +119,14 @@ export const ConvertModal = ({ open, setOpen, userId, balance, onSuccess }: Conv
           .from("holdings")
           .select("*")
           .eq("user_id", userId)
-          .eq("token_id", toToken.id)
+          .eq("token_id", toToken!.id)
           .maybeSingle();
 
         if (existingHolding) {
           const currentAmount = parseFloat(String(existingHolding.amount));
           const currentBuyPrice = parseFloat(String(existingHolding.buy_price || 0));
           const newAmount = currentAmount + tokenAmount;
-          const avgPrice = (currentAmount * currentBuyPrice + tokenAmount * parseFloat(String(toToken.current_price))) / newAmount;
+          const avgPrice = (currentAmount * currentBuyPrice + tokenAmount * tokenPrice) / newAmount;
           
           await supabase
             .from("holdings")
@@ -128,13 +140,25 @@ export const ConvertModal = ({ open, setOpen, userId, balance, onSuccess }: Conv
             .from("holdings")
             .insert({
               user_id: userId,
-              token_id: toToken.id,
+              token_id: toToken!.id,
               amount: tokenAmount,
-              buy_price: parseFloat(String(toToken.current_price))
+              buy_price: tokenPrice
             });
         }
 
-        toast.success(`Converted $${formatNumber(convertAmount, 2)} to ${formatNumber(tokenAmount, 4)} ${toToken.symbol}`);
+        // Record trade
+        await supabase
+          .from("trades")
+          .insert({
+            token_id: toToken!.id,
+            buyer_id: userId,
+            seller_id: null,
+            price: tokenPrice,
+            amount: tokenAmount,
+            total: convertAmount
+          });
+
+        toast.success(`Converted $${formatNumber(convertAmount, 2)} to ${formatNumber(tokenAmount, 4)} ${toToken!.symbol} (0.5% fee applied)`);
       } else {
         // Token to USD conversion
         if (!fromToken) {
@@ -149,23 +173,46 @@ export const ConvertModal = ({ open, setOpen, userId, balance, onSuccess }: Conv
           return;
         }
 
-        const usdAmount = convertAmount * parseFloat(String(fromToken.tokens.current_price));
+        const tokenPrice = parseFloat(String(fromToken.tokens.current_price));
+        const grossUsdAmount = convertAmount * tokenPrice;
+        const feeAmount = grossUsdAmount * CONVERSION_FEE_PERCENT;
+        const netUsdAmount = grossUsdAmount - feeAmount;
 
         // Deduct tokens
         const newTokenAmount = fromToken.amount - convertAmount;
-        await supabase
-          .from("holdings")
-          .update({ amount: newTokenAmount })
-          .eq("user_id", userId)
-          .eq("token_id", fromToken.token_id);
+        if (newTokenAmount < 0.00000001) {
+          await supabase
+            .from("holdings")
+            .delete()
+            .eq("user_id", userId)
+            .eq("token_id", fromToken.token_id);
+        } else {
+          await supabase
+            .from("holdings")
+            .update({ amount: newTokenAmount })
+            .eq("user_id", userId)
+            .eq("token_id", fromToken.token_id);
+        }
 
         // Add USD
         await supabase
           .from("profiles")
-          .update({ balance: balance + usdAmount })
+          .update({ balance: balance + netUsdAmount })
           .eq("id", userId);
 
-        toast.success(`Converted ${formatNumber(convertAmount, 4)} ${fromToken.tokens.symbol} to $${formatNumber(usdAmount, 2)}`);
+        // Record trade
+        await supabase
+          .from("trades")
+          .insert({
+            token_id: fromToken.token_id,
+            buyer_id: null,
+            seller_id: userId,
+            price: tokenPrice,
+            amount: convertAmount,
+            total: grossUsdAmount
+          });
+
+        toast.success(`Converted ${formatNumber(convertAmount, 4)} ${fromToken.tokens.symbol} to $${formatNumber(netUsdAmount, 2)} (0.5% fee applied)`);
       }
 
       setAmount("");
@@ -177,16 +224,9 @@ export const ConvertModal = ({ open, setOpen, userId, balance, onSuccess }: Conv
     setLoading(false);
   };
 
-  const convertAmount = parseFloat(amount) || 0;
-  const outputAmount = fromType === "usd" && toToken
-    ? convertAmount / parseFloat(String(toToken.current_price))
-    : fromToken
-      ? convertAmount * parseFloat(String(fromToken.tokens.current_price))
-      : 0;
-
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetContent side="bottom" className="h-[80vh] rounded-t-3xl px-6 pt-0 pb-6 bg-background border-border">
+      <SheetContent side="bottom" className="h-[85vh] rounded-t-3xl px-6 pt-0 pb-6 bg-background border-border">
         {/* Handle bar */}
         <div className="flex justify-center pt-3 pb-4">
           <div className="w-10 h-1 rounded-full bg-muted-foreground/30" />
@@ -319,6 +359,22 @@ export const ConvertModal = ({ open, setOpen, userId, balance, onSuccess }: Conv
               </ScrollArea>
             )}
           </div>
+
+          {/* Fee Info */}
+          {convertAmount > 0 && (
+            <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border">
+              <span className="text-sm text-muted-foreground flex items-center gap-1">
+                <Info className="w-4 h-4" />
+                Conversion Fee (0.5%)
+              </span>
+              <span className="text-sm font-medium text-danger">
+                {fromType === "usd" 
+                  ? `-$${formatNumber(fee, 2)}`
+                  : `-${formatNumber(fee, 4)} ${fromToken?.tokens.symbol || ""}`
+                }
+              </span>
+            </div>
+          )}
 
           {/* Convert Button */}
           <Button

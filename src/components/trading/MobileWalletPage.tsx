@@ -9,20 +9,31 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { LoginPromptBanner } from "./LoginPromptBanner";
+import { DepositPage } from "./DepositPage";
+import { WithdrawPage } from "./WithdrawPage";
+import { TransferModal } from "./TransferModal";
+import { ConvertModal } from "./ConvertModal";
 
 interface MobileWalletPageProps {
   userId: string;
   balance: number;
   onClose: () => void;
   onTabChange: (tab: string) => void;
+  onRefresh?: () => void;
 }
 
-export const MobileWalletPage = ({ userId, balance, onClose, onTabChange }: MobileWalletPageProps) => {
+export const MobileWalletPage = ({ userId, balance, onClose, onTabChange, onRefresh }: MobileWalletPageProps) => {
   const [holdings, setHoldings] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [showBalance, setShowBalance] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [cancelling, setCancelling] = useState<number | null>(null);
+  
+  // Modal states
+  const [showDeposit, setShowDeposit] = useState(false);
+  const [showWithdraw, setShowWithdraw] = useState(false);
+  const [showTransfer, setShowTransfer] = useState(false);
+  const [showConvert, setShowConvert] = useState(false);
 
   useEffect(() => {
     if (userId) {
@@ -152,6 +163,33 @@ export const MobileWalletPage = ({ userId, balance, onClose, onTabChange }: Mobi
     return sum + ((currentPrice - buyPrice) * amount);
   }, 0);
 
+  const handleActionClick = (actionId: string) => {
+    if (!userId) {
+      toast.error("Please login to continue");
+      return;
+    }
+    
+    switch (actionId) {
+      case "deposit":
+        setShowDeposit(true);
+        break;
+      case "withdraw":
+        setShowWithdraw(true);
+        break;
+      case "transfer":
+        setShowTransfer(true);
+        break;
+      case "convert":
+        setShowConvert(true);
+        break;
+    }
+  };
+
+  const handleSuccess = () => {
+    loadData();
+    onRefresh?.();
+  };
+
   const actionButtons = [
     { id: "deposit", label: "Deposit", icon: ArrowDownToLine },
     { id: "withdraw", label: "Withdraw", icon: ArrowUpFromLine },
@@ -166,63 +204,123 @@ export const MobileWalletPage = ({ userId, balance, onClose, onTabChange }: Mobi
     { id: "earn", label: "Earn", balance: 0, hint: "" },
   ];
 
+  // Render modals/pages
+  if (showDeposit) {
+    return (
+      <DepositPage
+        userId={userId}
+        onClose={() => setShowDeposit(false)}
+        onSuccess={handleSuccess}
+      />
+    );
+  }
+
+  if (showWithdraw) {
+    return (
+      <WithdrawPage
+        userId={userId}
+        balance={balance}
+        onClose={() => setShowWithdraw(false)}
+        onSuccess={handleSuccess}
+      />
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-50 bg-background flex flex-col">
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-        <h1 className="text-lg font-bold">My Assets</h1>
-        <button onClick={onClose} className="p-1">
-          <X className="w-5 h-5 text-muted-foreground" />
-        </button>
-      </div>
+    <>
+      <div className="fixed inset-0 z-50 bg-background flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+          <h1 className="text-lg font-bold">My Assets</h1>
+          <button onClick={onClose} className="p-1">
+            <X className="w-5 h-5 text-muted-foreground" />
+          </button>
+        </div>
 
-      <ScrollArea className="flex-1">
-        <div className="pb-20">
+        <ScrollArea className="flex-1">
+          <div className="pb-20">
 
-          {/* Total Assets */}
-          <div className="px-4 pt-4">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-              <span>Total Assets</span>
-              <button onClick={() => setShowBalance(!showBalance)}>
-                {showBalance ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-            <div className="flex items-baseline gap-1">
-              <span className="text-3xl font-bold">
-                {showBalance ? formatNumber(totalAssets, 2) : "****"}
-              </span>
-              <span className="text-sm text-muted-foreground">USD</span>
-            </div>
-            {/* Unrealized P/L */}
-            {holdings.length > 0 && (
-              <div className={`text-xs mt-1 flex items-center gap-1 ${totalUnrealizedPnL >= 0 ? "text-success" : "text-danger"}`}>
-                {totalUnrealizedPnL >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                {showBalance 
-                  ? `${totalUnrealizedPnL >= 0 ? "+" : ""}$${Math.abs(totalUnrealizedPnL).toFixed(2)} P/L`
-                  : "****"
-                }
-              </div>
-            )}
-          </div>
-
-          {/* Action Buttons */}
-          <div className="grid grid-cols-4 gap-2 px-4 mt-5">
-            {actionButtons.map((action) => {
-              const Icon = action.icon;
-              return (
-                <button
-                  key={action.id}
-                  onClick={() => toast.info(`${action.label} coming soon`)}
-                  className="flex flex-col items-center gap-1.5 py-3 bg-card border border-border rounded-xl hover:bg-secondary/50 transition-colors"
-                >
-                  <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center">
-                    <Icon className="w-4 h-4 text-primary" />
-                  </div>
-                  <span className="text-[10px] text-muted-foreground">{action.label}</span>
+            {/* Total Assets */}
+            <div className="px-4 pt-4">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
+                <span>Total Assets</span>
+                <button onClick={() => setShowBalance(!showBalance)}>
+                  {showBalance ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                 </button>
-              );
-            })}
-          </div>
+              </div>
+              <div className="flex items-baseline gap-1">
+                <span className="text-3xl font-bold">
+                  {showBalance ? formatNumber(totalAssets, 2) : "****"}
+                </span>
+                <span className="text-sm text-muted-foreground">USD</span>
+              </div>
+              {/* Unrealized P/L */}
+              {holdings.length > 0 && (
+                <div className={`text-xs mt-1 flex items-center gap-1 ${totalUnrealizedPnL >= 0 ? "text-success" : "text-danger"}`}>
+                  {totalUnrealizedPnL >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                  {showBalance 
+                    ? `${totalUnrealizedPnL >= 0 ? "+" : ""}$${Math.abs(totalUnrealizedPnL).toFixed(2)} P/L`
+                    : "****"
+                  }
+                </div>
+              )}
+            </div>
+
+            {/* Action Buttons */}
+            <div className="grid grid-cols-4 gap-2 px-4 mt-5">
+              {actionButtons.map((action) => {
+                const Icon = action.icon;
+                return (
+                  <button
+                    key={action.id}
+                    onClick={() => handleActionClick(action.id)}
+                    className="flex flex-col items-center gap-1.5 py-3 bg-card border border-border rounded-xl hover:bg-secondary/50 transition-colors"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center">
+                      <Icon className="w-4 h-4 text-primary" />
+                    </div>
+                    <span className="text-[10px] text-muted-foreground">{action.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* My Accounts */}
+            <div className="px-4 mt-6">
+              <h3 className="text-sm font-semibold text-foreground mb-3">My Accounts</h3>
+              <div className="space-y-1">
+                {accounts.map((account) => (
+                  <button
+                    key={account.id}
+                    onClick={() => {
+                      if (account.id === "earn") onTabChange("earn");
+                      else if (account.id === "spot") onTabChange("exchange");
+                    }}
+                    className="w-full flex items-center justify-between py-3 px-3 rounded-lg hover:bg-secondary/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-foreground">{account.label}</span>
+                      {account.hint && !account.isCount && (
+                        <span className="text-[10px] px-1.5 py-0.5 bg-primary/20 text-primary rounded">
+                          {account.hint}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium">
+                        {account.isCount 
+                          ? `${account.balance}` 
+                          : showBalance 
+                            ? `${formatNumber(account.balance, 2)} USD` 
+                            : "****"
+                        }
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
 
           {/* My Accounts */}
           <div className="px-4 mt-6">
@@ -393,5 +491,24 @@ export const MobileWalletPage = ({ userId, balance, onClose, onTabChange }: Mobi
         </div>
       </ScrollArea>
     </div>
+
+    {/* Transfer Modal */}
+    <TransferModal
+      open={showTransfer}
+      setOpen={setShowTransfer}
+      userId={userId}
+      balance={balance}
+      onSuccess={handleSuccess}
+    />
+
+    {/* Convert Modal */}
+    <ConvertModal
+      open={showConvert}
+      setOpen={setShowConvert}
+      userId={userId}
+      balance={balance}
+      onSuccess={handleSuccess}
+    />
+  </>
   );
 };
