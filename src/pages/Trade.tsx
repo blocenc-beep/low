@@ -196,10 +196,53 @@ const Trade = () => {
     }
   };
 
-  // Listen for trade-completed events for INSTANT user data refresh
+  // REAL-TIME subscriptions for balance and holdings - ensures instant updates
   useEffect(() => {
     if (!userId) return;
     
+    // Real-time subscription for profile/balance changes
+    const profileChannel = supabase
+      .channel(`user-profile-${userId}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'profiles',
+        filter: `id=eq.${userId}`
+      }, (payload) => {
+        console.log('[Trade] Profile update:', payload.new.balance);
+        setBalance(parseFloat(String(payload.new.balance || 0)));
+      })
+      .subscribe();
+    
+    // Real-time subscription for holdings changes
+    const holdingsChannel = supabase
+      .channel(`user-holdings-${userId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'holdings',
+        filter: `user_id=eq.${userId}`
+      }, () => {
+        // Reload all holdings on any change
+        loadUserData(userId);
+      })
+      .subscribe();
+    
+    // Real-time subscription for orders (for wallet page sync)
+    const ordersChannel = supabase
+      .channel(`user-orders-${userId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'orders',
+        filter: `user_id=eq.${userId}`
+      }, () => {
+        // Trigger refresh event for child components
+        window.dispatchEvent(new CustomEvent("orders-updated", { detail: { userId } }));
+      })
+      .subscribe();
+    
+    // Listen for trade-completed events for INSTANT user data refresh
     const handleTradeCompleted = (e: CustomEvent<TradeCompletedEventDetail>) => {
       if (e.detail?.userId === userId) {
         // Immediate refresh after trade
@@ -209,14 +252,11 @@ const Trade = () => {
     
     window.addEventListener("trade-completed", handleTradeCompleted as EventListener);
     
-    // Fallback poll every 2 minutes
-    const pollInterval = setInterval(() => {
-      loadUserData(userId);
-    }, 120000);
-    
     return () => {
+      profileChannel.unsubscribe();
+      holdingsChannel.unsubscribe();
+      ordersChannel.unsubscribe();
       window.removeEventListener("trade-completed", handleTradeCompleted as EventListener);
-      clearInterval(pollInterval);
     };
   }, [userId]);
 
