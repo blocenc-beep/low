@@ -593,11 +593,18 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           </div>
 
           {/* Horizontal Token Cards - Swipeable */}
-          <div className="relative">
-            <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-3 snap-x snap-mandatory">
+          <div className="relative w-full overflow-hidden">
+            <div 
+              className="flex gap-2 overflow-x-auto scrollbar-hide pb-3 snap-x snap-mandatory"
+              style={{ 
+                scrollbarWidth: 'none', 
+                msOverflowStyle: 'none',
+                WebkitOverflowScrolling: 'touch'
+              }}
+            >
               {isLoading ? (
                 [1, 2, 3].map(i => (
-                  <div key={i} className="min-w-[130px] flex-shrink-0 bg-card rounded-xl p-3 animate-pulse border border-border shadow-sm snap-start">
+                  <div key={i} className="min-w-[120px] w-[120px] flex-shrink-0 bg-card rounded-xl p-3 animate-pulse border border-border shadow-sm snap-start">
                     <div className="h-4 bg-muted rounded w-12 mb-2" />
                     <div className="h-5 bg-muted rounded w-16 mb-1" />
                     <div className="h-3 bg-muted rounded w-10" />
@@ -613,19 +620,19 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     <button 
                       key={token.id}
                       onClick={() => handleTradeClick(token)}
-                      className="min-w-[130px] flex-shrink-0 bg-gradient-to-br from-card to-card/80 rounded-xl p-3 border border-border/60 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all duration-200 group snap-start"
+                      className="min-w-[120px] w-[120px] flex-shrink-0 bg-gradient-to-br from-card to-card/80 rounded-xl p-3 border border-border/60 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/10 transition-all duration-200 group snap-start"
                     >
                       <div className="flex items-center gap-2 mb-2">
-                        <div className={`w-7 h-7 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-xs font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm`}>
+                        <div className={`w-6 h-6 rounded-full ${isPositive ? 'bg-success/20' : 'bg-danger/20'} flex items-center justify-center text-[10px] font-bold ${isPositive ? 'text-success' : 'text-danger'} shadow-sm`}>
                           {token.symbol.slice(0, 2)}
                         </div>
-                        <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{token.symbol}</span>
+                        <span className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors truncate">{token.symbol}</span>
                       </div>
-                      <div className="text-base font-bold text-foreground tabular-nums">
+                      <div className="text-sm font-bold text-foreground tabular-nums truncate">
                         ${formatPrice(price)}
                       </div>
-                      <div className={`text-xs flex items-center gap-0.5 tabular-nums ${isPositive ? "text-success" : "text-danger"}`}>
-                        {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                      <div className={`text-[10px] flex items-center gap-0.5 tabular-nums ${isPositive ? "text-success" : "text-danger"}`}>
+                        {isPositive ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
                         {isPositive ? "+" : ""}{change.toFixed(2)}%
                       </div>
                     </button>
@@ -633,13 +640,9 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 })
               )}
             </div>
-            {/* Scroll indicator dots */}
-            {!isLoading && filteredTokens.length > 3 && (
-              <div className="flex justify-center gap-1 mt-2">
-                <div className="w-6 h-1 bg-primary/60 rounded-full" />
-                <div className="w-1.5 h-1 bg-muted-foreground/30 rounded-full" />
-                <div className="w-1.5 h-1 bg-muted-foreground/30 rounded-full" />
-              </div>
+            {/* Scroll hint - fade effect on right */}
+            {!isLoading && filteredTokens.length > 2 && (
+              <div className="absolute right-0 top-0 bottom-3 w-8 bg-gradient-to-l from-background to-transparent pointer-events-none" />
             )}
           </div>
 
