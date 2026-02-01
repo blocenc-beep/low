@@ -213,9 +213,18 @@ interface EarnPageProps {
 
 const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
   // Ad Watch Progress - DB-backed
-  const [adTimerTarget, setAdTimerTarget] = useState<number | null>(null); // For 15-sec ad timer
+  const [adTimerTarget, setAdTimerTarget] = useState<number | null>(null); // For 10-sec verification timer
   const [isWatchingAd, setIsWatchingAd] = useState(false);
-  const [isShowingAd, setIsShowingAd] = useState(false); // Ad SDK is loading/showing
+  const [isShowingAd, setIsShowingAd] = useState(false); // User is on external ad page
+  const [adDepartureTime, setAdDepartureTime] = useState<number | null>(null); // When user left for ad
+  const [earlyReturnDetected, setEarlyReturnDetected] = useState(false); // User came back too early
+  
+  // ╔════════════════════════════════════════════════════════════════╗
+  // ║  👇 REPLACE WITH YOUR AD URL 👇                                 ║
+  // ║  const AD_URL = "https://your-ad-network.com/ad/123";          ║
+  // ╚════════════════════════════════════════════════════════════════╝
+  const AD_URL = "https://example.com/ad-placeholder";
+  const MIN_WATCH_TIME = 10000; // 10 seconds minimum to watch ad
   const [currentRound, setCurrentRound] = useState<LotteryRound | null>(null);
   const [userTickets, setUserTickets] = useState(0);
   const [totalTickets, setTotalTickets] = useState(0);
@@ -1289,47 +1298,88 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
       return;
     }
     
-    // Start showing ad
+    // Reset early return state
+    setEarlyReturnDetected(false);
+    
+    // Record departure time
+    const departureTime = Date.now();
+    setAdDepartureTime(departureTime);
     setIsShowingAd(true);
     
-    // ╔════════════════════════════════════════════════════════════════╗
-    // ║                    👇 YOUR AD CODE GOES HERE 👇                 ║
-    // ║                                                                ║
-    // ║  Replace this section with your Ad Provider SDK code.         ║
-    // ║  After the ad completes successfully, call: handleAdReturned() ║
-    // ║  If the ad fails to load, call: handleAdError()               ║
-    // ║                                                                ║
-    // ║  Example:                                                      ║
-    // ║  await showRewardedAd({                                       ║
-    // ║    onComplete: () => handleAdReturned(),                      ║
-    // ║    onError: (err) => handleAdError()                          ║
-    // ║  });                                                          ║
-    // ╚════════════════════════════════════════════════════════════════╝
+    // Set timer target (user must stay away for 10 seconds)
+    setAdTimerTarget(departureTime + MIN_WATCH_TIME);
     
-    // TEMPORARY: For testing, simulate ad completion after 1 second
-    // Remove this setTimeout when you add your actual ad SDK code
-    setTimeout(() => {
-      handleAdReturned();
-    }, 1000);
+    // Open ad URL in new tab
+    window.open(AD_URL, '_blank');
   };
   
-  // Called when user returns from watching an ad successfully
-  const handleAdReturned = () => {
-    setIsShowingAd(false);
-    setIsWatchingAd(true);
-    setAdTimerTarget(Date.now() + 15000); // Start 15-second verification timer
-  };
+  // Handle early return detection with Visibility API
+  useEffect(() => {
+    if (!adDepartureTime || !isShowingAd) return;
+    
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && adDepartureTime) {
+        const timeAway = Date.now() - adDepartureTime;
+        
+        if (timeAway < MIN_WATCH_TIME) {
+          // Returned too early!
+          setEarlyReturnDetected(true);
+          setIsShowingAd(false);
+          setIsWatchingAd(false);
+          setAdDepartureTime(null);
+          setAdTimerTarget(null);
+          toast.error(`⚠️ Ad not completed! You returned after ${(timeAway / 1000).toFixed(1)}s. Must watch for 10 seconds.`, {
+            duration: 5000,
+          });
+        } else {
+          // Watched long enough - mark as watching and start verification
+          setIsShowingAd(false);
+          setIsWatchingAd(true);
+          handleAdComplete();
+        }
+      }
+    };
+    
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [adDepartureTime, isShowingAd]);
   
-  // Called when ad fails to load or user cancels
-  const handleAdError = () => {
-    setIsShowingAd(false);
-    toast.error("Ad failed to load. Please try again.");
-  };
+  // Also detect focus/blur for additional anti-cheat
+  useEffect(() => {
+    if (!adDepartureTime || !isShowingAd) return;
+    
+    const handleFocus = () => {
+      if (adDepartureTime && isShowingAd) {
+        const timeAway = Date.now() - adDepartureTime;
+        if (timeAway < MIN_WATCH_TIME) {
+          // Returned too early via focus
+          setEarlyReturnDetected(true);
+          setIsShowingAd(false);
+          setIsWatchingAd(false);
+          setAdDepartureTime(null);
+          setAdTimerTarget(null);
+          toast.error(`⚠️ Ad not completed! You returned after ${(timeAway / 1000).toFixed(1)}s. Must watch for 10 seconds.`, {
+            duration: 5000,
+          });
+        }
+      }
+    };
+    
+    window.addEventListener('focus', handleFocus);
+    
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [adDepartureTime, isShowingAd]);
   
-  // Handle ad timer complete
+  // Handle ad timer complete (for when user stays required time)
   const handleAdComplete = async () => {
     setIsWatchingAd(false);
     setAdTimerTarget(null);
+    setAdDepartureTime(null);
     
     try {
       const result = await incrementAdWatch();
@@ -1338,7 +1388,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
         if (result.reward) {
           toast.success(`🎉 You earned $${result.reward}! All 10 ads completed!`);
         } else {
-          toast.success(`✓ Ad ${result.newCount}/10 completed!`);
+          toast.success(`✓ Ad ${result.newCount}/10 completed! +$0.80`);
         }
       } else {
         toast.error("Failed to record ad completion");
@@ -1346,6 +1396,11 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
     } catch (error) {
       toast.error("Failed to add reward");
     }
+  };
+  
+  // Reset early return state when user tries again
+  const handleRetryAd = () => {
+    setEarlyReturnDetected(false);
   };
   const winChance = totalTickets > 0 && userTickets > 0 ? (userTickets / totalTickets * 100).toFixed(1) : "0";
   const ticketPrice = currentRound?.ticket_price || 2;
@@ -2135,9 +2190,72 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
           </div>
 
           
-          {/* Watch Ad Button - with Precision Timers */}
-          {isShowingAd ? (
-            // Loading/Showing ad from provider
+          {/* Watch Ad Button - with Enhanced States */}
+          {earlyReturnDetected ? (
+            // Early Return Error State
+            <div 
+              className="w-full rounded-xl p-5 text-center"
+              style={{
+                background: "linear-gradient(135deg, #450a0a 0%, #7f1d1d 100%)",
+                border: "2px solid rgba(239,68,68,0.5)",
+              }}
+            >
+              <div className="text-red-400 font-bold text-xl mb-2 flex items-center justify-center gap-2">
+                <AlertCircle className="w-6 h-6" />
+                NO REWARD EARNED
+              </div>
+              <p className="text-sm text-red-300/80 mb-4">
+                You must watch the ad for at least 10 seconds.<br />
+                Stay on the ad page until the timer completes!
+              </p>
+              <Button 
+                onClick={handleRetryAd}
+                className="bg-red-500 hover:bg-red-600 text-white font-bold px-8"
+              >
+                <Play className="w-4 h-4 mr-2" />
+                TRY AGAIN
+              </Button>
+            </div>
+          ) : isShowingAd && adTimerTarget ? (
+            // Watching Ad - Large Timer Display
+            <div 
+              className="w-full rounded-xl p-6 text-center relative overflow-hidden"
+              style={{
+                background: "linear-gradient(135deg, #0f172a 0%, #1e293b 100%)",
+                border: "2px solid rgba(16,185,129,0.5)",
+              }}
+            >
+              <div className="text-sm text-emerald-400/70 mb-3 flex items-center justify-center gap-2">
+                <Timer className="w-4 h-4 animate-pulse" />
+                WATCHING AD - STAY ON AD PAGE
+              </div>
+              
+              {/* LARGE TIMER */}
+              <div className="text-5xl font-mono font-black text-emerald-400 mb-4">
+                <PrecisionTimer 
+                  targetTime={adTimerTarget} 
+                  format="ad" 
+                  onComplete={() => {}} 
+                />
+              </div>
+              
+              <div className="text-xs text-emerald-300/60 mb-4">
+                Return here after timer ends to claim +$0.80
+              </div>
+              
+              {/* Progress bar */}
+              <div className="h-2.5 rounded-full bg-black/40 overflow-hidden">
+                <div 
+                  className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400"
+                  style={{ 
+                    width: `${Math.min(100, ((Date.now() - (adDepartureTime || Date.now())) / MIN_WATCH_TIME) * 100)}%`,
+                    transition: "width 100ms linear" 
+                  }}
+                />
+              </div>
+            </div>
+          ) : isWatchingAd ? (
+            // Success - Processing reward
             <Button 
               disabled
               className="w-full font-bold h-14 text-base relative overflow-hidden group rounded-xl"
@@ -2148,30 +2266,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
             >
               <span className="relative z-10 flex items-center justify-center gap-3">
                 <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-                <span className="text-emerald-400 font-bold">LOADING AD...</span>
-              </span>
-            </Button>
-          ) : isWatchingAd && adTimerTarget ? (
-            // Post-ad verification - 15 second countdown (SS:MMM format)
-            <Button 
-              disabled
-              className="w-full font-bold h-14 text-base relative overflow-hidden group rounded-xl"
-              style={{
-                background: "rgba(16,185,129,0.2)",
-                border: "1px solid rgba(16,185,129,0.3)",
-              }}
-            >
-              <span className="relative z-10 flex items-center justify-center gap-3">
-                <div className="relative">
-                  <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-                </div>
-                <span className="text-emerald-400">
-                  <PrecisionTimer 
-                    targetTime={adTimerTarget} 
-                    format="ad" 
-                    onComplete={handleAdComplete} 
-                  />
-                </span>
+                <span className="text-emerald-400 font-bold">PROCESSING REWARD...</span>
               </span>
             </Button>
           ) : cooldownUntil && cooldownUntil > Date.now() ? (
@@ -2230,7 +2325,7 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
           )}
           
           {/* Completion hint */}
-          {adsWatched > 0 && adsWatched < 10 && !isWatchingAd && !isShowingAd && !cooldownUntil && (
+          {adsWatched > 0 && adsWatched < 10 && !isWatchingAd && !isShowingAd && !cooldownUntil && !earlyReturnDetected && (
             <p className="text-center text-xs text-emerald-400/60 mt-3">
               {10 - adsWatched} more ads to earn ${(8 - adsWatched * 0.8).toFixed(2)}
             </p>
