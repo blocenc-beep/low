@@ -7,26 +7,31 @@
  * 3. Maximum Slippage Control - Limit market order impact to 5%
  */
 
-// ============== PRICE SAFETY CONFIGURATION ==============
-// IMPORTANT: Keep these values in sync with supabase/functions/trading-engine/index.ts
+// ============== ANTI-MANIPULATION PRICE SAFETY CONFIGURATION ==============
+// IMPORTANT: Keep these values in sync with:
+// - supabase/functions/trading-engine/index.ts
+// - atomic_match_order RPC function (2% hard limit)
 export const PRICE_SAFETY_CONFIG = {
-  // Price band deviation limit (10% from last traded price)
-  // Orders beyond this range are rejected to prevent flash crashes
-  MAX_PRICE_DEVIATION: 0.10,
+  // Price band deviation limit (2% from last traded price)
+  // Orders beyond this range are rejected to prevent pump/dump
+  MAX_PRICE_DEVIATION: 0.02,
   
-  // Maximum slippage for market orders (5%)
-  // Single order cannot move price more than this amount
-  MAX_MARKET_SLIPPAGE: 0.05,
+  // Maximum slippage for market orders (2%)
+  // Single order cannot move price more than this amount - HARD LIMIT
+  MAX_MARKET_SLIPPAGE: 0.02,
   
   // Minimum price (prevent $0 or near-zero orders)
   MIN_PRICE: 0.00000001,
   
-  // Warning threshold before rejection (8%)
-  // Shows warning to user but still allows order
-  WARNING_THRESHOLD: 0.08,
+  // Warning threshold before rejection (1.5%)
+  // Shows warning to user before hitting hard limit
+  WARNING_THRESHOLD: 0.015,
   
   // Gap threshold (2%) - used for order book density monitoring
   GAP_THRESHOLD: 0.02,
+  
+  // Minimum liquidity requirement (10% of order size must exist in orderbook)
+  MIN_LIQUIDITY_RATIO: 0.10,
 };
 
 export interface PriceValidationResult {
