@@ -109,9 +109,13 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       crosshair: {
         mode: 1,
         vertLine: {
+          color: 'rgba(255, 255, 255, 0.4)',
+          labelBackgroundColor: 'rgba(255, 255, 255, 0.2)',
           labelVisible: true,
         },
         horzLine: {
+          color: 'rgba(255, 255, 255, 0.4)',
+          labelBackgroundColor: 'rgba(255, 255, 255, 0.2)',
           labelVisible: true,
         },
       },
