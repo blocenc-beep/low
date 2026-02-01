@@ -8,6 +8,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { LoginPromptBanner } from "./LoginPromptBanner";
 
 interface MobileWalletPageProps {
   userId: string;
@@ -177,6 +178,11 @@ export const MobileWalletPage = ({ userId, balance, onClose, onTabChange }: Mobi
 
       <ScrollArea className="flex-1">
         <div className="pb-20">
+          {/* Login Prompt for non-logged users */}
+          {!userId && (
+            <LoginPromptBanner variant="full" className="mt-3" />
+          )}
+
           {/* Total Assets */}
           <div className="px-4 pt-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">

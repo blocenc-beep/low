@@ -9,6 +9,7 @@ import { formatNumber } from "@/lib/formatNumber";
 import { debounce } from "@/lib/debounce";
 import { PrecisionTimer } from "./PrecisionTimer";
 import { useAdWatchProgress } from "@/hooks/useAdWatchProgress";
+import { LoginPromptBanner } from "./LoginPromptBanner";
 interface LotteryRound {
   id: string;
   round_number: number;
@@ -1354,6 +1355,11 @@ const EarnPageComponent = ({ scrollToSection }: EarnPageProps) => {
   const upOdds = predictionRound && predictionRound.up_pot > 0 ? (predictionRound.total_pot / predictionRound.up_pot * 0.95).toFixed(2) : "1.90";
   const downOdds = predictionRound && predictionRound.down_pot > 0 ? (predictionRound.total_pot / predictionRound.down_pot * 0.95).toFixed(2) : "1.90";
   return <div className="h-full flex flex-col bg-background p-4 pb-20 overflow-y-auto">
+      {/* Login Prompt for non-logged users */}
+      {!userId && (
+        <LoginPromptBanner variant="full" className="mb-4 mx-0" />
+      )}
+      
       {/* Winner Congratulations Popup */}
       <Dialog open={showWinPopup} onOpenChange={setShowWinPopup}>
         <DialogContent className="bg-gradient-to-b from-amber-900/90 to-background border-amber-500/50 max-w-sm text-center">
