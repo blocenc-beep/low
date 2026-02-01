@@ -229,22 +229,22 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   const hottestFeature = getHottestFeature();
 
-  // Row 1: Primary functional features (5 items) - Enhanced gradients
+  // Row 1: 💰 EARN MONEY - Features that help users earn/save
   const features1 = [
-    { id: "savings", label: "Vault", icon: Lock, color: "text-emerald-400", bgColor: "bg-gradient-to-br from-emerald-500/25 to-teal-500/15 border border-emerald-500/20" },
-    { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-green-400", bgColor: "bg-gradient-to-br from-green-500/20 to-emerald-500/10" },
-    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/20 to-yellow-500/10" },
-    { id: "bank", label: "Credit", icon: CreditCard, color: "text-violet-400", bgColor: "bg-gradient-to-br from-violet-500/25 to-purple-500/15 border border-violet-500/20" },
-    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-pink-400", bgColor: "bg-gradient-to-br from-pink-500/20 to-rose-500/10" },
+    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-emerald-400", bgColor: "bg-gradient-to-br from-emerald-500/25 to-teal-500/15 border border-emerald-500/20" },
+    { id: "rain", label: "Free $8", icon: DollarSign, color: "text-green-400", bgColor: "bg-gradient-to-br from-green-500/25 to-emerald-500/15 border border-green-500/20" },
+    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/25 to-orange-500/15 border border-amber-500/20" },
+    { id: "rewards", label: "Rewards", icon: Gift, color: "text-rose-400", bgColor: "bg-gradient-to-br from-rose-500/25 to-pink-500/15 border border-rose-500/20" },
+    { id: "invite", label: "Invite", icon: Users, color: "text-cyan-400", bgColor: "bg-gradient-to-br from-cyan-500/25 to-blue-500/15 border border-cyan-500/20" },
   ];
 
-  // Row 2: Secondary features (5 items to match row 1) - ALL FUNCTIONAL
+  // Row 2: 🎮 GAMES & SERVICES - Fun games and financial services
   const features2 = [
-    { id: "rewards", label: "Rewards", icon: Gift, color: "text-rose-400", bgColor: "bg-gradient-to-br from-rose-500/20 to-pink-500/10" },
-    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/20 to-orange-500/10" },
-    { id: "invite", label: "Invite", icon: Users, color: "text-indigo-400", bgColor: "bg-gradient-to-br from-indigo-500/20 to-purple-500/10" },
-    { id: "launchpad", label: "Launch", icon: Rocket, color: "text-cyan-400", bgColor: "bg-gradient-to-br from-cyan-500/20 to-blue-500/10" },
-    { id: "more", label: "More", icon: LayoutGrid, color: "text-slate-400", bgColor: "bg-gradient-to-br from-slate-500/15 to-gray-500/10" },
+    { id: "lottery", label: "Jackpot", icon: Ticket, color: "text-purple-400", bgColor: "bg-gradient-to-br from-purple-500/25 to-violet-500/15 border border-purple-500/20" },
+    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-yellow-400", bgColor: "bg-gradient-to-br from-yellow-500/25 to-amber-500/15 border border-yellow-500/20" },
+    { id: "bank", label: "Loans", icon: CreditCard, color: "text-violet-400", bgColor: "bg-gradient-to-br from-violet-500/25 to-indigo-500/15 border border-violet-500/20" },
+    { id: "launchpad", label: "Launch", icon: Rocket, color: "text-indigo-400", bgColor: "bg-gradient-to-br from-indigo-500/25 to-blue-500/15 border border-indigo-500/20" },
+    { id: "more", label: "More", icon: LayoutGrid, color: "text-slate-400", bgColor: "bg-gradient-to-br from-slate-500/20 to-gray-500/10 border border-slate-500/15" },
   ];
 
   // Banner auto-rotation - 5 seconds for better UX
