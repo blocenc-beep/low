@@ -346,7 +346,7 @@ export const WithdrawPage = ({ userId, balance, onClose, onSuccess }: WithdrawPa
       </ScrollArea>
 
       {/* Fixed Withdraw Button */}
-      <div className="fixed bottom-0 left-0 right-0 pt-4 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] bg-background border-t border-border z-[70]">
+      <div className="fixed bottom-16 left-0 right-0 pt-4 px-4 pb-4 bg-background border-t border-border z-[70]">
         <Button
           onClick={handleSubmit}
           disabled={
