@@ -1,9 +1,156 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
-import { Lock, ArrowRight, Loader2, Sparkles } from "lucide-react";
+import { Lock, ArrowRight, Loader2, TrendingUp, TrendingDown, Zap, Shield, Activity } from "lucide-react";
+
+// Fake live ticker data
+const tickerData = [
+  { symbol: "BTC", price: 67542.80, change: 2.34 },
+  { symbol: "ETH", price: 3521.45, change: -1.23 },
+  { symbol: "SOL", price: 178.92, change: 5.67 },
+  { symbol: "BNB", price: 612.33, change: 0.89 },
+  { symbol: "XRP", price: 0.5234, change: -0.45 },
+  { symbol: "ADA", price: 0.4521, change: 3.21 },
+];
+
+const LiveTicker = () => {
+  const [prices, setPrices] = useState(tickerData);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setPrices(prev => prev.map(item => ({
+        ...item,
+        price: item.price * (1 + (Math.random() - 0.5) * 0.002),
+        change: item.change + (Math.random() - 0.5) * 0.1
+      })));
+    }, 1500);
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <div className="absolute top-0 left-0 right-0 overflow-hidden bg-black/40 backdrop-blur-sm border-b border-emerald-500/20">
+      <div className="flex animate-scroll-left">
+        {[...prices, ...prices].map((item, idx) => (
+          <div key={idx} className="flex items-center gap-2 px-6 py-2 border-r border-white/5">
+            <span className="text-xs font-bold text-white/90">{item.symbol}</span>
+            <span className="text-xs font-mono text-emerald-400">${item.price.toFixed(2)}</span>
+            <span className={`text-xs flex items-center gap-0.5 ${item.change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+              {item.change >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+              {Math.abs(item.change).toFixed(2)}%
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const FloatingChart = ({ delay = 0, left = "10%" }: { delay?: number; left?: string }) => {
+  const [points, setPoints] = useState<number[]>([50, 45, 55, 48, 60, 52, 58, 65, 55, 70]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setPoints(prev => {
+        const newPoints = [...prev.slice(1), prev[prev.length - 1] + (Math.random() - 0.5) * 15];
+        return newPoints.map(p => Math.max(20, Math.min(80, p)));
+      });
+    }, 800);
+    return () => clearInterval(interval);
+  }, []);
+
+  const pathD = `M ${points.map((p, i) => `${i * 11},${100 - p}`).join(' L ')}`;
+
+  return (
+    <div 
+      className="absolute opacity-20 animate-float-slow"
+      style={{ left, top: `${20 + delay * 10}%`, animationDelay: `${delay}s` }}
+    >
+      <svg width="100" height="100" viewBox="0 0 100 100" className="stroke-emerald-400">
+        <path d={pathD} fill="none" strokeWidth="2" strokeLinecap="round" />
+        <path d={`${pathD} L 99,100 L 0,100 Z`} fill="url(#chartGradient)" opacity="0.3" stroke="none" />
+        <defs>
+          <linearGradient id="chartGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#10b981" />
+            <stop offset="100%" stopColor="transparent" />
+          </linearGradient>
+        </defs>
+      </svg>
+    </div>
+  );
+};
+
+const DataStream = () => {
+  return (
+    <div className="absolute inset-0 overflow-hidden pointer-events-none">
+      {[...Array(8)].map((_, i) => (
+        <div
+          key={i}
+          className="absolute w-px bg-gradient-to-b from-transparent via-emerald-500/30 to-transparent animate-data-stream"
+          style={{
+            left: `${10 + i * 12}%`,
+            height: '150px',
+            animationDelay: `${i * 0.5}s`,
+            animationDuration: `${2 + Math.random()}s`
+          }}
+        />
+      ))}
+    </div>
+  );
+};
+
+const HolographicCard = ({ children }: { children: React.ReactNode }) => {
+  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setMousePos({
+      x: ((e.clientX - rect.left) / rect.width) * 100,
+      y: ((e.clientY - rect.top) / rect.height) * 100
+    });
+  };
+
+  return (
+    <div 
+      className="relative group"
+      onMouseMove={handleMouseMove}
+    >
+      {/* Holographic border effect */}
+      <div 
+        className="absolute -inset-[1px] rounded-2xl opacity-75 blur-sm transition-opacity group-hover:opacity-100"
+        style={{
+          background: `
+            linear-gradient(
+              ${mousePos.x}deg,
+              rgba(16, 185, 129, 0.5) 0%,
+              rgba(6, 182, 212, 0.5) 25%,
+              rgba(139, 92, 246, 0.5) 50%,
+              rgba(236, 72, 153, 0.3) 75%,
+              rgba(16, 185, 129, 0.5) 100%
+            )
+          `
+        }}
+      />
+      
+      {/* Scanning line effect */}
+      <div className="absolute inset-0 rounded-2xl overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-b from-emerald-500/10 via-transparent to-transparent animate-scan" />
+      </div>
+
+      {/* Main card */}
+      <div className="relative rounded-2xl bg-black/80 backdrop-blur-xl border border-emerald-500/20 overflow-hidden">
+        {/* Corner accents */}
+        <div className="absolute top-0 left-0 w-8 h-8 border-l-2 border-t-2 border-emerald-500/50 rounded-tl-2xl" />
+        <div className="absolute top-0 right-0 w-8 h-8 border-r-2 border-t-2 border-emerald-500/50 rounded-tr-2xl" />
+        <div className="absolute bottom-0 left-0 w-8 h-8 border-l-2 border-b-2 border-emerald-500/50 rounded-bl-2xl" />
+        <div className="absolute bottom-0 right-0 w-8 h-8 border-r-2 border-b-2 border-emerald-500/50 rounded-br-2xl" />
+        
+        {children}
+      </div>
+    </div>
+  );
+};
 
 const Auth = () => {
   const [emailPrefix, setEmailPrefix] = useState("");
@@ -78,239 +225,207 @@ const Auth = () => {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-[#050508] relative overflow-hidden">
-      {/* Enhanced Galaxy Background */}
-      <div className="fixed inset-0 pointer-events-none">
-        {/* Deep space base with multiple layers */}
-        <div 
-          className="absolute inset-0"
-          style={{
-            background: "radial-gradient(ellipse at 50% 50%, #0f0f1a 0%, #050508 100%)",
-          }}
-        />
-        
-        {/* Animated nebula - purple */}
-        <div 
-          className="absolute inset-0 animate-pulse"
-          style={{
-            background: "radial-gradient(ellipse at 20% 30%, rgba(147, 51, 234, 0.15) 0%, transparent 50%)",
-            animationDuration: "4s",
-          }}
-        />
-        
-        {/* Animated nebula - blue */}
-        <div 
-          className="absolute inset-0 animate-pulse"
-          style={{
-            background: "radial-gradient(ellipse at 80% 70%, rgba(59, 130, 246, 0.12) 0%, transparent 45%)",
-            animationDuration: "5s",
-            animationDelay: "1s",
-          }}
-        />
-        
-        {/* Animated nebula - pink */}
-        <div 
-          className="absolute inset-0 animate-pulse"
-          style={{
-            background: "radial-gradient(ellipse at 60% 20%, rgba(236, 72, 153, 0.08) 0%, transparent 40%)",
-            animationDuration: "6s",
-            animationDelay: "2s",
-          }}
-        />
+      {/* Live Ticker */}
+      <LiveTicker />
 
-        {/* Twinkling stars layer 1 */}
-        <div 
-          className="absolute inset-0 animate-twinkle"
-          style={{
-            backgroundImage: `
-              radial-gradient(1px 1px at 10% 20%, rgba(255,255,255,0.8), transparent),
-              radial-gradient(1.5px 1.5px at 25% 35%, rgba(255,255,255,0.6), transparent),
-              radial-gradient(1px 1px at 40% 15%, rgba(255,255,255,0.7), transparent),
-              radial-gradient(2px 2px at 55% 45%, rgba(147,51,234,0.8), transparent),
-              radial-gradient(1px 1px at 70% 25%, rgba(255,255,255,0.5), transparent),
-              radial-gradient(1.5px 1.5px at 85% 55%, rgba(59,130,246,0.7), transparent),
-              radial-gradient(1px 1px at 15% 65%, rgba(255,255,255,0.6), transparent),
-              radial-gradient(2px 2px at 30% 80%, rgba(236,72,153,0.6), transparent),
-              radial-gradient(1px 1px at 50% 70%, rgba(255,255,255,0.8), transparent),
-              radial-gradient(1.5px 1.5px at 65% 85%, rgba(255,255,255,0.5), transparent),
-              radial-gradient(1px 1px at 80% 75%, rgba(147,51,234,0.6), transparent),
-              radial-gradient(1px 1px at 95% 40%, rgba(255,255,255,0.7), transparent)
-            `,
-            backgroundSize: "100% 100%",
-          }}
-        />
-        
-        {/* Twinkling stars layer 2 - offset animation */}
-        <div 
-          className="absolute inset-0 animate-twinkle-delay"
-          style={{
-            backgroundImage: `
-              radial-gradient(1px 1px at 5% 10%, rgba(255,255,255,0.6), transparent),
-              radial-gradient(1.5px 1.5px at 20% 50%, rgba(59,130,246,0.5), transparent),
-              radial-gradient(1px 1px at 35% 30%, rgba(255,255,255,0.7), transparent),
-              radial-gradient(1px 1px at 45% 60%, rgba(255,255,255,0.5), transparent),
-              radial-gradient(2px 2px at 60% 10%, rgba(147,51,234,0.7), transparent),
-              radial-gradient(1px 1px at 75% 50%, rgba(255,255,255,0.6), transparent),
-              radial-gradient(1.5px 1.5px at 90% 30%, rgba(236,72,153,0.5), transparent),
-              radial-gradient(1px 1px at 12% 85%, rgba(255,255,255,0.8), transparent),
-              radial-gradient(1px 1px at 42% 95%, rgba(59,130,246,0.6), transparent),
-              radial-gradient(1.5px 1.5px at 72% 90%, rgba(255,255,255,0.5), transparent)
-            `,
-            backgroundSize: "100% 100%",
-          }}
-        />
+      {/* Grid Background */}
+      <div 
+        className="fixed inset-0 opacity-20"
+        style={{
+          backgroundImage: `
+            linear-gradient(rgba(16, 185, 129, 0.1) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(16, 185, 129, 0.1) 1px, transparent 1px)
+          `,
+          backgroundSize: '50px 50px'
+        }}
+      />
 
-        {/* Shooting star effect */}
-        <div className="absolute top-1/4 left-0 w-full h-px overflow-hidden">
-          <div 
-            className="w-20 h-px bg-gradient-to-r from-transparent via-white to-transparent animate-shooting-star"
-            style={{ animationDelay: "2s" }}
-          />
-        </div>
-        <div className="absolute top-1/2 left-0 w-full h-px overflow-hidden">
-          <div 
-            className="w-16 h-px bg-gradient-to-r from-transparent via-violet-400 to-transparent animate-shooting-star"
-            style={{ animationDelay: "5s", animationDuration: "4s" }}
-          />
-        </div>
-      </div>
+      {/* Floating Charts */}
+      <FloatingChart delay={0} left="5%" />
+      <FloatingChart delay={1} left="85%" />
+      <FloatingChart delay={2} left="70%" />
+
+      {/* Data Streams */}
+      <DataStream />
+
+      {/* Radial Glow */}
+      <div className="fixed inset-0 bg-gradient-radial from-emerald-900/20 via-transparent to-transparent" />
 
       {/* Content */}
-      <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
-        {/* Logo / Brand */}
+      <div className="relative z-10 w-full max-w-md flex flex-col items-center mt-12">
+        {/* Terminal Header */}
+        <div className="w-full mb-6 flex items-center justify-center gap-3">
+          <div className="flex gap-1.5">
+            <div className="w-3 h-3 rounded-full bg-red-500/80" />
+            <div className="w-3 h-3 rounded-full bg-yellow-500/80" />
+            <div className="w-3 h-3 rounded-full bg-emerald-500/80" />
+          </div>
+          <div className="flex-1 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent" />
+          <span className="text-xs text-emerald-500/70 font-mono">NEXUS_TERMINAL_v3.0</span>
+          <div className="flex-1 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent" />
+        </div>
+
+        {/* Logo Section */}
         <div className="mb-8 text-center">
-          <div className="relative w-24 h-24 mx-auto mb-6">
-            {/* Pulsing outer ring */}
-            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-violet-500/30 to-blue-500/30 blur-xl animate-pulse" />
-            <div className="absolute inset-2 rounded-full bg-gradient-to-br from-violet-500/20 to-pink-500/20 blur-lg animate-pulse" style={{ animationDelay: "0.5s" }} />
+          <div className="relative w-20 h-20 mx-auto mb-6">
+            {/* Rotating ring */}
+            <div className="absolute inset-0 rounded-full border-2 border-dashed border-emerald-500/30 animate-spin-slow" />
+            <div className="absolute inset-2 rounded-full border border-emerald-500/50 animate-pulse" />
             
-            {/* Main logo container with rotation */}
-            <div className="relative w-full h-full rounded-2xl bg-gradient-to-br from-violet-900/40 to-blue-900/40 border border-white/10 backdrop-blur-xl flex items-center justify-center overflow-hidden">
-              {/* Inner glow */}
-              <div className="absolute inset-0 bg-gradient-to-t from-violet-500/10 to-transparent" />
-              
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-violet-500 via-purple-500 to-blue-500 flex items-center justify-center shadow-2xl shadow-violet-500/50 animate-float">
-                <span className="text-white font-bold text-2xl tracking-tight">N</span>
-              </div>
+            {/* Core */}
+            <div className="absolute inset-4 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/50">
+              <Activity className="w-8 h-8 text-black" />
             </div>
-            
-            {/* Sparkle accents */}
-            <Sparkles className="absolute -top-1 -right-1 w-5 h-5 text-violet-400 animate-pulse" />
-            <Sparkles className="absolute -bottom-1 -left-1 w-4 h-4 text-blue-400 animate-pulse" style={{ animationDelay: "0.3s" }} />
+
+            {/* Orbiting dots */}
+            <div className="absolute inset-0 animate-spin-slow" style={{ animationDuration: '8s' }}>
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-emerald-400" />
+            </div>
+            <div className="absolute inset-0 animate-spin-slow" style={{ animationDuration: '12s', animationDirection: 'reverse' }}>
+              <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-cyan-400" />
+            </div>
           </div>
           
-          {/* Animated title */}
-          <h1 className="text-3xl font-bold mb-3">
-            <span className="bg-gradient-to-r from-violet-400 via-purple-300 to-blue-400 bg-clip-text text-transparent animate-gradient bg-[length:200%_auto]">
-              Welcome to Nexus
+          {/* Title with glitch effect */}
+          <h1 className="text-4xl font-black mb-3 relative">
+            <span className="bg-gradient-to-r from-emerald-400 via-cyan-400 to-emerald-400 bg-clip-text text-transparent animate-gradient bg-[length:200%_auto]">
+              NEXUS
+            </span>
+            <span className="absolute inset-0 bg-gradient-to-r from-emerald-400 via-cyan-400 to-emerald-400 bg-clip-text text-transparent opacity-50 animate-glitch">
+              NEXUS
             </span>
           </h1>
           
-          {/* Tagline with typing effect style */}
-          <div className="flex items-center justify-center gap-2 text-sm">
-            <span className="text-violet-300/80">🚀</span>
-            <p className="bg-gradient-to-r from-violet-200/80 via-white/90 to-blue-200/80 bg-clip-text text-transparent font-medium">
-              Your gateway to infinite possibilities
+          {/* Typewriter tagline */}
+          <div className="flex items-center justify-center gap-2">
+            <Zap className="w-4 h-4 text-emerald-400 animate-pulse" />
+            <p className="text-sm font-mono text-emerald-300/80 tracking-wider">
+              <span className="animate-typewriter">INITIALIZE_TRADING_PROTOCOL</span>
+              <span className="animate-blink">_</span>
             </p>
-            <span className="text-blue-300/80">✨</span>
+            <Zap className="w-4 h-4 text-emerald-400 animate-pulse" />
           </div>
         </div>
 
-        {/* Login Card - Glassmorphism */}
-        <div className="w-full rounded-2xl p-6 bg-white/5 backdrop-blur-xl border border-white/10 shadow-2xl shadow-violet-500/5">
-          <form onSubmit={handleLogin} className="space-y-4">
-            {/* Email Input */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-violet-100/80">
-                Email
-              </label>
-              <div className="relative group">
-                <input
-                  type="text"
-                  value={emailPrefix}
-                  onChange={handleEmailChange}
-                  onFocus={() => setFocusedField('email')}
-                  onBlur={() => setFocusedField(null)}
-                  placeholder="username"
-                  className={`w-full h-12 px-4 pr-28 rounded-xl bg-white/5 text-white placeholder:text-violet-300/40 outline-none transition-all duration-300 border ${
-                    focusedField === 'email' 
-                      ? 'border-violet-500/50 ring-2 ring-violet-500/20 bg-white/10' 
-                      : 'border-white/10 hover:border-white/20'
-                  }`}
-                  required
-                  autoComplete="username"
-                  spellCheck={false}
-                />
-                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-violet-300/50 select-none pointer-events-none">
-                  @gmail.com
-                </span>
+        {/* Login Card */}
+        <HolographicCard>
+          <div className="p-6">
+            {/* Status bar */}
+            <div className="flex items-center justify-between mb-6 pb-4 border-b border-emerald-500/20">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="text-xs font-mono text-emerald-400">SYSTEM_ONLINE</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-emerald-500/70" />
+                <span className="text-xs font-mono text-emerald-500/70">ENCRYPTED</span>
               </div>
             </div>
 
-            {/* Password Input */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-violet-100/80">
-                Password
-              </label>
-              <div className="relative group">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-violet-300/50" />
-                <input
-                  type="password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={handlePasswordChange}
-                  onFocus={() => setFocusedField('password')}
-                  onBlur={() => setFocusedField(null)}
-                  className={`w-full h-12 pl-11 pr-4 rounded-xl bg-white/5 text-white placeholder:text-violet-300/40 outline-none transition-all duration-300 border ${
-                    focusedField === 'password' 
-                      ? 'border-violet-500/50 ring-2 ring-violet-500/20 bg-white/10' 
-                      : 'border-white/10 hover:border-white/20'
-                  }`}
-                  required
-                  minLength={6}
-                />
+            <form onSubmit={handleLogin} className="space-y-4">
+              {/* Email Input */}
+              <div className="space-y-2">
+                <label className="text-xs font-mono text-emerald-400/80 flex items-center gap-2">
+                  <span className="text-emerald-500">&gt;</span> USER_ID
+                </label>
+                <div className="relative group">
+                  <div className={`absolute -inset-0.5 rounded-lg bg-gradient-to-r from-emerald-500 to-cyan-500 opacity-0 blur transition-opacity ${focusedField === 'email' ? 'opacity-50' : 'group-hover:opacity-30'}`} />
+                  <input
+                    type="text"
+                    value={emailPrefix}
+                    onChange={handleEmailChange}
+                    onFocus={() => setFocusedField('email')}
+                    onBlur={() => setFocusedField(null)}
+                    placeholder="username"
+                    className="relative w-full h-12 px-4 pr-28 rounded-lg bg-black/60 text-emerald-100 placeholder:text-emerald-500/30 outline-none border border-emerald-500/30 focus:border-emerald-500/60 font-mono transition-all"
+                    required
+                    autoComplete="username"
+                    spellCheck={false}
+                  />
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-emerald-500/50 font-mono">
+                    @gmail.com
+                  </span>
+                </div>
               </div>
+
+              {/* Password Input */}
+              <div className="space-y-2">
+                <label className="text-xs font-mono text-emerald-400/80 flex items-center gap-2">
+                  <span className="text-emerald-500">&gt;</span> ACCESS_KEY
+                </label>
+                <div className="relative group">
+                  <div className={`absolute -inset-0.5 rounded-lg bg-gradient-to-r from-emerald-500 to-cyan-500 opacity-0 blur transition-opacity ${focusedField === 'password' ? 'opacity-50' : 'group-hover:opacity-30'}`} />
+                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-500/50" />
+                  <input
+                    type="password"
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={handlePasswordChange}
+                    onFocus={() => setFocusedField('password')}
+                    onBlur={() => setFocusedField(null)}
+                    className="relative w-full h-12 pl-11 pr-4 rounded-lg bg-black/60 text-emerald-100 placeholder:text-emerald-500/30 outline-none border border-emerald-500/30 focus:border-emerald-500/60 font-mono transition-all"
+                    required
+                    minLength={6}
+                  />
+                </div>
+              </div>
+
+              {/* Submit Button */}
+              <Button 
+                type="submit" 
+                className="relative w-full h-12 font-bold text-black bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 border-0 shadow-lg shadow-emerald-500/25 hover:shadow-xl hover:shadow-emerald-500/40 transition-all duration-300 rounded-lg mt-4 overflow-hidden group"
+                disabled={loading}
+              >
+                {/* Scan line effect on button */}
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
+                
+                {loading ? (
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span className="font-mono">AUTHENTICATING...</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono tracking-wider">INITIALIZE</span>
+                    <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                  </div>
+                )}
+              </Button>
+            </form>
+
+            {/* Divider */}
+            <div className="flex items-center gap-3 my-5">
+              <div className="flex-1 h-px bg-gradient-to-r from-transparent via-emerald-500/30 to-transparent" />
+              <span className="text-xs font-mono text-emerald-500/40">PROTOCOL</span>
+              <div className="flex-1 h-px bg-gradient-to-r from-transparent via-emerald-500/30 to-transparent" />
             </div>
 
-            {/* Submit Button */}
-            <Button 
-              type="submit" 
-              className="w-full h-12 font-semibold text-white bg-gradient-to-r from-violet-600 to-blue-600 hover:from-violet-500 hover:to-blue-500 border-0 shadow-lg shadow-violet-500/25 hover:shadow-xl hover:shadow-violet-500/30 transition-all duration-300 rounded-xl mt-2"
-              disabled={loading}
-            >
-              {loading ? (
-                <div className="flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Signing in...</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <span>Launch</span>
-                  <ArrowRight className="w-4 h-4" />
-                </div>
-              )}
-            </Button>
-          </form>
-
-          {/* Divider */}
-          <div className="flex items-center gap-3 my-5">
-            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
-            <span className="text-xs text-violet-300/40">or</span>
-            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+            {/* Info */}
+            <p className="text-xs font-mono text-emerald-500/50 text-center">
+              [NEW_USERS_AUTO_REGISTERED]
+            </p>
           </div>
+        </HolographicCard>
 
-          {/* Info */}
-          <p className="text-xs text-violet-300/50 text-center">
-            New explorers will be registered automatically
-          </p>
+        {/* Footer Stats */}
+        <div className="mt-6 flex items-center gap-6 text-xs font-mono text-emerald-500/50">
+          <div className="flex items-center gap-1">
+            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span>24H VOL: $2.4B</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <div className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse" />
+            <span>USERS: 142K</span>
+          </div>
         </div>
 
-        {/* Footer */}
-        <div className="mt-6 text-center">
-          <p className="text-xs text-violet-300/40">
-            By continuing, you agree to our{" "}
-            <span className="text-violet-400/70 cursor-pointer hover:text-violet-300 transition-colors">Terms</span>
+        {/* Terms */}
+        <div className="mt-4 text-center">
+          <p className="text-xs text-emerald-500/30 font-mono">
+            BY_PROCEEDING_YOU_ACCEPT_{" "}
+            <span className="text-emerald-400/50 cursor-pointer hover:text-emerald-400 transition-colors">TERMS</span>
             {" & "}
-            <span className="text-violet-400/70 cursor-pointer hover:text-violet-300 transition-colors">Privacy</span>
+            <span className="text-emerald-400/50 cursor-pointer hover:text-emerald-400 transition-colors">PRIVACY</span>
           </p>
         </div>
       </div>
