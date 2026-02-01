@@ -419,7 +419,12 @@ const Trade = () => {
         {/* Mining Page Overlay */}
         {showMining && (
           <div className="absolute inset-0 z-50 bg-background">
-            <MiningPage onBack={() => setShowMining(false)} userId={userId} />
+            <MiningPage 
+              onBack={() => setShowMining(false)} 
+              userId={userId} 
+              balance={balance}
+              onBalanceChange={setBalance}
+            />
           </div>
         )}
         {/* Home Tab */}

@@ -697,12 +697,18 @@ export type Database = {
         Row: {
           amount: number
           collateral_amount: number | null
+          collateral_locked_price: number | null
           collateral_status: string | null
+          collateral_token_amount: number | null
+          collateral_token_id: string | null
+          collateral_type: string | null
           created_at: string
           daily_interest: number
           duration_days: number
+          health_factor: number | null
           id: string
           interest_rate: number
+          liquidation_price: number | null
           repayment_date: string
           status: string
           total_repayment: number
@@ -711,12 +717,18 @@ export type Database = {
         Insert: {
           amount: number
           collateral_amount?: number | null
+          collateral_locked_price?: number | null
           collateral_status?: string | null
+          collateral_token_amount?: number | null
+          collateral_token_id?: string | null
+          collateral_type?: string | null
           created_at?: string
           daily_interest?: number
           duration_days?: number
+          health_factor?: number | null
           id?: string
           interest_rate?: number
+          liquidation_price?: number | null
           repayment_date: string
           status?: string
           total_repayment?: number
@@ -725,18 +737,32 @@ export type Database = {
         Update: {
           amount?: number
           collateral_amount?: number | null
+          collateral_locked_price?: number | null
           collateral_status?: string | null
+          collateral_token_amount?: number | null
+          collateral_token_id?: string | null
+          collateral_type?: string | null
           created_at?: string
           daily_interest?: number
           duration_days?: number
+          health_factor?: number | null
           id?: string
           interest_rate?: number
+          liquidation_price?: number | null
           repayment_date?: string
           status?: string
           total_repayment?: number
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "loans_collateral_token_id_fkey"
+            columns: ["collateral_token_id"]
+            isOneToOne: false
+            referencedRelation: "tokens"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       lottery_entries: {
         Row: {
@@ -925,6 +951,44 @@ export type Database = {
           },
         ]
       }
+      mineable_tokens: {
+        Row: {
+          created_at: string | null
+          difficulty_multiplier: number | null
+          id: string
+          is_active: boolean | null
+          min_hash_rate: number | null
+          reward_rate: number
+          token_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          difficulty_multiplier?: number | null
+          id?: string
+          is_active?: boolean | null
+          min_hash_rate?: number | null
+          reward_rate?: number
+          token_id: string
+        }
+        Update: {
+          created_at?: string | null
+          difficulty_multiplier?: number | null
+          id?: string
+          is_active?: boolean | null
+          min_hash_rate?: number | null
+          reward_rate?: number
+          token_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mineable_tokens_token_id_fkey"
+            columns: ["token_id"]
+            isOneToOne: false
+            referencedRelation: "tokens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mining_earnings: {
         Row: {
           amount: number
@@ -968,7 +1032,10 @@ export type Database = {
           hash_rate: number
           id: string
           is_active: boolean
+          mining_token_id: string | null
+          purchased_hash_rate: number | null
           started_at: string | null
+          total_invested: number | null
           total_mined: number
           updated_at: string
           user_id: string
@@ -980,7 +1047,10 @@ export type Database = {
           hash_rate?: number
           id?: string
           is_active?: boolean
+          mining_token_id?: string | null
+          purchased_hash_rate?: number | null
           started_at?: string | null
+          total_invested?: number | null
           total_mined?: number
           updated_at?: string
           user_id: string
@@ -992,10 +1062,54 @@ export type Database = {
           hash_rate?: number
           id?: string
           is_active?: boolean
+          mining_token_id?: string | null
+          purchased_hash_rate?: number | null
           started_at?: string | null
+          total_invested?: number | null
           total_mined?: number
           updated_at?: string
           user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mining_sessions_mining_token_id_fkey"
+            columns: ["mining_token_id"]
+            isOneToOne: false
+            referencedRelation: "tokens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mining_upgrades: {
+        Row: {
+          created_at: string | null
+          duration_days: number | null
+          hash_rate_boost: number
+          icon: string | null
+          id: string
+          name: string
+          price: number
+          tier: number | null
+        }
+        Insert: {
+          created_at?: string | null
+          duration_days?: number | null
+          hash_rate_boost: number
+          icon?: string | null
+          id?: string
+          name: string
+          price: number
+          tier?: number | null
+        }
+        Update: {
+          created_at?: string | null
+          duration_days?: number | null
+          hash_rate_boost?: number
+          icon?: string | null
+          id?: string
+          name?: string
+          price?: number
+          tier?: number | null
         }
         Relationships: []
       }
@@ -1265,33 +1379,93 @@ export type Database = {
       }
       savings_pool: {
         Row: {
+          admin_share_percent: number | null
           id: string
           loan_interest_rate: number
           min_pool_threshold: number
+          saver_share_percent: number | null
           saving_interest_rate: number
           total_deposits: number
+          total_interest_earned: number | null
           total_loans: number
           updated_at: string
         }
         Insert: {
+          admin_share_percent?: number | null
           id?: string
           loan_interest_rate?: number
           min_pool_threshold?: number
+          saver_share_percent?: number | null
           saving_interest_rate?: number
           total_deposits?: number
+          total_interest_earned?: number | null
           total_loans?: number
           updated_at?: string
         }
         Update: {
+          admin_share_percent?: number | null
           id?: string
           loan_interest_rate?: number
           min_pool_threshold?: number
+          saver_share_percent?: number | null
           saving_interest_rate?: number
           total_deposits?: number
+          total_interest_earned?: number | null
           total_loans?: number
           updated_at?: string
         }
         Relationships: []
+      }
+      token_collateral_locks: {
+        Row: {
+          created_at: string | null
+          current_value: number
+          id: string
+          loan_id: string | null
+          locked_price: number
+          status: string
+          token_amount: number
+          token_id: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          current_value?: number
+          id?: string
+          loan_id?: string | null
+          locked_price?: number
+          status?: string
+          token_amount?: number
+          token_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          current_value?: number
+          id?: string
+          loan_id?: string | null
+          locked_price?: number
+          status?: string
+          token_amount?: number
+          token_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "token_collateral_locks_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "token_collateral_locks_token_id_fkey"
+            columns: ["token_id"]
+            isOneToOne: false
+            referencedRelation: "tokens"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       tokens: {
         Row: {
@@ -1494,6 +1668,41 @@ export type Database = {
             columns: ["gift_item_id"]
             isOneToOne: false
             referencedRelation: "gift_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_mining_upgrades: {
+        Row: {
+          expires_at: string | null
+          id: string
+          is_active: boolean | null
+          purchased_at: string | null
+          upgrade_id: string
+          user_id: string
+        }
+        Insert: {
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          purchased_at?: string | null
+          upgrade_id: string
+          user_id: string
+        }
+        Update: {
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          purchased_at?: string | null
+          upgrade_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_mining_upgrades_upgrade_id_fkey"
+            columns: ["upgrade_id"]
+            isOneToOne: false
+            referencedRelation: "mining_upgrades"
             referencedColumns: ["id"]
           },
         ]
