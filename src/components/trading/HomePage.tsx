@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 import { getLevelColor, getLevelGlow } from "@/lib/imageCompression";
 import { 
   TrendingUp, Search, PiggyBank, DollarSign, Coins, 
@@ -449,6 +450,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             </button>
           ) : (
             <button 
+              onClick={() => toast.info("Notifications coming soon!", { icon: "🔔", description: "You'll see your alerts here" })}
               className="group relative w-10 h-10 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 flex items-center justify-center hover:bg-card hover:border-border hover:shadow-lg hover:shadow-black/10 transition-all duration-200"
             >
               <Bell className="w-5 h-5 text-muted-foreground group-hover:text-foreground transition-colors" />
