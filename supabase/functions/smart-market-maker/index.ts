@@ -918,9 +918,15 @@ class MeanReversionGuard {
 // ============== PROFESSIONAL TA PATTERN ENGINE ==============
 type TAPattern = 
   | 'ascending_triangle' | 'descending_triangle' | 'symmetrical_triangle'
-  | 'double_bottom' | 'double_top' | 'head_and_shoulders'
-  | 'bull_flag' | 'bear_flag' | 'channel' | 'consolidation'
-  | 'breakout_up' | 'breakout_down' | 'accumulation' | 'distribution';
+  | 'double_bottom' | 'double_top' | 'triple_bottom' | 'triple_top'
+  | 'head_and_shoulders' | 'inverse_head_and_shoulders'
+  | 'bull_flag' | 'bear_flag' | 'bull_pennant' | 'bear_pennant'
+  | 'channel' | 'consolidation' | 'range_bound'
+  | 'breakout_up' | 'breakout_down' | 'accumulation' | 'distribution'
+  | 'cup_and_handle' | 'falling_wedge' | 'rising_wedge'
+  | 'rounding_bottom' | 'rounding_top'
+  | 'impulse_wave' | 'corrective_wave' | 'zigzag'
+  | 'stair_step_up' | 'stair_step_down' | 'slow_grind';
 
 interface PatternState {
   currentPattern: TAPattern;
@@ -929,43 +935,166 @@ interface PatternState {
   patternStartPrice: number;
   patternTargetPrice: number;
   priceHistory: number[];
-  trendDirection: number; // NEW: Track trend for momentum continuation
+  trendDirection: number;
+  patternPhase: number; // For multi-phase patterns
 }
 
+// TOKEN PERSONALITY TYPES - Each token behaves differently
+type TokenPersonality = 
+  | 'volatile_meme' | 'stable_blue_chip' | 'trending_growth' 
+  | 'range_trader' | 'momentum_chaser' | 'mean_reverter'
+  | 'news_reactive' | 'slow_and_steady';
+
+// Get token personality based on symbol/characteristics
+function getTokenPersonality(symbol: string, tokenConfig: any): TokenPersonality {
+  const symbolLower = symbol.toLowerCase();
+  
+  // Meme coins - volatile, unpredictable
+  if (['doge', 'shib', 'pepe', 'floki', 'bonk', 'wif'].some(m => symbolLower.includes(m))) {
+    return 'volatile_meme';
+  }
+  
+  // Blue chips - stable, professional
+  if (['btc', 'eth', 'bnb', 'xrp', 'ada'].some(m => symbolLower === m)) {
+    return 'stable_blue_chip';
+  }
+  
+  // Layer 2s and DeFi - trending
+  if (['sol', 'avax', 'matic', 'arb', 'op', 'uni', 'aave'].some(m => symbolLower.includes(m))) {
+    return 'trending_growth';
+  }
+  
+  // Exchange tokens - range bound
+  if (['kcs', 'ht', 'okb', 'cro', 'leo'].some(m => symbolLower.includes(m))) {
+    return 'range_trader';
+  }
+  
+  // Use config bias to determine personality
+  const trendBias = tokenConfig?.trend_bias || 0;
+  const volatility = tokenConfig?.volatility_factor || 1;
+  
+  if (volatility > 1.5) return 'momentum_chaser';
+  if (Math.abs(trendBias) < 0.01) return 'mean_reverter';
+  if (trendBias > 0.02) return 'trending_growth';
+  if (trendBias < -0.02) return 'slow_and_steady';
+  
+  // Hash-based selection for consistent personality per token
+  const hash = symbol.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+  const personalities: TokenPersonality[] = [
+    'volatile_meme', 'stable_blue_chip', 'trending_growth', 
+    'range_trader', 'momentum_chaser', 'mean_reverter'
+  ];
+  return personalities[hash % personalities.length];
+}
+
+// Pattern pools for different personalities
+const PERSONALITY_PATTERNS: Record<TokenPersonality, TAPattern[]> = {
+  volatile_meme: [
+    'impulse_wave', 'zigzag', 'breakout_up', 'breakout_down',
+    'bull_pennant', 'bear_pennant', 'double_bottom', 'double_top'
+  ],
+  stable_blue_chip: [
+    'channel', 'consolidation', 'range_bound', 'slow_grind',
+    'stair_step_up', 'accumulation', 'ascending_triangle'
+  ],
+  trending_growth: [
+    'bull_flag', 'cup_and_handle', 'ascending_triangle', 
+    'stair_step_up', 'breakout_up', 'impulse_wave', 'rounding_bottom'
+  ],
+  range_trader: [
+    'channel', 'consolidation', 'range_bound', 'symmetrical_triangle',
+    'double_bottom', 'double_top', 'mean_reverter_special'
+  ] as any,
+  momentum_chaser: [
+    'impulse_wave', 'breakout_up', 'breakout_down', 'bull_flag',
+    'bear_flag', 'corrective_wave', 'zigzag'
+  ],
+  mean_reverter: [
+    'channel', 'range_bound', 'consolidation', 'symmetrical_triangle',
+    'double_bottom', 'double_top', 'rounding_bottom', 'rounding_top'
+  ],
+  news_reactive: [
+    'breakout_up', 'breakout_down', 'impulse_wave', 'zigzag',
+    'bull_pennant', 'bear_pennant', 'head_and_shoulders'
+  ],
+  slow_and_steady: [
+    'slow_grind', 'stair_step_up', 'accumulation', 'channel',
+    'consolidation', 'ascending_triangle', 'cup_and_handle'
+  ]
+};
+
+// Duration ranges per personality (shorter for volatile, longer for stable)
+const PERSONALITY_DURATIONS: Record<TokenPersonality, { min: number; max: number }> = {
+  volatile_meme: { min: 30, max: 80 },
+  stable_blue_chip: { min: 150, max: 350 },
+  trending_growth: { min: 80, max: 200 },
+  range_trader: { min: 120, max: 280 },
+  momentum_chaser: { min: 40, max: 120 },
+  mean_reverter: { min: 100, max: 250 },
+  news_reactive: { min: 20, max: 60 },
+  slow_and_steady: { min: 200, max: 400 }
+};
+
+// Volatility multipliers per personality
+const PERSONALITY_VOLATILITY: Record<TokenPersonality, number> = {
+  volatile_meme: 3.0,
+  stable_blue_chip: 0.5,
+  trending_growth: 1.2,
+  range_trader: 0.8,
+  momentum_chaser: 2.0,
+  mean_reverter: 0.7,
+  news_reactive: 2.5,
+  slow_and_steady: 0.4
+};
+
 class TAPatternEngine {
-  static patterns: TAPattern[] = [
+  static allPatterns: TAPattern[] = [
     'ascending_triangle', 'descending_triangle', 'symmetrical_triangle',
-    'double_bottom', 'double_top', 'head_and_shoulders',
-    'bull_flag', 'bear_flag', 'channel', 'consolidation',
+    'double_bottom', 'double_top', 'triple_bottom', 'triple_top',
+    'head_and_shoulders', 'inverse_head_and_shoulders',
+    'bull_flag', 'bear_flag', 'bull_pennant', 'bear_pennant',
+    'channel', 'consolidation', 'range_bound',
     'breakout_up', 'breakout_down', 'accumulation', 'distribution',
+    'cup_and_handle', 'falling_wedge', 'rising_wedge',
+    'rounding_bottom', 'rounding_top',
+    'impulse_wave', 'corrective_wave', 'zigzag',
+    'stair_step_up', 'stair_step_down', 'slow_grind'
   ];
 
   static bullishPatterns: TAPattern[] = [
-    'ascending_triangle', 'double_bottom', 'bull_flag',
-    'breakout_up', 'accumulation',
+    'ascending_triangle', 'double_bottom', 'triple_bottom', 'bull_flag',
+    'bull_pennant', 'breakout_up', 'accumulation', 'cup_and_handle',
+    'falling_wedge', 'rounding_bottom', 'inverse_head_and_shoulders',
+    'impulse_wave', 'stair_step_up', 'slow_grind'
   ];
 
-  /**
-   * Select new pattern with LONGER durations for professional look
-   * NEW: Duration 100-300 ticks (was 30-100)
-   */
-  static selectNewPattern(currentPrice: number, trend: number): PatternState {
+  static selectNewPattern(
+    currentPrice: number, 
+    trend: number, 
+    personality: TokenPersonality = 'stable_blue_chip'
+  ): PatternState {
     const trendRandom = trend + (Math.random() - 0.5) * 0.4;
     
-    let patternPool: TAPattern[];
+    // Get patterns available for this personality
+    let patternPool = PERSONALITY_PATTERNS[personality] || this.allPatterns;
+    
+    // Filter by trend
     if (trendRandom > 0.3) {
-      patternPool = this.bullishPatterns;
+      patternPool = patternPool.filter(p => this.bullishPatterns.includes(p) || Math.random() > 0.3);
     } else if (trendRandom < -0.3) {
-      patternPool = this.patterns.filter(p => !this.bullishPatterns.includes(p));
-    } else {
-      patternPool = this.patterns;
+      patternPool = patternPool.filter(p => !this.bullishPatterns.includes(p) || Math.random() > 0.3);
     }
+    
+    if (patternPool.length === 0) patternPool = this.allPatterns;
     
     const pattern = patternPool[Math.floor(Math.random() * patternPool.length)];
     
-    // LONGER DURATION: 100-300 ticks (was 30-100)
-    const duration = 100 + Math.floor(Math.random() * 200);
-    const targetMove = this.getPatternTargetMove(pattern);
+    // Duration based on personality
+    const { min, max } = PERSONALITY_DURATIONS[personality];
+    const duration = min + Math.floor(Math.random() * (max - min));
+    
+    const volatilityMult = PERSONALITY_VOLATILITY[personality];
+    const targetMove = this.getPatternTargetMove(pattern, volatilityMult);
     
     return {
       currentPattern: pattern,
@@ -975,122 +1104,328 @@ class TAPatternEngine {
       patternTargetPrice: currentPrice * (1 + targetMove),
       priceHistory: [currentPrice],
       trendDirection: trend > 0 ? 1 : trend < 0 ? -1 : 0,
+      patternPhase: 0
     };
   }
 
-  /**
-   * Check if trend should continue (momentum)
-   * 70% chance to continue current trend, 30% to reverse
-   */
-  static shouldContinueTrend(priceHistory: number[]): boolean {
+  static shouldContinueTrend(priceHistory: number[], personality: TokenPersonality): boolean {
     if (priceHistory.length < 3) return Math.random() > 0.5;
     
     const last3 = priceHistory.slice(-3);
     const isUpTrend = last3[2] > last3[1] && last3[1] > last3[0];
     const isDownTrend = last3[2] < last3[1] && last3[1] < last3[0];
     
-    // 70% chance to continue trend, 30% to reverse
-    if (isUpTrend || isDownTrend) return Math.random() < 0.7;
+    // Different continuation probabilities per personality
+    const continuationProb: Record<TokenPersonality, number> = {
+      volatile_meme: 0.5,
+      stable_blue_chip: 0.85,
+      trending_growth: 0.75,
+      range_trader: 0.4,
+      momentum_chaser: 0.8,
+      mean_reverter: 0.3,
+      news_reactive: 0.55,
+      slow_and_steady: 0.9
+    };
+    
+    const prob = continuationProb[personality] || 0.7;
+    if (isUpTrend || isDownTrend) return Math.random() < prob;
     return Math.random() > 0.5;
   }
 
-  // ULTRA-MICRO PATTERN MOVES (50% smaller than before)
-  static getPatternTargetMove(pattern: TAPattern): number {
+  // Enhanced pattern moves with personality-based volatility
+  static getPatternTargetMove(pattern: TAPattern, volatilityMult: number = 1): number {
     const randomizer = 0.8 + Math.random() * 0.4;
+    const base = volatilityMult * randomizer;
     
     switch (pattern) {
-      // Ultra-micro moves: 0.005-0.015%
-      case 'ascending_triangle': return (0.00005 + Math.random() * 0.0001) * randomizer;
-      case 'descending_triangle': return -(0.00005 + Math.random() * 0.0001) * randomizer;
-      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.00005 + Math.random() * 0.00007) * randomizer;
+      // Triangle patterns
+      case 'ascending_triangle': return (0.00005 + Math.random() * 0.0001) * base;
+      case 'descending_triangle': return -(0.00005 + Math.random() * 0.0001) * base;
+      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.00005 + Math.random() * 0.00007) * base;
       
-      // Ultra-micro moves: 0.01-0.025%
-      case 'double_bottom': return (0.0001 + Math.random() * 0.00015) * randomizer;
-      case 'double_top': return -(0.0001 + Math.random() * 0.00015) * randomizer;
-      case 'head_and_shoulders': return -(0.0001 + Math.random() * 0.00015) * randomizer;
+      // Double/Triple patterns
+      case 'double_bottom': return (0.0001 + Math.random() * 0.00015) * base;
+      case 'double_top': return -(0.0001 + Math.random() * 0.00015) * base;
+      case 'triple_bottom': return (0.00015 + Math.random() * 0.0002) * base;
+      case 'triple_top': return -(0.00015 + Math.random() * 0.0002) * base;
       
-      // Ultra-micro moves: 0.005-0.01%
-      case 'bull_flag': return (0.00005 + Math.random() * 0.00005) * randomizer;
-      case 'bear_flag': return -(0.00005 + Math.random() * 0.00005) * randomizer;
+      // Head and shoulders
+      case 'head_and_shoulders': return -(0.0001 + Math.random() * 0.00015) * base;
+      case 'inverse_head_and_shoulders': return (0.0001 + Math.random() * 0.00015) * base;
       
-      // Ultra-micro moves: ±0.005%
-      case 'channel': return (Math.random() - 0.5) * 0.00005 * randomizer;
-      // Ultra-micro moves: ±0.0025%
-      case 'consolidation': return (Math.random() - 0.5) * 0.000025 * randomizer;
+      // Flags and pennants
+      case 'bull_flag': return (0.00005 + Math.random() * 0.00005) * base;
+      case 'bear_flag': return -(0.00005 + Math.random() * 0.00005) * base;
+      case 'bull_pennant': return (0.00007 + Math.random() * 0.00008) * base;
+      case 'bear_pennant': return -(0.00007 + Math.random() * 0.00008) * base;
       
-      // Ultra-micro moves: 0.01-0.02%
-      case 'breakout_up': return (0.0001 + Math.random() * 0.0001) * randomizer;
-      case 'breakout_down': return -(0.0001 + Math.random() * 0.0001) * randomizer;
+      // Range patterns
+      case 'channel': return (Math.random() - 0.5) * 0.00005 * base;
+      case 'consolidation': return (Math.random() - 0.5) * 0.000025 * base;
+      case 'range_bound': return (Math.random() - 0.5) * 0.00003 * base;
       
-      // Ultra-micro moves: 0.005-0.0125%
-      case 'accumulation': return (0.00005 + Math.random() * 0.000075) * randomizer;
-      case 'distribution': return -(0.00005 + Math.random() * 0.000075) * randomizer;
+      // Breakouts
+      case 'breakout_up': return (0.0001 + Math.random() * 0.0001) * base;
+      case 'breakout_down': return -(0.0001 + Math.random() * 0.0001) * base;
+      
+      // Accumulation/Distribution
+      case 'accumulation': return (0.00005 + Math.random() * 0.000075) * base;
+      case 'distribution': return -(0.00005 + Math.random() * 0.000075) * base;
+      
+      // Cup and handle
+      case 'cup_and_handle': return (0.00012 + Math.random() * 0.00008) * base;
+      
+      // Wedges
+      case 'falling_wedge': return (0.00008 + Math.random() * 0.00012) * base;
+      case 'rising_wedge': return -(0.00008 + Math.random() * 0.00012) * base;
+      
+      // Rounding patterns
+      case 'rounding_bottom': return (0.0001 + Math.random() * 0.0001) * base;
+      case 'rounding_top': return -(0.0001 + Math.random() * 0.0001) * base;
+      
+      // Wave patterns
+      case 'impulse_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.00015 + Math.random() * 0.0002) * base;
+      case 'corrective_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.00005 + Math.random() * 0.0001) * base;
+      case 'zigzag': return (Math.random() - 0.5) * 0.0001 * base;
+      
+      // Stair patterns
+      case 'stair_step_up': return (0.00008 + Math.random() * 0.00007) * base;
+      case 'stair_step_down': return -(0.00008 + Math.random() * 0.00007) * base;
+      case 'slow_grind': return (Math.random() > 0.6 ? 1 : -1) * (0.00002 + Math.random() * 0.00003) * base;
       
       default: return 0;
     }
   }
 
-  static calculatePatternPrice(state: PatternState, noise: number): number {
+  static calculatePatternPrice(state: PatternState, noise: number, personality: TokenPersonality = 'stable_blue_chip'): number {
     const progress = state.patternProgress / 100;
     const { currentPattern, patternStartPrice, patternTargetPrice } = state;
     const totalMove = patternTargetPrice - patternStartPrice;
+    const volatilityMult = PERSONALITY_VOLATILITY[personality];
     
     let patternPrice: number;
     
-    // MICRO-STEP pattern calculation - all oscillations reduced
     switch (currentPattern) {
+      // === BULLISH PATTERNS ===
       case 'ascending_triangle':
       case 'bull_flag':
       case 'accumulation':
-      case 'breakout_up': {
+      case 'breakout_up':
+      case 'bull_pennant': {
         const eased = progress < 0.7 
-          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.001
+          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.001 * volatilityMult
           : 0.3 + (progress - 0.7) / 0.3 * 0.7;
         patternPrice = patternStartPrice + totalMove * eased;
         break;
       }
       
+      // === BEARISH PATTERNS ===
       case 'descending_triangle':
       case 'bear_flag':
       case 'distribution':
-      case 'breakout_down': {
+      case 'breakout_down':
+      case 'bear_pennant': {
         const eased = progress < 0.7
-          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.001
+          ? progress * 0.3 + Math.sin(progress * Math.PI * 4) * 0.001 * volatilityMult
           : 0.3 + (progress - 0.7) / 0.3 * 0.7;
         patternPrice = patternStartPrice + totalMove * eased;
         break;
       }
       
-      // MICRO double_bottom: 0.025% swing
+      // === DOUBLE BOTTOM - W pattern ===
       case 'double_bottom': {
-        if (progress < 0.3) patternPrice = patternStartPrice * (1 - 0.00025 * (progress / 0.3));
-        else if (progress < 0.5) patternPrice = patternStartPrice * (0.99975 + 0.00015 * ((progress - 0.3) / 0.2));
-        else if (progress < 0.7) patternPrice = patternStartPrice * (0.9999 - 0.00015 * ((progress - 0.5) / 0.2));
-        else patternPrice = patternStartPrice + totalMove * ((progress - 0.7) / 0.3);
+        const swing = 0.00025 * volatilityMult;
+        if (progress < 0.25) patternPrice = patternStartPrice * (1 - swing * (progress / 0.25));
+        else if (progress < 0.45) patternPrice = patternStartPrice * ((1 - swing) + swing * 0.6 * ((progress - 0.25) / 0.2));
+        else if (progress < 0.65) patternPrice = patternStartPrice * ((1 - swing * 0.4) - swing * 0.6 * ((progress - 0.45) / 0.2));
+        else patternPrice = patternStartPrice + totalMove * ((progress - 0.65) / 0.35);
         break;
       }
       
-      // MICRO double_top: 0.025% swing
+      // === DOUBLE TOP - M pattern ===
       case 'double_top': {
-        if (progress < 0.3) patternPrice = patternStartPrice * (1 + 0.00025 * (progress / 0.3));
-        else if (progress < 0.5) patternPrice = patternStartPrice * (1.00025 - 0.00015 * ((progress - 0.3) / 0.2));
-        else if (progress < 0.7) patternPrice = patternStartPrice * (1.0001 + 0.00015 * ((progress - 0.5) / 0.2));
+        const swing = 0.00025 * volatilityMult;
+        if (progress < 0.25) patternPrice = patternStartPrice * (1 + swing * (progress / 0.25));
+        else if (progress < 0.45) patternPrice = patternStartPrice * ((1 + swing) - swing * 0.6 * ((progress - 0.25) / 0.2));
+        else if (progress < 0.65) patternPrice = patternStartPrice * ((1 + swing * 0.4) + swing * 0.6 * ((progress - 0.45) / 0.2));
+        else patternPrice = patternStartPrice + totalMove * ((progress - 0.65) / 0.35);
+        break;
+      }
+      
+      // === TRIPLE BOTTOM ===
+      case 'triple_bottom': {
+        const swing = 0.0003 * volatilityMult;
+        if (progress < 0.2) patternPrice = patternStartPrice * (1 - swing * (progress / 0.2));
+        else if (progress < 0.35) patternPrice = patternStartPrice * ((1 - swing) + swing * 0.5 * ((progress - 0.2) / 0.15));
+        else if (progress < 0.5) patternPrice = patternStartPrice * ((1 - swing * 0.5) - swing * 0.5 * ((progress - 0.35) / 0.15));
+        else if (progress < 0.65) patternPrice = patternStartPrice * ((1 - swing) + swing * 0.5 * ((progress - 0.5) / 0.15));
+        else if (progress < 0.8) patternPrice = patternStartPrice * ((1 - swing * 0.5) - swing * 0.5 * ((progress - 0.65) / 0.15));
+        else patternPrice = patternStartPrice + totalMove * ((progress - 0.8) / 0.2);
+        break;
+      }
+      
+      // === TRIPLE TOP ===
+      case 'triple_top': {
+        const swing = 0.0003 * volatilityMult;
+        if (progress < 0.2) patternPrice = patternStartPrice * (1 + swing * (progress / 0.2));
+        else if (progress < 0.35) patternPrice = patternStartPrice * ((1 + swing) - swing * 0.5 * ((progress - 0.2) / 0.15));
+        else if (progress < 0.5) patternPrice = patternStartPrice * ((1 + swing * 0.5) + swing * 0.5 * ((progress - 0.35) / 0.15));
+        else if (progress < 0.65) patternPrice = patternStartPrice * ((1 + swing) - swing * 0.5 * ((progress - 0.5) / 0.15));
+        else if (progress < 0.8) patternPrice = patternStartPrice * ((1 + swing * 0.5) + swing * 0.5 * ((progress - 0.65) / 0.15));
+        else patternPrice = patternStartPrice + totalMove * ((progress - 0.8) / 0.2);
+        break;
+      }
+      
+      // === HEAD AND SHOULDERS ===
+      case 'head_and_shoulders': {
+        const swing = 0.0004 * volatilityMult;
+        if (progress < 0.2) patternPrice = patternStartPrice * (1 + swing * 0.6 * (progress / 0.2)); // left shoulder
+        else if (progress < 0.35) patternPrice = patternStartPrice * ((1 + swing * 0.6) - swing * 0.6 * ((progress - 0.2) / 0.15));
+        else if (progress < 0.5) patternPrice = patternStartPrice * (1 + swing * (progress - 0.35) / 0.15); // head
+        else if (progress < 0.65) patternPrice = patternStartPrice * ((1 + swing) - swing * ((progress - 0.5) / 0.15));
+        else if (progress < 0.8) patternPrice = patternStartPrice * (1 + swing * 0.6 * ((progress - 0.65) / 0.15)); // right shoulder
+        else patternPrice = patternStartPrice + totalMove * ((progress - 0.8) / 0.2);
+        break;
+      }
+      
+      // === INVERSE HEAD AND SHOULDERS ===
+      case 'inverse_head_and_shoulders': {
+        const swing = 0.0004 * volatilityMult;
+        if (progress < 0.2) patternPrice = patternStartPrice * (1 - swing * 0.6 * (progress / 0.2));
+        else if (progress < 0.35) patternPrice = patternStartPrice * ((1 - swing * 0.6) + swing * 0.6 * ((progress - 0.2) / 0.15));
+        else if (progress < 0.5) patternPrice = patternStartPrice * (1 - swing * (progress - 0.35) / 0.15);
+        else if (progress < 0.65) patternPrice = patternStartPrice * ((1 - swing) + swing * ((progress - 0.5) / 0.15));
+        else if (progress < 0.8) patternPrice = patternStartPrice * (1 - swing * 0.6 * ((progress - 0.65) / 0.15));
+        else patternPrice = patternStartPrice + totalMove * ((progress - 0.8) / 0.2);
+        break;
+      }
+      
+      // === CUP AND HANDLE ===
+      case 'cup_and_handle': {
+        const swing = 0.0003 * volatilityMult;
+        if (progress < 0.4) {
+          // Cup formation - U shape
+          const cupProgress = progress / 0.4;
+          const cupShape = -Math.cos(cupProgress * Math.PI) * swing;
+          patternPrice = patternStartPrice * (1 + cupShape);
+        } else if (progress < 0.6) {
+          // Handle - small pullback
+          const handleProgress = (progress - 0.4) / 0.2;
+          patternPrice = patternStartPrice * (1 + swing - swing * 0.3 * Math.sin(handleProgress * Math.PI));
+        } else {
+          // Breakout
+          patternPrice = patternStartPrice + totalMove * ((progress - 0.6) / 0.4);
+        }
+        break;
+      }
+      
+      // === WEDGE PATTERNS ===
+      case 'falling_wedge':
+      case 'rising_wedge': {
+        const direction = currentPattern === 'falling_wedge' ? -1 : 1;
+        const swing = 0.0002 * volatilityMult;
+        // Converging price action
+        const oscillation = Math.sin(progress * Math.PI * 6) * swing * (1 - progress * 0.7);
+        const drift = direction * swing * 0.5 * progress;
+        if (progress < 0.8) {
+          patternPrice = patternStartPrice * (1 + oscillation + drift);
+        } else {
+          patternPrice = patternStartPrice + totalMove * ((progress - 0.8) / 0.2);
+        }
+        break;
+      }
+      
+      // === ROUNDING PATTERNS ===
+      case 'rounding_bottom': {
+        const swing = 0.00035 * volatilityMult;
+        // Parabolic curve
+        const curve = -Math.cos(progress * Math.PI) * swing;
+        patternPrice = patternStartPrice * (1 + curve) + totalMove * progress * 0.3;
+        break;
+      }
+      
+      case 'rounding_top': {
+        const swing = 0.00035 * volatilityMult;
+        const curve = Math.cos(progress * Math.PI) * swing;
+        patternPrice = patternStartPrice * (1 + curve) + totalMove * progress * 0.3;
+        break;
+      }
+      
+      // === WAVE PATTERNS ===
+      case 'impulse_wave': {
+        // 5-wave structure
+        const swing = 0.0003 * volatilityMult;
+        const direction = totalMove > 0 ? 1 : -1;
+        if (progress < 0.2) patternPrice = patternStartPrice * (1 + direction * swing * 0.6 * (progress / 0.2));
+        else if (progress < 0.35) patternPrice = patternStartPrice * (1 + direction * swing * 0.6 - direction * swing * 0.3 * ((progress - 0.2) / 0.15));
+        else if (progress < 0.55) patternPrice = patternStartPrice * (1 + direction * swing * 0.3 + direction * swing * 0.7 * ((progress - 0.35) / 0.2));
+        else if (progress < 0.7) patternPrice = patternStartPrice * (1 + direction * swing - direction * swing * 0.4 * ((progress - 0.55) / 0.15));
         else patternPrice = patternStartPrice + totalMove * ((progress - 0.7) / 0.3);
         break;
       }
       
+      case 'corrective_wave': {
+        // ABC correction
+        const swing = 0.00015 * volatilityMult;
+        const direction = totalMove > 0 ? 1 : -1;
+        if (progress < 0.33) patternPrice = patternStartPrice * (1 - direction * swing * (progress / 0.33));
+        else if (progress < 0.66) patternPrice = patternStartPrice * (1 - direction * swing + direction * swing * 0.6 * ((progress - 0.33) / 0.33));
+        else patternPrice = patternStartPrice * (1 - direction * swing * 0.4 - direction * swing * 0.6 * ((progress - 0.66) / 0.34));
+        break;
+      }
+      
+      case 'zigzag': {
+        const swing = 0.0002 * volatilityMult;
+        const zigzagCount = 4;
+        const zigzagProgress = (progress * zigzagCount) % 1;
+        const zigzagPhase = Math.floor(progress * zigzagCount) % 2;
+        const zigzagMove = zigzagPhase === 0 
+          ? zigzagProgress * swing 
+          : (1 - zigzagProgress) * swing;
+        patternPrice = patternStartPrice * (1 + (zigzagPhase === 0 ? 1 : -1) * zigzagMove) + totalMove * progress;
+        break;
+      }
+      
+      // === STAIR PATTERNS ===
+      case 'stair_step_up': {
+        const steps = 5;
+        const stepProgress = Math.floor(progress * steps) / steps;
+        const withinStep = (progress * steps) % 1;
+        const stepSwing = 0.00005 * volatilityMult * (0.5 - withinStep);
+        patternPrice = patternStartPrice + totalMove * stepProgress + patternStartPrice * stepSwing;
+        break;
+      }
+      
+      case 'stair_step_down': {
+        const steps = 5;
+        const stepProgress = Math.floor(progress * steps) / steps;
+        const withinStep = (progress * steps) % 1;
+        const stepSwing = 0.00005 * volatilityMult * (0.5 - withinStep);
+        patternPrice = patternStartPrice + totalMove * stepProgress + patternStartPrice * stepSwing;
+        break;
+      }
+      
+      // === SLOW GRIND ===
+      case 'slow_grind': {
+        const microNoise = Math.sin(progress * Math.PI * 12) * 0.00003 * volatilityMult;
+        patternPrice = patternStartPrice + totalMove * progress + patternStartPrice * microNoise;
+        break;
+      }
+      
+      // === RANGE PATTERNS ===
       case 'channel':
       case 'consolidation':
+      case 'range_bound':
       case 'symmetrical_triangle':
       default: {
-        const oscillation = Math.sin(progress * Math.PI * 6) * 0.00075 * (1 - progress * 0.5);
+        const oscillation = Math.sin(progress * Math.PI * 6) * 0.00075 * volatilityMult * (1 - progress * 0.5);
         patternPrice = patternStartPrice * (1 + oscillation) + totalMove * progress;
         break;
       }
     }
     
-    // MICRO noise: 0.01% max
-    const noiseAmount = patternPrice * noise * 0.0001;
+    // Apply personality-scaled noise
+    const noiseAmount = patternPrice * noise * 0.0001 * volatilityMult;
     return patternPrice + noiseAmount;
   }
 
@@ -1220,7 +1555,11 @@ serve(async (req) => {
       const currentPrice = parseFloat(String(token.current_price || 0.0001));
       const tokenConfig = (token.algorithm_config as any) || {};
       
-      console.log(`[Human-Like MM] ${token.symbol} @ $${currentPrice.toFixed(4)}`);
+      // Get unique personality for this token
+      const personality = getTokenPersonality(token.symbol, tokenConfig);
+      const volatilityMult = PERSONALITY_VOLATILITY[personality];
+      
+      console.log(`[Human-Like MM] ${token.symbol} @ $${currentPrice.toFixed(4)} | Personality: ${personality}`);
 
       const savedState = tokenConfig.market_state || {};
       let marketState: MarketState = {
@@ -1249,7 +1588,7 @@ serve(async (req) => {
       const oraclePrice = await PriceOracle.getGlobalPrice(token.symbol);
       let anchorPrice = PriceOracle.correctPrice(lastTradedPrice, oraclePrice);
 
-      // NEW: Fetch pending orders to detect imbalance
+      // Fetch pending orders to detect imbalance
       const [pendingBuysResult, pendingSellsResult] = await Promise.all([
         supabase
           .from('orders')
@@ -1272,17 +1611,17 @@ serve(async (req) => {
       const orderImbalance = detectOrderImbalance(pendingBuys, pendingSells);
       
       if (orderImbalance.imbalanceRatio !== 1) {
-        console.log(`[Human-Like MM] ${token.symbol}: Order imbalance detected - Buy:$${orderImbalance.buyPressure.toFixed(0)} Sell:$${orderImbalance.sellPressure.toFixed(0)} Ratio:${orderImbalance.imbalanceRatio.toFixed(2)}`);
+        console.log(`[Human-Like MM] ${token.symbol}: Order imbalance - Ratio:${orderImbalance.imbalanceRatio.toFixed(2)}`);
       }
 
-      // Pattern management with longer durations
+      // Pattern management with PERSONALITY-BASED selection
       if (!marketState.patternState || marketState.patternState.patternProgress >= 100) {
-        marketState.patternState = TAPatternEngine.selectNewPattern(anchorPrice, marketState.trend);
-        console.log(`[Human-Like MM] ${token.symbol}: New pattern=${marketState.patternState.currentPattern}, duration=${marketState.patternState.patternDuration}`);
+        marketState.patternState = TAPatternEngine.selectNewPattern(anchorPrice, marketState.trend, personality);
+        console.log(`[Human-Like MM] ${token.symbol}: New pattern=${marketState.patternState.currentPattern}, duration=${marketState.patternState.patternDuration}, personality=${personality}`);
       }
 
       const noise = gaussianRandom();
-      let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise);
+      let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise, personality);
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
       // ULTRA-TIGHT CLAMP: Max 0.002% per tick (was 0.01%)
@@ -1429,6 +1768,7 @@ serve(async (req) => {
         price: allTrades.length > 0 ? allTrades[allTrades.length - 1].price : currentPrice,
         pattern: marketState.patternState?.currentPattern,
         patternProgress: marketState.patternState?.patternProgress?.toFixed(1),
+        personality,
       });
     }
 
