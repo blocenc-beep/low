@@ -178,10 +178,6 @@ export const MobileWalletPage = ({ userId, balance, onClose, onTabChange }: Mobi
 
       <ScrollArea className="flex-1">
         <div className="pb-20">
-          {/* Login Prompt for non-logged users */}
-          {!userId && (
-            <LoginPromptBanner variant="full" className="mt-3" />
-          )}
 
           {/* Total Assets */}
           <div className="px-4 pt-4">
@@ -266,9 +262,12 @@ export const MobileWalletPage = ({ userId, balance, onClose, onTabChange }: Mobi
           </div>
 
           {/* Holdings */}
-          {holdings.length > 0 && (
-            <div className="px-4 mt-6">
-              <h3 className="text-sm font-semibold text-foreground mb-3">Holdings</h3>
+          <div className="px-4 mt-6">
+            <h3 className="text-sm font-semibold text-foreground mb-3">Holdings</h3>
+            {!userId ? (
+              /* Login prompt in place of "No holdings" */
+              <LoginPromptBanner variant="full" />
+            ) : holdings.length > 0 ? (
               <div className="space-y-2">
                 {holdings.map((h) => {
                   const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
@@ -307,8 +306,12 @@ export const MobileWalletPage = ({ userId, balance, onClose, onTabChange }: Mobi
                   );
                 })}
               </div>
-            </div>
-          )}
+            ) : (
+              <div className="text-center py-8 text-muted-foreground text-sm">
+                No holdings yet
+              </div>
+            )}
+          </div>
 
           {/* Open Orders */}
           {orders.length > 0 && (
