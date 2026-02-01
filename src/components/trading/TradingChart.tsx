@@ -289,7 +289,7 @@ export const TradingChart = memo(({
     }
   }, [detectPatterns]);
 
-  // Handle timeframe change with debounce to prevent flicker
+  // Handle timeframe change - instant switch, no debounce for faster UX
   const handleTimeframeChange = useCallback((newTimeframe: string) => {
     if (newTimeframe === timeframe || loadingRef.current) return;
 
@@ -298,16 +298,17 @@ export const TradingChart = memo(({
       clearTimeout(timeframeChangeTimeout.current);
     }
 
-    // Debounce to prevent rapid changes
-    timeframeChangeTimeout.current = setTimeout(() => {
-      setCandles([]);
-      scrollOffsetRef.current = 0;
-      setZoom(1);
-      setPatterns([]);
-      setCandleOffset(0);
-      timeframeRef.current = newTimeframe;
-      setTimeframe(newTimeframe);
-    }, 100);
+    // Instant switch - no debounce delay
+    // Don't clear candles immediately - let new ones replace to avoid flash
+    scrollOffsetRef.current = 0;
+    setZoom(1);
+    setPatterns([]);
+    setCandleOffset(0);
+    timeframeRef.current = newTimeframe;
+    setTimeframe(newTimeframe);
+    
+    // Clear candles only after state is set to trigger immediate fetch
+    setCandles([]);
   }, [timeframe]);
 
   // Load candles - with realtime signal from trades
@@ -1375,10 +1376,16 @@ export const TradingChart = memo(({
       />
 
       <div className="flex-1 min-h-0 relative">
-        {/* Cube Loader Overlay for loading or token change */}
-        {isLoading && candles.length === 0 && (
+        {/* Minimal loading indicator - small spinner instead of full overlay */}
+        {isLoading && (
+          <div className="absolute top-2 right-2 z-10">
+            <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          </div>
+        )}
+        {/* Full loader only on initial load with no data */}
+        {candles.length === 0 && isLoading && (
           <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">
-            <CubeLoader size={50} />
+            <CubeLoader size={40} />
           </div>
         )}
         <canvas
