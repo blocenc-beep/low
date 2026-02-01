@@ -51,6 +51,7 @@ const Trade = () => {
   const [showBanking, setShowBanking] = useState(false);
   const [bankingSection, setBankingSection] = useState<"savings" | "credit">("savings");
   const [showMining, setShowMining] = useState(false);
+  const [showDesktopHome, setShowDesktopHome] = useState(false);
   // stats24h removed - now using client-side calculation from chart candles
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
@@ -237,6 +238,38 @@ const Trade = () => {
       <>
         {showOnboarding && <OnboardingTutorial onComplete={() => setShowOnboarding(false)} />}
         
+        {/* Desktop Home Overlay */}
+        {showDesktopHome && (
+          <div className="fixed inset-0 z-50 bg-background overflow-auto">
+            <div className="min-h-screen">
+              <div className="sticky top-0 z-10 bg-background/95 backdrop-blur border-b border-border px-4 py-3 flex items-center justify-between">
+                <h1 className="text-lg font-bold text-primary">Nexus Home</h1>
+                <Button variant="outline" size="sm" onClick={() => setShowDesktopHome(false)}>
+                  Back to Exchange
+                </Button>
+              </div>
+              <HomePage 
+                onSelectToken={(token) => {
+                  handleSelectToken(token);
+                  setShowDesktopHome(false);
+                }} 
+                onTabChange={() => setShowDesktopHome(false)}
+                onDepositClick={() => setProfileOpen(true)}
+                onRewardsClick={() => setShowRewards(true)}
+                onEarnSectionNavigate={() => setShowRewards(true)}
+                onWalletClick={() => setProfileOpen(true)}
+                onBankingClick={(section) => {
+                  setBankingSection(section);
+                  setShowBanking(true);
+                }}
+                onLogout={handleLogout}
+                onMiningClick={() => setShowMining(true)}
+                onLaunchpadClick={() => setCreateTokenOpen(true)}
+              />
+            </div>
+          </div>
+        )}
+
         {/* Desktop Banking Overlay */}
         {showBanking && (
           <div className="fixed inset-0 z-50 bg-background">
@@ -273,7 +306,7 @@ const Trade = () => {
           }}
           onWalletClick={() => setProfileOpen(true)}
           onEarnClick={() => setShowRewards(true)}
-          onHomeClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          onHomeClick={() => setShowDesktopHome(true)}
         />
       </>
     );
