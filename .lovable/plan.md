@@ -1,170 +1,502 @@
 
-
-# Promotional Carousel - Professional Redesign
+# Gift System - Professional Telegram-Style Redesign
 
 ## সমস্যা বিশ্লেষণ
 
 ### Current Issues:
-1. **Too Fast**: 5 seconds auto-rotation খুব দ্রুত, user পড়তে পারে না
-2. **Inconsistent Colors**: প্রতিটা banner এ আলাদা আলাদা gradient - দেখতে এলোমেলো
-3. **Too Many Emojis**: Title এ emoji ব্যবহার করা হয়েছে যা unprofessional দেখায়
-4. **Loud Gradients**: অনেক bright colors যা চোখে কষ্ট দেয়
+1. **Transfer Modal** - শুধু $ amount পাঠানো যায়, কোন emoji gift নেই
+2. **ChatBubble Gift** - User ID দিতে হয়, confusing UX
+3. **No Inventory** - Received gifts store হয় না, sell করা যায় না
+4. **No Visual Appeal** - Telegram এর মত সুন্দর gift selection নেই
 
 ---
 
-## Current Design Problems:
+## Solution: Transform Transfer → Gift System
 
 ```text
-┌─────────────────────────────────────────────────────────────┐
-│  CURRENT BANNERS - Problems:                                │
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  🎰 Lottery  → violet/purple/fuchsia (OK)                  │
-│  💸 Watch    → emerald/teal/cyan     (TOO GREEN)           │
-│  🪙 Coinflip → amber/orange/red      (TOO LOUD)            │
-│  🏦 Savings  → sky/blue/indigo       (DIFFERENT)           │
-│  💳 Credit   → slate/zinc/neutral    (DULL)                │
-│  ⛏️ Mining   → rose/pink/fuchsia     (OK)                  │
-│  👥 Referral → green/emerald/teal    (TOO GREEN)           │
-│  🚀 Launchpad→ indigo/violet/purple  (OK)                  │
-│  🔒 Staking  → cyan/blue/violet      (MIXED)               │
-│  🎁 Rewards  → yellow/amber/orange   (TOO LOUD)            │
-│                                                             │
-│  ❌ Problem: Too many different color families!            │
-└─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│                    NEW GIFT SYSTEM ARCHITECTURE                     │
+├─────────────────────────────────────────────────────────────────────┤
+│                                                                     │
+│   WALLET PAGE                                                       │
+│   ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐                  │
+│   │ Deposit │ │Withdraw │ │  Gift   │ │ Convert │  ◄── RENAMED    │
+│   │         │ │         │ │   🎁    │ │         │                  │
+│   └─────────┘ └─────────┘ └─────────┘ └─────────┘                  │
+│                                ↓                                    │
+│   ╔════════════════════════════════════════════════════════════╗   │
+│   ║                    GIFT MODAL (Sheet)                       ║   │
+│   ╠════════════════════════════════════════════════════════════╣   │
+│   ║                                                             ║   │
+│   ║   [ My Collection (12) ]  [ Send Gift ]                     ║   │
+│   ║                                                             ║   │
+│   ║   ┌──────────────────────────────────────────────────────┐  ║   │
+│   ║   │     MY GIFT INVENTORY                                │  ║   │
+│   ║   │  ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐                │  ║   │
+│   ║   │  │  🌟  │ │  💎  │ │  🔥  │ │  👑  │                │  ║   │
+│   ║   │  │ x3   │ │ x1   │ │ x5   │ │ x2   │                │  ║   │
+│   ║   │  │ Sell │ │ Sell │ │ Sell │ │ Sell │                │  ║   │
+│   ║   │  │$0.80 │ │$4.00 │ │$8.00 │ │$16.0 │                │  ║   │
+│   ║   │  └──────┘ └──────┘ └──────┘ └──────┘                │  ║   │
+│   ║   │                                                      │  ║   │
+│   ║   │  [ Sell All for $186.40 ]                           │  ║   │
+│   ║   └──────────────────────────────────────────────────────┘  ║   │
+│   ║                                                             ║   │
+│   ╚════════════════════════════════════════════════════════════╝   │
+│                                                                     │
+└─────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Solution: Unified Purple/Pink Theme
+## Part 1: Database Schema
 
-### New Design Direction:
+### New Tables:
 
+**1. `gift_items` - Gift Types (Pre-defined gifts)**
+```sql
+CREATE TABLE gift_items (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  emoji TEXT NOT NULL,
+  name TEXT NOT NULL,
+  price NUMERIC(10,2) NOT NULL,
+  resale_value NUMERIC(10,2) NOT NULL,
+  commission_percent NUMERIC(5,2) DEFAULT 20,
+  rarity TEXT DEFAULT 'common',
+  sort_order INTEGER DEFAULT 0,
+  is_active BOOLEAN DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- Insert default gifts (20% commission = 80% resale)
+INSERT INTO gift_items (emoji, name, price, resale_value, rarity, sort_order) VALUES
+  ('🌟', 'Star', 1.00, 0.80, 'common', 1),
+  ('❤️', 'Heart', 2.00, 1.60, 'common', 2),
+  ('🎂', 'Cake', 3.00, 2.40, 'common', 3),
+  ('💎', 'Diamond', 5.00, 4.00, 'rare', 4),
+  ('🚀', 'Rocket', 8.00, 6.40, 'rare', 5),
+  ('🔥', 'Fire', 10.00, 8.00, 'rare', 6),
+  ('🌈', 'Rainbow', 15.00, 12.00, 'epic', 7),
+  ('👑', 'Crown', 20.00, 16.00, 'legendary', 8),
+  ('🦄', 'Unicorn', 50.00, 40.00, 'legendary', 9),
+  ('💫', 'Cosmic', 100.00, 80.00, 'mythic', 10);
+
+-- RLS Policies
+ALTER TABLE gift_items ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Public read gifts" ON gift_items FOR SELECT USING (true);
+```
+
+**2. `user_gifts` - Gift Inventory**
+```sql
+CREATE TABLE user_gifts (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id UUID NOT NULL,
+  gift_item_id UUID NOT NULL REFERENCES gift_items(id),
+  sender_id UUID,
+  sender_email TEXT,
+  quantity INTEGER DEFAULT 1,
+  received_at TIMESTAMPTZ DEFAULT now(),
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- RLS Policies
+ALTER TABLE user_gifts ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users can view own gifts" ON user_gifts FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert gifts" ON user_gifts FOR INSERT WITH CHECK (true);
+CREATE POLICY "Users can update own gifts" ON user_gifts FOR UPDATE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete own gifts" ON user_gifts FOR DELETE USING (auth.uid() = user_id);
+```
+
+**3. `gift_transactions` - Gift History**
+```sql
+CREATE TABLE gift_transactions (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  sender_id UUID NOT NULL,
+  recipient_id UUID NOT NULL,
+  gift_item_id UUID NOT NULL REFERENCES gift_items(id),
+  quantity INTEGER DEFAULT 1,
+  total_value NUMERIC(10,2) NOT NULL,
+  commission NUMERIC(10,2) DEFAULT 0,
+  transaction_type TEXT NOT NULL, -- 'send', 'sell'
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE gift_transactions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users can view own transactions" ON gift_transactions 
+  FOR SELECT USING (auth.uid() = sender_id OR auth.uid() = recipient_id);
+CREATE POLICY "Users can insert transactions" ON gift_transactions 
+  FOR INSERT WITH CHECK (auth.uid() = sender_id);
+```
+
+---
+
+## Part 2: UI Design - Gift Modal
+
+### Replace TransferModal with GiftModal
+
+**Tab 1: My Collection (Inventory)**
 ```text
-┌─────────────────────────────────────────────────────────────┐
-│  NEW BANNERS - Unified Theme:                               │
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  All banners will use Purple/Pink color family:            │
-│                                                             │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  PURPLE GRADIENT SCALE (Light → Dark)               │   │
-│  │  ─────────────────────────────────────────────────  │   │
-│  │  ▓▓▓░░ violet-400 (lightest)                        │   │
-│  │  ▓▓▓▓░ purple-500 (medium)                          │   │
-│  │  ▓▓▓▓▓ fuchsia-600 (brightest)                      │   │
-│  │  ▓▓▓▓▓ pink-500 (accent)                            │   │
-│  └─────────────────────────────────────────────────────┘   │
-│                                                             │
-│  Each banner = slightly different shade within this family │
-│  Result: Cohesive, professional, easy on the eyes          │
-└─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│  🎁 My Gifts                                                    │
+│  ─────────────────────────────────────────────────────────────  │
+│                                                                 │
+│   Total Value: $186.40                    [ Sell All ]          │
+│                                                                 │
+│   ┌─────────────────────────────────────────────────────────┐   │
+│   │  COMMON                                                 │   │
+│   │  ┌────────┐  ┌────────┐  ┌────────┐                    │   │
+│   │  │   🌟   │  │   ❤️   │  │   🎂   │    Shimmer        │   │
+│   │  │  Star  │  │  Heart │  │  Cake  │    Animation      │   │
+│   │  │  x 3   │  │  x 1   │  │  x 2   │                    │   │
+│   │  │ ~~~~~~ │  │ ~~~~~~ │  │ ~~~~~~ │  ◄── Subtle glow  │   │
+│   │  │ $0.80  │  │ $1.60  │  │ $2.40  │                    │   │
+│   │  │ [Sell] │  │ [Sell] │  │ [Sell] │                    │   │
+│   │  └────────┘  └────────┘  └────────┘                    │   │
+│   └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+│   ┌─────────────────────────────────────────────────────────┐   │
+│   │  RARE                                                   │   │
+│   │  ┌────────┐  ┌────────┐                                 │   │
+│   │  │   💎   │  │   🔥   │    Purple gradient border      │   │
+│   │  │Diamond │  │  Fire  │                                 │   │
+│   │  │  x 1   │  │  x 5   │                                 │   │
+│   │  │ $4.00  │  │ $8.00  │                                 │   │
+│   │  │ [Sell] │  │ [Sell] │                                 │   │
+│   │  └────────┘  └────────┘                                 │   │
+│   └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**Tab 2: Send Gift**
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│  🎁 Send Gift                                                   │
+│  ─────────────────────────────────────────────────────────────  │
+│                                                                 │
+│   Balance: $1,234.56                                            │
+│                                                                 │
+│   ┌─────────────────────────────────────────────────────────┐   │
+│   │  Recipient Email                                        │   │
+│   │  ┌─────────────────────────────────────────────────┐    │   │
+│   │  │ 👤  user@example.com                      ✓     │    │   │
+│   │  └─────────────────────────────────────────────────┘    │   │
+│   └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+│   ┌─────────────────────────────────────────────────────────┐   │
+│   │  Select Gift                                            │   │
+│   │                                                         │   │
+│   │  ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐          │   │
+│   │  │ 🌟  │ │ ❤️  │ │ 🎂  │ │ 💎  │ │ 🚀  │          │   │
+│   │  │ $1  │ │ $2  │ │ $3  │ │ $5  │ │ $8  │          │   │
+│   │  └──────┘ └──────┘ └──────┘ └──────┘ └──────┘          │   │
+│   │                                                         │   │
+│   │  ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐          │   │
+│   │  │ 🔥  │ │ 🌈  │ │ 👑  │ │ 🦄  │ │ 💫  │          │   │
+│   │  │ $10 │ │ $15 │ │ $20 │ │ $50 │ │$100 │          │   │
+│   │  └──────┘ └──────┘ └──────┘ └──────┘ └──────┘          │   │
+│   │                                                  [✓]   │   │
+│   │  Selected: 💎 Diamond x1                               │   │
+│   └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+│   ┌─────────────────────────────────────────────────────────┐   │
+│   │  Quantity: [ - ] 1 [ + ]                                │   │
+│   │                                                         │   │
+│   │  Total: $5.00 + $0.10 fee = $5.10                       │   │
+│   │                                                         │   │
+│   │  [        Send 💎 Diamond        ]                      │   │
+│   └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Part 1: Slower Rotation Speed
+## Part 3: Lightweight Animations
 
-### File: `src/components/trading/HomePage.tsx` (Line 257)
+### CSS Animations (Pure CSS - No JS overhead)
 
-Auto-rotation 5 seconds থেকে **8 seconds** এ বাড়ানো:
+```css
+/* Shimmer effect for gift cards */
+@keyframes gift-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
 
-```typescript
-// Before:
-}, 5000);
+.gift-card {
+  background: linear-gradient(
+    90deg, 
+    transparent 0%, 
+    rgba(255,255,255,0.1) 50%, 
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: gift-shimmer 3s infinite;
+}
 
-// After:
-}, 8000);
+/* Subtle pulse for selected gift */
+@keyframes gift-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
+
+.gift-selected {
+  animation: gift-pulse 2s ease-in-out infinite;
+}
+
+/* Rarity glow effects */
+.gift-common { box-shadow: 0 0 8px rgba(148, 163, 184, 0.2); }
+.gift-rare { box-shadow: 0 0 12px rgba(168, 85, 247, 0.3); }
+.gift-epic { box-shadow: 0 0 16px rgba(236, 72, 153, 0.3); }
+.gift-legendary { box-shadow: 0 0 20px rgba(251, 191, 36, 0.4); }
+.gift-mythic { 
+  box-shadow: 0 0 24px rgba(236, 72, 153, 0.5);
+  animation: mythic-glow 2s ease-in-out infinite alternate;
+}
+
+@keyframes mythic-glow {
+  0% { box-shadow: 0 0 20px rgba(168, 85, 247, 0.5); }
+  100% { box-shadow: 0 0 30px rgba(236, 72, 153, 0.6); }
+}
+
+/* Float effect on hover */
+.gift-card:hover {
+  transform: translateY(-2px);
+  transition: transform 0.2s ease;
+}
 ```
 
-**Why 8 seconds?**
-- User কে পড়ার সময় দেয়
-- Too slow হলে boring লাগে
-- 8 seconds = sweet spot
+---
+
+## Part 4: Commission System
+
+### Revenue Logic:
+
+| Gift | Buy Price | Resale Value | Exchange Profit |
+|------|-----------|--------------|-----------------|
+| 🌟 Star | $1 | $0.80 | $0.20 (20%) |
+| ❤️ Heart | $2 | $1.60 | $0.40 (20%) |
+| 🎂 Cake | $3 | $2.40 | $0.60 (20%) |
+| 💎 Diamond | $5 | $4.00 | $1.00 (20%) |
+| 🚀 Rocket | $8 | $6.40 | $1.60 (20%) |
+| 🔥 Fire | $10 | $8.00 | $2.00 (20%) |
+| 🌈 Rainbow | $15 | $12.00 | $3.00 (20%) |
+| 👑 Crown | $20 | $16.00 | $4.00 (20%) |
+| 🦄 Unicorn | $50 | $40.00 | $10.00 (20%) |
+| 💫 Cosmic | $100 | $80.00 | $20.00 (20%) |
+
+**+ $0.10 fee per gift send** = Additional revenue
 
 ---
 
-## Part 2: Unified Color Theme for All Banners
+## Part 5: Implementation Files
 
-### File: `src/components/trading/HomePage.tsx` (Lines 263-364)
+### Files to Create:
 
-সব banners এ consistent purple/pink gradient ব্যবহার করা হবে:
+| File | Purpose |
+|------|---------|
+| `src/components/trading/GiftModal.tsx` | Main gift modal (replaces TransferModal) |
+| `src/index.css` (additions) | Gift animations CSS |
 
-| Banner | Current Gradient | New Gradient |
-|--------|------------------|--------------|
-| **Lottery** | `violet-600 → purple-600 → fuchsia-500` | Keep (base theme) |
-| **Watch & Earn** | `emerald-500 → teal-500 → cyan-500` | `from-purple-600 via-violet-500 to-indigo-500` |
-| **Coin Flip** | `amber-500 → orange-500 → red-500` | `from-fuchsia-600 via-pink-500 to-rose-500` |
-| **Savings** | `sky-500 → blue-500 → indigo-500` | `from-indigo-600 via-purple-500 to-violet-500` |
-| **Credit** | `slate-600 → zinc-600 → neutral-700` | `from-slate-700 via-purple-900 to-violet-900` |
-| **Mining** | `rose-500 → pink-500 → fuchsia-500` | Keep (matches theme) |
-| **Referral** | `green-500 → emerald-500 → teal-500` | `from-violet-500 via-purple-500 to-fuchsia-500` |
-| **Launchpad** | `indigo-500 → violet-500 → purple-600` | Keep (matches theme) |
-| **Staking** | `cyan-500 → blue-500 → violet-500` | `from-purple-500 via-indigo-500 to-violet-600` |
-| **Rewards** | `yellow-500 → amber-500 → orange-500` | `from-pink-500 via-fuchsia-500 to-purple-500` |
+### Files to Modify:
+
+| File | Changes |
+|------|---------|
+| `src/components/trading/WalletPage.tsx` | Replace Transfer → Gift button & modal |
 
 ---
 
-## Part 3: Remove Emojis from Titles
-
-More professional look এর জন্য title থেকে emoji সরিয়ে শুধু text রাখা:
-
-| Banner | Current Title | New Title |
-|--------|---------------|-----------|
-| Lottery | `🎰 Mega Jackpot` | `Mega Jackpot` |
-| Watch & Earn | `💸 Watch & Earn` | `Watch & Earn` |
-| Coin Flip | `🪙 Coin Flip Battle` | `Coin Flip Battle` |
-| Savings | `🏦 Savings Vault` | `Savings Vault` |
-| Credit | `💳 Instant Credit` | `Instant Credit` |
-| Mining | `⛏️ Cloud Mining` | `Cloud Mining` |
-| Referral | `👥 Invite & Earn` | `Invite & Earn` |
-| Launchpad | `🚀 Token Launchpad` | `Token Launchpad` |
-| Staking | `🔒 Stake & Earn` | `Stake & Earn` |
-| Rewards | `🎁 Daily Rewards` | `Daily Rewards` |
-
----
-
-## Part 4: Professional Badge Styling
-
-Badges থেকে emoji সরিয়ে clean text badges:
-
-| Banner | Current Badge | New Badge |
-|--------|---------------|-----------|
-| Lottery | `🔥 LIVE` | `LIVE` |
-| Watch & Earn | `🎁 FREE` | `FREE` |
-| Coin Flip | `⚡ HOT` | `HOT` |
-| Savings | `✅ SAFE` | `8% APY` |
-| Credit | `🆕 NEW` | `75% LTV` |
-| Mining | `🚀 SOON` | `24/7` |
-| Referral | `💰 BONUS` | `10% BONUS` |
-| Launchpad | `🔥 TRENDING` | `NEW` |
-| Staking | `📈 12% APY` | `12% APY` |
-| Rewards | `🎉 CLAIM` | `DAILY` |
-
----
-
-## Part 5: Enhanced Visual Polish
-
-### Glow Effects - All Purple-based:
+## Part 6: GiftModal Component Structure
 
 ```typescript
-// All banners will use:
-glow: "shadow-lg shadow-purple-500/30"
+// src/components/trading/GiftModal.tsx
 
-// Or slight variations:
-glow: "shadow-lg shadow-violet-500/30"
-glow: "shadow-lg shadow-fuchsia-500/30"
-glow: "shadow-lg shadow-pink-500/30"
+interface GiftModalProps {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  userId: string;
+  balance: number;
+  onSuccess?: () => void;
+}
+
+// States:
+const [activeTab, setActiveTab] = useState<"collection" | "send">("collection");
+const [giftItems, setGiftItems] = useState<GiftItem[]>([]);
+const [userGifts, setUserGifts] = useState<UserGift[]>([]);
+const [selectedGift, setSelectedGift] = useState<GiftItem | null>(null);
+const [recipientEmail, setRecipientEmail] = useState("");
+const [recipientFound, setRecipientFound] = useState<boolean | null>(null);
+const [quantity, setQuantity] = useState(1);
+const [sending, setSending] = useState(false);
+const [selling, setSelling] = useState(false);
+
+// Key Functions:
+// - loadGiftItems(): Load available gifts from gift_items table
+// - loadUserGifts(): Load user's gift inventory
+// - handleSendGift(): Send gift to another user
+// - handleSellGift(): Sell single gift for resale value
+// - handleSellAll(): Sell all gifts at once
 ```
 
-### Accent Text Colors:
+---
+
+## Part 7: Send Gift Flow
 
 ```typescript
-// Consistent light colors for readability:
-accent: "text-purple-100"
-accent: "text-violet-100"
-accent: "text-pink-100"
-accent: "text-fuchsia-100"
+const handleSendGift = async () => {
+  if (!selectedGift || !recipientId) return;
+  
+  const GIFT_FEE = 0.10;
+  const totalCost = (selectedGift.price * quantity) + GIFT_FEE;
+  
+  if (balance < totalCost) {
+    toast.error(`Need $${totalCost.toFixed(2)} (gift + $0.10 fee)`);
+    return;
+  }
+  
+  setSending(true);
+  try {
+    // 1. Deduct from sender
+    await supabase.from('profiles')
+      .update({ balance: balance - totalCost })
+      .eq('id', userId);
+    
+    // 2. Check if recipient already has this gift type
+    const { data: existingGift } = await supabase
+      .from('user_gifts')
+      .select('*')
+      .eq('user_id', recipientId)
+      .eq('gift_item_id', selectedGift.id)
+      .maybeSingle();
+    
+    if (existingGift) {
+      // Update quantity
+      await supabase.from('user_gifts')
+        .update({ quantity: existingGift.quantity + quantity })
+        .eq('id', existingGift.id);
+    } else {
+      // Create new inventory entry
+      await supabase.from('user_gifts').insert({
+        user_id: recipientId,
+        gift_item_id: selectedGift.id,
+        sender_id: userId,
+        sender_email: userEmail,
+        quantity: quantity
+      });
+    }
+    
+    // 3. Record transaction
+    await supabase.from('gift_transactions').insert({
+      sender_id: userId,
+      recipient_id: recipientId,
+      gift_item_id: selectedGift.id,
+      quantity: quantity,
+      total_value: selectedGift.price * quantity,
+      transaction_type: 'send'
+    });
+    
+    toast.success(`${selectedGift.emoji} ${selectedGift.name} sent!`);
+    setOpen(false);
+    onSuccess?.();
+  } catch (error) {
+    toast.error("Failed to send gift");
+  }
+  setSending(false);
+};
+```
+
+---
+
+## Part 8: Sell Gift Flow
+
+```typescript
+const handleSellGift = async (userGift: UserGift, sellQuantity: number = 1) => {
+  const item = giftItems.find(g => g.id === userGift.gift_item_id);
+  if (!item) return;
+  
+  const sellValue = item.resale_value * sellQuantity;
+  const commission = (item.price - item.resale_value) * sellQuantity;
+  
+  setSelling(true);
+  try {
+    // 1. Add resale value to user balance
+    await supabase.from('profiles')
+      .update({ balance: balance + sellValue })
+      .eq('id', userId);
+    
+    // 2. Update or remove from inventory
+    if (userGift.quantity > sellQuantity) {
+      await supabase.from('user_gifts')
+        .update({ quantity: userGift.quantity - sellQuantity })
+        .eq('id', userGift.id);
+    } else {
+      await supabase.from('user_gifts')
+        .delete()
+        .eq('id', userGift.id);
+    }
+    
+    // 3. Record transaction
+    await supabase.from('gift_transactions').insert({
+      sender_id: userId,
+      recipient_id: userId, // Self (sell)
+      gift_item_id: item.id,
+      quantity: sellQuantity,
+      total_value: sellValue,
+      commission: commission,
+      transaction_type: 'sell'
+    });
+    
+    toast.success(`Sold ${item.emoji} for $${sellValue.toFixed(2)}`);
+    loadUserGifts(); // Refresh inventory
+    onSuccess?.();
+  } catch (error) {
+    toast.error("Failed to sell gift");
+  }
+  setSelling(false);
+};
+
+const handleSellAll = async () => {
+  // Sell all gifts in inventory at once
+  let totalValue = 0;
+  
+  for (const userGift of userGifts) {
+    const item = giftItems.find(g => g.id === userGift.gift_item_id);
+    if (item) {
+      totalValue += item.resale_value * userGift.quantity;
+    }
+  }
+  
+  if (totalValue === 0) return;
+  
+  // ... similar logic, batch update
+  toast.success(`Sold all gifts for $${totalValue.toFixed(2)}!`);
+};
+```
+
+---
+
+## Part 9: WalletPage Update
+
+```typescript
+// Change from:
+const actionButtons = [
+  { id: "deposit", label: "Deposit", icon: Download },
+  { id: "withdraw", label: "Withdraw", icon: Upload },
+  { id: "transfer", label: "Transfer", icon: ArrowLeftRight }, // ← OLD
+  { id: "convert", label: "Convert", icon: RefreshCw },
+];
+
+// To:
+import { Gift } from "lucide-react";
+
+const actionButtons = [
+  { id: "deposit", label: "Deposit", icon: Download },
+  { id: "withdraw", label: "Withdraw", icon: Upload },
+  { id: "gift", label: "Gift", icon: Gift }, // ← NEW
+  { id: "convert", label: "Convert", icon: RefreshCw },
+];
+
+// And replace TransferModal with GiftModal
 ```
 
 ---
@@ -172,46 +504,41 @@ accent: "text-fuchsia-100"
 ## Expected Result
 
 ```text
-┌─────────────────────────────────────────────────────────────┐
-│  AFTER REDESIGN:                                            │
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  ✅ 8 second rotation (slower, better UX)                  │
-│  ✅ All purple/pink gradients (cohesive theme)             │
-│  ✅ No emojis in titles (professional)                     │
-│  ✅ Clean text badges (readable)                           │
-│  ✅ Consistent glow effects (polished)                     │
-│  ✅ Matches overall app theme (Phantom wallet style)       │
-│                                                             │
-│  ┌───────────────────────────────────────────────────────┐ │
-│  │   [Icon]  Mega Jackpot           [LIVE]       [→]    │ │
-│  │           Win up to $10,000 • Try now!                │ │
-│  │   ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓        │ │
-│  │   (purple → violet → fuchsia gradient)                │ │
-│  └───────────────────────────────────────────────────────┘ │
-│                                                             │
-│              ●  ○  ○  ○  ○  ○  ○  ○  ○  ○                  │
-│                                                             │
-└─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│  BEFORE                        │  AFTER                            │
+├────────────────────────────────┼────────────────────────────────────┤
+│                                │                                    │
+│  [Transfer]                    │  [Gift] 🎁                         │
+│  - Enter User ID               │  - Click emoji to select           │
+│  - Enter $ amount              │  - 10 beautiful gifts              │
+│  - Manual process              │  - Quantity selector               │
+│  - No inventory                │  - My Collection tab               │
+│  - No resale                   │  - Sell for 80% value              │
+│  - Plain UI                    │  - Shimmer + glow animations       │
+│                                │  - Rarity system (common→mythic)   │
+│                                │  - Sell All button                 │
+│                                │  - Transaction history             │
+│                                │                                    │
+└────────────────────────────────┴────────────────────────────────────┘
 ```
-
----
-
-## Implementation Files
-
-| File | Changes |
-|------|---------|
-| `src/components/trading/HomePage.tsx` | Update `banners` array with new gradients, titles, badges, and rotation speed |
 
 ---
 
 ## Technical Summary
 
-1. **Line 257**: Change `5000` to `8000` for slower rotation
-2. **Lines 263-364**: Update all 10 banner objects with:
-   - New purple/pink gradients
-   - Emoji-free titles
-   - Clean text badges
-   - Consistent glow effects
-   - Unified accent colors
+### Database:
+- 3 new tables: `gift_items`, `user_gifts`, `gift_transactions`
+- 20% commission on all resales
+- RLS policies for security
 
+### UI:
+- Replace Transfer → Gift button in Wallet
+- New GiftModal with 2 tabs (Collection + Send)
+- Telegram-style emoji gift grid
+- Lightweight CSS animations (shimmer, glow, pulse)
+- Rarity-based styling (common, rare, epic, legendary, mythic)
+
+### Logic:
+- Send gift = Deduct price + $0.10 fee, add to recipient inventory
+- Sell gift = Add resale value (80%) to balance, remove from inventory
+- Sell All = Batch sell entire inventory
