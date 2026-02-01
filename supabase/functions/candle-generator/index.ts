@@ -9,32 +9,27 @@ const corsHeaders = {
 // All timeframes to generate together
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1D'];
 
-// Timestamp rounding per timeframe
+// Timestamp rounding per timeframe (UTC-based for global consistency)
+// All users see exact same candle boundaries regardless of timezone
 const getRoundedTimestamp = (timeframe: string, now: Date): Date => {
-  const timestamp = new Date(now);
+  const utcMs = now.getTime();
   
   switch (timeframe) {
     case '1m':
-      // floor(now / 60000) * 60000
-      return new Date(Math.floor(timestamp.getTime() / 60000) * 60000);
+      return new Date(Math.floor(utcMs / 60000) * 60000);
     case '5m':
-      // floor(now / 300000) * 300000
-      return new Date(Math.floor(timestamp.getTime() / 300000) * 300000);
+      return new Date(Math.floor(utcMs / 300000) * 300000);
     case '15m':
-      // floor(now / 900000) * 900000
-      return new Date(Math.floor(timestamp.getTime() / 900000) * 900000);
+      return new Date(Math.floor(utcMs / 900000) * 900000);
     case '1h':
-      // floor(now / 3600000) * 3600000
-      return new Date(Math.floor(timestamp.getTime() / 3600000) * 3600000);
+      return new Date(Math.floor(utcMs / 3600000) * 3600000);
     case '4h':
-      // floor(now / 14400000) * 14400000
-      return new Date(Math.floor(timestamp.getTime() / 14400000) * 14400000);
+      return new Date(Math.floor(utcMs / 14400000) * 14400000);
     case '1D':
-      // new Date(year, month, day) - midnight UTC
-      timestamp.setUTCHours(0, 0, 0, 0);
-      return timestamp;
+      // UTC midnight - 86400000ms = 24 hours
+      return new Date(Math.floor(utcMs / 86400000) * 86400000);
     default:
-      return new Date(Math.floor(timestamp.getTime() / 60000) * 60000);
+      return new Date(Math.floor(utcMs / 60000) * 60000);
   }
 };
 

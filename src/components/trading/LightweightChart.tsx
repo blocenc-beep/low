@@ -28,10 +28,22 @@ const getTimeframeSeconds = (tf: string): number => {
   }
 };
 
-// Round timestamp to timeframe boundary
+// Round timestamp to timeframe boundary (UTC-based to match server)
+// All users see same candle boundaries regardless of timezone
 const getRoundedTimestamp = (tf: string, now: Date): number => {
   const tfMs = getTimeframeSeconds(tf) * 1000;
-  return Math.floor(now.getTime() / tfMs) * tfMs;
+  // Use UTC timestamp for consistent boundaries across all users
+  const utcMs = now.getTime();
+  return Math.floor(utcMs / tfMs) * tfMs;
+};
+
+// Get UTC-aligned countdown for candle close
+const getTimeUntilNextCandle = (tf: string): number => {
+  const tfMs = getTimeframeSeconds(tf) * 1000;
+  const now = Date.now();
+  const currentCandleStart = Math.floor(now / tfMs) * tfMs;
+  const nextCandleStart = currentCandleStart + tfMs;
+  return Math.floor((nextCandleStart - now) / 1000);
 };
 
 export const LightweightChart = memo(({ token }: LightweightChartProps) => {
@@ -56,16 +68,14 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
     currentTimeframeRef.current = timeframe;
   }, [timeframe]);
 
-  // Countdown timer - calculates time until next candle
+  // Countdown timer - uses UTC-based calculation for all users
   useEffect(() => {
-    const interval = setInterval(() => {
-      const now = Date.now();
-      const tfSeconds = getTimeframeSeconds(timeframe);
-      const tfMs = tfSeconds * 1000;
-      const nextCandleTime = Math.ceil(now / tfMs) * tfMs;
-      const remaining = Math.floor((nextCandleTime - now) / 1000);
-      setCountdown(remaining);
-    }, 1000);
+    const updateCountdown = () => {
+      setCountdown(getTimeUntilNextCandle(timeframe));
+    };
+    
+    updateCountdown();
+    const interval = setInterval(updateCountdown, 1000);
     
     return () => clearInterval(interval);
   }, [timeframe]);
