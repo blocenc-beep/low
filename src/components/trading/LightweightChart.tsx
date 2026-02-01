@@ -193,20 +193,23 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
 
     chart.subscribeCrosshairMove(handleCrosshairMove);
 
-    // Prevent over-scrolling to the right (blank area)
+    // Prevent over-scrolling to the right (blank area) - works with any zoom level
     const handleVisibleTimeRangeChange = () => {
       const timeScale = chart.timeScale();
       const logicalRange = timeScale.getVisibleLogicalRange();
       
       if (logicalRange && candlesRef.current.length > 0) {
         const maxBarIndex = candlesRef.current.length - 1;
-        const maxRightOffset = 10; // Maximum 10 bars of empty space on right
+        const visibleBars = logicalRange.to - logicalRange.from;
+        const maxRightOffset = Math.min(visibleBars * 0.2, 15); // 20% of visible bars or max 15
         
-        // If scrolled too far right (past data + offset), snap back
-        if (logicalRange.from > maxBarIndex + maxRightOffset) {
+        // If the LEFT edge of visible range is past data + small offset, snap back
+        if (logicalRange.from > maxBarIndex - 2) {
+          const newFrom = Math.max(0, maxBarIndex - visibleBars + maxRightOffset);
+          const newTo = newFrom + visibleBars;
           timeScale.setVisibleLogicalRange({
-            from: maxBarIndex - 50,
-            to: maxBarIndex + maxRightOffset,
+            from: newFrom,
+            to: newTo,
           });
         }
       }
