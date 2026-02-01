@@ -1,76 +1,195 @@
 
-# Order Book Gap Prevention Fix - ✅ COMPLETED
+# Real Banking System Implementation Plan
 
-## Problem Analysis
-
-### Issues Fixed
-1. **Large Price Gaps**: Orders placed at 14.4720 → 14.0000 (3.1% gap) - NOW FIXED
-2. **No Gap Filling Logic**: `SmartOrderBook.build()` now includes dense order generation + gap repair
-3. **Spread Config Enforced**: `MAX_GAP_PERCENT: 0.001` (0.1%) is now actively enforced
-4. **Dense Order Generation**: 30 levels per side with 0.01% increment implemented
+## Overview
+এই প্ল্যানে Wallet পেজের **Deposit**, **Withdraw**, **Transfer**, এবং **Convert** বাটনগুলোকে সম্পূর্ণ real এবং database-connected করা হবে। প্রতিটি feature secure এবং production-ready হবে।
 
 ---
 
-## Implementation Complete
+## 1. Deposit System (Real Crypto Deposit)
 
-### 1. Added `generateDenseOrderLadder()` 
-- Generates 30 levels per side (LEVELS_PER_SIDE = 30)
-- 0.01% spacing between levels (LEVEL_INCREMENT_PERCENT = 0.0001)
-- Random order sizes $25-$75 for realistic appearance
-- Random bot IDs for realistic distribution
+### Current Status
+- বর্তমানে fake deposit - সরাসরি balance update হয়ে যায়
+- কোন transaction verification নেই
 
-### 2. Added `mergeAndDedupe()`
-- Combines orders at same price level
-- Prevents duplicate price entries
-- Sums amounts at each price level
+### Implementation
+**New Deposit Flow:**
+1. User deposit amount এবং network (TRC20/ERC20/BEP20) সিলেক্ট করবে
+2. Platform এর fixed wallet address দেখাবে (admin configurable)
+3. User transaction ID submit করবে
+4. Request `deposit_requests` table এ pending status এ save হবে
+5. Admin manually approve করলে balance update হবে
 
-### 3. Added `repairGaps()`
-- Detects gaps > 0.1% between orders
-- Inserts filler orders to close gaps
-- Random $25-$50 order sizes for fillers
-- Works from mid-price outward for both sides
+**Key Security Features:**
+- Transaction ID unique constraint - একই TxID দ্বিতীয়বার use করা যাবে না
+- Status tracking: pending -> approved/rejected
+- Minimum deposit amount validation
 
-### 4. Added `filterToRange()`
-- Limits orders to ±1% from mid price
-- Reduces database load
-- Focuses UI on active trading zone
-
-### 5. Updated `SmartOrderBook.build()` Flow:
+**Database Table Already Exists:**
 ```
-1. Generate dense base layer (30 levels/side)
-2. Generate personality-based orders (existing bots)
-3. Merge and deduplicate
-4. Repair any remaining gaps
-5. Add support/resistance levels
-6. Filter to ±1% range
-7. Sort orders
+deposit_requests table:
+- user_id, amount, network, wallet_address
+- transaction_id (unique), status, admin_notes
+- created_at, confirmed_at
 ```
 
 ---
 
-## Key Parameters (Unchanged)
+## 2. Withdraw System (Real Crypto Withdraw)
 
-| Parameter | Value | Purpose |
-|-----------|-------|---------|
-| `MAX_GAP_PERCENT` | 0.001 (0.1%) | Maximum allowed gap between orders |
-| `LEVEL_INCREMENT_PERCENT` | 0.0001 (0.01%) | Distance between each order level |
-| `LEVELS_PER_SIDE` | 30 | Number of orders per side |
-| `ORDER_RANGE_PERCENT` | 0.01 (1%) | Range from mid price to place orders |
-| `TICK_SIZE` | 0.0001 | 4 decimal precision |
+### Current Status
+- বর্তমানে instant withdraw - কোন verification নেই
+- Balance সরাসরি কমে যায়
+
+### Implementation
+**New Withdraw Flow:**
+1. User amount, wallet address এবং network সিলেক্ট করবে
+2. Balance check এবং minimum amount validation
+3. Withdrawal fee calculation (fixed $2 or 1% যেটা বেশি)
+4. Request `withdraw_requests` table এ pending status এ save হবে
+5. Balance immediately locked (deducted to prevent double-spend)
+6. Admin approve করলে crypto send হবে, reject করলে refund হবে
+
+**Key Security Features:**
+- Balance lock mechanism - withdraw request করলেই balance কমে যাবে
+- Rate limiting - per user per day limit
+- Minimum withdraw: $10
+- Withdrawal fee: $2 fixed OR 1% (whichever is higher)
+
+**Database Table Already Exists:**
+```
+withdraw_requests table:
+- user_id, amount, fee, net_amount
+- wallet_address, network, status
+- admin_notes, created_at, processed_at
+```
 
 ---
 
-## Expected Results
+## 3. Transfer System (User to User)
 
-- **Maximum gap**: 0.1% (was 3%+)
-- **Order density**: 30+ levels per side within ±1% of mid price
-- **Level spacing**: ~0.01% between orders
-- **Example for FGD @ $14.456**:
-  - Sell levels: 14.4574, 14.4589, 14.4603, 14.4617... (every ~$0.0014)
-  - Buy levels: 14.4546, 14.4531, 14.4517, 14.4503... (every ~$0.0014)
+### Current Status
+- Transfer কাজ করে কিন্তু কোন fee নেই
+- Transaction history নেই
+
+### Implementation
+**New Transfer Flow:**
+1. User recipient email দিবে
+2. Amount input করবে
+3. Fee calculation দেখাবে:
+   - **Fixed Fee: $5** (সব transfer এ)
+   - অথবা **1% fee** (যদি amount $500 এর বেশি হয়)
+4. Confirmation দেখাবে with breakdown
+5. Transfer execute হলে `transfers` table এ save হবে
+
+**Key Security Features:**
+- Atomic transaction - sender deduct + recipient credit একসাথে হবে
+- Fee revenue tracking
+- Transfer history for both parties
+
+**Database Table Already Exists:**
+```
+transfers table:
+- sender_id, recipient_id
+- amount, fee, net_amount, fee_type
+- status, created_at
+```
 
 ---
 
-## Files Modified
+## 4. Convert System (Instant Market Conversion)
 
-- `supabase/functions/smart-market-maker/index.ts` - Added dense order generation, gap repair logic
+### Current Status
+- Convert কাজ করে কিন্তু no trade record
+- Direct holdings manipulation
+
+### Implementation
+**Enhanced Convert Flow:**
+1. USD to Token: Current market price এ instant buy
+2. Token to USD: Current market price এ instant sell
+3. 0.5% conversion fee (spread)
+4. Trade record create হবে `trades` table এ
+5. Token price impact calculation (for large amounts)
+
+**Key Features:**
+- Real market price use করে
+- Fee visible in preview
+- Trade history trackable
+
+---
+
+## Technical Implementation
+
+### New Files to Create:
+1. `src/components/trading/DepositPage.tsx` - Full page deposit flow
+2. `src/components/trading/WithdrawPage.tsx` - Full page withdraw flow
+
+### Files to Modify:
+1. `src/components/trading/DepositModal.tsx` - Complete rewrite
+2. `src/components/trading/WithdrawModal.tsx` - Complete rewrite
+3. `src/components/trading/TransferModal.tsx` - Add fee system
+4. `src/components/trading/ConvertModal.tsx` - Add trade records
+
+### Database Changes Required:
+**Add unique constraint for transaction_id:**
+```sql
+-- Prevent duplicate transaction IDs
+ALTER TABLE deposit_requests 
+ADD CONSTRAINT unique_transaction_id UNIQUE (transaction_id);
+```
+
+---
+
+## UI/UX Design
+
+### Deposit Page Features:
+- Network selector (TRC20, ERC20, BEP20)
+- QR code for wallet address
+- Copy button for address
+- Transaction ID input field
+- Status tracker (pending/approved)
+- Request history list
+
+### Withdraw Page Features:
+- Amount input with MAX button
+- Fee breakdown display
+- Network selector
+- Wallet address input
+- Confirmation modal
+- Request history with status
+
+### Transfer Modal Features:
+- Recipient search with validation
+- Fee preview before confirm
+- Total amount breakdown
+- Recent transfers history
+
+### Convert Modal Features:
+- Live rate display
+- Fee percentage shown
+- Preview output amount
+- Swap direction toggle
+
+---
+
+## Security Considerations
+
+1. **Deposit Security:**
+   - Transaction ID unique check before saving
+   - Admin-only approval system
+   - No auto-credit to balance
+
+2. **Withdraw Security:**
+   - Balance lock on request (immediate deduction)
+   - If rejected, balance refund via admin action
+   - Prevents double-withdraw glitch
+
+3. **Transfer Security:**
+   - Atomic transactions
+   - Balance validation before transfer
+   - Fee ensures no spam transfers
+
+4. **Convert Security:**
+   - Real-time price fetch
+   - Slippage protection for large amounts
+   - Trade recording for audit
