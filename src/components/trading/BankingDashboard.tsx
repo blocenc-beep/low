@@ -128,10 +128,27 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
   }, [userId]);
 
   const loadData = async () => {
-    const { data: pool } = await supabase
+    // Use maybeSingle to avoid error if no pool exists
+    let { data: pool } = await supabase
       .from("savings_pool")
       .select("*")
-      .single();
+      .maybeSingle();
+    
+    // Auto-create pool if not exists
+    if (!pool) {
+      const { data: newPool } = await supabase
+        .from("savings_pool")
+        .insert({
+          total_deposits: 0,
+          total_loans: 0,
+          saving_interest_rate: 5,
+          loan_interest_rate: 12,
+          min_pool_threshold: 1000
+        })
+        .select()
+        .single();
+      pool = newPool;
+    }
     
     if (pool) setPoolStats(pool);
 
@@ -168,6 +185,11 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
     const amount = parseFloat(savingsAmount);
     if (!amount || amount <= 0 || amount > userBalance) {
       toast({ title: "Invalid amount", variant: "destructive" });
+      return;
+    }
+    if (!poolStats?.id) {
+      toast({ title: "Pool not ready", description: "Please try again", variant: "destructive" });
+      await loadData();
       return;
     }
 
@@ -255,6 +277,11 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
     
     if (!amount || amount <= 0 || amount > maxLoan || collateralAmount > userBalance) {
       toast({ title: "Invalid loan amount", variant: "destructive" });
+      return;
+    }
+    if (!poolStats?.id) {
+      toast({ title: "Pool not ready", description: "Please try again", variant: "destructive" });
+      await loadData();
       return;
     }
 
