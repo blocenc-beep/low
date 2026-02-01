@@ -11,17 +11,107 @@ interface ReferralStats {
   isLoading: boolean;
 }
 
-const LEVEL_TIERS = [
-  { level: 1, title: "Beginner", xpRequired: 0, badge: "🌱" },
-  { level: 2, title: "Novice", xpRequired: 100, badge: "🌿" },
-  { level: 3, title: "Trader", xpRequired: 500, badge: "📈" },
-  { level: 4, title: "Pro Trader", xpRequired: 1000, badge: "🎯" },
-  { level: 5, title: "Expert", xpRequired: 2500, badge: "⭐" },
-  { level: 6, title: "Master", xpRequired: 5000, badge: "🏆" },
-  { level: 7, title: "Elite", xpRequired: 10000, badge: "💎" },
-  { level: 8, title: "Legend", xpRequired: 25000, badge: "👑" },
-  { level: 9, title: "Whale", xpRequired: 50000, badge: "🐋" },
-  { level: 10, title: "Nexus God", xpRequired: 100000, badge: "🌟" },
+export interface LevelTier {
+  level: number;
+  title: string;
+  xpRequired: number;
+  badge: string;
+  color: string;
+  benefits: string[];
+  feeDiscount: number;
+}
+
+export const LEVEL_TIERS: LevelTier[] = [
+  { 
+    level: 1, 
+    title: "Beginner", 
+    xpRequired: 0, 
+    badge: "🌱",
+    color: "stone",
+    benefits: ["Basic trading access", "Community chat"],
+    feeDiscount: 0
+  },
+  { 
+    level: 2, 
+    title: "Novice", 
+    xpRequired: 100, 
+    badge: "🌿",
+    color: "slate",
+    benefits: ["Market insights", "5% bonus on first deposit"],
+    feeDiscount: 0.02
+  },
+  { 
+    level: 3, 
+    title: "Trader", 
+    xpRequired: 500, 
+    badge: "📈",
+    color: "blue",
+    benefits: ["Priority withdrawal", "0.1% fee discount"],
+    feeDiscount: 0.1
+  },
+  { 
+    level: 4, 
+    title: "Pro Trader", 
+    xpRequired: 1000, 
+    badge: "🎯",
+    color: "violet",
+    benefits: ["Advanced charts", "0.15% fee discount"],
+    feeDiscount: 0.15
+  },
+  { 
+    level: 5, 
+    title: "Expert", 
+    xpRequired: 2500, 
+    badge: "⭐",
+    color: "amber",
+    benefits: ["Priority support", "0.2% fee discount"],
+    feeDiscount: 0.2
+  },
+  { 
+    level: 6, 
+    title: "Master", 
+    xpRequired: 5000, 
+    badge: "🏆",
+    color: "orange",
+    benefits: ["Custom alerts", "0.25% fee discount"],
+    feeDiscount: 0.25
+  },
+  { 
+    level: 7, 
+    title: "Elite", 
+    xpRequired: 10000, 
+    badge: "💎",
+    color: "cyan",
+    benefits: ["VIP badge", "0.3% fee discount", "Early access"],
+    feeDiscount: 0.3
+  },
+  { 
+    level: 8, 
+    title: "Legend", 
+    xpRequired: 25000, 
+    badge: "👑",
+    color: "purple",
+    benefits: ["Exclusive events", "0.35% fee discount"],
+    feeDiscount: 0.35
+  },
+  { 
+    level: 9, 
+    title: "Whale", 
+    xpRequired: 50000, 
+    badge: "🐋",
+    color: "emerald",
+    benefits: ["Personal manager", "0.4% fee discount"],
+    feeDiscount: 0.4
+  },
+  { 
+    level: 10, 
+    title: "Nexus God", 
+    xpRequired: 100000, 
+    badge: "🌟",
+    color: "gold",
+    benefits: ["Ultimate rewards", "0.5% fee discount", "All perks unlocked"],
+    feeDiscount: 0.5
+  },
 ];
 
 export const getLevelInfo = (xp: number) => {
