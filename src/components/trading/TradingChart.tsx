@@ -7,11 +7,8 @@ import { CubeLoader } from "@/components/ui/cube-loader";
 import type { TokenListItem, TradeCompletedEventDetail } from "@/types/trading";
 
 // Helper to calculate max scroll offset based on visible slots (accounts for virtual right padding)
-// IMPORTANT: Min offset is 0 (candles lock at right edge, cannot scroll past latest)
 const getMaxOffset = (candleCount: number, layout: { candleSlots: number; rightPadSlots: number }) => {
   const visibleSlots = layout.candleSlots - layout.rightPadSlots;
-  // Max offset = how far left we can scroll (to see older candles)
-  // When at offset 0, the latest candle is positioned at the right with some padding
   return Math.max(0, candleCount - visibleSlots);
 };
 
@@ -962,7 +959,7 @@ export const TradingChart = memo(({
     };
   }, []);
 
-  // Momentum animation - with hard stop at boundaries
+  // Momentum animation
   const animateMomentum = useCallback(() => {
     if (Math.abs(velocityX.current) < 0.1) {
       animationFrame.current = null;
@@ -976,25 +973,7 @@ export const TradingChart = memo(({
       : getLayout({ width: isMobile ? 360 : 1024, height: 240 }, zoomRef.current, isMobile);
     const maxOffset = getMaxOffset(candles.length, layout);
 
-    const newOffset = scrollOffsetRef.current + velocityX.current;
-    
-    // Hard stop at boundaries - kill velocity when hitting edge
-    if (newOffset <= 0) {
-      scrollOffsetRef.current = 0;
-      velocityX.current = 0;
-      animationFrame.current = null;
-      scheduleDraw();
-      return;
-    }
-    if (newOffset >= maxOffset) {
-      scrollOffsetRef.current = maxOffset;
-      velocityX.current = 0;
-      animationFrame.current = null;
-      scheduleDraw();
-      return;
-    }
-    
-    scrollOffsetRef.current = newOffset;
+    scrollOffsetRef.current = clamp(scrollOffsetRef.current + velocityX.current, 0, maxOffset);
     scheduleDraw();
     
     // Friction
