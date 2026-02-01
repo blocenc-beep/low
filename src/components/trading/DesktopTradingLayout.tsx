@@ -5,7 +5,7 @@ import { OrderBook } from "@/components/trading/OrderBook";
 import { TradePanel } from "@/components/trading/TradePanel";
 import { TokenSelector } from "@/components/trading/TokenSelector";
 import { TokenInfo } from "@/components/trading/TokenInfo";
-import { TrendingUp, TrendingDown, Wallet, Send, LogOut, BarChart3, Clock, ListOrdered, History, Home, Gift } from "lucide-react";
+import { TrendingUp, TrendingDown, Wallet, Send, LogOut, BarChart3, Clock, ListOrdered, History, Home, Gift, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -53,6 +53,76 @@ export const DesktopTradingLayout = ({
   const [tokens, setTokens] = useState<TokenListItem[]>([]);
   const [activeBottomTab, setActiveBottomTab] = useState("orders");
   const [isMarketsOpen, setIsMarketsOpen] = useState(false);
+  const [userOrders, setUserOrders] = useState<any[]>([]);
+  const [tradeHistory, setTradeHistory] = useState<any[]>([]);
+
+  // Fetch user's open orders
+  useEffect(() => {
+    if (!userId) {
+      setUserOrders([]);
+      return;
+    }
+
+    const loadOrders = async () => {
+      const { data } = await supabase
+        .from('orders')
+        .select('*, tokens(symbol)')
+        .eq('user_id', userId)
+        .eq('status', 'open')
+        .order('created_at', { ascending: false });
+      
+      if (data) setUserOrders(data);
+    };
+
+    loadOrders();
+
+    // Subscribe to order changes
+    const channel = supabase
+      .channel(`user-orders-${userId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'orders',
+        filter: `user_id=eq.${userId}`,
+      }, () => {
+        loadOrders();
+      })
+      .subscribe();
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [userId]);
+
+  // Fetch user's trade history
+  useEffect(() => {
+    if (!userId) {
+      setTradeHistory([]);
+      return;
+    }
+
+    const loadHistory = async () => {
+      const { data } = await supabase
+        .from('trades')
+        .select('*, tokens(symbol)')
+        .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      
+      if (data) setTradeHistory(data);
+    };
+
+    loadHistory();
+  }, [userId]);
+
+  // Cancel order handler
+  const handleCancelOrder = async (orderId: number) => {
+    await supabase
+      .from('orders')
+      .update({ status: 'cancelled' })
+      .eq('id', orderId)
+      .eq('user_id', userId);
+  };
 
   // Fetch tokens for ticker
   useEffect(() => {
@@ -252,16 +322,99 @@ export const DesktopTradingLayout = ({
                 </button>
               ))}
             </div>
-            <div className="flex-1 overflow-auto p-2">
+            <div className="flex-1 overflow-auto">
               {activeBottomTab === 'orders' && (
-                <div className="text-xs text-muted-foreground text-center py-8">
-                  {session ? 'No open orders' : 'Log in to view orders'}
-                </div>
+                !session ? (
+                  <div className="text-xs text-muted-foreground text-center py-8">
+                    Log in to view orders
+                  </div>
+                ) : userOrders.length === 0 ? (
+                  <div className="text-xs text-muted-foreground text-center py-8">
+                    No open orders
+                  </div>
+                ) : (
+                  <table className="w-full text-xs">
+                    <thead className="sticky top-0 bg-card/90 backdrop-blur">
+                      <tr className="border-b border-border text-muted-foreground">
+                        <th className="text-left py-2 px-2 font-medium">Pair</th>
+                        <th className="text-left py-2 px-2 font-medium">Type</th>
+                        <th className="text-left py-2 px-2 font-medium">Side</th>
+                        <th className="text-right py-2 px-2 font-medium">Price</th>
+                        <th className="text-right py-2 px-2 font-medium">Amount</th>
+                        <th className="text-right py-2 px-2 font-medium">Total</th>
+                        <th className="text-center py-2 px-2 font-medium">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {userOrders.map((order) => (
+                        <tr key={order.id} className="border-b border-border/50 hover:bg-secondary/30">
+                          <td className="py-2 px-2 font-medium">{order.tokens?.symbol || 'N/A'}/USDT</td>
+                          <td className="py-2 px-2 text-muted-foreground capitalize">{order.order_type}</td>
+                          <td className={`py-2 px-2 font-medium ${order.side === 'buy' ? 'text-success' : 'text-danger'}`}>
+                            {order.side.toUpperCase()}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono">{formatPrice(order.price || 0)}</td>
+                          <td className="py-2 px-2 text-right font-mono">{formatNumber(order.amount)}</td>
+                          <td className="py-2 px-2 text-right font-mono">${formatNumber((order.price || 0) * order.amount)}</td>
+                          <td className="py-2 px-2 text-center">
+                            <button
+                              onClick={() => handleCancelOrder(order.id)}
+                              className="p-1 rounded hover:bg-danger/20 text-danger transition-colors"
+                              title="Cancel Order"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )
               )}
               {activeBottomTab === 'history' && (
-                <div className="text-xs text-muted-foreground text-center py-8">
-                  {session ? 'No trade history' : 'Log in to view history'}
-                </div>
+                !session ? (
+                  <div className="text-xs text-muted-foreground text-center py-8">
+                    Log in to view history
+                  </div>
+                ) : tradeHistory.length === 0 ? (
+                  <div className="text-xs text-muted-foreground text-center py-8">
+                    No trade history
+                  </div>
+                ) : (
+                  <table className="w-full text-xs">
+                    <thead className="sticky top-0 bg-card/90 backdrop-blur">
+                      <tr className="border-b border-border text-muted-foreground">
+                        <th className="text-left py-2 px-2 font-medium">Time</th>
+                        <th className="text-left py-2 px-2 font-medium">Pair</th>
+                        <th className="text-left py-2 px-2 font-medium">Side</th>
+                        <th className="text-right py-2 px-2 font-medium">Price</th>
+                        <th className="text-right py-2 px-2 font-medium">Amount</th>
+                        <th className="text-right py-2 px-2 font-medium">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tradeHistory.map((trade) => {
+                        const isBuyer = trade.buyer_id === userId;
+                        return (
+                          <tr key={trade.id} className="border-b border-border/50 hover:bg-secondary/30">
+                            <td className="py-2 px-2 text-muted-foreground">
+                              {new Date(trade.created_at).toLocaleString('en-US', { 
+                                month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' 
+                              })}
+                            </td>
+                            <td className="py-2 px-2 font-medium">{trade.tokens?.symbol || 'N/A'}/USDT</td>
+                            <td className={`py-2 px-2 font-medium ${isBuyer ? 'text-success' : 'text-danger'}`}>
+                              {isBuyer ? 'BUY' : 'SELL'}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono">{formatPrice(trade.price)}</td>
+                            <td className="py-2 px-2 text-right font-mono">{formatNumber(trade.amount)}</td>
+                            <td className="py-2 px-2 text-right font-mono">${formatNumber(trade.total)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )
               )}
               {activeBottomTab === 'assets' && (
                 <div className="text-xs text-muted-foreground text-center py-8">
