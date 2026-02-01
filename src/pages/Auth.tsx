@@ -1,18 +1,31 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
-import { Lock, ArrowRight, Loader2, Sparkles } from "lucide-react";
+import { Lock, ArrowRight, Loader2, Rocket, Zap, Shield } from "lucide-react";
 
 const Auth = () => {
   const [emailPrefix, setEmailPrefix] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [focusedField, setFocusedField] = useState<'email' | 'password' | null>(null);
+  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
   const navigate = useNavigate();
 
   const email = emailPrefix ? `${emailPrefix}@gmail.com` : "";
+
+  // Track mouse for parallax effect
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      setMousePosition({
+        x: (e.clientX / window.innerWidth - 0.5) * 20,
+        y: (e.clientY / window.innerHeight - 0.5) * 20,
+      });
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let value = e.target.value;
@@ -77,153 +90,160 @@ const Auth = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-[#050508] relative overflow-hidden">
-      {/* Enhanced Galaxy Background */}
-      <div className="fixed inset-0 pointer-events-none">
-        {/* Deep space base with multiple layers */}
-        <div 
-          className="absolute inset-0"
-          style={{
-            background: "radial-gradient(ellipse at 50% 50%, #0f0f1a 0%, #050508 100%)",
-          }}
-        />
+    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-[#030014] relative overflow-hidden">
+      {/* Deep Space Background */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden">
+        {/* Base gradient */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0a0118] via-[#030014] to-[#0a0020]" />
         
-        {/* Animated nebula - purple */}
+        {/* Animated nebula clouds */}
         <div 
-          className="absolute inset-0 animate-pulse"
+          className="absolute inset-0 opacity-60"
           style={{
-            background: "radial-gradient(ellipse at 20% 30%, rgba(147, 51, 234, 0.15) 0%, transparent 50%)",
-            animationDuration: "4s",
+            transform: `translate(${mousePosition.x * 0.5}px, ${mousePosition.y * 0.5}px)`,
+            transition: 'transform 0.3s ease-out',
           }}
-        />
-        
-        {/* Animated nebula - blue */}
-        <div 
-          className="absolute inset-0 animate-pulse"
-          style={{
-            background: "radial-gradient(ellipse at 80% 70%, rgba(59, 130, 246, 0.12) 0%, transparent 45%)",
-            animationDuration: "5s",
-            animationDelay: "1s",
-          }}
-        />
-        
-        {/* Animated nebula - pink */}
-        <div 
-          className="absolute inset-0 animate-pulse"
-          style={{
-            background: "radial-gradient(ellipse at 60% 20%, rgba(236, 72, 153, 0.08) 0%, transparent 40%)",
-            animationDuration: "6s",
-            animationDelay: "2s",
-          }}
-        />
-
-        {/* Twinkling stars layer 1 */}
-        <div 
-          className="absolute inset-0 animate-twinkle"
-          style={{
-            backgroundImage: `
-              radial-gradient(1px 1px at 10% 20%, rgba(255,255,255,0.8), transparent),
-              radial-gradient(1.5px 1.5px at 25% 35%, rgba(255,255,255,0.6), transparent),
-              radial-gradient(1px 1px at 40% 15%, rgba(255,255,255,0.7), transparent),
-              radial-gradient(2px 2px at 55% 45%, rgba(147,51,234,0.8), transparent),
-              radial-gradient(1px 1px at 70% 25%, rgba(255,255,255,0.5), transparent),
-              radial-gradient(1.5px 1.5px at 85% 55%, rgba(59,130,246,0.7), transparent),
-              radial-gradient(1px 1px at 15% 65%, rgba(255,255,255,0.6), transparent),
-              radial-gradient(2px 2px at 30% 80%, rgba(236,72,153,0.6), transparent),
-              radial-gradient(1px 1px at 50% 70%, rgba(255,255,255,0.8), transparent),
-              radial-gradient(1.5px 1.5px at 65% 85%, rgba(255,255,255,0.5), transparent),
-              radial-gradient(1px 1px at 80% 75%, rgba(147,51,234,0.6), transparent),
-              radial-gradient(1px 1px at 95% 40%, rgba(255,255,255,0.7), transparent)
-            `,
-            backgroundSize: "100% 100%",
-          }}
-        />
-        
-        {/* Twinkling stars layer 2 - offset animation */}
-        <div 
-          className="absolute inset-0 animate-twinkle-delay"
-          style={{
-            backgroundImage: `
-              radial-gradient(1px 1px at 5% 10%, rgba(255,255,255,0.6), transparent),
-              radial-gradient(1.5px 1.5px at 20% 50%, rgba(59,130,246,0.5), transparent),
-              radial-gradient(1px 1px at 35% 30%, rgba(255,255,255,0.7), transparent),
-              radial-gradient(1px 1px at 45% 60%, rgba(255,255,255,0.5), transparent),
-              radial-gradient(2px 2px at 60% 10%, rgba(147,51,234,0.7), transparent),
-              radial-gradient(1px 1px at 75% 50%, rgba(255,255,255,0.6), transparent),
-              radial-gradient(1.5px 1.5px at 90% 30%, rgba(236,72,153,0.5), transparent),
-              radial-gradient(1px 1px at 12% 85%, rgba(255,255,255,0.8), transparent),
-              radial-gradient(1px 1px at 42% 95%, rgba(59,130,246,0.6), transparent),
-              radial-gradient(1.5px 1.5px at 72% 90%, rgba(255,255,255,0.5), transparent)
-            `,
-            backgroundSize: "100% 100%",
-          }}
-        />
-
-        {/* Shooting star effect */}
-        <div className="absolute top-1/4 left-0 w-full h-px overflow-hidden">
-          <div 
-            className="w-20 h-px bg-gradient-to-r from-transparent via-white to-transparent animate-shooting-star"
-            style={{ animationDelay: "2s" }}
-          />
+        >
+          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-purple-600/20 rounded-full blur-[120px] animate-pulse" style={{ animationDuration: '4s' }} />
+          <div className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-blue-500/15 rounded-full blur-[100px] animate-pulse" style={{ animationDuration: '5s', animationDelay: '1s' }} />
+          <div className="absolute top-1/2 left-1/2 w-[400px] h-[400px] bg-pink-500/10 rounded-full blur-[80px] animate-pulse" style={{ animationDuration: '6s', animationDelay: '2s' }} />
+          <div className="absolute bottom-0 left-0 w-[300px] h-[300px] bg-cyan-500/10 rounded-full blur-[60px] animate-pulse" style={{ animationDuration: '7s' }} />
         </div>
-        <div className="absolute top-1/2 left-0 w-full h-px overflow-hidden">
-          <div 
-            className="w-16 h-px bg-gradient-to-r from-transparent via-violet-400 to-transparent animate-shooting-star"
-            style={{ animationDelay: "5s", animationDuration: "4s" }}
-          />
+
+        {/* Stars Layer 1 - Small stars */}
+        <div className="absolute inset-0 animate-twinkle">
+          {[...Array(50)].map((_, i) => (
+            <div
+              key={`star-1-${i}`}
+              className="absolute w-[2px] h-[2px] bg-white rounded-full"
+              style={{
+                left: `${Math.random() * 100}%`,
+                top: `${Math.random() * 100}%`,
+                opacity: 0.3 + Math.random() * 0.7,
+                animationDelay: `${Math.random() * 3}s`,
+              }}
+            />
+          ))}
+        </div>
+
+        {/* Stars Layer 2 - Medium stars with glow */}
+        <div className="absolute inset-0 animate-twinkle-delay">
+          {[...Array(30)].map((_, i) => (
+            <div
+              key={`star-2-${i}`}
+              className="absolute w-[3px] h-[3px] bg-white rounded-full shadow-[0_0_6px_2px_rgba(255,255,255,0.5)]"
+              style={{
+                left: `${Math.random() * 100}%`,
+                top: `${Math.random() * 100}%`,
+                opacity: 0.5 + Math.random() * 0.5,
+              }}
+            />
+          ))}
+        </div>
+
+        {/* Colored stars */}
+        <div className="absolute inset-0">
+          {[...Array(15)].map((_, i) => (
+            <div
+              key={`color-star-${i}`}
+              className="absolute w-[4px] h-[4px] rounded-full animate-pulse"
+              style={{
+                left: `${Math.random() * 100}%`,
+                top: `${Math.random() * 100}%`,
+                backgroundColor: ['#a855f7', '#3b82f6', '#ec4899', '#06b6d4'][i % 4],
+                boxShadow: `0 0 10px 3px ${['rgba(168,85,247,0.5)', 'rgba(59,130,246,0.5)', 'rgba(236,72,153,0.5)', 'rgba(6,182,212,0.5)'][i % 4]}`,
+                animationDuration: `${2 + Math.random() * 2}s`,
+              }}
+            />
+          ))}
+        </div>
+
+        {/* Shooting stars */}
+        <div className="absolute inset-0 overflow-hidden">
+          <div className="absolute top-[20%] left-0 w-32 h-[2px] bg-gradient-to-r from-transparent via-white to-transparent animate-shooting-star opacity-80" />
+          <div className="absolute top-[40%] left-0 w-24 h-[1px] bg-gradient-to-r from-transparent via-purple-400 to-transparent animate-shooting-star" style={{ animationDelay: '3s', animationDuration: '4s' }} />
+          <div className="absolute top-[60%] left-0 w-20 h-[1px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent animate-shooting-star" style={{ animationDelay: '5s', animationDuration: '3.5s' }} />
+        </div>
+
+        {/* Floating particles */}
+        <div className="absolute inset-0">
+          {[...Array(20)].map((_, i) => (
+            <div
+              key={`particle-${i}`}
+              className="absolute w-1 h-1 bg-white/30 rounded-full animate-float"
+              style={{
+                left: `${Math.random() * 100}%`,
+                top: `${Math.random() * 100}%`,
+                animationDuration: `${8 + Math.random() * 8}s`,
+                animationDelay: `${Math.random() * 5}s`,
+              }}
+            />
+          ))}
         </div>
       </div>
 
-      {/* Content */}
-      <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
-        {/* Logo / Brand */}
-        <div className="mb-8 text-center">
-          <div className="relative w-24 h-24 mx-auto mb-6">
-            {/* Pulsing outer ring */}
-            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-violet-500/30 to-blue-500/30 blur-xl animate-pulse" />
-            <div className="absolute inset-2 rounded-full bg-gradient-to-br from-violet-500/20 to-pink-500/20 blur-lg animate-pulse" style={{ animationDelay: "0.5s" }} />
+      {/* Main Content */}
+      <div 
+        className="relative z-10 w-full max-w-md flex flex-col items-center"
+        style={{
+          transform: `translate(${mousePosition.x * 0.1}px, ${mousePosition.y * 0.1}px)`,
+          transition: 'transform 0.3s ease-out',
+        }}
+      >
+        {/* Animated Logo */}
+        <div className="mb-10 text-center">
+          <div className="relative w-32 h-32 mx-auto mb-8">
+            {/* Outer rotating ring */}
+            <div className="absolute inset-0 rounded-full border border-purple-500/30 animate-spin" style={{ animationDuration: '20s' }} />
+            <div className="absolute inset-2 rounded-full border border-blue-500/20 animate-spin" style={{ animationDuration: '15s', animationDirection: 'reverse' }} />
             
-            {/* Main logo container with rotation */}
-            <div className="relative w-full h-full rounded-2xl bg-gradient-to-br from-violet-900/40 to-blue-900/40 border border-white/10 backdrop-blur-xl flex items-center justify-center overflow-hidden">
-              {/* Inner glow */}
-              <div className="absolute inset-0 bg-gradient-to-t from-violet-500/10 to-transparent" />
-              
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-violet-500 via-purple-500 to-blue-500 flex items-center justify-center shadow-2xl shadow-violet-500/50 animate-float">
-                <span className="text-white font-bold text-2xl tracking-tight">N</span>
+            {/* Glowing orbs */}
+            <div className="absolute -top-2 left-1/2 -translate-x-1/2 w-3 h-3 bg-purple-500 rounded-full blur-sm animate-pulse" />
+            <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3 h-3 bg-blue-500 rounded-full blur-sm animate-pulse" style={{ animationDelay: '0.5s' }} />
+            <div className="absolute top-1/2 -left-2 -translate-y-1/2 w-3 h-3 bg-pink-500 rounded-full blur-sm animate-pulse" style={{ animationDelay: '1s' }} />
+            <div className="absolute top-1/2 -right-2 -translate-y-1/2 w-3 h-3 bg-cyan-500 rounded-full blur-sm animate-pulse" style={{ animationDelay: '1.5s' }} />
+            
+            {/* Main logo */}
+            <div className="absolute inset-6 rounded-2xl bg-gradient-to-br from-purple-900/80 via-violet-900/80 to-blue-900/80 backdrop-blur-xl border border-white/10 flex items-center justify-center overflow-hidden group">
+              <div className="absolute inset-0 bg-gradient-to-t from-purple-500/20 via-transparent to-blue-500/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+              <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-violet-500 via-purple-500 to-blue-500 flex items-center justify-center shadow-2xl shadow-purple-500/50 animate-float">
+                <span className="text-white font-black text-3xl tracking-tight">N</span>
               </div>
             </div>
-            
-            {/* Sparkle accents */}
-            <Sparkles className="absolute -top-1 -right-1 w-5 h-5 text-violet-400 animate-pulse" />
-            <Sparkles className="absolute -bottom-1 -left-1 w-4 h-4 text-blue-400 animate-pulse" style={{ animationDelay: "0.3s" }} />
           </div>
           
-          {/* Animated title */}
-          <h1 className="text-3xl font-bold mb-3">
-            <span className="bg-gradient-to-r from-violet-400 via-purple-300 to-blue-400 bg-clip-text text-transparent animate-gradient bg-[length:200%_auto]">
-              Welcome to Nexus
+          {/* Animated Title */}
+          <h1 className="text-4xl md:text-5xl font-black mb-4 tracking-tight">
+            <span className="bg-gradient-to-r from-purple-400 via-pink-400 to-cyan-400 bg-clip-text text-transparent animate-gradient bg-[length:200%_auto]">
+              NEXUS
             </span>
           </h1>
           
-          {/* Tagline with typing effect style */}
-          <div className="flex items-center justify-center gap-2 text-sm">
-            <span className="text-violet-300/80">🚀</span>
-            <p className="bg-gradient-to-r from-violet-200/80 via-white/90 to-blue-200/80 bg-clip-text text-transparent font-medium">
-              Your gateway to infinite possibilities
+          {/* Tagline with icons */}
+          <div className="flex items-center justify-center gap-3 text-sm md:text-base">
+            <Rocket className="w-4 h-4 text-purple-400 animate-bounce" style={{ animationDuration: '2s' }} />
+            <p className="bg-gradient-to-r from-purple-300/90 via-white to-cyan-300/90 bg-clip-text text-transparent font-medium">
+              Trade the Future
             </p>
-            <span className="text-blue-300/80">✨</span>
+            <Zap className="w-4 h-4 text-cyan-400 animate-bounce" style={{ animationDuration: '2s', animationDelay: '0.5s' }} />
           </div>
         </div>
 
-        {/* Login Card - Glassmorphism */}
-        <div className="w-full rounded-2xl p-6 bg-white/5 backdrop-blur-xl border border-white/10 shadow-2xl shadow-violet-500/5">
-          <form onSubmit={handleLogin} className="space-y-4">
+        {/* Login Card */}
+        <div className="w-full rounded-3xl p-8 bg-gradient-to-b from-white/10 to-white/5 backdrop-blur-2xl border border-white/10 shadow-2xl shadow-purple-500/10 relative overflow-hidden">
+          {/* Card glow effects */}
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-px bg-gradient-to-r from-transparent via-purple-500/50 to-transparent" />
+          <div className="absolute -top-20 left-1/2 -translate-x-1/2 w-40 h-40 bg-purple-500/20 rounded-full blur-3xl" />
+          
+          <form onSubmit={handleLogin} className="space-y-5 relative z-10">
             {/* Email Input */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-violet-100/80">
+              <label className="text-sm font-semibold text-purple-200/90 flex items-center gap-2">
+                <span className="w-1.5 h-1.5 bg-purple-400 rounded-full" />
                 Email
               </label>
               <div className="relative group">
+                <div className={`absolute -inset-0.5 bg-gradient-to-r from-purple-500 to-blue-500 rounded-xl opacity-0 blur transition-opacity duration-300 ${focusedField === 'email' ? 'opacity-50' : 'group-hover:opacity-30'}`} />
                 <input
                   type="text"
                   value={emailPrefix}
@@ -231,16 +251,12 @@ const Auth = () => {
                   onFocus={() => setFocusedField('email')}
                   onBlur={() => setFocusedField(null)}
                   placeholder="username"
-                  className={`w-full h-12 px-4 pr-28 rounded-xl bg-white/5 text-white placeholder:text-violet-300/40 outline-none transition-all duration-300 border ${
-                    focusedField === 'email' 
-                      ? 'border-violet-500/50 ring-2 ring-violet-500/20 bg-white/10' 
-                      : 'border-white/10 hover:border-white/20'
-                  }`}
+                  className="relative w-full h-14 px-5 pr-32 rounded-xl bg-white/5 text-white placeholder:text-white/30 outline-none transition-all duration-300 border border-white/10 hover:border-white/20 focus:border-purple-500/50 focus:bg-white/10"
                   required
                   autoComplete="username"
                   spellCheck={false}
                 />
-                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-violet-300/50 select-none pointer-events-none">
+                <span className="absolute right-5 top-1/2 -translate-y-1/2 text-sm text-purple-300/50 font-medium">
                   @gmail.com
                 </span>
               </div>
@@ -248,11 +264,13 @@ const Auth = () => {
 
             {/* Password Input */}
             <div className="space-y-2">
-              <label className="text-sm font-medium text-violet-100/80">
+              <label className="text-sm font-semibold text-purple-200/90 flex items-center gap-2">
+                <span className="w-1.5 h-1.5 bg-blue-400 rounded-full" />
                 Password
               </label>
               <div className="relative group">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-violet-300/50" />
+                <div className={`absolute -inset-0.5 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-xl opacity-0 blur transition-opacity duration-300 ${focusedField === 'password' ? 'opacity-50' : 'group-hover:opacity-30'}`} />
+                <Lock className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-white/30 z-10" />
                 <input
                   type="password"
                   placeholder="••••••••"
@@ -260,11 +278,7 @@ const Auth = () => {
                   onChange={handlePasswordChange}
                   onFocus={() => setFocusedField('password')}
                   onBlur={() => setFocusedField(null)}
-                  className={`w-full h-12 pl-11 pr-4 rounded-xl bg-white/5 text-white placeholder:text-violet-300/40 outline-none transition-all duration-300 border ${
-                    focusedField === 'password' 
-                      ? 'border-violet-500/50 ring-2 ring-violet-500/20 bg-white/10' 
-                      : 'border-white/10 hover:border-white/20'
-                  }`}
+                  className="relative w-full h-14 pl-14 pr-5 rounded-xl bg-white/5 text-white placeholder:text-white/30 outline-none transition-all duration-300 border border-white/10 hover:border-white/20 focus:border-blue-500/50 focus:bg-white/10"
                   required
                   minLength={6}
                 />
@@ -274,43 +288,45 @@ const Auth = () => {
             {/* Submit Button */}
             <Button 
               type="submit" 
-              className="w-full h-12 font-semibold text-white bg-gradient-to-r from-violet-600 to-blue-600 hover:from-violet-500 hover:to-blue-500 border-0 shadow-lg shadow-violet-500/25 hover:shadow-xl hover:shadow-violet-500/30 transition-all duration-300 rounded-xl mt-2"
+              className="w-full h-14 font-bold text-lg text-white bg-gradient-to-r from-purple-600 via-violet-600 to-blue-600 hover:from-purple-500 hover:via-violet-500 hover:to-blue-500 border-0 shadow-xl shadow-purple-500/30 hover:shadow-2xl hover:shadow-purple-500/40 transition-all duration-300 rounded-xl mt-4 relative overflow-hidden group"
               disabled={loading}
             >
+              <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
               {loading ? (
-                <div className="flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Signing in...</span>
+                <div className="flex items-center gap-3">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>Launching...</span>
                 </div>
               ) : (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
+                  <Rocket className="w-5 h-5" />
                   <span>Launch</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </div>
               )}
             </Button>
           </form>
 
           {/* Divider */}
-          <div className="flex items-center gap-3 my-5">
-            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
-            <span className="text-xs text-violet-300/40">or</span>
-            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+          <div className="flex items-center gap-4 my-6">
+            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+            <Shield className="w-4 h-4 text-white/30" />
+            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
           </div>
 
           {/* Info */}
-          <p className="text-xs text-violet-300/50 text-center">
-            New explorers will be registered automatically
+          <p className="text-sm text-white/40 text-center">
+            New to Nexus? <span className="text-purple-400/80">We'll create your account instantly</span>
           </p>
         </div>
 
         {/* Footer */}
-        <div className="mt-6 text-center">
-          <p className="text-xs text-violet-300/40">
+        <div className="mt-8 text-center">
+          <p className="text-xs text-white/30">
             By continuing, you agree to our{" "}
-            <span className="text-violet-400/70 cursor-pointer hover:text-violet-300 transition-colors">Terms</span>
+            <span className="text-purple-400/60 cursor-pointer hover:text-purple-300 transition-colors">Terms</span>
             {" & "}
-            <span className="text-violet-400/70 cursor-pointer hover:text-violet-300 transition-colors">Privacy</span>
+            <span className="text-purple-400/60 cursor-pointer hover:text-purple-300 transition-colors">Privacy</span>
           </p>
         </div>
       </div>
