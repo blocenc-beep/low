@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { getLevelColor, getLevelGlow } from "@/lib/imageCompression";
@@ -8,15 +8,13 @@ import {
   Flame, TrendingDown, Sparkles, Zap, Shield, Heart, Star,
   Trophy, Target, Gamepad2, Crown, Gem, Lock, Clock, Percent,
   CreditCard, BadgeDollarSign, Banknote, HandCoins, CircleDollarSign,
-  Bitcoin, X, User, Bell, ChevronRight
+  Bitcoin, X, User, Bell
 } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ProfileSettingsSheet } from "./ProfileSettingsSheet";
 import { ReferralCard } from "./ReferralCard";
-import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "@/components/ui/carousel";
-import Autoplay from "embla-carousel-autoplay";
 import type { TokenListItem } from "@/types/trading";
 
 interface HomePageProps {
@@ -51,31 +49,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [showInviteSheet, setShowInviteSheet] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [hasNewTokens, setHasNewTokens] = useState(false);
-  const [carouselApi, setCarouselApi] = useState<CarouselApi>();
   const [featureClicks, setFeatureClicks] = useState<Record<string, number>>(() => {
     const saved = localStorage.getItem('feature_clicks');
     return saved ? JSON.parse(saved) : {};
   });
-
-  // Autoplay plugin with pause on interaction
-  const autoplayPlugin = useCallback(() => 
-    Autoplay({ delay: 8000, stopOnInteraction: false, stopOnMouseEnter: true }),
-    []
-  );
-
-  // Sync carousel with activeBanner state
-  useEffect(() => {
-    if (!carouselApi) return;
-    
-    const onSelect = () => {
-      setActiveBanner(carouselApi.selectedScrollSnap());
-    };
-    
-    carouselApi.on("select", onSelect);
-    return () => {
-      carouselApi.off("select", onSelect);
-    };
-  }, [carouselApi]);
 
   // Get the hottest feature (most clicked)
   const getHottestFeature = () => {
@@ -275,102 +252,117 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     { id: "more", label: "More", icon: LayoutGrid, color: "text-slate-400", bgColor: "bg-gradient-to-br from-slate-500/20 to-gray-500/10 border border-slate-500/15" },
   ];
 
-  // Banner auto-rotation handled by Embla Autoplay plugin now
+  // Banner auto-rotation - 8 seconds for better UX (slower for readability)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setActiveBanner((prev) => (prev + 1) % banners.length);
+    }, 8000);
+    return () => clearInterval(interval);
+  }, []);
 
-  // Compact banners with Color Psychology
+  // Professional unified purple/pink theme banners
   const banners = [
     { 
       id: "lottery",
       title: "Mega Jackpot", 
-      subtitle: "Win up to $10,000", 
+      subtitle: "Win up to $10,000 • Try now!", 
       badge: "LIVE",
-      gradient: "from-violet-600/95 to-purple-700/95",
-      iconBg: "bg-white/20",
+      gradient: "from-violet-600 via-purple-600 to-fuchsia-500",
       icon: Ticket,
+      accent: "text-violet-100",
+      glow: "shadow-lg shadow-purple-500/30"
     },
     { 
       id: "rain",
       title: "Watch & Earn", 
-      subtitle: "Free $8 daily", 
+      subtitle: "Free $8 daily rewards • 0 risk", 
       badge: "FREE",
-      gradient: "from-emerald-600/95 to-teal-700/95",
-      iconBg: "bg-white/20",
+      gradient: "from-purple-600 via-violet-500 to-indigo-500",
       icon: DollarSign,
+      accent: "text-purple-100",
+      glow: "shadow-lg shadow-violet-500/30"
     },
     { 
       id: "coinflip",
-      title: "Coin Flip", 
-      subtitle: "2x your money", 
+      title: "Coin Flip Battle", 
+      subtitle: "2x your money • 50/50 odds", 
       badge: "HOT",
-      gradient: "from-amber-500/95 to-orange-600/95",
-      iconBg: "bg-white/20",
+      gradient: "from-fuchsia-600 via-pink-500 to-rose-500",
       icon: Coins,
+      accent: "text-pink-100",
+      glow: "shadow-lg shadow-pink-500/30"
     },
     { 
       id: "savings",
       title: "Savings Vault", 
-      subtitle: "Earn 8% APY", 
-      badge: "8%",
-      gradient: "from-teal-600/95 to-cyan-700/95",
-      iconBg: "bg-white/20",
+      subtitle: "Earn 8% APY • Guaranteed returns", 
+      badge: "8% APY",
+      gradient: "from-indigo-600 via-purple-500 to-violet-500",
       icon: PiggyBank,
+      accent: "text-indigo-100",
+      glow: "shadow-lg shadow-purple-500/30"
     },
     { 
       id: "bank",
       title: "Instant Credit", 
-      subtitle: "75% LTV loans", 
-      badge: "FAST",
-      gradient: "from-blue-600/95 to-indigo-700/95",
-      iconBg: "bg-white/20",
+      subtitle: "Get loans at 75% LTV • Fast approval", 
+      badge: "75% LTV",
+      gradient: "from-slate-700 via-purple-900 to-violet-900",
       icon: Building2,
+      accent: "text-violet-100",
+      glow: "shadow-lg shadow-purple-500/20"
     },
     { 
       id: "mining",
       title: "Cloud Mining", 
-      subtitle: "Earn 24/7", 
+      subtitle: "Earn crypto 24/7 • Auto pilot", 
       badge: "24/7",
-      gradient: "from-rose-500/95 to-pink-600/95",
-      iconBg: "bg-white/20",
+      gradient: "from-rose-500 via-pink-500 to-fuchsia-500",
       icon: Pickaxe,
+      accent: "text-rose-100",
+      glow: "shadow-lg shadow-fuchsia-500/30"
     },
     { 
       id: "referral",
-      title: "Invite Friends", 
-      subtitle: "10% commission", 
-      badge: "BONUS",
-      gradient: "from-cyan-500/95 to-blue-600/95",
-      iconBg: "bg-white/20",
+      title: "Invite & Earn", 
+      subtitle: "Get 10% of friends' trades forever", 
+      badge: "10% BONUS",
+      gradient: "from-violet-500 via-purple-500 to-fuchsia-500",
       icon: Users,
+      accent: "text-violet-100",
+      glow: "shadow-lg shadow-purple-500/30"
     },
     { 
       id: "launchpad",
-      title: "Launchpad", 
-      subtitle: "Create tokens", 
+      title: "Token Launchpad", 
+      subtitle: "Create your own token • Go viral", 
       badge: "NEW",
-      gradient: "from-indigo-600/95 to-violet-700/95",
-      iconBg: "bg-white/20",
+      gradient: "from-indigo-500 via-violet-500 to-purple-600",
       icon: Rocket,
+      accent: "text-indigo-100",
+      glow: "shadow-lg shadow-violet-500/30"
     },
     { 
       id: "staking",
       title: "Stake & Earn", 
-      subtitle: "12% APY", 
-      badge: "12%",
-      gradient: "from-purple-600/95 to-fuchsia-700/95",
-      iconBg: "bg-white/20",
+      subtitle: "Lock tokens • Get rewards daily", 
+      badge: "12% APY",
+      gradient: "from-purple-500 via-indigo-500 to-violet-600",
       icon: Lock,
+      accent: "text-purple-100",
+      glow: "shadow-lg shadow-indigo-500/30"
     },
     { 
       id: "rewards",
       title: "Daily Rewards", 
-      subtitle: "Free daily", 
-      badge: "FREE",
-      gradient: "from-pink-500/95 to-rose-600/95",
-      iconBg: "bg-white/20",
+      subtitle: "Claim free tokens every day", 
+      badge: "DAILY",
+      gradient: "from-pink-500 via-fuchsia-500 to-purple-500",
       icon: Gift,
+      accent: "text-pink-100",
+      glow: "shadow-lg shadow-fuchsia-500/30"
     },
   ];
-
 
   const filteredTokens = getFilteredTokens();
 
@@ -472,91 +464,80 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           </div>
         </div>
 
-        {/* Promotional Ads Carousel - Swipeable with Glassmorphism */}
+        {/* Promotional Ads Carousel - Compact & Professional */}
         <div className="mx-4 mt-3">
-          <Carousel
-            opts={{ 
-              loop: true, 
-              align: "start",
-              skipSnaps: false,
-              dragFree: false,
-            }}
-            plugins={[autoplayPlugin()]}
-            setApi={setCarouselApi}
-            className="w-full"
-          >
-            <CarouselContent className="-ml-0">
-              {banners.map((banner) => {
-                const BannerIcon = banner.icon;
-                return (
-                  <CarouselItem key={banner.id} className="pl-0 basis-full">
-                    <button 
-                      onClick={() => {
-                        trackFeatureClick(banner.id);
-                        if (banner.id === "lottery" && onEarnSectionNavigate) {
-                          onEarnSectionNavigate("lottery");
-                        } else if (banner.id === "rain" && onEarnSectionNavigate) {
-                          onEarnSectionNavigate("rain");
-                        } else if (banner.id === "coinflip" && onEarnSectionNavigate) {
-                          onEarnSectionNavigate("coinflip");
-                        } else if (banner.id === "savings" && onBankingClick) {
-                          onBankingClick("savings");
-                        } else if (banner.id === "bank" && onBankingClick) {
-                          onBankingClick("credit");
-                        } else if (banner.id === "mining" && onMiningClick) {
-                          onMiningClick();
-                        } else if (banner.id === "referral") {
-                          setShowInviteSheet(true);
-                        } else if (banner.id === "launchpad" && onLaunchpadClick) {
-                          onLaunchpadClick();
-                        } else if (banner.id === "staking" && onEarnSectionNavigate) {
-                          onEarnSectionNavigate("staking");
-                        } else if (banner.id === "rewards" && onRewardsClick) {
-                          onRewardsClick();
-                        }
-                      }}
-                      className={`w-full bg-gradient-to-r ${banner.gradient} px-4 py-3 flex items-center gap-3 text-left transition-all duration-200 relative overflow-hidden rounded-xl shadow-lg group active:scale-[0.98]`}
-                    >
-                      {/* Subtle shine effect */}
-                      <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/10 to-white/0 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
-                      
-                      {/* Icon - Compact */}
-                      <div className={`w-10 h-10 ${banner.iconBg} rounded-xl flex items-center justify-center flex-shrink-0`}>
-                        <BannerIcon className="w-5 h-5 text-white" />
-                      </div>
-                      
-                      {/* Content - Compact */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-semibold text-white truncate">{banner.title}</h3>
-                          <span className="px-1.5 py-0.5 text-[9px] font-bold bg-white/20 text-white rounded-md flex-shrink-0">
-                            {banner.badge}
-                          </span>
-                        </div>
-                        <p className="text-xs text-white/80 truncate">{banner.subtitle}</p>
-                      </div>
-                      
-                      {/* Arrow */}
-                      <ChevronRight className="w-4 h-4 text-white/60 flex-shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                    </button>
-                  </CarouselItem>
-                );
-              })}
-            </CarouselContent>
-          </Carousel>
+          <div className="relative overflow-hidden rounded-2xl">
+            {banners.map((banner, index) => {
+              const BannerIcon = banner.icon;
+              return (
+                <button 
+                  key={banner.id}
+                  onClick={() => {
+                    trackFeatureClick(banner.id);
+                    if (banner.id === "lottery" && onEarnSectionNavigate) {
+                      onEarnSectionNavigate("lottery");
+                    } else if (banner.id === "rain" && onEarnSectionNavigate) {
+                      onEarnSectionNavigate("rain");
+                    } else if (banner.id === "coinflip" && onEarnSectionNavigate) {
+                      onEarnSectionNavigate("coinflip");
+                    } else if (banner.id === "savings" && onBankingClick) {
+                      onBankingClick("savings");
+                    } else if (banner.id === "bank" && onBankingClick) {
+                      onBankingClick("credit");
+                    } else if (banner.id === "mining" && onMiningClick) {
+                      onMiningClick();
+                    } else if (banner.id === "referral") {
+                      setShowInviteSheet(true);
+                    } else if (banner.id === "launchpad" && onLaunchpadClick) {
+                      onLaunchpadClick();
+                    } else if (banner.id === "staking" && onEarnSectionNavigate) {
+                      onEarnSectionNavigate("staking");
+                    } else if (banner.id === "rewards" && onRewardsClick) {
+                      onRewardsClick();
+                    }
+                  }}
+                  className={`${activeBanner === index ? "flex animate-fade-in" : "hidden"} w-full bg-gradient-to-r ${banner.gradient} ${banner.glow} px-4 py-4 items-center gap-4 text-left transition-all duration-500 relative overflow-hidden`}
+                >
+                  {/* Animated background shimmer */}
+                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full animate-[shimmer_3s_infinite]" 
+                       style={{ animation: 'shimmer 3s infinite' }} />
+                  
+                  {/* Icon - Enhanced with glow */}
+                  <div className="w-12 h-12 bg-white/20 backdrop-blur-sm rounded-2xl flex items-center justify-center flex-shrink-0 border border-white/20 shadow-inner">
+                    <BannerIcon className="w-6 h-6 text-white drop-shadow-lg" />
+                  </div>
+                  
+                  {/* Content - Better styling */}
+                  <div className="flex-1 min-w-0 relative z-10">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-bold text-white truncate drop-shadow-md">{banner.title}</h3>
+                      <span className="px-2 py-0.5 text-[9px] font-bold bg-white/25 backdrop-blur-sm rounded-full text-white border border-white/20 flex-shrink-0 shadow-sm">
+                        {banner.badge}
+                      </span>
+                    </div>
+                    <p className={`text-xs ${banner.accent} truncate mt-0.5 font-medium`}>{banner.subtitle}</p>
+                  </div>
+                  
+                  {/* Arrow indicator - Enhanced */}
+                  <div className="w-8 h-8 bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center flex-shrink-0 border border-white/20 group-hover:scale-110 transition-transform">
+                    <Zap className="w-4 h-4 text-white" />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
           
-          {/* Progress dots - Enhanced with glow */}
-          <div className="flex justify-center gap-1.5 mt-3">
-            {banners.map((_, index) => (
+          {/* Progress dots - More visible */}
+          <div className="flex justify-center gap-2 mt-3">
+            {banners.map((banner, index) => (
               <button
-                key={index}
-                onClick={() => carouselApi?.scrollTo(index)}
+                key={banner.id}
+                onClick={() => setActiveBanner(index)}
                 className={`rounded-full transition-all duration-300 ${
                   activeBanner === index 
-                    ? "bg-primary w-6 h-1.5 shadow-lg shadow-primary/50" 
-                    : "bg-muted-foreground/25 w-1.5 h-1.5 hover:bg-muted-foreground/40"
+                    ? "bg-primary w-6 h-2 shadow-lg shadow-primary/50" 
+                    : "bg-muted-foreground/30 w-2 h-2 hover:bg-muted-foreground/50"
                 }`}
-                aria-label={`Go to slide ${index + 1}`}
               />
             ))}
           </div>
@@ -574,14 +555,14 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                   trackFeatureClick(feature.id);
                   if (feature.id === "savings" && onBankingClick) {
                     onBankingClick("savings");
+                  } else if (feature.id === "bank" && onBankingClick) {
+                    onBankingClick("credit");
                   } else if (feature.id === "rain" && onEarnSectionNavigate) {
                     onEarnSectionNavigate("rain");
-                  } else if (feature.id === "mining" && onMiningClick) {
-                    onMiningClick();
-                  } else if (feature.id === "rewards" && onRewardsClick) {
-                    onRewardsClick();
-                  } else if (feature.id === "invite") {
-                    setShowInviteSheet(true);
+                  } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("coinflip");
+                  } else if (feature.id === "lottery" && onEarnSectionNavigate) {
+                    onEarnSectionNavigate("lottery");
                   } else if (feature.id === "rain" || feature.id === "coinflip" || feature.id === "lottery") {
                     onTabChange("earn");
                   }
@@ -621,12 +602,14 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                   if (feature.id !== "more") trackFeatureClick(feature.id);
                   if (feature.id === "more") {
                     setShowMoreSheet(true);
-                  } else if (feature.id === "lottery" && onEarnSectionNavigate) {
-                    onEarnSectionNavigate("lottery");
-                  } else if (feature.id === "coinflip" && onEarnSectionNavigate) {
-                    onEarnSectionNavigate("coinflip");
-                  } else if (feature.id === "bank" && onBankingClick) {
-                    onBankingClick("credit");
+                  } else if (feature.id === "invite") {
+                    setShowInviteSheet(true);
+                  } else if (feature.id === "rewards" && onRewardsClick) {
+                    onRewardsClick();
+                  } else if (feature.id === "mining") {
+                    if (onMiningClick) {
+                      onMiningClick();
+                    }
                   } else if (feature.id === "launchpad" && onLaunchpadClick) {
                     onLaunchpadClick();
                   }

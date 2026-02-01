@@ -1441,71 +1441,14 @@ serve(async (req) => {
       if (allTrades.length > 0) {
         const lastTradePrice = allTrades[allTrades.length - 1].price;
         
-        // SAVE BOT TRADES to trades table for visibility
-        const tradesToInsert = allTrades.map(trade => ({
-          token_id: token.id,
-          buyer_id: trade.buyer_id,
-          seller_id: trade.seller_id,
-          price: trade.price,
-          amount: trade.amount,
-          total: trade.total,
-        }));
-        
-        // Insert trades in batches
-        if (tradesToInsert.length > 0) {
-          await supabase.from('trades').insert(tradesToInsert);
-          console.log(`[Human-Like MM] ${token.symbol}: Saved ${tradesToInsert.length} bot trades`);
-        }
-        
-        // Calculate total trade volume for pool tracking
-        const totalBuyVolume = allTrades.reduce((sum, t) => sum + t.total, 0);
-        const totalSellVolume = allTrades.reduce((sum, t) => sum + t.total, 0);
-        
-        // Update bot pool stats if exists (track bot activity)
-        const { data: poolData } = await supabase
-          .from('bot_pools')
-          .select('id, usdt_balance, token_balance')
-          .eq('token_id', token.id)
-          .maybeSingle();
-        
-        if (poolData) {
-          // Calculate net token/USDT flow from bot trades
-          const netTokenChange = allTrades.reduce((sum, t) => {
-            // If bot is buyer, tokens increase; if seller, tokens decrease
-            const isBotBuyer = VIRTUAL_BOT_IDS.includes(t.buyer_id);
-            const isBotSeller = VIRTUAL_BOT_IDS.includes(t.seller_id);
-            if (isBotBuyer && !isBotSeller) return sum + t.amount; // Bot bought
-            if (!isBotBuyer && isBotSeller) return sum - t.amount; // Bot sold
-            return sum; // Bot to bot, no net change
-          }, 0);
-          
-          const netUsdtChange = allTrades.reduce((sum, t) => {
-            const isBotBuyer = VIRTUAL_BOT_IDS.includes(t.buyer_id);
-            const isBotSeller = VIRTUAL_BOT_IDS.includes(t.seller_id);
-            if (isBotBuyer && !isBotSeller) return sum - t.total; // Bot spent USDT
-            if (!isBotBuyer && isBotSeller) return sum + t.total; // Bot received USDT
-            return sum;
-          }, 0);
-          
-          // Update pool balances (only if there's real change with users)
-          if (netTokenChange !== 0 || netUsdtChange !== 0) {
-            await supabase
-              .from('bot_pools')
-              .update({
-                token_balance: Math.max(0, (poolData.token_balance || 0) + netTokenChange),
-                usdt_balance: Math.max(0, (poolData.usdt_balance || 0) + netUsdtChange),
-                updated_at: new Date().toISOString(),
-              })
-              .eq('id', poolData.id);
-          }
-        }
+        // Note: We don't save bot-only trades to reduce DB load
+        // but we do update the token price
         
         await supabase
           .from('tokens')
           .update({
             current_price: lastTradePrice,
             market_price: lastTradePrice,
-            volume_24h: (parseFloat(String(token.volume_24h || 0)) + totalBuyVolume),
             algorithm_config: {
               ...tokenConfig,
               market_state: marketState,

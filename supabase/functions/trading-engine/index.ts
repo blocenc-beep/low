@@ -6,17 +6,39 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// ============== POOL-BOUND TRADING ENGINE ==============
-// Key changes:
-// 1. Bot-to-Bot trades DO NOT update token price
-// 2. Only User-involved trades update price
-// 3. Price movement clamped to 0.002% per tick
+// Virtual bot IDs
+const VIRTUAL_BOT_IDS = new Set([
+  '00000000-0001-0000-0000-000000000001',
+  '00000000-0001-0000-0000-000000000002',
+  '00000000-0001-0000-0000-000000000003',
+  '00000000-0001-0000-0000-000000000004',
+  '00000000-0001-0000-0000-000000000005',
+  '00000000-0001-0000-0000-000000000006',
+  '00000000-0001-0000-0000-000000000007',
+  '00000000-0001-0000-0000-000000000008',
+  '00000000-0001-0000-0000-000000000009',
+  '00000000-0001-0000-0000-000000000010',
+]);
 
+// ============== PROGRESSIVE PRICE DISCOVERY CONFIG ==============
+// KUCOIN-LEVEL ULTRA-TIGHT LIMITS for realistic smooth price movements
 const CONFIG = {
-  MAX_PRICE_MOVE_PERCENT: 0.00002, // 0.002% max price move per tick (ULTRA-TIGHT)
+  // Price safety - KUCOIN-STYLE (10x tighter than before)
+  MAX_SINGLE_ORDER_IMPACT: 0.0005,  // Max 0.05% price impact per single order (was 0.3%)
+  MAX_CUMULATIVE_IMPACT: 0.002,     // Max 0.2% cumulative impact per cycle (was 1%)
+  PRICE_STEP_LIMIT: 0.0002,         // Max 0.02% price step between fills (was 0.1%)
+  MIN_PRICE: 0.00000001,
+  
+  // Progressive fill settings
+  FILL_PRIORITY_LEVELS: 15,        // Fill through 15 price levels for smoother fills
+  MIN_LIQUIDITY_RATIO: 0.1,        // Minimum 10% of order must be fillable
+  
+  // Performance tuning
   BATCH_SIZE: 25,
   MAX_ORDERS_PER_SIDE: 100,
   MIN_MATCH_AMOUNT: 0.00000001,
+  
+  // Parallel execution
   PARALLEL_TOKEN_LIMIT: 3,
 };
 
@@ -40,12 +62,12 @@ interface OrderData {
   amount: number;
   filled_amount: number;
   user_id: string;
-  is_bot: boolean;
 }
 
 // ============== PROGRESSIVE MATCHING ENGINE ==============
 class ProgressiveMatchingEngine {
   private fillState = new Map<number, number>();
+  private priceMovement = 0; // Track cumulative price movement
   private lastMatchPrice: number;
   
   constructor(
@@ -56,10 +78,13 @@ class ProgressiveMatchingEngine {
     this.lastMatchPrice = currentPrice;
   }
   
+  // Progressive matching - simplified for correct limit order matching
+  // PRIMARY RULE: If buyPrice >= sellPrice, it's a VALID match
+  // Impact limits are for stats only - not for blocking limit order matches
   findMatches(): MatchResult[] {
     const matches: MatchResult[] = [];
     
-    // Sort sell orders by price (lowest first)
+    // Sort sell orders by price (lowest first) - best prices first
     const sortedSells = [...this.sellOrders].sort((a, b) => a.price - b.price);
     
     for (const buyOrder of this.buyOrders) {
@@ -68,21 +93,25 @@ class ProgressiveMatchingEngine {
       
       let remainingToBuy = buyRemaining;
       
+      // Match through price levels
       for (const sellOrder of sortedSells) {
         if (remainingToBuy < CONFIG.MIN_MATCH_AMOUNT) break;
         
-        // Primary check: buyer willing to pay >= seller asking price
+        // ====== PRIMARY CHECK ======
+        // This is THE ONLY condition for a valid limit order match:
+        // Buyer willing to pay >= Seller asking price
         if (buyOrder.price < sellOrder.price) continue;
         
-        // No self-trading
-        if (buyOrder.user_id === sellOrder.user_id) continue;
+        // No self-trading for real users
+        if (this.isSelfTrade(buyOrder.user_id, sellOrder.user_id)) continue;
         
         const sellRemaining = this.getRemainingAmount(sellOrder);
         if (sellRemaining < CONFIG.MIN_MATCH_AMOUNT) continue;
         
-        // Execute match
+        // ====== EXECUTE MATCH ======
+        // No impact blocking for limit orders - users agreed to these prices!
         const matchAmount = Math.min(remainingToBuy, sellRemaining);
-        const matchPrice = sellOrder.price; // Best execution at seller's price
+        const matchPrice = sellOrder.price; // Best execution: fill at seller's price
         
         matches.push({
           trade: {
@@ -94,14 +123,21 @@ class ProgressiveMatchingEngine {
           },
           buyOrderId: buyOrder.id,
           sellOrderId: sellOrder.id,
-          buyerIsBot: buyOrder.is_bot,
-          sellerIsBot: sellOrder.is_bot,
+          buyerIsBot: VIRTUAL_BOT_IDS.has(buyOrder.user_id),
+          sellerIsBot: VIRTUAL_BOT_IDS.has(sellOrder.user_id),
         });
         
+        // Update tracking
         this.fillState.set(buyOrder.id, (this.fillState.get(buyOrder.id) || 0) + matchAmount);
         this.fillState.set(sellOrder.id, (this.fillState.get(sellOrder.id) || 0) + matchAmount);
         remainingToBuy -= matchAmount;
         this.lastMatchPrice = matchPrice;
+        
+        // Track price movement for stats only (not for blocking)
+        if (this.currentPrice > 0) {
+          const impact = Math.abs(matchPrice - this.currentPrice) / this.currentPrice;
+          this.priceMovement = Math.max(this.priceMovement, impact);
+        }
       }
     }
     
@@ -113,12 +149,20 @@ class ProgressiveMatchingEngine {
     return order.amount - order.filled_amount - additionalFill;
   }
   
+  private isSelfTrade(buyerId: string, sellerId: string): boolean {
+    return buyerId === sellerId && !VIRTUAL_BOT_IDS.has(buyerId);
+  }
+  
   getLastPrice(): number {
     return this.lastMatchPrice;
   }
+  
+  getTotalPriceImpact(): number {
+    return this.priceMovement;
+  }
 }
 
-// ============== SETTLEMENT ENGINE ==============
+// ============== BATCH SETTLEMENT ENGINE ==============
 class SettlementEngine {
   private balanceUpdates = new Map<string, number>();
   private holdingUpdates = new Map<string, { tokenId: string; amount: number; price: number }>();
@@ -128,38 +172,43 @@ class SettlementEngine {
     private tokenId: string
   ) {}
   
+  // Queue balance and holding changes
   queueSettlement(match: MatchResult) {
     const { trade, buyerIsBot, sellerIsBot } = match;
     
-    // Seller receives USD (only if not a bot)
+    // Seller receives USD
     if (!sellerIsBot) {
       const current = this.balanceUpdates.get(trade.seller_id) || 0;
       this.balanceUpdates.set(trade.seller_id, current + trade.total);
       
+      // Queue holding reduction
       const holdingKey = `${trade.seller_id}:sell`;
       const existing = this.holdingUpdates.get(holdingKey) || { tokenId: this.tokenId, amount: 0, price: 0 };
       existing.amount -= trade.amount;
       this.holdingUpdates.set(holdingKey, existing);
     }
     
-    // Buyer receives tokens (only if not a bot)
+    // Buyer receives tokens (balance already deducted on order placement)
     if (!buyerIsBot) {
       const holdingKey = `${trade.buyer_id}:buy`;
       const existing = this.holdingUpdates.get(holdingKey) || { tokenId: this.tokenId, amount: 0, price: 0 };
       existing.amount += trade.amount;
-      existing.price = trade.price;
+      existing.price = trade.price; // Use latest price for avg calculation
       this.holdingUpdates.set(holdingKey, existing);
     }
   }
   
+  // Execute all settlements in parallel batches
   async executeSettlements(): Promise<void> {
     const promises: Promise<any>[] = [];
     
+    // Process balance updates
     for (const [userId, amount] of this.balanceUpdates) {
       if (amount === 0) continue;
       promises.push(this.updateBalance(userId, amount));
     }
     
+    // Process holding updates
     for (const [key, update] of this.holdingUpdates) {
       if (update.amount === 0) continue;
       const [userId, type] = key.split(':');
@@ -170,6 +219,7 @@ class SettlementEngine {
       }
     }
     
+    // Execute in parallel batches
     const batchSize = 10;
     for (let i = 0; i < promises.length; i += batchSize) {
       const batch = promises.slice(i, i + batchSize);
@@ -201,7 +251,7 @@ class SettlementEngine {
       .maybeSingle();
     
     if (holding) {
-      const newAmount = parseFloat(String(holding.amount)) + amount;
+      const newAmount = parseFloat(String(holding.amount)) + amount; // amount is negative
       if (newAmount > 0.00000001) {
         await this.supabase.from('holdings').update({ amount: newAmount }).eq('id', holding.id);
       } else {
@@ -239,14 +289,14 @@ class SettlementEngine {
 }
 
 // ============== TOKEN PROCESSOR ==============
-async function processToken(supabase: any, token: any): Promise<{ matches: number; priceUpdated: boolean }> {
+async function processToken(supabase: any, token: any): Promise<number> {
   console.log(`[Engine] Processing ${token.symbol}`);
   
-  // Fetch orders WITH is_bot flag
+  // Fetch orders in parallel
   const [buyResult, sellResult] = await Promise.all([
     supabase
       .from('orders')
-      .select('id, price, amount, filled_amount, user_id, is_bot')
+      .select('id, price, amount, filled_amount, user_id')
       .eq('token_id', token.id)
       .eq('side', 'buy')
       .in('status', ['open', 'partial'])
@@ -255,7 +305,7 @@ async function processToken(supabase: any, token: any): Promise<{ matches: numbe
       .limit(CONFIG.MAX_ORDERS_PER_SIDE),
     supabase
       .from('orders')
-      .select('id, price, amount, filled_amount, user_id, is_bot')
+      .select('id, price, amount, filled_amount, user_id')
       .eq('token_id', token.id)
       .eq('side', 'sell')
       .in('status', ['open', 'partial'])
@@ -264,65 +314,56 @@ async function processToken(supabase: any, token: any): Promise<{ matches: numbe
       .limit(CONFIG.MAX_ORDERS_PER_SIDE),
   ]);
   
-  const buyOrders: OrderData[] = (buyResult.data || []).map((o: any) => ({
+  const buyOrders = (buyResult.data || []).map((o: any) => ({
     id: o.id,
     price: parseFloat(String(o.price || 0)),
     amount: parseFloat(String(o.amount)),
     filled_amount: parseFloat(String(o.filled_amount || 0)),
     user_id: o.user_id || '',
-    is_bot: o.is_bot === true,
   }));
   
-  const sellOrders: OrderData[] = (sellResult.data || []).map((o: any) => ({
+  const sellOrders = (sellResult.data || []).map((o: any) => ({
     id: o.id,
     price: parseFloat(String(o.price || 0)),
     amount: parseFloat(String(o.amount)),
     filled_amount: parseFloat(String(o.filled_amount || 0)),
     user_id: o.user_id || '',
-    is_bot: o.is_bot === true,
   }));
   
   if (!buyOrders.length || !sellOrders.length) {
     console.log(`[Engine] ${token.symbol}: No matching opportunities`);
-    return { matches: 0, priceUpdated: false };
+    return 0;
   }
   
+  // Run progressive matching engine
   const currentPrice = parseFloat(String(token.current_price || 0));
   const engine = new ProgressiveMatchingEngine(buyOrders, sellOrders, currentPrice);
   const matches = engine.findMatches();
   
   if (matches.length === 0) {
     console.log(`[Engine] ${token.symbol}: No matches found`);
-    return { matches: 0, priceUpdated: false };
+    return 0;
   }
   
-  console.log(`[Engine] ${token.symbol}: Found ${matches.length} matches`);
+  const priceImpact = engine.getTotalPriceImpact();
+  console.log(`[Engine] ${token.symbol}: Found ${matches.length} matches, price impact: ${(priceImpact * 100).toFixed(2)}%`);
   
+  // Initialize settlement engine
   const settlement = new SettlementEngine(supabase, token.id);
   
+  // Process matches in batches
   const trades: any[] = [];
-  const cumulativeFills = new Map<number, number>();
-  let lastUserInvolvedTradePrice: number | null = null;
+  const orderUpdates: { id: number; filled: number; amount: number }[] = [];
+  let lastTradePrice = engine.getLastPrice(); // Use engine's tracked price
   let totalVolume = 0;
-  let userInvolvedTrades = 0;
-  let botOnlyTrades = 0;
+  const cumulativeFills = new Map<number, number>();
   
   for (const match of matches) {
+    // Queue for settlement
     settlement.queueSettlement(match);
     
-    // ========== BOT-TO-BOT PRICE SKIP (CRITICAL) ==========
-    const isBotToBot = match.buyerIsBot && match.sellerIsBot;
-    
-    if (isBotToBot) {
-      // Bot-to-bot: record trade but DON'T track for price update
-      botOnlyTrades++;
-      console.log(`[Engine] ${token.symbol}: Bot-to-bot trade at $${match.trade.price.toFixed(4)} - NO price update`);
-    } else {
-      // User involved: this trade CAN affect price
-      userInvolvedTrades++;
-      lastUserInvolvedTradePrice = match.trade.price;
-      
-      // Record trade for user-involved matches
+    // Record trade (skip bot-to-bot)
+    if (!match.buyerIsBot || !match.sellerIsBot) {
       trades.push({
         token_id: token.id,
         buyer_id: match.trade.buyer_id,
@@ -340,10 +381,11 @@ async function processToken(supabase: any, token: any): Promise<{ matches: numbe
     const sellPrev = cumulativeFills.get(match.sellOrderId) || 0;
     cumulativeFills.set(match.sellOrderId, sellPrev + match.trade.amount);
     
+    lastTradePrice = match.trade.price;
     totalVolume += match.trade.total;
   }
   
-  // Insert trades (only user-involved)
+  // Batch insert trades
   if (trades.length > 0) {
     for (let i = 0; i < trades.length; i += CONFIG.BATCH_SIZE) {
       const batch = trades.slice(i, i + CONFIG.BATCH_SIZE);
@@ -368,55 +410,35 @@ async function processToken(supabase: any, token: any): Promise<{ matches: numbe
     );
   }
   
+  // Execute order updates in parallel
   await Promise.all(orderFillPromises);
+  
+  // Execute settlements
   await settlement.executeSettlements();
   
-  // ========== PRICE UPDATE ONLY FOR USER-INVOLVED TRADES ==========
-  let priceUpdated = false;
+  // Update token price and stats
+  const marketCap = lastTradePrice * parseFloat(String(token.total_supply || 0));
+  const currentHigh = parseFloat(String(token.high_24h || 0));
+  const currentLow = parseFloat(String(token.low_24h || 0));
+  const openPrice = parseFloat(String(token.open_24h || lastTradePrice));
+  const priceChange = openPrice > 0 ? ((lastTradePrice - openPrice) / openPrice) * 100 : 0;
   
-  if (lastUserInvolvedTradePrice !== null && currentPrice > 0) {
-    // CLAMP price movement to 0.002% max
-    const maxMove = currentPrice * CONFIG.MAX_PRICE_MOVE_PERCENT;
-    const rawMove = lastUserInvolvedTradePrice - currentPrice;
-    const clampedMove = Math.sign(rawMove) * Math.min(Math.abs(rawMove), maxMove);
-    const newPrice = currentPrice + clampedMove;
-    
-    const marketCap = newPrice * parseFloat(String(token.total_supply || 0));
-    const currentHigh = parseFloat(String(token.high_24h || 0));
-    const currentLow = parseFloat(String(token.low_24h || 0));
-    const openPrice = parseFloat(String(token.open_24h || newPrice));
-    const priceChange = openPrice > 0 ? ((newPrice - openPrice) / openPrice) * 100 : 0;
-    
-    await supabase
-      .from('tokens')
-      .update({
-        current_price: newPrice,
-        market_price: newPrice,
-        market_cap: marketCap,
-        volume_24h: parseFloat(String(token.volume_24h || 0)) + totalVolume,
-        high_24h: currentHigh > 0 ? Math.max(currentHigh, newPrice) : newPrice,
-        low_24h: currentLow > 0 ? Math.min(currentLow, newPrice) : newPrice,
-        price_change_24h: priceChange,
-      })
-      .eq('id', token.id);
-    
-    priceUpdated = true;
-    console.log(`[Engine] ${token.symbol}: Price updated $${currentPrice.toFixed(4)} → $${newPrice.toFixed(4)} (user trade)`);
-  } else if (botOnlyTrades > 0) {
-    // Only update volume for bot-only trades, NOT price
-    await supabase
-      .from('tokens')
-      .update({
-        volume_24h: parseFloat(String(token.volume_24h || 0)) + totalVolume,
-      })
-      .eq('id', token.id);
-    
-    console.log(`[Engine] ${token.symbol}: ${botOnlyTrades} bot-only trades, volume updated, price unchanged`);
-  }
+  await supabase
+    .from('tokens')
+    .update({
+      current_price: lastTradePrice,
+      market_price: lastTradePrice,
+      market_cap: marketCap,
+      volume_24h: parseFloat(String(token.volume_24h || 0)) + totalVolume,
+      high_24h: currentHigh > 0 ? Math.max(currentHigh, lastTradePrice) : lastTradePrice,
+      low_24h: currentLow > 0 ? Math.min(currentLow, lastTradePrice) : lastTradePrice,
+      price_change_24h: priceChange,
+    })
+    .eq('id', token.id);
   
-  console.log(`[Engine] ${token.symbol}: ${userInvolvedTrades} user trades, ${botOnlyTrades} bot trades`);
+  console.log(`[Engine] ${token.symbol}: Executed ${matches.length} matches, last price $${lastTradePrice.toFixed(6)}`);
   
-  return { matches: matches.length, priceUpdated };
+  return matches.length;
 }
 
 // ============== MAIN HANDLER ==============
@@ -444,30 +466,27 @@ serve(async (req) => {
       });
     }
 
+    // Process tokens in parallel batches
     let totalMatches = 0;
-    let priceUpdates = 0;
     
     for (let i = 0; i < tokens.length; i += CONFIG.PARALLEL_TOKEN_LIMIT) {
       const batch = tokens.slice(i, i + CONFIG.PARALLEL_TOKEN_LIMIT);
       const results = await Promise.all(
         batch.map(token => processToken(supabase, token).catch(err => {
           console.error(`[Engine] Error processing ${token.symbol}:`, err);
-          return { matches: 0, priceUpdated: false };
+          return 0;
         }))
       );
-      totalMatches += results.reduce((sum, r) => sum + r.matches, 0);
-      priceUpdates += results.filter(r => r.priceUpdated).length;
+      totalMatches += results.reduce((sum, r) => sum + r, 0);
     }
 
     const duration = Date.now() - startTime;
-    console.log(`[Engine] Complete: ${totalMatches} matches, ${priceUpdates} price updates in ${duration}ms`);
+    console.log(`[Engine] Complete: ${totalMatches} matches in ${duration}ms`);
 
     return new Response(JSON.stringify({ 
       success: true, 
       matches: totalMatches,
-      priceUpdates,
       duration_ms: duration,
-      note: 'Bot-to-bot trades do not update price',
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });

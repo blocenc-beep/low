@@ -1,169 +1,154 @@
 
 
-# প্রোমোশনাল ব্যানার রিডিজাইন প্ল্যান
+# চ্যাট Input Area ফিক্স - আগের মতো করা + ছোট্ট Plus বাটন
 
-## বর্তমান সমস্যা
-1. **রঙ ও সাইজ** - থিমের সাথে মিলছে না
-2. **সোয়াইপ** - হাত দিয়ে ডান/বাম সোয়াইপ করা যায় না
-3. **স্টাইলিং** - প্রফেশনাল দেখাচ্ছে না
+## সমস্যা
 
-## প্রস্তাবিত সমাধান
-
-### ১. Embla Carousel দিয়ে সোয়াইপ যোগ
-প্রজেক্টে ইতিমধ্যে `embla-carousel-react` আছে এবং `Carousel` component আছে। এটা ব্যবহার করে:
-- ডান-বাম সোয়াইপ করা যাবে
-- টাচ + মাউস ড্র্যাগ সাপোর্ট
-- অটো-প্লে সাথে সোয়াইপ একসাথে কাজ করবে
-
-### ২. Phantom Wallet থিম (Dark Mode ম্যাচ)
-প্রজেক্টের `.dark` থিম অনুযায়ী:
-```
-Background: hsl(0, 0%, 8%) - গাঢ় কালো
-Primary: hsl(142, 76%, 36%) - সবুজ (success color)
-Card: hsl(0, 0%, 10%) - গাঢ় কার্ড ব্যাকগ্রাউন্ড
-Border: hsl(0, 0%, 18%)
-```
-
-নতুন ব্যানার স্টাইল:
-- **Base gradient**: গভীর বেগুনি থেকে নীল (`from-slate-900 via-violet-950/80 to-slate-900`)
-- **Accent glow**: সবুজ (primary) এবং বেগুনি হাইলাইট
-- **Glassmorphism**: `backdrop-blur + border-white/10`
-- **Subtle animation**: শিমার ইফেক্ট
-
-### ৩. সাইজ ও লেআউট উন্নতি
-```
-বর্তমান:
-- Icon: 12x12 (48px)
-- Height: ~72px
-- Title: text-base (16px)
-
-নতুন:
-- Icon: 14x14 (56px) বড় আইকন
-- Height: ~96-104px (আরও স্পেসিং)
-- Title: text-lg (18px)
-- Subtitle: text-sm (14px)
-- Better padding: px-5 py-5
-- Rounded corners: rounded-2xl
-```
-
-### ৪. ক্যারোজেল ইন্ডিকেটর আপগ্রেড
-বর্তমান dots → নতুন প্রগ্রেস বার স্টাইল:
-- অ্যাক্টিভ: প্রাইমারি কালার সহ গ্লো
-- ইনঅ্যাক্টিভ: সাবটল muted ডট
-- সোয়াইপ অবস্থা দেখাবে
+বর্তমানে চ্যাটের input area তে Gift বাটন আছে যেটা ঠিকমতো কাজ করছে না এবং দেখতেও ভালো না। ইউজার চায়:
+- আগের স্টাইল/কালার একই থাকুক
+- শুধু একটা ছোট্ট Plus (+) বাটন থাকুক
+- Simple এবং clean design
 
 ---
 
-## ফাইল পরিবর্তন
+## পরিবর্তন
 
-### `src/components/trading/HomePage.tsx`
+### File: `src/components/ChatBubble.tsx`
 
-**১. নতুন ইমপোর্ট যোগ:**
-```tsx
-import { Carousel, CarouselContent, CarouselItem, CarouselApi } from "@/components/ui/carousel";
-import Autoplay from "embla-carousel-autoplay";
-```
+**লাইন 622-649 (Input section) আপডেট:**
 
-**২. ব্যানার গ্রেডিয়েন্ট আপডেট (banners array):**
-
-প্রতিটি ব্যানারের জন্য নতুন থিম-ম্যাচিং গ্রেডিয়েন্ট:
-```
-gradient: "from-slate-900 via-violet-950/80 to-slate-900" (base)
-icon_bg: "bg-gradient-to-br from-violet-500/30 to-fuchsia-500/20"
-border: "border border-violet-500/20"
-glow: "ring-1 ring-violet-500/20"
-```
-
-প্রতিটি ব্যানারে একটি accent color থাকবে (সবুজ, বেগুনি, গোলাপি ইত্যাদি) যা আইকন এবং ব্যাজে ব্যবহার হবে।
-
-**৩. ক্যারোজেল কম্পোনেন্ট রিপ্লেস:**
-
+```text
 বর্তমান:
-```tsx
-<div className="relative overflow-hidden rounded-2xl">
-  {banners.map((banner, index) => (
-    <button className={`${activeBanner === index ? "flex" : "hidden"}`}>
-      ...
-    </button>
-  ))}
-</div>
+┌────────────────────────────────────────────┐
+│  [Gift🎁]  [  Type a message...  ]  [Send] │
+└────────────────────────────────────────────┘
+
+পরিবর্তনের পরে:
+┌────────────────────────────────────────────┐
+│  [+]  [  Type a message...     ]    [Send] │
+└────────────────────────────────────────────┘
+      ↑ ছোট্ট plus বাটন (গিফট ফর্ম toggle করবে)
 ```
 
-নতুন:
-```tsx
-<Carousel 
-  opts={{ loop: true, align: "start" }}
-  plugins={[Autoplay({ delay: 8000, stopOnInteraction: false })]}
-  setApi={setCarouselApi}
-  className="w-full"
->
-  <CarouselContent className="-ml-2">
-    {banners.map((banner) => (
-      <CarouselItem key={banner.id} className="pl-2 basis-full">
-        <button className="w-full bg-gradient-to-r ... rounded-2xl px-5 py-5">
-          {/* Enhanced banner content */}
-        </button>
-      </CarouselItem>
-    ))}
-  </CarouselContent>
-</Carousel>
+### পরিবর্তনসমূহ:
+
+1. **Gift icon → Plus icon** 
+   - `Gift` আইকন বদলে `Plus` ব্যবহার করা
+   - আইকন সাইজ ছোট রাখা (3.5x3.5)
+
+2. **Plus বাটন স্টাইল:**
+   ```tsx
+   <button
+     onClick={() => setShowGiftForm(!showGiftForm)}
+     className={`w-7 h-7 rounded-lg flex items-center justify-center
+       ${showGiftForm 
+         ? 'bg-primary text-primary-foreground' 
+         : 'bg-muted/40 text-muted-foreground hover:bg-muted/60'
+       }`}
+   >
+     <Plus className="w-4 h-4" />
+   </button>
+   ```
+
+3. **Input স্টাইল একই রাখা:**
+   - `flex-1 h-8 text-xs bg-muted/20 rounded-lg`
+   - Placeholder: "Type a message..."
+
+4. **Send বাটন একই রাখা:**
+   - `h-8 w-8 rounded-lg bg-primary`
+   - Send আইকন
+
+5. **Gift form একই থাকবে** (Plus ক্লিক করলে দেখাবে)
+
+---
+
+## ভিজ্যুয়াল ডিজাইন
+
+```text
+আগের মতোই থাকবে, শুধু Gift আইকনের বদলে Plus (+):
+
+┌─────────────────────────────────────────────────────┐
+│                                                     │
+│   [+]   │ Type a message...              │  [➤]    │
+│   ↑     │                                │   ↑     │
+│ Plus    │ Input (আগের মতো)               │ Send    │
+│ বাটন    │ bg-muted/20, h-8               │ বাটন    │
+│         │                                │         │
+└─────────────────────────────────────────────────────┘
+
+Plus ক্লিক করলে:
+┌─────────────────────────────────────────────────────┐
+│  Gift Form (User ID + Amount)                       │
+│  ┌──────────────────┐  ┌──────┐                    │
+│  │ User ID...       │  │  $   │                    │
+│  └──────────────────┘  └──────┘                    │
+│  [ Cancel ]  [ Send Gift ]                          │
+├─────────────────────────────────────────────────────┤
+│  [+✓]  │ Type a message...              │  [➤]     │
+└─────────────────────────────────────────────────────┘
 ```
 
-**৪. নতুন State যোগ:**
-```tsx
-const [carouselApi, setCarouselApi] = useState<CarouselApi>();
+---
 
-// Sync carousel with activeBanner
-useEffect(() => {
-  if (!carouselApi) return;
-  
-  carouselApi.on("select", () => {
-    setActiveBanner(carouselApi.selectedScrollSnap());
-  });
-}, [carouselApi]);
+## Import পরিবর্তন
+
+```typescript
+// আগে:
+import { MessageCircle, X, Send, Gift, Maximize2, Minimize2 } from "lucide-react";
+
+// পরে:
+import { MessageCircle, X, Send, Gift, Maximize2, Minimize2, Plus } from "lucide-react";
 ```
 
-**৫. প্রগ্রেস ডটস আপডেট:**
+---
+
+## কোড পরিবর্তন (লাইন 622-649)
+
 ```tsx
-<div className="flex justify-center gap-1.5 mt-3">
-  {banners.map((_, index) => (
+{/* Input - Simple with Plus button */}
+<div className="p-2 border-t border-border/20">
+  <div className="flex items-center gap-1.5">
     <button
-      onClick={() => carouselApi?.scrollTo(index)}
-      className={`rounded-full transition-all duration-300 ${
-        activeBanner === index 
-          ? "bg-primary w-5 h-1.5 shadow-lg shadow-primary/40" 
-          : "bg-muted-foreground/20 w-1.5 h-1.5 hover:bg-muted-foreground/40"
-      }`}
+      onClick={() => setShowGiftForm(!showGiftForm)}
+      aria-label="Toggle gift form"
+      className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors
+        ${showGiftForm 
+          ? 'bg-primary text-primary-foreground' 
+          : 'bg-muted/40 text-muted-foreground hover:bg-muted/60'
+        }`}
+    >
+      <Plus className="w-4 h-4" />
+    </button>
+    <Input
+      placeholder="Type a message..."
+      value={newMessage}
+      onChange={(e) => setNewMessage(e.target.value)}
+      onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
+      className="flex-1 h-8 text-xs bg-muted/20 rounded-lg"
     />
-  ))}
+    <Button 
+      onClick={handleSendMessage} 
+      disabled={sending || !newMessage.trim()} 
+      size="icon" 
+      className="h-8 w-8 rounded-lg bg-primary" 
+      aria-label="Send message"
+    >
+      <Send className="w-3.5 h-3.5" />
+    </Button>
+  </div>
 </div>
 ```
 
 ---
 
-## নতুন ব্যানার ডিজাইন (ভিজ্যুয়াল)
+## সারসংক্ষেপ
 
-```
-┌─────────────────────────────────────────────────────────┐
-│  ╔═══════╗                                             │
-│  ║  🎰  ║   Mega Jackpot          ┌────────┐          │
-│  ║ icon ║   Win up to $10,000     │  LIVE  │          │
-│  ╚═══════╝                        └────────┘          │
-│                                                        │
-│  Gradient: slate-900 → violet-950 → slate-900         │
-│  Icon: violet-500/30 glow + border                    │
-│  Badge: primary/success color                          │
-└─────────────────────────────────────────────────────────┘
-   ●━━━━●  ●  ●  ●  ●  (swipeable dots)
-```
-
----
-
-## প্রত্যাশিত ফলাফল
-
-1. **সোয়াইপ** - ডান/বাম টাচ সোয়াইপ করে ব্যানার চেঞ্জ করা যাবে
-2. **থিম ম্যাচ** - গভীর বেগুনি + সবুজ accent যা dark mode এর সাথে পারফেক্ট
-3. **বড় সাইজ** - আরও স্পেসিং, বড় আইকন, পড়তে সহজ
-4. **গ্লাসমরফিজম** - আধুনিক, ক্লিন লুক
-5. **স্মুথ অ্যানিমেশন** - সোয়াইপ + অটো-প্লে একসাথে কাজ করবে
+| বিষয় | পরিবর্তন |
+|-------|---------|
+| Gift আইকন | Plus (+) আইকন দিয়ে replace |
+| বাটন সাইজ | ছোট্ট (w-7 h-7) |
+| কালার | আগের মতোই (primary/muted) |
+| Input field | কোন পরিবর্তন নেই |
+| Send বাটন | কোন পরিবর্তন নেই |
+| Gift form | একই থাকবে |
 

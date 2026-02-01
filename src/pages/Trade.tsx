@@ -17,7 +17,6 @@ import { EarnPage } from "@/components/trading/EarnPage";
 import { HomePage } from "@/components/trading/HomePage";
 import { RewardsPage } from "@/components/trading/RewardsPage";
 import { MiningPage } from "@/components/trading/MiningPage";
-import { PreMarketPage } from "@/components/trading/PreMarketPage";
 import { OnboardingTutorial } from "@/components/OnboardingTutorial";
 import { WalletPage } from "@/components/trading/WalletPage";
 import { DesktopTradingLayout } from "@/components/trading/DesktopTradingLayout";
@@ -52,7 +51,6 @@ const Trade = () => {
   const [showBanking, setShowBanking] = useState(false);
   const [bankingSection, setBankingSection] = useState<"savings" | "credit">("savings");
   const [showMining, setShowMining] = useState(false);
-  const [showPreMarket, setShowPreMarket] = useState(false);
   // stats24h removed - now using client-side calculation from chart candles
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
@@ -348,12 +346,6 @@ const Trade = () => {
             <MiningPage onBack={() => setShowMining(false)} userId={userId} />
           </div>
         )}
-        {/* PreMarket Page Overlay */}
-        {showPreMarket && (
-          <div className="absolute inset-0 z-50 bg-background">
-            <PreMarketPage onBack={() => setShowPreMarket(false)} userId={userId} />
-          </div>
-        )}
         {/* Home Tab */}
         <div className={`h-full ${mobileTab === "home" ? "block" : "hidden"}`}>
           <HomePage 
@@ -381,7 +373,8 @@ const Trade = () => {
               setShowMining(true);
             }}
             onLaunchpadClick={() => {
-              setShowPreMarket(true);
+              // Open Create Token Modal for launching new tokens
+              setCreateTokenOpen(true);
             }}
           />
         </div>

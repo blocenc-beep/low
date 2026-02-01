@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { X, Bot, TrendingUp, TrendingDown, Plus, Minus, RefreshCw, Settings2, Activity, Wallet, ArrowUpRight, ArrowDownRight, Zap, BarChart3, Users, PieChart, Rocket } from "lucide-react";
+import { X, Bot, TrendingUp, TrendingDown, Plus, Minus, RefreshCw, Settings2, Activity, Wallet, ArrowUpRight, ArrowDownRight, Zap, BarChart3, Users, PieChart } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -20,9 +20,6 @@ interface BotPool {
   id: string;
   token_id: string;
   usdt_balance: number;
-  token_balance: number;
-  max_usdt_per_trade: number;
-  max_token_per_trade: number;
   total_deposited: number;
   total_withdrawn: number;
 }
@@ -118,14 +115,6 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   // Pool actions
   const [depositAmount, setDepositAmount] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
-  const [tokenDepositAmount, setTokenDepositAmount] = useState("");
-  const [tokenWithdrawAmount, setTokenWithdrawAmount] = useState("");
-  
-  // Pre-market settings
-  const [premarketPrice, setPremarketPrice] = useState("");
-  const [premarketAmount, setPremarketAmount] = useState("");
-  const [premarketEndDays, setPremarketEndDays] = useState("7");
-  const [savingPremarket, setSavingPremarket] = useState(false);
 
   // Real-time data loading
   const loadData = useCallback(async () => {
@@ -174,9 +163,6 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
           .insert({ 
             token_id: token.id, 
             usdt_balance: initialUsdtLiquidity,
-            token_balance: tokenAmount,
-            max_usdt_per_trade: 100,
-            max_token_per_trade: 500,
             total_deposited: initialUsdtLiquidity 
           })
           .select()
@@ -468,120 +454,6 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
     }
   };
 
-  // Token deposit handler
-  const handleTokenDeposit = async () => {
-    const amount = parseFloat(tokenDepositAmount);
-    if (!amount || amount <= 0 || !token) {
-      toast({ title: "Invalid amount", variant: "destructive" });
-      return;
-    }
-
-    try {
-      const { data, error } = await supabase.functions.invoke("token-admin", {
-        body: { action: "deposit_token", token_id: token.id, amount }
-      });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-
-      toast({ title: `Deposited ${amount.toFixed(2)} ${token.symbol} tokens` });
-      setTokenDepositAmount("");
-      loadData();
-    } catch (error) {
-      const appError = error as { message?: string };
-      toast({ title: appError.message || "Failed", variant: "destructive" });
-    }
-  };
-
-  // Token withdraw handler
-  const handleTokenWithdraw = async () => {
-    const amount = parseFloat(tokenWithdrawAmount);
-    if (!amount || amount <= 0 || !pool || amount > (pool.token_balance || 0)) {
-      toast({ title: "Invalid amount", variant: "destructive" });
-      return;
-    }
-
-    try {
-      const { data, error } = await supabase.functions.invoke("token-admin", {
-        body: { action: "withdraw_token", token_id: token?.id, amount }
-      });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-
-      toast({ title: `Withdrew ${amount.toFixed(2)} ${token?.symbol} tokens` });
-      setTokenWithdrawAmount("");
-      loadData();
-    } catch (error) {
-      const appError = error as { message?: string };
-      toast({ title: appError.message || "Failed", variant: "destructive" });
-    }
-  };
-
-  // Pre-market settings handler
-  const handleSavePremarket = async () => {
-    if (!token?.id) return;
-    
-    const price = parseFloat(premarketPrice);
-    const amount = parseFloat(premarketAmount);
-    const days = parseInt(premarketEndDays);
-    
-    if (!price || price <= 0 || !amount || amount <= 0) {
-      toast({ title: "Enter valid price and amount", variant: "destructive" });
-      return;
-    }
-    
-    setSavingPremarket(true);
-    try {
-      const endDate = new Date();
-      endDate.setDate(endDate.getDate() + (days || 7));
-      
-      const { data, error } = await supabase.functions.invoke("token-admin", {
-        body: { 
-          action: "set_premarket", 
-          token_id: token.id,
-          premarket_price: price,
-          premarket_amount: amount,
-          premarket_end_date: endDate.toISOString(),
-          activate: false // Set to premarket status
-        }
-      });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-
-      toast({ 
-        title: "Pre-market configured!", 
-        description: `${amount} ${token.symbol} at $${price} for ${days} days` 
-      });
-      loadData();
-    } catch (error) {
-      const appError = error as { message?: string };
-      toast({ title: appError.message || "Failed", variant: "destructive" });
-    } finally {
-      setSavingPremarket(false);
-    }
-  };
-
-  const handleActivateToken = async () => {
-    if (!token?.id) return;
-    
-    try {
-      const { data, error } = await supabase.functions.invoke("token-admin", {
-        body: { 
-          action: "set_premarket", 
-          token_id: token.id,
-          activate: true // Activate for normal trading
-        }
-      });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-
-      toast({ title: "Token activated for trading!" });
-      loadData();
-    } catch (error) {
-      const appError = error as { message?: string };
-      toast({ title: appError.message || "Failed", variant: "destructive" });
-    }
-  };
-
   if (!open) return null;
 
   // Calculate stats
@@ -592,16 +464,12 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
   
   // Current price and pool calculations
   const currentPrice = parseFloat(String(currentTokenData?.current_price || token?.current_price || 0));
-  const poolTokenBalance = pool?.token_balance || 0;
-  const currentTokenValue = poolTokenBalance * currentPrice;
+  const currentTokenValue = initialAllocation.tokenAmount * currentPrice;
   const currentPoolUSD = pool?.usdt_balance || 0;
   const totalPoolValue = currentPoolUSD + currentTokenValue;
   
-  // Owner reserve for token deposits
-  const ownerReserve = parseFloat(String(token?.owner_reserve || 0));
-  
   // Growth calculation from initial
-  const initialTotalValue = initialAllocation.usdtLiquidity + (initialAllocation.tokenAmount * initialAllocation.initialPrice);
+  const initialTotalValue = initialAllocation.usdtLiquidity;
   const growthAmount = totalPoolValue - initialTotalValue;
   const growthPercent = initialTotalValue > 0 ? (growthAmount / initialTotalValue) * 100 : 0;
   
@@ -696,18 +564,17 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                         <div className="bg-background/50 rounded-xl p-3 border border-success/20">
                           <div className="flex items-center gap-1.5 mb-1">
                             <div className="w-2 h-2 rounded-full bg-success" />
-                            <span className="text-xs text-muted-foreground">USDT Balance</span>
+                            <span className="text-xs text-muted-foreground">USD Balance</span>
                           </div>
                           <p className="text-xl font-bold text-success">${formatNumber(currentPoolUSD)}</p>
-                          <p className="text-[10px] text-muted-foreground">Max/trade: ${pool?.max_usdt_per_trade || 100}</p>
                         </div>
                         <div className="bg-background/50 rounded-xl p-3 border border-blue-500/20">
                           <div className="flex items-center gap-1.5 mb-1">
                             <div className="w-2 h-2 rounded-full bg-blue-500" />
-                            <span className="text-xs text-muted-foreground">Token Balance</span>
+                            <span className="text-xs text-muted-foreground">Token Value</span>
                           </div>
-                          <p className="text-xl font-bold text-blue-400">{formatNumber(poolTokenBalance)}</p>
-                          <p className="text-[10px] text-muted-foreground">≈ ${formatNumber(currentTokenValue)} | Max/trade: {pool?.max_token_per_trade || 500}</p>
+                          <p className="text-xl font-bold text-blue-400">${formatNumber(currentTokenValue)}</p>
+                          <p className="text-[10px] text-muted-foreground">{formatNumber(initialAllocation.tokenAmount)} {token?.symbol}</p>
                         </div>
                       </div>
                       
@@ -801,15 +668,15 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                       </div>
                     </div>
 
-                    {/* USDT Deposit/Withdraw */}
+                    {/* Deposit/Withdraw */}
                     <div className="bg-secondary/30 rounded-xl p-4">
                       <div className="flex items-center justify-between mb-3">
-                        <span className="text-sm font-medium">💵 USDT Management</span>
+                        <span className="text-sm font-medium">Manage Pool</span>
                         <span className="text-xs text-muted-foreground">Wallet: ${formatNumber(userBalance)}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <Label className="text-xs text-success mb-1.5 block">Deposit USDT</Label>
+                          <Label className="text-xs text-success mb-1.5 block">Deposit</Label>
                           <div className="flex gap-2">
                             <Input
                               type="number"
@@ -824,7 +691,7 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                           </div>
                         </div>
                         <div>
-                          <Label className="text-xs text-danger mb-1.5 block">Withdraw USDT</Label>
+                          <Label className="text-xs text-danger mb-1.5 block">Withdraw</Label>
                           <div className="flex gap-2">
                             <Input
                               type="number"
@@ -839,123 +706,6 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                           </div>
                         </div>
                       </div>
-                    </div>
-
-                    {/* Token Deposit/Withdraw */}
-                    <div className="bg-blue-500/10 rounded-xl p-4 border border-blue-500/20">
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-sm font-medium">🪙 Token Management</span>
-                        <span className="text-xs text-muted-foreground">Reserve: {formatNumber(ownerReserve)} {token?.symbol}</span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <Label className="text-xs text-blue-400 mb-1.5 block">Deposit Tokens</Label>
-                          <div className="flex gap-2">
-                            <Input
-                              type="number"
-                              placeholder="0.00"
-                              value={tokenDepositAmount}
-                              onChange={(e) => setTokenDepositAmount(e.target.value)}
-                              className="flex-1 h-9 bg-background/50 border-blue-500/30 text-sm"
-                            />
-                            <Button onClick={handleTokenDeposit} size="sm" className="h-9 bg-blue-500 hover:bg-blue-600 px-3">
-                              <Plus className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </div>
-                        <div>
-                          <Label className="text-xs text-orange-400 mb-1.5 block">Withdraw Tokens</Label>
-                          <div className="flex gap-2">
-                            <Input
-                              type="number"
-                              placeholder="0.00"
-                              value={tokenWithdrawAmount}
-                              onChange={(e) => setTokenWithdrawAmount(e.target.value)}
-                              className="flex-1 h-9 bg-background/50 border-orange-500/30 text-sm"
-                            />
-                            <Button onClick={handleTokenWithdraw} size="sm" className="h-9 bg-orange-500 hover:bg-orange-600 px-3">
-                              <Minus className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                      <p className="text-[10px] text-muted-foreground mt-2 text-center">
-                        💡 Pool needs both USDT and Tokens for bots to trade. Bots can only buy if USDT available, sell if Tokens available.
-                      </p>
-                    </div>
-
-                    {/* Pre-Market Settings */}
-                    <div className="bg-gradient-to-br from-indigo-500/15 to-purple-500/10 rounded-xl p-4 border border-indigo-500/20">
-                      <div className="flex items-center gap-2 mb-3">
-                        <Rocket className="w-5 h-5 text-indigo-400" />
-                        <span className="text-sm font-medium">Pre-Market Settings</span>
-                        {currentTokenData && (currentTokenData as any).status === 'premarket' && (
-                          <span className="text-[10px] bg-indigo-500/20 text-indigo-400 px-2 py-0.5 rounded-full">Active</span>
-                        )}
-                      </div>
-                      
-                      <div className="grid grid-cols-2 gap-3 mb-3">
-                        <div>
-                          <Label className="text-xs text-muted-foreground mb-1 block">Price per Token</Label>
-                          <Input
-                            type="number"
-                            placeholder="$0.00"
-                            value={premarketPrice}
-                            onChange={(e) => setPremarketPrice(e.target.value)}
-                            className="h-9 bg-background/50 border-indigo-500/30 text-sm"
-                          />
-                        </div>
-                        <div>
-                          <Label className="text-xs text-muted-foreground mb-1 block">Tokens for Sale</Label>
-                          <Input
-                            type="number"
-                            placeholder="0"
-                            value={premarketAmount}
-                            onChange={(e) => setPremarketAmount(e.target.value)}
-                            className="h-9 bg-background/50 border-indigo-500/30 text-sm"
-                          />
-                        </div>
-                      </div>
-                      
-                      <div className="mb-3">
-                        <Label className="text-xs text-muted-foreground mb-1 block">Duration (days)</Label>
-                        <Input
-                          type="number"
-                          placeholder="7"
-                          value={premarketEndDays}
-                          onChange={(e) => setPremarketEndDays(e.target.value)}
-                          className="h-9 bg-background/50 border-indigo-500/30 text-sm"
-                        />
-                      </div>
-                      
-                      <div className="flex gap-2">
-                        <Button 
-                          onClick={handleSavePremarket} 
-                          disabled={savingPremarket}
-                          className="flex-1 h-9 bg-indigo-500 hover:bg-indigo-600"
-                        >
-                          {savingPremarket ? (
-                            <RefreshCw className="w-4 h-4 animate-spin mr-1" />
-                          ) : (
-                            <Rocket className="w-4 h-4 mr-1" />
-                          )}
-                          Start Pre-Market
-                        </Button>
-                        {currentTokenData && (currentTokenData as any).status === 'premarket' && (
-                          <Button 
-                            onClick={handleActivateToken}
-                            variant="outline"
-                            className="h-9 border-success text-success hover:bg-success/10"
-                          >
-                            <Zap className="w-4 h-4 mr-1" />
-                            Go Live
-                          </Button>
-                        )}
-                      </div>
-                      
-                      <p className="text-[10px] text-muted-foreground mt-2 text-center">
-                        🚀 Users can buy tokens at fixed price in Pre-Market. Token activates for trading when sold out or deadline passes.
-                      </p>
                     </div>
                   </>
                 )}
