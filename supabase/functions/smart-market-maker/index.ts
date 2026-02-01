@@ -673,12 +673,12 @@ class HumanTradeGenerator {
     
     let currentPrice = lastPrice;
     
-    // INCREASED: Max 0.1% per trade for visible patterns (was 0.002%)
-    const MAX_STEP_PERCENT = 0.001; // 0.1% max per trade for visible moves
+    // ULTRA-MICRO step: max 0.002% per trade (was 0.005%)
+    const MAX_STEP_PERCENT = 0.00002; // 0.002% max per trade - TIGHTER!
     const rawStep = (targetPrice - lastPrice) / (tradeCount + 1);
     const maxStep = lastPrice * MAX_STEP_PERCENT;
     
-    // Clamp step to visible level
+    // Clamp step to ultra-micro level
     const priceStep = Math.sign(rawStep) * Math.min(Math.abs(rawStep), maxStep);
     
     for (let i = 0; i < tradeCount; i++) {
@@ -889,13 +889,13 @@ class MeanReversionGuard {
   
   /**
    * Clamp the target price to prevent oversized moves
-   * INCREASED: Max move per tick: 0.5% (was 0.002%) for visible patterns
-   * For $3.78 token: max ~$0.019 per tick = visible candle movements
+   * ULTRA-MICRO: Max move per tick: 0.002% (was 0.01%)
+   * For $3.78 token: max $0.000076 per tick = ultra-smooth sub-cent candles
    */
   static clampPriceMove(
     currentPrice: number,
     targetPrice: number,
-    maxMovePercent: number = 0.005 // 0.5% max move per tick for visible patterns
+    maxMovePercent: number = 0.00002 // 0.002% max move per tick - TIGHTER!
   ): number {
     const maxMove = currentPrice * maxMovePercent;
     const actualMove = targetPrice - currentPrice;
@@ -1133,66 +1133,65 @@ class TAPatternEngine {
   }
 
   // Enhanced pattern moves with personality-based volatility
-  // INCREASED 20x for visible chart patterns
   static getPatternTargetMove(pattern: TAPattern, volatilityMult: number = 1): number {
     const randomizer = 0.8 + Math.random() * 0.4;
     const base = volatilityMult * randomizer;
     
     switch (pattern) {
-      // Triangle patterns - 0.5% to 2% moves
-      case 'ascending_triangle': return (0.005 + Math.random() * 0.01) * base;
-      case 'descending_triangle': return -(0.005 + Math.random() * 0.01) * base;
-      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.004 + Math.random() * 0.008) * base;
+      // Triangle patterns
+      case 'ascending_triangle': return (0.00005 + Math.random() * 0.0001) * base;
+      case 'descending_triangle': return -(0.00005 + Math.random() * 0.0001) * base;
+      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.00005 + Math.random() * 0.00007) * base;
       
-      // Double/Triple patterns - 1% to 3% moves
-      case 'double_bottom': return (0.01 + Math.random() * 0.015) * base;
-      case 'double_top': return -(0.01 + Math.random() * 0.015) * base;
-      case 'triple_bottom': return (0.015 + Math.random() * 0.02) * base;
-      case 'triple_top': return -(0.015 + Math.random() * 0.02) * base;
+      // Double/Triple patterns
+      case 'double_bottom': return (0.0001 + Math.random() * 0.00015) * base;
+      case 'double_top': return -(0.0001 + Math.random() * 0.00015) * base;
+      case 'triple_bottom': return (0.00015 + Math.random() * 0.0002) * base;
+      case 'triple_top': return -(0.00015 + Math.random() * 0.0002) * base;
       
-      // Head and shoulders - 1% to 2.5%
-      case 'head_and_shoulders': return -(0.01 + Math.random() * 0.015) * base;
-      case 'inverse_head_and_shoulders': return (0.01 + Math.random() * 0.015) * base;
+      // Head and shoulders
+      case 'head_and_shoulders': return -(0.0001 + Math.random() * 0.00015) * base;
+      case 'inverse_head_and_shoulders': return (0.0001 + Math.random() * 0.00015) * base;
       
-      // Flags and pennants - 0.5% to 1.5%
-      case 'bull_flag': return (0.005 + Math.random() * 0.01) * base;
-      case 'bear_flag': return -(0.005 + Math.random() * 0.01) * base;
-      case 'bull_pennant': return (0.007 + Math.random() * 0.01) * base;
-      case 'bear_pennant': return -(0.007 + Math.random() * 0.01) * base;
+      // Flags and pennants
+      case 'bull_flag': return (0.00005 + Math.random() * 0.00005) * base;
+      case 'bear_flag': return -(0.00005 + Math.random() * 0.00005) * base;
+      case 'bull_pennant': return (0.00007 + Math.random() * 0.00008) * base;
+      case 'bear_pennant': return -(0.00007 + Math.random() * 0.00008) * base;
       
-      // Range patterns - small oscillation 0.3% to 0.8%
-      case 'channel': return (Math.random() - 0.5) * 0.008 * base;
-      case 'consolidation': return (Math.random() - 0.5) * 0.005 * base;
-      case 'range_bound': return (Math.random() - 0.5) * 0.006 * base;
+      // Range patterns
+      case 'channel': return (Math.random() - 0.5) * 0.00005 * base;
+      case 'consolidation': return (Math.random() - 0.5) * 0.000025 * base;
+      case 'range_bound': return (Math.random() - 0.5) * 0.00003 * base;
       
-      // Breakouts - 1.5% to 3%
-      case 'breakout_up': return (0.015 + Math.random() * 0.015) * base;
-      case 'breakout_down': return -(0.015 + Math.random() * 0.015) * base;
+      // Breakouts
+      case 'breakout_up': return (0.0001 + Math.random() * 0.0001) * base;
+      case 'breakout_down': return -(0.0001 + Math.random() * 0.0001) * base;
       
-      // Accumulation/Distribution - 0.5% to 1.5%
-      case 'accumulation': return (0.005 + Math.random() * 0.01) * base;
-      case 'distribution': return -(0.005 + Math.random() * 0.01) * base;
+      // Accumulation/Distribution
+      case 'accumulation': return (0.00005 + Math.random() * 0.000075) * base;
+      case 'distribution': return -(0.00005 + Math.random() * 0.000075) * base;
       
-      // Cup and handle - 1% to 2%
-      case 'cup_and_handle': return (0.01 + Math.random() * 0.01) * base;
+      // Cup and handle
+      case 'cup_and_handle': return (0.00012 + Math.random() * 0.00008) * base;
       
-      // Wedges - 0.8% to 2%
-      case 'falling_wedge': return (0.008 + Math.random() * 0.012) * base;
-      case 'rising_wedge': return -(0.008 + Math.random() * 0.012) * base;
+      // Wedges
+      case 'falling_wedge': return (0.00008 + Math.random() * 0.00012) * base;
+      case 'rising_wedge': return -(0.00008 + Math.random() * 0.00012) * base;
       
-      // Rounding patterns - 1% to 2%
-      case 'rounding_bottom': return (0.01 + Math.random() * 0.01) * base;
-      case 'rounding_top': return -(0.01 + Math.random() * 0.01) * base;
+      // Rounding patterns
+      case 'rounding_bottom': return (0.0001 + Math.random() * 0.0001) * base;
+      case 'rounding_top': return -(0.0001 + Math.random() * 0.0001) * base;
       
-      // Wave patterns - 1.5% to 3%
-      case 'impulse_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.015 + Math.random() * 0.015) * base;
-      case 'corrective_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.005 + Math.random() * 0.01) * base;
-      case 'zigzag': return (Math.random() - 0.5) * 0.015 * base;
+      // Wave patterns
+      case 'impulse_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.00015 + Math.random() * 0.0002) * base;
+      case 'corrective_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.00005 + Math.random() * 0.0001) * base;
+      case 'zigzag': return (Math.random() - 0.5) * 0.0001 * base;
       
-      // Stair patterns - 0.8% to 1.5%
-      case 'stair_step_up': return (0.008 + Math.random() * 0.007) * base;
-      case 'stair_step_down': return -(0.008 + Math.random() * 0.007) * base;
-      case 'slow_grind': return (Math.random() > 0.6 ? 1 : -1) * (0.003 + Math.random() * 0.005) * base;
+      // Stair patterns
+      case 'stair_step_up': return (0.00008 + Math.random() * 0.00007) * base;
+      case 'stair_step_down': return -(0.00008 + Math.random() * 0.00007) * base;
+      case 'slow_grind': return (Math.random() > 0.6 ? 1 : -1) * (0.00002 + Math.random() * 0.00003) * base;
       
       default: return 0;
     }
@@ -1235,7 +1234,7 @@ class TAPatternEngine {
       
       // === DOUBLE BOTTOM - W pattern ===
       case 'double_bottom': {
-        const swing = 0.02 * volatilityMult; // 2% swing for visible W pattern
+        const swing = 0.00025 * volatilityMult;
         if (progress < 0.25) patternPrice = patternStartPrice * (1 - swing * (progress / 0.25));
         else if (progress < 0.45) patternPrice = patternStartPrice * ((1 - swing) + swing * 0.6 * ((progress - 0.25) / 0.2));
         else if (progress < 0.65) patternPrice = patternStartPrice * ((1 - swing * 0.4) - swing * 0.6 * ((progress - 0.45) / 0.2));
@@ -1245,7 +1244,7 @@ class TAPatternEngine {
       
       // === DOUBLE TOP - M pattern ===
       case 'double_top': {
-        const swing = 0.02 * volatilityMult; // 2% swing for visible M pattern
+        const swing = 0.00025 * volatilityMult;
         if (progress < 0.25) patternPrice = patternStartPrice * (1 + swing * (progress / 0.25));
         else if (progress < 0.45) patternPrice = patternStartPrice * ((1 + swing) - swing * 0.6 * ((progress - 0.25) / 0.2));
         else if (progress < 0.65) patternPrice = patternStartPrice * ((1 + swing * 0.4) + swing * 0.6 * ((progress - 0.45) / 0.2));
@@ -1255,7 +1254,7 @@ class TAPatternEngine {
       
       // === TRIPLE BOTTOM ===
       case 'triple_bottom': {
-        const swing = 0.025 * volatilityMult; // 2.5% swing for visible pattern
+        const swing = 0.0003 * volatilityMult;
         if (progress < 0.2) patternPrice = patternStartPrice * (1 - swing * (progress / 0.2));
         else if (progress < 0.35) patternPrice = patternStartPrice * ((1 - swing) + swing * 0.5 * ((progress - 0.2) / 0.15));
         else if (progress < 0.5) patternPrice = patternStartPrice * ((1 - swing * 0.5) - swing * 0.5 * ((progress - 0.35) / 0.15));
@@ -1267,7 +1266,7 @@ class TAPatternEngine {
       
       // === TRIPLE TOP ===
       case 'triple_top': {
-        const swing = 0.025 * volatilityMult; // 2.5% swing for visible pattern
+        const swing = 0.0003 * volatilityMult;
         if (progress < 0.2) patternPrice = patternStartPrice * (1 + swing * (progress / 0.2));
         else if (progress < 0.35) patternPrice = patternStartPrice * ((1 + swing) - swing * 0.5 * ((progress - 0.2) / 0.15));
         else if (progress < 0.5) patternPrice = patternStartPrice * ((1 + swing * 0.5) + swing * 0.5 * ((progress - 0.35) / 0.15));
@@ -1279,7 +1278,7 @@ class TAPatternEngine {
       
       // === HEAD AND SHOULDERS ===
       case 'head_and_shoulders': {
-        const swing = 0.03 * volatilityMult; // 3% swing for visible H&S pattern
+        const swing = 0.0004 * volatilityMult;
         if (progress < 0.2) patternPrice = patternStartPrice * (1 + swing * 0.6 * (progress / 0.2)); // left shoulder
         else if (progress < 0.35) patternPrice = patternStartPrice * ((1 + swing * 0.6) - swing * 0.6 * ((progress - 0.2) / 0.15));
         else if (progress < 0.5) patternPrice = patternStartPrice * (1 + swing * (progress - 0.35) / 0.15); // head
@@ -1291,7 +1290,7 @@ class TAPatternEngine {
       
       // === INVERSE HEAD AND SHOULDERS ===
       case 'inverse_head_and_shoulders': {
-        const swing = 0.03 * volatilityMult; // 3% swing
+        const swing = 0.0004 * volatilityMult;
         if (progress < 0.2) patternPrice = patternStartPrice * (1 - swing * 0.6 * (progress / 0.2));
         else if (progress < 0.35) patternPrice = patternStartPrice * ((1 - swing * 0.6) + swing * 0.6 * ((progress - 0.2) / 0.15));
         else if (progress < 0.5) patternPrice = patternStartPrice * (1 - swing * (progress - 0.35) / 0.15);
@@ -1303,7 +1302,7 @@ class TAPatternEngine {
       
       // === CUP AND HANDLE ===
       case 'cup_and_handle': {
-        const swing = 0.025 * volatilityMult; // 2.5% swing
+        const swing = 0.0003 * volatilityMult;
         if (progress < 0.4) {
           // Cup formation - U shape
           const cupProgress = progress / 0.4;
@@ -1324,7 +1323,7 @@ class TAPatternEngine {
       case 'falling_wedge':
       case 'rising_wedge': {
         const direction = currentPattern === 'falling_wedge' ? -1 : 1;
-        const swing = 0.015 * volatilityMult; // 1.5% swing
+        const swing = 0.0002 * volatilityMult;
         // Converging price action
         const oscillation = Math.sin(progress * Math.PI * 6) * swing * (1 - progress * 0.7);
         const drift = direction * swing * 0.5 * progress;
@@ -1338,7 +1337,7 @@ class TAPatternEngine {
       
       // === ROUNDING PATTERNS ===
       case 'rounding_bottom': {
-        const swing = 0.02 * volatilityMult; // 2% swing
+        const swing = 0.00035 * volatilityMult;
         // Parabolic curve
         const curve = -Math.cos(progress * Math.PI) * swing;
         patternPrice = patternStartPrice * (1 + curve) + totalMove * progress * 0.3;
@@ -1346,7 +1345,7 @@ class TAPatternEngine {
       }
       
       case 'rounding_top': {
-        const swing = 0.02 * volatilityMult; // 2% swing
+        const swing = 0.00035 * volatilityMult;
         const curve = Math.cos(progress * Math.PI) * swing;
         patternPrice = patternStartPrice * (1 + curve) + totalMove * progress * 0.3;
         break;
@@ -1355,7 +1354,7 @@ class TAPatternEngine {
       // === WAVE PATTERNS ===
       case 'impulse_wave': {
         // 5-wave structure
-        const swing = 0.025 * volatilityMult; // 2.5% swing
+        const swing = 0.0003 * volatilityMult;
         const direction = totalMove > 0 ? 1 : -1;
         if (progress < 0.2) patternPrice = patternStartPrice * (1 + direction * swing * 0.6 * (progress / 0.2));
         else if (progress < 0.35) patternPrice = patternStartPrice * (1 + direction * swing * 0.6 - direction * swing * 0.3 * ((progress - 0.2) / 0.15));
@@ -1367,7 +1366,7 @@ class TAPatternEngine {
       
       case 'corrective_wave': {
         // ABC correction
-        const swing = 0.012 * volatilityMult; // 1.2% swing
+        const swing = 0.00015 * volatilityMult;
         const direction = totalMove > 0 ? 1 : -1;
         if (progress < 0.33) patternPrice = patternStartPrice * (1 - direction * swing * (progress / 0.33));
         else if (progress < 0.66) patternPrice = patternStartPrice * (1 - direction * swing + direction * swing * 0.6 * ((progress - 0.33) / 0.33));
@@ -1376,7 +1375,7 @@ class TAPatternEngine {
       }
       
       case 'zigzag': {
-        const swing = 0.015 * volatilityMult; // 1.5% swing
+        const swing = 0.0002 * volatilityMult;
         const zigzagCount = 4;
         const zigzagProgress = (progress * zigzagCount) % 1;
         const zigzagPhase = Math.floor(progress * zigzagCount) % 2;
@@ -1392,7 +1391,7 @@ class TAPatternEngine {
         const steps = 5;
         const stepProgress = Math.floor(progress * steps) / steps;
         const withinStep = (progress * steps) % 1;
-        const stepSwing = 0.005 * volatilityMult * (0.5 - withinStep); // 0.5% step swing
+        const stepSwing = 0.00005 * volatilityMult * (0.5 - withinStep);
         patternPrice = patternStartPrice + totalMove * stepProgress + patternStartPrice * stepSwing;
         break;
       }
@@ -1401,14 +1400,14 @@ class TAPatternEngine {
         const steps = 5;
         const stepProgress = Math.floor(progress * steps) / steps;
         const withinStep = (progress * steps) % 1;
-        const stepSwing = 0.005 * volatilityMult * (0.5 - withinStep); // 0.5% step swing
+        const stepSwing = 0.00005 * volatilityMult * (0.5 - withinStep);
         patternPrice = patternStartPrice + totalMove * stepProgress + patternStartPrice * stepSwing;
         break;
       }
       
       // === SLOW GRIND ===
       case 'slow_grind': {
-        const microNoise = Math.sin(progress * Math.PI * 12) * 0.003 * volatilityMult; // 0.3% noise
+        const microNoise = Math.sin(progress * Math.PI * 12) * 0.00003 * volatilityMult;
         patternPrice = patternStartPrice + totalMove * progress + patternStartPrice * microNoise;
         break;
       }
@@ -1419,7 +1418,7 @@ class TAPatternEngine {
       case 'range_bound':
       case 'symmetrical_triangle':
       default: {
-        const oscillation = Math.sin(progress * Math.PI * 6) * 0.01 * volatilityMult * (1 - progress * 0.5); // 1% oscillation
+        const oscillation = Math.sin(progress * Math.PI * 6) * 0.00075 * volatilityMult * (1 - progress * 0.5);
         patternPrice = patternStartPrice * (1 + oscillation) + totalMove * progress;
         break;
       }
