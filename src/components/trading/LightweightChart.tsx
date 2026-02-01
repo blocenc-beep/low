@@ -477,18 +477,26 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
         }
       });
 
-    // Conditional polling - 30s when connected, 10s when disconnected
-    const interval = setInterval(() => {
-      if (!isPausedRef.current) {
-        // Skip polling if realtime is connected (reduces requests)
-        if (!realtimeConnectedRef.current) {
+    // Adaptive polling - more frequent when realtime is disconnected
+    let pollIntervalId: NodeJS.Timeout;
+    const startPolling = () => {
+      pollIntervalId = setInterval(() => {
+        if (!isPausedRef.current) {
           loadCandles();
         }
-      }
-    }, realtimeConnectedRef.current ? POLLING_INTERVAL_CONNECTED : POLLING_INTERVAL_DISCONNECTED);
+      }, realtimeConnectedRef.current ? POLLING_INTERVAL_CONNECTED : POLLING_INTERVAL_DISCONNECTED);
+    };
+    startPolling();
+
+    // Restart polling when connection state changes (every 5s check)
+    const connectionCheckId = setInterval(() => {
+      clearInterval(pollIntervalId);
+      startPolling();
+    }, 5000);
 
     return () => {
-      clearInterval(interval);
+      clearInterval(pollIntervalId);
+      clearInterval(connectionCheckId);
       channel.unsubscribe();
     };
   }, [token?.id, loadCandles, updateLiveCandle, handleNewCandle, handleCandleUpdate]);
