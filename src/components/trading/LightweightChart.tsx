@@ -6,8 +6,8 @@ import { debounce } from "@/lib/debounce";
 import { CubeLoader } from "@/components/ui/cube-loader";
 import type { TokenListItem, TokenRealtimePayload, CandleRealtimePayload } from "@/types/trading";
 
-const POLLING_INTERVAL_CONNECTED = 60000; // 60s when realtime connected (backup only)
-const POLLING_INTERVAL_DISCONNECTED = 15000; // 15s fallback when disconnected
+const POLLING_INTERVAL_CONNECTED = 30000; // 30s when realtime connected
+const POLLING_INTERVAL_DISCONNECTED = 10000; // 10s fallback
 
 interface LightweightChartProps {
   token: TokenListItem | null;

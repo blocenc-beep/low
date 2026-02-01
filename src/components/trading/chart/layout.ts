@@ -59,10 +59,10 @@ export const getLayout = (
   const totalSlots = getVisibleCandleCount(zoom, isMobile);
   const step = plotWidth / totalSlots;
 
-  // Right padding - MINIMAL to implement fixRightEdge behavior
-  // When at scroll offset 0 (latest), the last candle will be positioned near the right edge
-  // This prevents blank screen on right - data can't scroll off the right
-  const rightPadSlots = isMobile ? 3 : 5;  // Reduced from 40/60 for fixed right edge
+  // Right padding for analysis - this is VIRTUAL padding (affects scroll limits, not visible area)
+  // When at scroll offset 0 (latest), the last candle will be positioned this many slots from the right edge
+  // INCREASED: More free space on right for better analysis and professional look
+  const rightPadSlots = isMobile ? 40 : 60;  // Increased from 25/40
   
   // NO left padding - candles go all the way to the left edge when scrolling to oldest
   const leftPadSlots = 0;

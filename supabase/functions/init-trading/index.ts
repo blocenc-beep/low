@@ -6,9 +6,6 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
-// Minimum gap between runs (prevents double-ticks from cron or multiple sources)
-const MIN_GAP_MS = 25000; // 25 seconds
-
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -23,54 +20,22 @@ serve(async (req) => {
     const start = Date.now();
     console.log('[Init Trading] Tick start');
 
-    // ============== DOUBLE-TICK PROTECTION ==============
-    // Prevents multiple concurrent runs (cron + any stale client calls)
-    const lastRunKey = 'trading_last_run';
-    
-    const { data: lastRunData } = await supabaseAdmin
-      .from('admin_settings')
-      .select('setting_value, updated_at')
-      .eq('setting_key', lastRunKey)
-      .single();
-
-    const now = Date.now();
-    const lastRunTime = lastRunData?.setting_value?.timestamp || 0;
-
-    if (now - lastRunTime < MIN_GAP_MS) {
-      console.log(`[Init Trading] Skipped - last run ${now - lastRunTime}ms ago (min gap: ${MIN_GAP_MS}ms)`);
-      return new Response(JSON.stringify({ 
-        skipped: true, 
-        reason: 'too_soon',
-        lastRunMs: now - lastRunTime,
-        minGapMs: MIN_GAP_MS
-      }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    // Update last run timestamp (atomic via upsert)
-    await supabaseAdmin
-      .from('admin_settings')
-      .upsert({ 
-        setting_key: lastRunKey, 
-        setting_value: { timestamp: now },
-        description: 'Last trading tick timestamp for double-run protection'
-      }, { onConflict: 'setting_key' });
-
     // ============== TRADING ENGINE PIPELINE ==============
     // Order matters for proper market simulation:
     // 1) Smart Market Maker: GBM price updates, dense order book, inventory management
     // 2) Trading Engine: Match orders with flash crash protection
     // 3) AI Traders: Human-like trading behavior (personality-based)
     // 4) Candle Generator: Sync candles to latest price (doesn't move price)
+    //
+    // NOTE: Coin Flip runs on separate endpoint - no interference with trading
     const pipeline = [
-      'smart-market-maker',
-      'trading-engine',
-      'ai-traders',
-      'candle-generator',
+      'smart-market-maker',  // GBM + Gap Filling + Inventory Skewing
+      'trading-engine',       // Best Execution + Price Band Protection
+      'ai-traders',           // Human-like trading personalities
+      'candle-generator',     // OHLC candle sync
     ];
 
-    const results: Record<string, unknown> = {};
+    const results: Record<string, any> = {};
 
     for (const funcName of pipeline) {
       const t0 = Date.now();
@@ -97,7 +62,6 @@ serve(async (req) => {
       success: true,
       pipeline,
       results,
-      durationMs: Date.now() - start,
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
