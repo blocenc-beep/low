@@ -3,14 +3,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { X, Loader2, AlertTriangle } from "lucide-react";
+import { X, Loader2, AlertTriangle, Plus, Minus, Info } from "lucide-react";
+import { Slider } from "@/components/ui/slider";
 import { 
   validateLimitOrderPrice, 
   calculateSlippageControlledAmount,
   checkPriceImpact,
   PRICE_SAFETY_CONFIG 
 } from "@/lib/priceValidation";
-import type { TokenListItem, ProcessedHolding } from "@/types/trading";
+import type { TokenListItem, ProcessedHolding, OrderbookPriceClickEventDetail } from "@/types/trading";
 
 interface TradePanelProps {
   token: TokenListItem | null;
@@ -32,6 +33,9 @@ export const TradePanel = ({
   const [inputMode, setInputMode] = useState<"token" | "usd">("token");
   const [isLoading, setIsLoading] = useState(false);
   const [priceWarning, setPriceWarning] = useState<string | null>(null);
+  const [sliderValue, setSliderValue] = useState([0]);
+  const [totalInputValue, setTotalInputValue] = useState<string>("");
+  const [isEditingTotal, setIsEditingTotal] = useState(false);
   const lastOrderTime = useRef<number>(0);
 
   // Validate limit order price in real-time
@@ -55,8 +59,10 @@ export const TradePanel = ({
 
   // Listen for orderbook price clicks
   useEffect(() => {
-    const handlePriceClick = (e: CustomEvent<number>) => {
-      setPrice(e.detail.toFixed(8));
+    const handlePriceClick = (e: CustomEvent<OrderbookPriceClickEventDetail>) => {
+      const clickedPrice = e.detail as unknown as number;
+      const formatted = formatPriceByRange(clickedPrice);
+      setPrice(formatted);
       if (orderType === "market") {
         setOrderType("limit");
       }
@@ -65,6 +71,89 @@ export const TradePanel = ({
     window.addEventListener("orderbook-price-click", handlePriceClick as EventListener);
     return () => window.removeEventListener("orderbook-price-click", handlePriceClick as EventListener);
   }, [orderType]);
+
+  // Helper function for smart price formatting
+  const formatPriceByRange = (priceValue: number): string => {
+    if (priceValue > 1000) return priceValue.toFixed(2);
+    else if (priceValue >= 1) return priceValue.toFixed(4);
+    else if (priceValue >= 0.1) return priceValue.toFixed(6);
+    else return priceValue.toFixed(8);
+  };
+
+  // Calculate total USD
+  const totalUsd = (() => {
+    const tokenPrice = orderType === "market" ? Number(token?.current_price || 0) : parseFloat(price || "0");
+    const tokenAmount = parseFloat(amount || "0");
+    return tokenPrice * tokenAmount;
+  })();
+
+  // Sync total input when not actively editing
+  useEffect(() => {
+    if (!isEditingTotal && totalUsd > 0) {
+      setTotalInputValue(totalUsd.toFixed(2));
+    } else if (!isEditingTotal && totalUsd === 0) {
+      setTotalInputValue("");
+    }
+  }, [totalUsd, isEditingTotal]);
+
+  // Handle total USD input - reverse calculate amount from USD
+  const handleTotalChange = (value: string) => {
+    if (!/^\d*\.?\d{0,2}$/.test(value) && value !== "") return;
+    
+    setTotalInputValue(value);
+    
+    const usdValue = parseFloat(value || "0");
+    const tokenPrice = orderType === "market" ? Number(token?.current_price || 0) : parseFloat(price || "0");
+    
+    if (tokenPrice > 0 && usdValue > 0) {
+      const tokenAmount = usdValue / tokenPrice;
+      if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
+      else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
+      else setAmount(tokenAmount.toFixed(6));
+    }
+  };
+
+  // Slider handler
+  const handleSliderChange = (value: number[]) => {
+    setSliderValue(value);
+    const percent = value[0] / 100;
+    
+    if (side === "buy") {
+      const tokenPrice = orderType === "market" ? Number(token?.current_price || 0) : parseFloat(price || "0");
+      if (tokenPrice > 0 && balance > 0) {
+        const availableUsd = balance * percent;
+        const tokenAmount = availableUsd / tokenPrice;
+        if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
+        else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
+        else setAmount(tokenAmount.toFixed(6));
+      }
+    } else {
+      const availableTokens = holding?.amount || 0;
+      const tokenAmount = availableTokens * percent;
+      if (tokenAmount >= 1000) setAmount(tokenAmount.toFixed(2));
+      else if (tokenAmount >= 1) setAmount(tokenAmount.toFixed(4));
+      else setAmount(tokenAmount.toFixed(6));
+    }
+  };
+
+  // Adjust price with +/- buttons
+  const adjustPrice = (delta: number) => {
+    const current = parseFloat(price || "0");
+    const step = current * 0.001 || 0.0001; // 0.1% step
+    let newPrice = current + (delta > 0 ? step : -step);
+    newPrice = Math.max(0.00000001, newPrice);
+    setPrice(formatPriceByRange(newPrice));
+  };
+
+  // Adjust amount with +/- buttons
+  const adjustAmount = (delta: number) => {
+    const current = parseFloat(amount || "0");
+    const step = current * 0.1 || 1;
+    const newAmount = Math.max(0, current + (delta > 0 ? step : -step));
+    if (newAmount >= 1000) setAmount(newAmount.toFixed(2));
+    else if (newAmount >= 1) setAmount(newAmount.toFixed(4));
+    else setAmount(newAmount.toFixed(6));
+  };
 
   // FIXED: Use fresh holding from database for percentage calculation
   const handlePercentage = async (percent: number) => {
@@ -750,35 +839,47 @@ export const TradePanel = ({
           </button>
         </div>
 
-        {/* Price Input for Limit Orders */}
+        {/* Price Input for Limit Orders - with +/- buttons */}
         {orderType === "limit" && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-muted-foreground">Price</label>
               <span className="text-[10px] text-muted-foreground">USD</span>
             </div>
-            <div className="relative">
-              <Input
-                type="number"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                placeholder="0.00"
-                className={`bg-card/50 border-border/50 h-10 text-sm font-mono pr-8 focus:border-primary/50 ${priceWarning ? 'border-danger/50 text-danger' : ''}`}
-                step="0.00000001"
-              />
-              {price && (
-                <button
-                  onClick={clearPrice}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => adjustPrice(-1)}
+                className="h-10 w-10 flex items-center justify-center bg-secondary/80 hover:bg-secondary rounded-md transition-colors"
+              >
+                <Minus className="w-3.5 h-3.5 text-muted-foreground" />
+              </button>
+              <div className="relative flex-1">
+                <Input
+                  type="number"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  placeholder="0.00"
+                  className={`bg-card/50 border-border/50 h-10 text-sm font-mono text-center focus:border-primary/50 ${priceWarning ? 'border-danger/50 text-danger' : ''}`}
+                  step="0.00000001"
+                />
+              </div>
+              <button
+                onClick={() => adjustPrice(1)}
+                className="h-10 w-10 flex items-center justify-center bg-secondary/80 hover:bg-secondary rounded-md transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5 text-muted-foreground" />
+              </button>
             </div>
+            {priceWarning && (
+              <div className="flex items-center gap-1 text-[10px] text-danger">
+                <AlertTriangle className="w-3 h-3" />
+                {priceWarning}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Amount Input */}
+        {/* Amount Input - with +/- buttons */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-medium text-muted-foreground">Amount</label>
@@ -789,49 +890,99 @@ export const TradePanel = ({
               {inputMode === "token" ? `→ USD` : `→ ${token?.symbol}`}
             </button>
           </div>
-          <div className="relative">
-            <Input
-              type="number"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder={inputMode === "token" ? "0.00" : "0.00"}
-              className="bg-card/50 border-border/50 h-10 text-sm font-mono pr-16 focus:border-primary/50"
-              step={inputMode === "token" ? "0.00000001" : "0.01"}
-            />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-medium">
-              {inputMode === "token" ? token?.symbol : "USD"}
-            </span>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => adjustAmount(-1)}
+              className="h-10 w-10 flex items-center justify-center bg-secondary/80 hover:bg-secondary rounded-md transition-colors"
+            >
+              <Minus className="w-3.5 h-3.5 text-muted-foreground" />
+            </button>
+            <div className="relative flex-1">
+              <Input
+                type="number"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="0.00"
+                className="bg-card/50 border-border/50 h-10 text-sm font-mono text-center focus:border-primary/50"
+                step={inputMode === "token" ? "0.00000001" : "0.01"}
+              />
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground font-medium">
+                {inputMode === "token" ? token?.symbol : "USD"}
+              </span>
+            </div>
+            <button
+              onClick={() => adjustAmount(1)}
+              className="h-10 w-10 flex items-center justify-center bg-secondary/80 hover:bg-secondary rounded-md transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5 text-muted-foreground" />
+            </button>
           </div>
-          <div className="text-[11px] text-muted-foreground">
-            {inputMode === "token" ? (
-              <>≈ ${((parseFloat(amount) || 0) * parseFloat(String(token?.current_price || 0))).toFixed(2)} USD</>
-            ) : (
-              <>≈ {((parseFloat(amount) || 0) / parseFloat(String(token?.current_price || 1))).toFixed(6)} {token?.symbol}</>
-            )}
+          <div className="text-[11px] text-muted-foreground text-center">
+            ≈ ${totalUsd.toFixed(2)} USD
           </div>
         </div>
 
-        {/* Percentage Buttons - Better visual */}
-        <div className="grid grid-cols-4 gap-1.5">
-          {[10, 25, 50, 100].map((percent) => (
+        {/* Total USD Input */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-muted-foreground">Total</label>
+            <span className="text-[10px] text-muted-foreground">USD</span>
+          </div>
+          <Input
+            type="text"
+            value={totalInputValue}
+            onChange={(e) => handleTotalChange(e.target.value)}
+            onFocus={() => setIsEditingTotal(true)}
+            onBlur={() => setIsEditingTotal(false)}
+            placeholder="0.00"
+            className="bg-card/50 border-border/50 h-10 text-sm font-mono text-center focus:border-primary/50"
+          />
+        </div>
+
+        {/* Slider */}
+        <div className="space-y-2 py-1">
+          <Slider
+            value={sliderValue}
+            onValueChange={handleSliderChange}
+            max={100}
+            step={1}
+            className={`${side === 'buy' ? '[&_[role=slider]]:bg-success [&_.bg-primary]:bg-success' : '[&_[role=slider]]:bg-danger [&_.bg-primary]:bg-danger'}`}
+          />
+          <div className="flex justify-between text-[10px] text-muted-foreground">
+            <span>0%</span>
+            <span className={`font-medium ${side === 'buy' ? 'text-success' : 'text-danger'}`}>{sliderValue[0]}%</span>
+            <span>100%</span>
+          </div>
+        </div>
+
+        {/* Quick Percentage Buttons */}
+        <div className="grid grid-cols-4 gap-1">
+          {[25, 50, 75, 100].map((percent) => (
             <button
               key={percent}
-              onClick={() => handlePercentage(percent)}
-              className="py-1.5 text-[11px] font-medium bg-secondary/80 hover:bg-secondary rounded-md transition-colors text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                setSliderValue([percent]);
+                handleSliderChange([percent]);
+              }}
+              className={`py-1.5 text-[10px] font-medium rounded transition-colors ${
+                sliderValue[0] === percent 
+                  ? side === 'buy' ? 'bg-success/20 text-success' : 'bg-danger/20 text-danger'
+                  : 'bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-secondary'
+              }`}
             >
               {percent}%
             </button>
           ))}
         </div>
 
-        {/* Available Balance - Cleaner */}
-        <div className="flex items-center justify-between py-2 px-3 bg-secondary/30 rounded-lg">
+        {/* Available Balance */}
+        <div className="flex items-center justify-between py-2.5 px-3 bg-secondary/30 rounded-lg border border-border/30">
           <span className="text-[11px] text-muted-foreground">Available</span>
-          <span className="text-xs font-medium font-mono">
+          <span className="text-xs font-semibold font-mono">
             {side === "buy" ? (
-              <>${balance.toFixed(2)}</>
+              <span className="text-success">${balance.toFixed(2)}</span>
             ) : (
-              <>{holding ? parseFloat(String(holding.amount)).toFixed(4) : "0"} {token?.symbol}</>
+              <span className="text-danger">{holding ? parseFloat(String(holding.amount)).toFixed(4) : "0"} {token?.symbol}</span>
             )}
           </span>
         </div>
