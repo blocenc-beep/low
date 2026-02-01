@@ -277,125 +277,100 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   // Banner auto-rotation handled by Embla Autoplay plugin now
 
-  // Professional unified purple/pink theme banners - Dark mode optimized with glassmorphism
+  // Compact banners with Color Psychology
   const banners = [
     { 
       id: "lottery",
       title: "Mega Jackpot", 
-      subtitle: "Win up to $10,000 • Try now!", 
+      subtitle: "Win up to $10,000", 
       badge: "LIVE",
-      gradient: "from-slate-900/95 via-violet-950/90 to-slate-900/95",
-      iconGradient: "from-violet-500/40 to-fuchsia-500/30",
-      accentColor: "violet",
+      gradient: "from-violet-600/95 to-purple-700/95",
+      iconBg: "bg-white/20",
       icon: Ticket,
     },
     { 
       id: "rain",
       title: "Watch & Earn", 
-      subtitle: "Free $8 daily rewards • 0 risk", 
+      subtitle: "Free $8 daily", 
       badge: "FREE",
-      gradient: "from-slate-900/95 via-purple-950/90 to-slate-900/95",
-      iconGradient: "from-green-500/40 to-emerald-500/30",
-      accentColor: "green",
+      gradient: "from-emerald-600/95 to-teal-700/95",
+      iconBg: "bg-white/20",
       icon: DollarSign,
     },
     { 
       id: "coinflip",
-      title: "Coin Flip Battle", 
-      subtitle: "2x your money • 50/50 odds", 
+      title: "Coin Flip", 
+      subtitle: "2x your money", 
       badge: "HOT",
-      gradient: "from-slate-900/95 via-fuchsia-950/90 to-slate-900/95",
-      iconGradient: "from-amber-500/40 to-yellow-500/30",
-      accentColor: "amber",
+      gradient: "from-amber-500/95 to-orange-600/95",
+      iconBg: "bg-white/20",
       icon: Coins,
     },
     { 
       id: "savings",
       title: "Savings Vault", 
-      subtitle: "Earn 8% APY • Guaranteed returns", 
-      badge: "8% APY",
-      gradient: "from-slate-900/95 via-indigo-950/90 to-slate-900/95",
-      iconGradient: "from-emerald-500/40 to-teal-500/30",
-      accentColor: "emerald",
+      subtitle: "Earn 8% APY", 
+      badge: "8%",
+      gradient: "from-teal-600/95 to-cyan-700/95",
+      iconBg: "bg-white/20",
       icon: PiggyBank,
     },
     { 
       id: "bank",
       title: "Instant Credit", 
-      subtitle: "Get loans at 75% LTV • Fast approval", 
-      badge: "75% LTV",
-      gradient: "from-slate-900/95 via-purple-950/90 to-slate-900/95",
-      iconGradient: "from-violet-500/40 to-purple-500/30",
-      accentColor: "violet",
+      subtitle: "75% LTV loans", 
+      badge: "FAST",
+      gradient: "from-blue-600/95 to-indigo-700/95",
+      iconBg: "bg-white/20",
       icon: Building2,
     },
     { 
       id: "mining",
       title: "Cloud Mining", 
-      subtitle: "Earn crypto 24/7 • Auto pilot", 
+      subtitle: "Earn 24/7", 
       badge: "24/7",
-      gradient: "from-slate-900/95 via-rose-950/90 to-slate-900/95",
-      iconGradient: "from-orange-500/40 to-amber-500/30",
-      accentColor: "orange",
+      gradient: "from-rose-500/95 to-pink-600/95",
+      iconBg: "bg-white/20",
       icon: Pickaxe,
     },
     { 
       id: "referral",
-      title: "Invite & Earn", 
-      subtitle: "Get 10% of friends' trades forever", 
-      badge: "10% BONUS",
-      gradient: "from-slate-900/95 via-violet-950/90 to-slate-900/95",
-      iconGradient: "from-cyan-500/40 to-blue-500/30",
-      accentColor: "cyan",
+      title: "Invite Friends", 
+      subtitle: "10% commission", 
+      badge: "BONUS",
+      gradient: "from-cyan-500/95 to-blue-600/95",
+      iconBg: "bg-white/20",
       icon: Users,
     },
     { 
       id: "launchpad",
-      title: "Token Launchpad", 
-      subtitle: "Create your own token • Go viral", 
+      title: "Launchpad", 
+      subtitle: "Create tokens", 
       badge: "NEW",
-      gradient: "from-slate-900/95 via-indigo-950/90 to-slate-900/95",
-      iconGradient: "from-indigo-500/40 to-violet-500/30",
-      accentColor: "indigo",
+      gradient: "from-indigo-600/95 to-violet-700/95",
+      iconBg: "bg-white/20",
       icon: Rocket,
     },
     { 
       id: "staking",
       title: "Stake & Earn", 
-      subtitle: "Lock tokens • Get rewards daily", 
-      badge: "12% APY",
-      gradient: "from-slate-900/95 via-purple-950/90 to-slate-900/95",
-      iconGradient: "from-purple-500/40 to-pink-500/30",
-      accentColor: "purple",
+      subtitle: "12% APY", 
+      badge: "12%",
+      gradient: "from-purple-600/95 to-fuchsia-700/95",
+      iconBg: "bg-white/20",
       icon: Lock,
     },
     { 
       id: "rewards",
       title: "Daily Rewards", 
-      subtitle: "Claim free tokens every day", 
-      badge: "DAILY",
-      gradient: "from-slate-900/95 via-pink-950/90 to-slate-900/95",
-      iconGradient: "from-rose-500/40 to-pink-500/30",
-      accentColor: "rose",
+      subtitle: "Free daily", 
+      badge: "FREE",
+      gradient: "from-pink-500/95 to-rose-600/95",
+      iconBg: "bg-white/20",
       icon: Gift,
     },
   ];
 
-  // Get accent color classes based on banner accent
-  const getAccentClasses = (accent: string) => {
-    const accents: Record<string, { badge: string; glow: string; ring: string }> = {
-      violet: { badge: "bg-violet-500/30 border-violet-400/30 text-violet-200", glow: "shadow-violet-500/20", ring: "ring-violet-500/20" },
-      green: { badge: "bg-green-500/30 border-green-400/30 text-green-200", glow: "shadow-green-500/20", ring: "ring-green-500/20" },
-      amber: { badge: "bg-amber-500/30 border-amber-400/30 text-amber-200", glow: "shadow-amber-500/20", ring: "ring-amber-500/20" },
-      emerald: { badge: "bg-emerald-500/30 border-emerald-400/30 text-emerald-200", glow: "shadow-emerald-500/20", ring: "ring-emerald-500/20" },
-      orange: { badge: "bg-orange-500/30 border-orange-400/30 text-orange-200", glow: "shadow-orange-500/20", ring: "ring-orange-500/20" },
-      cyan: { badge: "bg-cyan-500/30 border-cyan-400/30 text-cyan-200", glow: "shadow-cyan-500/20", ring: "ring-cyan-500/20" },
-      indigo: { badge: "bg-indigo-500/30 border-indigo-400/30 text-indigo-200", glow: "shadow-indigo-500/20", ring: "ring-indigo-500/20" },
-      purple: { badge: "bg-purple-500/30 border-purple-400/30 text-purple-200", glow: "shadow-purple-500/20", ring: "ring-purple-500/20" },
-      rose: { badge: "bg-rose-500/30 border-rose-400/30 text-rose-200", glow: "shadow-rose-500/20", ring: "ring-rose-500/20" },
-    };
-    return accents[accent] || accents.violet;
-  };
 
   const filteredTokens = getFilteredTokens();
 
@@ -513,7 +488,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
             <CarouselContent className="-ml-0">
               {banners.map((banner) => {
                 const BannerIcon = banner.icon;
-                const accentClasses = getAccentClasses(banner.accentColor);
                 return (
                   <CarouselItem key={banner.id} className="pl-0 basis-full">
                     <button 
@@ -541,34 +515,29 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                           onRewardsClick();
                         }
                       }}
-                      className={`w-full bg-gradient-to-r ${banner.gradient} backdrop-blur-xl px-5 py-5 flex items-center gap-4 text-left transition-all duration-300 relative overflow-hidden rounded-2xl border border-white/10 ring-1 ${accentClasses.ring} shadow-xl ${accentClasses.glow} group`}
+                      className={`w-full bg-gradient-to-r ${banner.gradient} px-4 py-3 flex items-center gap-3 text-left transition-all duration-200 relative overflow-hidden rounded-xl shadow-lg group active:scale-[0.98]`}
                     >
-                      {/* Animated background shimmer */}
-                      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent animate-shimmer pointer-events-none" />
+                      {/* Subtle shine effect */}
+                      <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/10 to-white/0 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
                       
-                      {/* Subtle gradient overlay */}
-                      <div className="absolute inset-0 bg-gradient-to-br from-white/5 via-transparent to-black/10 pointer-events-none" />
-                      
-                      {/* Icon - Larger with glassmorphism */}
-                      <div className={`w-14 h-14 bg-gradient-to-br ${banner.iconGradient} backdrop-blur-md rounded-2xl flex items-center justify-center flex-shrink-0 border border-white/20 shadow-lg ring-1 ring-white/10`}>
-                        <BannerIcon className="w-7 h-7 text-white drop-shadow-md" />
+                      {/* Icon - Compact */}
+                      <div className={`w-10 h-10 ${banner.iconBg} rounded-xl flex items-center justify-center flex-shrink-0`}>
+                        <BannerIcon className="w-5 h-5 text-white" />
                       </div>
                       
-                      {/* Content - Enhanced typography */}
-                      <div className="flex-1 min-w-0 relative z-10">
-                        <div className="flex items-center gap-2.5">
-                          <h3 className="text-lg font-bold text-white truncate drop-shadow-sm tracking-tight">{banner.title}</h3>
-                          <span className={`px-2.5 py-1 text-[10px] font-bold ${accentClasses.badge} backdrop-blur-sm rounded-full border flex-shrink-0 shadow-sm uppercase tracking-wide`}>
+                      {/* Content - Compact */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-semibold text-white truncate">{banner.title}</h3>
+                          <span className="px-1.5 py-0.5 text-[9px] font-bold bg-white/20 text-white rounded-md flex-shrink-0">
                             {banner.badge}
                           </span>
                         </div>
-                        <p className="text-sm text-white/70 truncate mt-1 font-medium">{banner.subtitle}</p>
+                        <p className="text-xs text-white/80 truncate">{banner.subtitle}</p>
                       </div>
                       
-                      {/* Arrow indicator - Glassmorphism */}
-                      <div className="w-10 h-10 bg-white/10 backdrop-blur-md rounded-xl flex items-center justify-center flex-shrink-0 border border-white/15 group-hover:bg-white/20 group-hover:scale-105 transition-all duration-200">
-                        <ChevronRight className="w-5 h-5 text-white/80" />
-                      </div>
+                      {/* Arrow */}
+                      <ChevronRight className="w-4 h-4 text-white/60 flex-shrink-0 group-hover:translate-x-0.5 transition-transform" />
                     </button>
                   </CarouselItem>
                 );
