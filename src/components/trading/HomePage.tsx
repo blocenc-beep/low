@@ -260,107 +260,108 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     return () => clearInterval(interval);
   }, []);
 
-  // Professional unified purple/pink theme banners
+  // Psychology-based color grading banners
+  // Red/Orange = Urgency/Excitement, Green = Money/Trust, Gold = Value, Blue = Security, Purple = Premium
   const banners = [
     { 
       id: "lottery",
       title: "Mega Jackpot", 
       subtitle: "Win up to $10,000 • Try now!", 
-      badge: "LIVE",
-      gradient: "from-violet-600 via-purple-600 to-fuchsia-500",
+      badge: "🔴 LIVE",
+      gradient: "from-red-600 via-orange-500 to-amber-500",
       icon: Ticket,
-      accent: "text-violet-100",
-      glow: "shadow-lg shadow-purple-500/30"
+      accent: "text-amber-100",
+      glow: "shadow-xl shadow-red-500/40"
     },
     { 
       id: "rain",
       title: "Watch & Earn", 
       subtitle: "Free $8 daily rewards • 0 risk", 
-      badge: "FREE",
-      gradient: "from-purple-600 via-violet-500 to-indigo-500",
+      badge: "💰 FREE",
+      gradient: "from-emerald-600 via-green-500 to-teal-500",
       icon: DollarSign,
-      accent: "text-purple-100",
-      glow: "shadow-lg shadow-violet-500/30"
+      accent: "text-emerald-100",
+      glow: "shadow-xl shadow-emerald-500/40"
     },
     { 
       id: "coinflip",
       title: "Coin Flip Battle", 
       subtitle: "2x your money • 50/50 odds", 
-      badge: "HOT",
-      gradient: "from-fuchsia-600 via-pink-500 to-rose-500",
+      badge: "🔥 HOT",
+      gradient: "from-orange-600 via-red-500 to-rose-500",
       icon: Coins,
-      accent: "text-pink-100",
-      glow: "shadow-lg shadow-pink-500/30"
+      accent: "text-orange-100",
+      glow: "shadow-xl shadow-orange-500/40"
     },
     { 
       id: "savings",
       title: "Savings Vault", 
       subtitle: "Earn 8% APY • Guaranteed returns", 
-      badge: "8% APY",
-      gradient: "from-indigo-600 via-purple-500 to-violet-500",
+      badge: "✅ 8% APY",
+      gradient: "from-green-600 via-emerald-500 to-teal-500",
       icon: PiggyBank,
-      accent: "text-indigo-100",
-      glow: "shadow-lg shadow-purple-500/30"
+      accent: "text-green-100",
+      glow: "shadow-xl shadow-green-500/40"
     },
     { 
       id: "bank",
       title: "Instant Credit", 
       subtitle: "Get loans at 75% LTV • Fast approval", 
-      badge: "75% LTV",
-      gradient: "from-slate-700 via-purple-900 to-violet-900",
+      badge: "🏦 75% LTV",
+      gradient: "from-blue-600 via-indigo-500 to-cyan-500",
       icon: Building2,
-      accent: "text-violet-100",
-      glow: "shadow-lg shadow-purple-500/20"
+      accent: "text-blue-100",
+      glow: "shadow-xl shadow-blue-500/40"
     },
     { 
       id: "mining",
       title: "Cloud Mining", 
       subtitle: "Earn crypto 24/7 • Auto pilot", 
-      badge: "24/7",
-      gradient: "from-rose-500 via-pink-500 to-fuchsia-500",
+      badge: "⚡ 24/7",
+      gradient: "from-amber-500 via-yellow-500 to-orange-400",
       icon: Pickaxe,
-      accent: "text-rose-100",
-      glow: "shadow-lg shadow-fuchsia-500/30"
+      accent: "text-amber-100",
+      glow: "shadow-xl shadow-amber-500/40"
     },
     { 
       id: "referral",
       title: "Invite & Earn", 
       subtitle: "Get 10% of friends' trades forever", 
-      badge: "10% BONUS",
-      gradient: "from-violet-500 via-purple-500 to-fuchsia-500",
+      badge: "🎁 10% BONUS",
+      gradient: "from-violet-600 via-purple-500 to-fuchsia-500",
       icon: Users,
       accent: "text-violet-100",
-      glow: "shadow-lg shadow-purple-500/30"
+      glow: "shadow-xl shadow-purple-500/40"
     },
     { 
       id: "launchpad",
       title: "Token Launchpad", 
       subtitle: "Create your own token • Go viral", 
-      badge: "NEW",
-      gradient: "from-indigo-500 via-violet-500 to-purple-600",
+      badge: "🚀 NEW",
+      gradient: "from-indigo-600 via-blue-500 to-sky-500",
       icon: Rocket,
       accent: "text-indigo-100",
-      glow: "shadow-lg shadow-violet-500/30"
+      glow: "shadow-xl shadow-indigo-500/40"
     },
     { 
       id: "staking",
       title: "Stake & Earn", 
       subtitle: "Lock tokens • Get rewards daily", 
-      badge: "12% APY",
-      gradient: "from-purple-500 via-indigo-500 to-violet-600",
+      badge: "💎 12% APY",
+      gradient: "from-yellow-500 via-amber-500 to-orange-500",
       icon: Lock,
-      accent: "text-purple-100",
-      glow: "shadow-lg shadow-indigo-500/30"
+      accent: "text-yellow-100",
+      glow: "shadow-xl shadow-yellow-500/40"
     },
     { 
       id: "rewards",
       title: "Daily Rewards", 
       subtitle: "Claim free tokens every day", 
-      badge: "DAILY",
-      gradient: "from-pink-500 via-fuchsia-500 to-purple-500",
+      badge: "🎉 DAILY",
+      gradient: "from-fuchsia-600 via-pink-500 to-rose-500",
       icon: Gift,
       accent: "text-pink-100",
-      glow: "shadow-lg shadow-fuchsia-500/30"
+      glow: "shadow-xl shadow-pink-500/40"
     },
   ];
 
