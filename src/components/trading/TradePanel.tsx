@@ -13,6 +13,7 @@ import {
   PRICE_SAFETY_CONFIG 
 } from "@/lib/priceValidation";
 import type { TokenListItem, ProcessedHolding, OrderbookPriceClickEventDetail } from "@/types/trading";
+import { awardTradeXP, awardFirstTradeXP } from "@/hooks/useXPSystem";
 
 interface TradePanelProps {
   token: TokenListItem | null;
@@ -411,6 +412,11 @@ export const TradePanel = ({
               ? `Bought ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(6)}${impactText}`
               : `Sold ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(6)}${impactText}`
           );
+          
+          // Award XP for trading
+          const volumeUSD = matched * execPrice;
+          awardTradeXP(userId, volumeUSD);
+          awardFirstTradeXP(userId);
         }
 
         window.dispatchEvent(
@@ -497,6 +503,9 @@ export const TradePanel = ({
         });
 
         toast.success(`Limit ${side} order placed @ $${orderPrice.toFixed(8)}`);
+        
+        // Award XP for placing limit order (small amount)
+        awardFirstTradeXP(userId);
       }
 
       // Cleanup old trades (keep last 500 per token)
