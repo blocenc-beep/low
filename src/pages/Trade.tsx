@@ -52,6 +52,7 @@ const Trade = () => {
   const [bankingSection, setBankingSection] = useState<"savings" | "credit">("savings");
   const [showMining, setShowMining] = useState(false);
   const [showDesktopHome, setShowDesktopHome] = useState(false);
+  const [showDesktopEarn, setShowDesktopEarn] = useState(false);
   // stats24h removed - now using client-side calculation from chart candles
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
@@ -310,6 +311,23 @@ const Trade = () => {
           </div>
         )}
 
+        {/* Desktop Earn Page Overlay */}
+        {showDesktopEarn && (
+          <div className="fixed inset-0 z-50 bg-background overflow-auto">
+            <div className="min-h-screen">
+              <div className="sticky top-0 z-10 bg-background/95 backdrop-blur border-b border-border px-4 py-3 flex items-center justify-between">
+                <h1 className="text-lg font-bold text-primary">Earn</h1>
+                <Button variant="outline" size="sm" onClick={() => setShowDesktopEarn(false)}>
+                  Back to Exchange
+                </Button>
+              </div>
+              <div className="max-w-4xl mx-auto p-4">
+                <EarnPage />
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Desktop Banking Overlay */}
         {showBanking && (
           <div className="fixed inset-0 z-50 bg-background">
@@ -345,7 +363,7 @@ const Trade = () => {
             setShowBanking(true);
           }}
           onWalletClick={() => setProfileOpen(true)}
-          onEarnClick={() => setShowRewards(true)}
+          onEarnClick={() => setShowDesktopEarn(true)}
           onHomeClick={() => setShowDesktopHome(true)}
         />
       </>
