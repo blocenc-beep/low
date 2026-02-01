@@ -693,7 +693,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                   </div>
                 ))
               ) : (
-              filteredTokens.map((token) => {
+              filteredTokens.slice(0, 3).map((token) => {
                   const price = parseFloat(String(token.current_price || token.market_price || 0));
                   const change = parseFloat(String(token.price_change_24h || 0));
                   const isPositive = change >= 0;

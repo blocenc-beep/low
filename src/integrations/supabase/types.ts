@@ -68,6 +68,7 @@ export type Database = {
       bot_pool_transactions: {
         Row: {
           amount: number
+          asset_type: string | null
           bot_id: string | null
           created_at: string | null
           description: string | null
@@ -77,6 +78,7 @@ export type Database = {
         }
         Insert: {
           amount: number
+          asset_type?: string | null
           bot_id?: string | null
           created_at?: string | null
           description?: string | null
@@ -86,6 +88,7 @@ export type Database = {
         }
         Update: {
           amount?: number
+          asset_type?: string | null
           bot_id?: string | null
           created_at?: string | null
           description?: string | null
@@ -114,6 +117,9 @@ export type Database = {
         Row: {
           created_at: string | null
           id: string
+          max_token_per_trade: number | null
+          max_usdt_per_trade: number | null
+          token_balance: number | null
           token_id: string
           total_deposited: number
           total_withdrawn: number
@@ -123,6 +129,9 @@ export type Database = {
         Insert: {
           created_at?: string | null
           id?: string
+          max_token_per_trade?: number | null
+          max_usdt_per_trade?: number | null
+          token_balance?: number | null
           token_id: string
           total_deposited?: number
           total_withdrawn?: number
@@ -132,6 +141,9 @@ export type Database = {
         Update: {
           created_at?: string | null
           id?: string
+          max_token_per_trade?: number | null
+          max_usdt_per_trade?: number | null
+          token_balance?: number | null
           token_id?: string
           total_deposited?: number
           total_withdrawn?: number
@@ -1241,6 +1253,10 @@ export type Database = {
           name: string
           open_24h: number | null
           owner_reserve: number | null
+          premarket_amount: number | null
+          premarket_end_date: string | null
+          premarket_price: number | null
+          premarket_sold: number | null
           price_change_24h: number | null
           status: string | null
           symbol: string
@@ -1265,6 +1281,10 @@ export type Database = {
           name: string
           open_24h?: number | null
           owner_reserve?: number | null
+          premarket_amount?: number | null
+          premarket_end_date?: string | null
+          premarket_price?: number | null
+          premarket_sold?: number | null
           price_change_24h?: number | null
           status?: string | null
           symbol: string
@@ -1289,6 +1309,10 @@ export type Database = {
           name?: string
           open_24h?: number | null
           owner_reserve?: number | null
+          premarket_amount?: number | null
+          premarket_end_date?: string | null
+          premarket_price?: number | null
+          premarket_sold?: number | null
           price_change_24h?: number | null
           status?: string | null
           symbol?: string
