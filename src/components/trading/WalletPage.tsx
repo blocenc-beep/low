@@ -1,21 +1,23 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Eye, EyeOff, ChevronDown, Download, Upload, ArrowLeftRight, RefreshCw, SlidersHorizontal, MessageCircle, X } from "lucide-react";
+import { Eye, EyeOff, ChevronDown, Download, Upload, Gift, RefreshCw, SlidersHorizontal, MessageCircle, X } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DepositModal } from "./DepositModal";
 import { WithdrawModal } from "./WithdrawModal";
-import { TransferModal } from "./TransferModal";
+import { GiftModal } from "./GiftModal";
 import { ConvertModal } from "./ConvertModal";
 interface WalletPageProps {
   userId: string;
+  userEmail?: string;
   balance: number;
   onTabChange: (tab: string) => void;
 }
 export const WalletPage = ({
   userId,
+  userEmail,
   balance,
   onTabChange
 }: WalletPageProps) => {
@@ -29,7 +31,7 @@ export const WalletPage = ({
   // Modal states
   const [depositOpen, setDepositOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
-  const [transferOpen, setTransferOpen] = useState(false);
+  const [giftOpen, setGiftOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
   useEffect(() => {
     if (userId) {
@@ -253,9 +255,9 @@ export const WalletPage = ({
     label: "Withdraw",
     icon: Upload
   }, {
-    id: "transfer",
-    label: "Transfer",
-    icon: ArrowLeftRight
+    id: "gift",
+    label: "Gift",
+    icon: Gift
   }, {
     id: "convert",
     label: "Convert",
@@ -321,7 +323,7 @@ export const WalletPage = ({
             const handleClick = () => {
               if (action.id === "deposit") setDepositOpen(true);
               else if (action.id === "withdraw") setWithdrawOpen(true);
-              else if (action.id === "transfer") setTransferOpen(true);
+              else if (action.id === "gift") setGiftOpen(true);
               else if (action.id === "convert") setConvertOpen(true);
             };
             return (
@@ -349,10 +351,11 @@ export const WalletPage = ({
           balance={balance}
           onSuccess={() => window.dispatchEvent(new CustomEvent("trade-completed", { detail: { userId } }))}
         />
-        <TransferModal
-          open={transferOpen}
-          setOpen={setTransferOpen}
+        <GiftModal
+          open={giftOpen}
+          setOpen={setGiftOpen}
           userId={userId}
+          userEmail={userEmail}
           balance={balance}
           onSuccess={() => window.dispatchEvent(new CustomEvent("trade-completed", { detail: { userId } }))}
         />
