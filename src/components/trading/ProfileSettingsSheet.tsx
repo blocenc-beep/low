@@ -179,14 +179,40 @@ export const ProfileSettingsSheet = ({
   };
 
   const accountItems = [
-    { icon: User, label: "Edit Profile", description: "Update your name & photo", onClick: () => setIsEditingName(true) },
-    { icon: Shield, label: "Security", description: "Password, 2FA & biometrics", onClick: () => toast.info("Coming soon") },
+    { 
+      icon: User, 
+      label: "Edit Profile", 
+      description: "Update your name & photo", 
+      onClick: () => fileInputRef.current?.click() 
+    },
+    { 
+      icon: Shield, 
+      label: "Security", 
+      description: "Password, 2FA & biometrics", 
+      onClick: () => toast.info("Security settings coming soon!", { icon: "🔒" }) 
+    },
   ];
 
   const preferenceItems = [
-    { icon: Bell, label: "Notifications", description: "Push, email & alerts", onClick: () => toast.info("Coming soon") },
-    { icon: Globe, label: "Language", description: "English", value: "EN", onClick: () => toast.info("Coming soon") },
-    { icon: Settings, label: "Preferences", description: "Theme & display settings", onClick: () => toast.info("Coming soon") },
+    { 
+      icon: Bell, 
+      label: "Notifications", 
+      description: "Push, email & alerts", 
+      onClick: () => toast.info("Notification settings coming soon!", { icon: "🔔" }) 
+    },
+    { 
+      icon: Globe, 
+      label: "Language", 
+      description: "English", 
+      value: "EN", 
+      onClick: () => toast.info("Language settings coming soon!", { icon: "🌍" }) 
+    },
+    { 
+      icon: Settings, 
+      label: "Preferences", 
+      description: "Theme & display settings", 
+      onClick: () => toast.info("Preference settings coming soon!", { icon: "⚙️" }) 
+    },
   ];
 
   return (
