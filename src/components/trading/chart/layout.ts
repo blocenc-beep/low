@@ -3,9 +3,9 @@ export const clamp = (v: number, min: number, max: number) => Math.max(min, Math
 // Base visible candle count based on zoom level
 // Enhanced zoom: allows zooming in much closer (min 10 candles) and out further (max 500)
 export const getVisibleCandleCount = (zoom: number, isMobile: boolean) => {
-  const baseVisibleCandles = isMobile ? 60 : 100;
-  const maxVisibleCandles = 500;  // Increased from 300 - more zoom out
-  const minVisibleCandles = isMobile ? 10 : 15;  // Reduced from 20/30 - more zoom in
+  const baseVisibleCandles = isMobile ? 80 : 140;  // Increased for more candles by default
+  const maxVisibleCandles = 500;
+  const minVisibleCandles = isMobile ? 10 : 15;
   return Math.max(
     minVisibleCandles,
     Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom))
@@ -61,8 +61,8 @@ export const getLayout = (
 
   // Right padding for analysis - this is VIRTUAL padding (affects scroll limits, not visible area)
   // When at scroll offset 0 (latest), the last candle will be positioned this many slots from the right edge
-  // BALANCED: Moderate space for analysis without too much blank area
-  const rightPadSlots = isMobile ? 15 : 20;  // Balanced padding for better visibility
+  // MORE SPACE: Good space for analysis and future candles
+  const rightPadSlots = isMobile ? 20 : 30;  // Increased for better analysis space
   
   // NO left padding - candles go all the way to the left edge when scrolling to oldest
   const leftPadSlots = 0;
