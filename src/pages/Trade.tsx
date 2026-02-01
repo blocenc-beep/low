@@ -361,6 +361,14 @@ const Trade = () => {
               setShowBanking(true);
             }}
             onLogout={handleLogout}
+            onMiningClick={() => {
+              // Mining sheet is shown inside HomePage component
+              // This is a fallback - the HomePage handles it internally
+            }}
+            onLaunchpadClick={() => {
+              // Open Create Token Modal for launching new tokens
+              setCreateTokenOpen(true);
+            }}
           />
         </div>
         {/* Exchange Tab */}
