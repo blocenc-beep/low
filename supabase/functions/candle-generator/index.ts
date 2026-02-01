@@ -33,29 +33,34 @@ const getRoundedTimestamp = (timeframe: string, now: Date): Date => {
   }
 };
 
-// ============== REALISTIC WICK GENERATOR ==============
-// Creates proper upper/lower shadows for visible candlestick patterns
+// ============== SUBTLE WICK GENERATOR ==============
+// Creates minimal, natural-looking upper/lower shadows
 function generateRealisticWicks(
   openPrice: number,
   closePrice: number,
   existingHigh: number,
   existingLow: number
 ): { highPrice: number; lowPrice: number } {
-  // Wick range: 0.01% - 0.05% of price
-  const wickPercent = 0.0001 + Math.random() * 0.0004;
+  // Much smaller wick range: 0.002% - 0.01% of price (reduced from 0.01%-0.05%)
+  const wickPercent = 0.00002 + Math.random() * 0.00008;
+  
+  // Only generate wicks sometimes (60% chance) for more variation
+  const shouldHaveUpperWick = Math.random() < 0.6;
+  const shouldHaveLowerWick = Math.random() < 0.6;
   
   // Determine candle direction
-  const isBullish = closePrice >= openPrice;
   const candleHigh = Math.max(openPrice, closePrice);
   const candleLow = Math.min(openPrice, closePrice);
   
-  // Upper wick (stronger on bearish candles - rejection from highs)
-  const upperWickMult = isBullish ? 1 : 1.5;
-  const upperWick = candleHigh * (1 + wickPercent * upperWickMult * Math.random());
+  // Upper wick - very subtle
+  const upperWick = shouldHaveUpperWick 
+    ? candleHigh * (1 + wickPercent * Math.random())
+    : candleHigh;
   
-  // Lower wick (stronger on bullish candles - buying pressure from lows)
-  const lowerWickMult = isBullish ? 1.5 : 1;
-  const lowerWick = candleLow * (1 - wickPercent * lowerWickMult * Math.random());
+  // Lower wick - very subtle
+  const lowerWick = shouldHaveLowerWick
+    ? candleLow * (1 - wickPercent * Math.random())
+    : candleLow;
   
   // Combine with existing high/low to maintain OHLC integrity
   const highPrice = Math.max(existingHigh, upperWick, closePrice, openPrice);
