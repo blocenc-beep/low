@@ -9,9 +9,7 @@ interface OrderBookProps {
   userId: string;
 }
 
-// THROTTLE (not debounce) - executes first, ignores rest within window
-const THROTTLE_MS = 200; // Faster throttle for better responsiveness
-const FALLBACK_POLL_INTERVAL = 10000; // 10 seconds for active updates
+// OPTIMISTIC UPDATE: Local state management without refetch
 const OrderBookComponent = ({
   token,
   userId
@@ -24,9 +22,8 @@ const OrderBookComponent = ({
   const [showTotal, setShowTotal] = useState(false);
   const lastPriceRef = useRef<number>(0);
   const tokenIdRef = useRef<string | null>(null);
-  const lastFetchTimeRef = useRef<number>(0);
-  const isFetchingRef = useRef(false);
   const mountedRef = useRef(true);
+
   const updatePriceWithAnimation = useCallback((newPrice: number) => {
     if (newPrice <= 0) return;
     if (lastPriceRef.current > 0 && newPrice !== lastPriceRef.current) {
@@ -37,39 +34,39 @@ const OrderBookComponent = ({
     lastPriceRef.current = newPrice;
   }, []);
 
-  // Optimized fetch - minimal columns, proper typing
-  const fetchOrders = useCallback(async (force = false) => {
+  // Initial load only - no throttle needed
+  const fetchOrders = useCallback(async () => {
     const currentTokenId = tokenIdRef.current;
     if (!currentTokenId || !mountedRef.current) return;
 
-    // THROTTLE: Skip if fetched recently (unless forced)
-    const now = Date.now();
-    if (!force && isFetchingRef.current) return;
-    if (!force && now - lastFetchTimeRef.current < THROTTLE_MS) return;
-    isFetchingRef.current = true;
-    lastFetchTimeRef.current = now;
     try {
-      const {
-        data,
-        error
-      } = await supabase.from("orders").select("id, price, amount, filled_amount, side, user_id").eq("token_id", currentTokenId).in("status", ["open", "partial"]).order("price", {
-        ascending: false
-      }).limit(100);
+      const { data, error } = await supabase
+        .from("orders")
+        .select("id, price, amount, filled_amount, side, user_id")
+        .eq("token_id", currentTokenId)
+        .in("status", ["open", "partial"])
+        .order("price", { ascending: false })
+        .limit(100);
+
       if (error) {
         console.error("OrderBook fetch error:", error);
         return;
       }
 
-      // Only update if still same token
       if (!mountedRef.current || tokenIdRef.current !== currentTokenId) return;
+      
       if (data && data.length > 0) {
-        const mappedOrders: OrderBookOrder[] = data.filter(o => o.side === 'buy' || o.side === 'sell').map(o => ({
-          id: o.id,
-          price: parseFloat(String(o.price || "0")),
-          amount: parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || "0")),
-          side: o.side as "buy" | "sell",
-          user_id: o.user_id || ""
-        })).filter(o => o.amount > 0.00000001);
+        const mappedOrders: OrderBookOrder[] = data
+          .filter(o => o.side === 'buy' || o.side === 'sell')
+          .map(o => ({
+            id: o.id,
+            price: parseFloat(String(o.price || "0")),
+            amount: parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || "0")),
+            side: o.side as "buy" | "sell",
+            user_id: o.user_id || ""
+          }))
+          .filter(o => o.amount > 0.00000001);
+        
         setOrders(mappedOrders);
         const userOrderIds = new Set(data.filter(o => o.user_id === userId).map(o => o.id));
         setUserOrders(userOrderIds);
@@ -80,9 +77,87 @@ const OrderBookComponent = ({
     } catch (error) {
       console.error("OrderBook load error:", error);
       setIsLoading(false);
-    } finally {
-      isFetchingRef.current = false;
     }
+  }, [userId]);
+
+  // OPTIMISTIC UPDATE: Handle realtime changes locally
+  const handleOrderChange = useCallback((payload: any) => {
+    if (!mountedRef.current) return;
+    
+    const { eventType, new: newRecord, old: oldRecord } = payload;
+    
+    setOrders(prevOrders => {
+      let updatedOrders = [...prevOrders];
+      
+      if (eventType === 'INSERT' && newRecord) {
+        // New order - add to list if open/partial
+        if (newRecord.status === 'open' || newRecord.status === 'partial') {
+          const remaining = parseFloat(String(newRecord.amount)) - parseFloat(String(newRecord.filled_amount || 0));
+          if (remaining > 0.00000001 && (newRecord.side === 'buy' || newRecord.side === 'sell')) {
+            const newOrder: OrderBookOrder = {
+              id: newRecord.id,
+              price: parseFloat(String(newRecord.price || 0)),
+              amount: remaining,
+              side: newRecord.side as "buy" | "sell",
+              user_id: newRecord.user_id || ""
+            };
+            
+            // Check if order already exists
+            const exists = updatedOrders.some(o => o.id === newOrder.id);
+            if (!exists) {
+              updatedOrders.push(newOrder);
+            }
+            
+            // Track user orders
+            if (newRecord.user_id === userId) {
+              setUserOrders(prev => new Set([...prev, newRecord.id]));
+            }
+          }
+        }
+      } else if (eventType === 'UPDATE' && newRecord) {
+        const orderId = newRecord.id;
+        const newStatus = newRecord.status;
+        const remaining = parseFloat(String(newRecord.amount)) - parseFloat(String(newRecord.filled_amount || 0));
+        
+        if (newStatus === 'filled' || newStatus === 'cancelled' || remaining <= 0.00000001) {
+          // Order completed/cancelled - remove from list
+          updatedOrders = updatedOrders.filter(o => o.id !== orderId);
+          setUserOrders(prev => {
+            const newSet = new Set(prev);
+            newSet.delete(orderId);
+            return newSet;
+          });
+        } else {
+          // Order partially filled - update amount in place
+          const orderIndex = updatedOrders.findIndex(o => o.id === orderId);
+          if (orderIndex !== -1) {
+            updatedOrders[orderIndex] = {
+              ...updatedOrders[orderIndex],
+              amount: remaining
+            };
+          } else if (newRecord.side === 'buy' || newRecord.side === 'sell') {
+            // Order not in list but should be - add it
+            updatedOrders.push({
+              id: orderId,
+              price: parseFloat(String(newRecord.price || 0)),
+              amount: remaining,
+              side: newRecord.side as "buy" | "sell",
+              user_id: newRecord.user_id || ""
+            });
+          }
+        }
+      } else if (eventType === 'DELETE' && oldRecord) {
+        // Order deleted - remove from list
+        updatedOrders = updatedOrders.filter(o => o.id !== oldRecord.id);
+        setUserOrders(prev => {
+          const newSet = new Set(prev);
+          newSet.delete(oldRecord.id);
+          return newSet;
+        });
+      }
+      
+      return updatedOrders;
+    });
   }, [userId]);
 
   // Main effect - Token change handling
@@ -95,14 +170,13 @@ const OrderBookComponent = ({
       return;
     }
 
-    // Clear old data BEFORE setting new token ID (prevents race conditions)
+    // Clear old data BEFORE setting new token ID
     setOrders([]);
     setIsLoading(true);
     tokenIdRef.current = token.id;
-    lastFetchTimeRef.current = 0; // Reset throttle for new token
 
-    // IMMEDIATE initial load (force = true bypasses throttle)
-    fetchOrders(true);
+    // Initial load
+    fetchOrders();
 
     // Get price from token prop
     const currentPrice = parseFloat(String(token.current_price || token.market_price || 0));
@@ -110,39 +184,36 @@ const OrderBookComponent = ({
       updatePriceWithAnimation(currentPrice);
     }
 
-    // REALTIME subscription - uses throttled fetch
-    const channel = supabase.channel(`orderbook-${token.id}-${Date.now()}`).on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'orders',
-      filter: `token_id=eq.${token.id}`
-    }, () => {
-      // Throttled fetch - first call executes, subsequent ignored within window
-      fetchOrders();
-    }).subscribe();
+    // REALTIME subscription - OPTIMISTIC UPDATES (no refetch)
+    const channel = supabase
+      .channel(`orderbook-optimistic-${token.id}-${Date.now()}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'orders',
+        filter: `token_id=eq.${token.id}`
+      }, (payload) => {
+        handleOrderChange(payload);
+      })
+      .subscribe();
 
-    // Fallback polling (1 min) - only when tab visible
-    const fallbackInterval = setInterval(() => {
-      if (!document.hidden) {
-        fetchOrders(true);
-      }
-    }, FALLBACK_POLL_INTERVAL);
-
-    // Listen for trade-completed events for instant refresh
+    // Listen for trade-completed events to update price
     const handleTradeCompleted = (e: CustomEvent<TradeCompletedEventDetail>) => {
       if (e.detail?.tokenId === token.id) {
-        fetchOrders(true);
+        if (e.detail.price && e.detail.price > 0) {
+          updatePriceWithAnimation(e.detail.price);
+        }
       }
     };
     window.addEventListener("trade-completed", handleTradeCompleted as EventListener);
+
     return () => {
       mountedRef.current = false;
       supabase.removeChannel(channel);
-      clearInterval(fallbackInterval);
       window.removeEventListener("trade-completed", handleTradeCompleted as EventListener);
       tokenIdRef.current = null;
     };
-  }, [token?.id, fetchOrders, updatePriceWithAnimation]);
+  }, [token?.id, fetchOrders, handleOrderChange, updatePriceWithAnimation]);
 
   // Update price from token prop changes
   useEffect(() => {
@@ -158,6 +229,7 @@ const OrderBookComponent = ({
   const groupedOrders = useMemo(() => {
     const sellGroups = new Map<number, GroupedOrder>();
     const buyGroups = new Map<number, GroupedOrder>();
+    
     orders.forEach(order => {
       const roundedPrice = Math.round(order.price * 100000000) / 100000000;
       const map = order.side === "sell" ? sellGroups : buyGroups;
@@ -176,20 +248,18 @@ const OrderBookComponent = ({
     });
 
     // Sell: sort ascending (lowest at bottom near price), take top 5
-    const sellArray = Array.from(sellGroups.entries()).map(([price, data]) => ({
-      price,
-      ...data
-    })).sort((a, b) => a.price - b.price).slice(0, 5);
+    const sellArray = Array.from(sellGroups.entries())
+      .map(([price, data]) => ({ price, ...data }))
+      .sort((a, b) => a.price - b.price)
+      .slice(0, 5);
 
     // Buy: sort descending (highest at top near price), take top 5
-    const buyArray = Array.from(buyGroups.entries()).map(([price, data]) => ({
-      price,
-      ...data
-    })).sort((a, b) => b.price - a.price).slice(0, 5);
-    return {
-      sellOrders: sellArray,
-      buyOrders: buyArray
-    };
+    const buyArray = Array.from(buyGroups.entries())
+      .map(([price, data]) => ({ price, ...data }))
+      .sort((a, b) => b.price - a.price)
+      .slice(0, 5);
+
+    return { sellOrders: sellArray, buyOrders: buyArray };
   }, [orders]);
 
   // Calculate buyer/seller ratio
@@ -197,35 +267,40 @@ const OrderBookComponent = ({
     const totalBuy = groupedOrders.buyOrders.reduce((sum, o) => sum + o.total, 0);
     const totalSell = groupedOrders.sellOrders.reduce((sum, o) => sum + o.total, 0);
     const total = totalBuy + totalSell;
-    if (total === 0) return {
-      buyPercent: 50,
-      sellPercent: 50
-    };
+    if (total === 0) return { buyPercent: 50, sellPercent: 50 };
     return {
       buyPercent: Math.round(totalBuy / total * 100),
       sellPercent: Math.round(totalSell / total * 100)
     };
   }, [groupedOrders]);
+
   const handlePriceClick = (price: number) => {
-    window.dispatchEvent(new CustomEvent("orderbook-price-click", {
-      detail: price
-    }));
+    window.dispatchEvent(new CustomEvent("orderbook-price-click", { detail: price }));
   };
+
   if (!token) {
-    return <div className="h-full flex items-center justify-center text-muted-foreground p-4">
+    return (
+      <div className="h-full flex items-center justify-center text-muted-foreground p-4">
         Select a token
-      </div>;
+      </div>
+    );
   }
+
   if (isLoading) {
-    return <div className="h-full flex items-center justify-center text-muted-foreground p-4">
+    return (
+      <div className="h-full flex items-center justify-center text-muted-foreground p-4">
         <div className="animate-pulse">Loading...</div>
-      </div>;
+      </div>
+    );
   }
+
   const currentPrice = parseFloat(String(token.current_price || token.market_price || 0));
   const displayPrice = lastPrice || currentPrice;
   const maxSellTotal = Math.max(...groupedOrders.sellOrders.map(o => o.total), 1);
   const maxBuyTotal = Math.max(...groupedOrders.buyOrders.map(o => o.total), 1);
-  return <div className="h-full flex flex-col bg-card">
+
+  return (
+    <div className="h-full flex flex-col bg-card">
       {/* Buyer/Seller Ratio Bar */}
       <div className="px-3 py-2 border-b border-border">
         <div className="flex items-center justify-between text-xs mb-1">
@@ -234,11 +309,11 @@ const OrderBookComponent = ({
         </div>
         <div className="h-1.5 rounded-full overflow-hidden flex">
           <div 
-            className="bg-success transition-all duration-500" 
+            className="bg-success transition-all duration-300" 
             style={{ width: `${buyerSellerRatio.buyPercent}%` }} 
           />
           <div 
-            className="bg-danger transition-all duration-500" 
+            className="bg-danger transition-all duration-300" 
             style={{ width: `${buyerSellerRatio.sellPercent}%` }} 
           />
         </div>
@@ -248,7 +323,10 @@ const OrderBookComponent = ({
       <div className="px-3 py-1.5 border-b border-border">
         <div className="grid grid-cols-2 text-xs text-muted-foreground font-medium">
           <span>Price</span>
-          <button onClick={() => setShowTotal(!showTotal)} className="text-right flex items-center justify-end gap-1">
+          <button 
+            onClick={() => setShowTotal(!showTotal)} 
+            className="text-right flex items-center justify-end gap-1"
+          >
             <span>{showTotal ? "Total" : "Amount"}</span>
             <ArrowLeftRight className="w-3 h-3" />
           </button>
@@ -259,54 +337,96 @@ const OrderBookComponent = ({
         <div className="flex-1 overflow-y-auto">
           {/* Sell orders - reversed so lowest price is closest to current price */}
           {[...groupedOrders.sellOrders].reverse().map((order, idx) => {
-          const hasUserOrder = order.orders.some(o => userOrders.has(o.id));
-          const barWidth = order.total / maxSellTotal * 100;
-          return <div key={`sell-${order.price}-${idx}`} className="grid grid-cols-2 px-3 py-2 text-sm hover:bg-secondary/50 cursor-pointer relative" onClick={() => handlePriceClick(order.price)}>
-                <div className="absolute inset-y-0 right-0 bg-danger/10" style={{
-              width: `${barWidth}%`
-            }} />
-                {hasUserOrder && <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />}
-                <span className="text-danger font-mono relative z-10 font-medium">{formatPrice(order.price)}</span>
+            const hasUserOrder = order.orders.some(o => userOrders.has(o.id));
+            const barWidth = order.total / maxSellTotal * 100;
+            return (
+              <div 
+                key={`sell-${order.price}-${idx}`} 
+                className="grid grid-cols-2 px-3 py-2 text-sm hover:bg-secondary/50 cursor-pointer relative transition-all duration-150" 
+                onClick={() => handlePriceClick(order.price)}
+              >
+                <div 
+                  className="absolute inset-y-0 right-0 bg-danger/10 transition-all duration-150" 
+                  style={{ width: `${barWidth}%` }} 
+                />
+                {hasUserOrder && (
+                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />
+                )}
+                <span className="text-danger font-mono relative z-10 font-medium">
+                  {formatPrice(order.price)}
+                </span>
                 <span className="font-mono text-right relative z-10 font-medium">
                   {showTotal ? `$${formatNumber(order.total, 2)}` : formatNumber(order.amount, 2)}
                 </span>
-              </div>;
-        })}
+              </div>
+            );
+          })}
 
           {/* No orders message */}
-          {groupedOrders.sellOrders.length === 0 && groupedOrders.buyOrders.length === 0 && <div className="text-center text-muted-foreground text-sm py-4">
+          {groupedOrders.sellOrders.length === 0 && groupedOrders.buyOrders.length === 0 && (
+            <div className="text-center text-muted-foreground text-sm py-4">
               No open orders
-            </div>}
+            </div>
+          )}
 
           {/* Current Price */}
-          {token && displayPrice > 0 && <div className={`px-3 py-2 font-bold text-sm border-y border-border flex items-center justify-between transition-all duration-300 ${priceChange === "up" ? "bg-success/20 shadow-[0_0_15px_rgba(34,197,94,0.5)]" : priceChange === "down" ? "bg-danger/20 shadow-[0_0_15px_rgba(239,68,68,0.5)]" : ""}`}>
+          {token && displayPrice > 0 && (
+            <div className={`px-3 py-2 font-bold text-sm border-y border-border flex items-center justify-between transition-all duration-300 ${
+              priceChange === "up" 
+                ? "bg-success/20 shadow-[0_0_15px_rgba(34,197,94,0.5)]" 
+                : priceChange === "down" 
+                  ? "bg-danger/20 shadow-[0_0_15px_rgba(239,68,68,0.5)]" 
+                  : ""
+            }`}>
               <div className="flex items-center gap-2">
-                <span className={`text-base font-bold ${priceChange === "up" ? "text-success" : priceChange === "down" ? "text-danger" : "text-foreground"}`}>
+                <span className={`text-base font-bold ${
+                  priceChange === "up" 
+                    ? "text-success" 
+                    : priceChange === "down" 
+                      ? "text-danger" 
+                      : "text-foreground"
+                }`}>
                   {formatPrice(displayPrice)}
                 </span>
                 {priceChange === "up" && <ArrowUp className="w-4 h-4 text-success animate-bounce" />}
                 {priceChange === "down" && <ArrowDown className="w-4 h-4 text-danger animate-bounce" />}
               </div>
-              <span className="text-xs text-muted-foreground font-normal">${formatNumber(displayPrice, 4)}</span>
-            </div>}
+              <span className="text-xs text-muted-foreground font-normal">
+                ${formatNumber(displayPrice, 4)}
+              </span>
+            </div>
+          )}
 
           {/* Buy orders */}
           {groupedOrders.buyOrders.map((order, idx) => {
-          const hasUserOrder = order.orders.some(o => userOrders.has(o.id));
-          const barWidth = order.total / maxBuyTotal * 100;
-          return <div key={`buy-${order.price}-${idx}`} className="grid grid-cols-2 px-3 py-2 text-sm hover:bg-secondary/50 cursor-pointer relative" onClick={() => handlePriceClick(order.price)}>
-                <div className="absolute inset-y-0 right-0 bg-success/10" style={{
-              width: `${barWidth}%`
-            }} />
-                {hasUserOrder && <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />}
-                <span className="text-success font-mono relative z-10 font-medium">{formatPrice(order.price)}</span>
+            const hasUserOrder = order.orders.some(o => userOrders.has(o.id));
+            const barWidth = order.total / maxBuyTotal * 100;
+            return (
+              <div 
+                key={`buy-${order.price}-${idx}`} 
+                className="grid grid-cols-2 px-3 py-2 text-sm hover:bg-secondary/50 cursor-pointer relative transition-all duration-150" 
+                onClick={() => handlePriceClick(order.price)}
+              >
+                <div 
+                  className="absolute inset-y-0 right-0 bg-success/10 transition-all duration-150" 
+                  style={{ width: `${barWidth}%` }} 
+                />
+                {hasUserOrder && (
+                  <div className="absolute left-1 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-yellow-500" />
+                )}
+                <span className="text-success font-mono relative z-10 font-medium">
+                  {formatPrice(order.price)}
+                </span>
                 <span className="font-mono text-right relative z-10 font-medium">
                   {showTotal ? `$${formatNumber(order.total, 2)}` : formatNumber(order.amount, 2)}
                 </span>
-              </div>;
-        })}
+              </div>
+            );
+          })}
         </div>
       </div>
-    </div>;
+    </div>
+  );
 };
+
 export const OrderBook = memo(OrderBookComponent);

@@ -149,6 +149,8 @@ export interface UserSetting {
 export interface TradeCompletedEventDetail {
   userId?: string;
   tokenId?: string;
+  price?: number;
+  amount?: number;
 }
 
 export interface OrderbookPriceClickEventDetail {
