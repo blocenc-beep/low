@@ -542,15 +542,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
               );
             })}
           </div>
-          
-          {/* Minimal progress indicator */}
-          <div className="flex justify-center gap-1 mt-2">
-            <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-secondary/30">
-              <span className="text-[10px] text-muted-foreground font-medium tabular-nums">
-                {activeBanner + 1}/{banners.length}
-              </span>
-            </div>
-          </div>
         </div>
 
         {/* Features Grid Row 1 - Enhanced depth */}
