@@ -697,18 +697,12 @@ export type Database = {
         Row: {
           amount: number
           collateral_amount: number | null
-          collateral_locked_price: number | null
           collateral_status: string | null
-          collateral_token_amount: number | null
-          collateral_token_id: string | null
-          collateral_type: string | null
           created_at: string
           daily_interest: number
           duration_days: number
-          health_factor: number | null
           id: string
           interest_rate: number
-          liquidation_price: number | null
           repayment_date: string
           status: string
           total_repayment: number
@@ -717,18 +711,12 @@ export type Database = {
         Insert: {
           amount: number
           collateral_amount?: number | null
-          collateral_locked_price?: number | null
           collateral_status?: string | null
-          collateral_token_amount?: number | null
-          collateral_token_id?: string | null
-          collateral_type?: string | null
           created_at?: string
           daily_interest?: number
           duration_days?: number
-          health_factor?: number | null
           id?: string
           interest_rate?: number
-          liquidation_price?: number | null
           repayment_date: string
           status?: string
           total_repayment?: number
@@ -737,32 +725,18 @@ export type Database = {
         Update: {
           amount?: number
           collateral_amount?: number | null
-          collateral_locked_price?: number | null
           collateral_status?: string | null
-          collateral_token_amount?: number | null
-          collateral_token_id?: string | null
-          collateral_type?: string | null
           created_at?: string
           daily_interest?: number
           duration_days?: number
-          health_factor?: number | null
           id?: string
           interest_rate?: number
-          liquidation_price?: number | null
           repayment_date?: string
           status?: string
           total_repayment?: number
           user_id?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "loans_collateral_token_id_fkey"
-            columns: ["collateral_token_id"]
-            isOneToOne: false
-            referencedRelation: "tokens"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       lottery_entries: {
         Row: {
@@ -1291,93 +1265,33 @@ export type Database = {
       }
       savings_pool: {
         Row: {
-          admin_share_percent: number | null
           id: string
           loan_interest_rate: number
           min_pool_threshold: number
-          saver_share_percent: number | null
           saving_interest_rate: number
           total_deposits: number
-          total_interest_earned: number | null
           total_loans: number
           updated_at: string
         }
         Insert: {
-          admin_share_percent?: number | null
           id?: string
           loan_interest_rate?: number
           min_pool_threshold?: number
-          saver_share_percent?: number | null
           saving_interest_rate?: number
           total_deposits?: number
-          total_interest_earned?: number | null
           total_loans?: number
           updated_at?: string
         }
         Update: {
-          admin_share_percent?: number | null
           id?: string
           loan_interest_rate?: number
           min_pool_threshold?: number
-          saver_share_percent?: number | null
           saving_interest_rate?: number
           total_deposits?: number
-          total_interest_earned?: number | null
           total_loans?: number
           updated_at?: string
         }
         Relationships: []
-      }
-      token_collateral_locks: {
-        Row: {
-          created_at: string | null
-          current_value: number
-          id: string
-          loan_id: string | null
-          locked_price: number
-          status: string
-          token_amount: number
-          token_id: string | null
-          user_id: string
-        }
-        Insert: {
-          created_at?: string | null
-          current_value?: number
-          id?: string
-          loan_id?: string | null
-          locked_price?: number
-          status?: string
-          token_amount?: number
-          token_id?: string | null
-          user_id: string
-        }
-        Update: {
-          created_at?: string | null
-          current_value?: number
-          id?: string
-          loan_id?: string | null
-          locked_price?: number
-          status?: string
-          token_amount?: number
-          token_id?: string | null
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "token_collateral_locks_loan_id_fkey"
-            columns: ["loan_id"]
-            isOneToOne: false
-            referencedRelation: "loans"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "token_collateral_locks_token_id_fkey"
-            columns: ["token_id"]
-            isOneToOne: false
-            referencedRelation: "tokens"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       tokens: {
         Row: {

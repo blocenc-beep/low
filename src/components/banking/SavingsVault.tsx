@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
-import { Shield, TrendingUp, Lock, Unlock, Sparkles, Wallet, PiggyBank, CheckCircle2, Percent, Activity } from "lucide-react";
+import { useState } from "react";
+import { Shield, TrendingUp, Lock, Unlock, Sparkles, Plus, History, ArrowDownToLine, ChevronDown, ChevronUp, Wallet, PiggyBank, CheckCircle2 } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -14,19 +14,6 @@ interface SavingsDeposit {
   start_date: string;
 }
 
-interface PoolStats {
-  id: string;
-  total_deposits: number;
-  total_loans: number;
-  saving_interest_rate: number;
-  loan_interest_rate: number;
-  min_pool_threshold: number;
-  updated_at: string;
-  total_interest_earned?: number;
-  saver_share_percent?: number;
-  admin_share_percent?: number;
-}
-
 interface SavingsVaultProps {
   userBalance: number;
   userSavings: SavingsDeposit[];
@@ -39,7 +26,6 @@ interface SavingsVaultProps {
   onDeposit: () => void;
   onWithdrawEarly: (id: string) => void;
   isLoading: boolean;
-  poolStats?: PoolStats | null;
 }
 
 const durations = [
@@ -60,7 +46,6 @@ export const SavingsVault = ({
   onDeposit,
   onWithdrawEarly,
   isLoading,
-  poolStats,
 }: SavingsVaultProps) => {
   const totalSaved = userSavings.reduce((sum, s) => sum + s.amount, 0);
   const numAmount = parseFloat(savingsAmount) || 0;
@@ -70,54 +55,6 @@ export const SavingsVault = ({
   const expectedEarnings = numAmount > 0 
     ? (numAmount * totalAPY / 100) * (duration.days / 365)
     : 0;
-
-  // Real-time earnings counter
-  const [realtimeEarned, setRealtimeEarned] = useState(totalEarned);
-  
-  useEffect(() => {
-    // Calculate earnings per second based on user's savings
-    const dailyRate = currentAPY / 365 / 100;
-    const earningsPerSecond = totalSaved * dailyRate / 86400;
-    
-    if (totalSaved > 0 && earningsPerSecond > 0) {
-      const interval = setInterval(() => {
-        setRealtimeEarned(prev => prev + earningsPerSecond);
-      }, 1000);
-      
-      return () => clearInterval(interval);
-    }
-  }, [totalSaved, currentAPY]);
-
-  // Reset realtime counter when totalEarned changes
-  useEffect(() => {
-    setRealtimeEarned(totalEarned);
-  }, [totalEarned]);
-
-  // Calculate user's share of pool
-  const userPoolShare = useMemo(() => {
-    if (!poolStats || poolStats.total_deposits === 0) return 0;
-    return (totalSaved / poolStats.total_deposits) * 100;
-  }, [totalSaved, poolStats]);
-
-  // Calculate projected annual profit
-  const projectedAnnualProfit = useMemo(() => {
-    if (!poolStats || totalSaved === 0) return 0;
-    const totalInterest = poolStats.total_interest_earned || 0;
-    const saverShare = (poolStats.saver_share_percent || 55) / 100;
-    
-    // Estimate based on current pool activity
-    const userShareOfInterest = (userPoolShare / 100) * totalInterest * saverShare;
-    // Annualize (assume pool stats reflect ~1 month of activity)
-    return userShareOfInterest * 12;
-  }, [poolStats, totalSaved, userPoolShare]);
-
-  // Dynamic APY based on pool utilization
-  const dynamicAPY = useMemo(() => {
-    if (!poolStats) return currentAPY;
-    const utilization = poolStats.total_loans / Math.max(poolStats.total_deposits, 1);
-    // Higher utilization = higher APY (up to 10%)
-    return Math.min(10, currentAPY + (utilization * 3));
-  }, [poolStats, currentAPY]);
 
   return (
     <div className="space-y-5 pb-6">
@@ -134,7 +71,7 @@ export const SavingsVault = ({
             </div>
             <div>
               <h2 className="text-lg font-bold text-white">Savings Vault</h2>
-              <p className="text-xs text-emerald-300/70">Earn from Borrower Interest</p>
+              <p className="text-xs text-emerald-300/70">Secure & Earn Interest</p>
             </div>
           </div>
           
@@ -144,93 +81,16 @@ export const SavingsVault = ({
               <p className="text-[10px] text-emerald-300/60 uppercase tracking-wide">Total Saved</p>
             </div>
             <div className="bg-black/20 backdrop-blur-sm rounded-2xl p-3 text-center border border-white/5">
-              <p className="text-2xl font-bold text-emerald-400 tabular-nums">{dynamicAPY.toFixed(1)}%</p>
-              <p className="text-[10px] text-emerald-300/60 uppercase tracking-wide">Dynamic APY</p>
+              <p className="text-2xl font-bold text-emerald-400 tabular-nums">{currentAPY}%</p>
+              <p className="text-[10px] text-emerald-300/60 uppercase tracking-wide">APY</p>
             </div>
             <div className="bg-black/20 backdrop-blur-sm rounded-2xl p-3 text-center border border-white/5">
-              <p className="text-2xl font-bold text-emerald-400 tabular-nums animate-pulse">+${realtimeEarned.toFixed(4)}</p>
+              <p className="text-2xl font-bold text-emerald-400 tabular-nums">+${formatNumber(totalEarned)}</p>
               <p className="text-[10px] text-emerald-300/60 uppercase tracking-wide">Earned</p>
             </div>
           </div>
         </div>
       </div>
-
-      {/* Pool Stats & Earnings Card */}
-      {poolStats && (
-        <div className="phantom-card rounded-3xl p-5 space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-500/20 flex items-center justify-center">
-              <Activity className="w-5 h-5 text-teal-400" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-white">Pool Performance</p>
-              <p className="text-xs text-white/40">Your earnings from borrower interest</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
-              <div className="flex items-center gap-2 mb-1">
-                <Percent className="w-4 h-4 text-teal-400" />
-                <span className="text-xs text-white/50">Your Share</span>
-              </div>
-              <p className="text-xl font-bold text-white tabular-nums">{userPoolShare.toFixed(2)}%</p>
-            </div>
-            <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
-              <div className="flex items-center gap-2 mb-1">
-                <TrendingUp className="w-4 h-4 text-emerald-400" />
-                <span className="text-xs text-white/50">Annual Projection</span>
-              </div>
-              <p className="text-xl font-bold text-emerald-400 tabular-nums">${formatNumber(projectedAnnualProfit)}</p>
-            </div>
-          </div>
-
-          {/* Pool Breakdown */}
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-500/10 to-emerald-500/10 border border-teal-500/20">
-            <p className="text-xs text-white/50 uppercase tracking-wide mb-3">Pool Stats</p>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-white/60">Total Deposits</span>
-                <span className="text-sm font-semibold text-white tabular-nums">${formatNumber(poolStats.total_deposits)}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-white/60">Active Loans</span>
-                <span className="text-sm font-semibold text-amber-400 tabular-nums">${formatNumber(poolStats.total_loans)}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-white/60">Interest Collected</span>
-                <span className="text-sm font-semibold text-emerald-400 tabular-nums">${formatNumber(poolStats.total_interest_earned || 0)}</span>
-              </div>
-              <div className="h-px bg-white/10 my-2" />
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-white/60">Utilization Rate</span>
-                <span className="text-sm font-semibold text-white tabular-nums">
-                  {poolStats.total_deposits > 0 ? ((poolStats.total_loans / poolStats.total_deposits) * 100).toFixed(1) : 0}%
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Interest Distribution Info */}
-          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-            <p className="text-xs text-emerald-400 font-medium mb-2">💰 How You Earn</p>
-            <div className="flex items-center gap-4 text-xs text-white/50">
-              <div className="flex items-center gap-1">
-                <div className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span>Savers: {poolStats.saver_share_percent || 55}%</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="w-2 h-2 rounded-full bg-violet-400" />
-                <span>Platform: {poolStats.admin_share_percent || 28}%</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="w-2 h-2 rounded-full bg-teal-400" />
-                <span>Reserve: {100 - (poolStats.saver_share_percent || 55) - (poolStats.admin_share_percent || 28)}%</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Deposit Section */}
       <div className="phantom-card rounded-3xl p-5 space-y-5">
@@ -244,7 +104,7 @@ export const SavingsVault = ({
           </div>
         </div>
 
-        {/* Amount Input */}
+        {/* Amount Input - Improved */}
         <div className="space-y-2">
           <label className="text-xs text-white/50 uppercase tracking-wide px-1">Amount to Deposit</label>
           <div className="relative">
@@ -275,13 +135,13 @@ export const SavingsVault = ({
           </div>
         </div>
 
-        {/* Duration Selection */}
+        {/* Duration Selection - Enhanced Cards */}
         <div className="space-y-2">
           <label className="text-xs text-white/50 uppercase tracking-wide px-1">Lock Period</label>
           <div className="grid grid-cols-3 gap-2">
             {durations.map((d) => {
               const isSelected = selectedDuration === d.days;
-              const apy = dynamicAPY + d.bonus;
+              const apy = currentAPY + d.bonus;
               return (
                 <button
                   key={d.days}
@@ -310,14 +170,14 @@ export const SavingsVault = ({
                   <p className={cn(
                     "text-sm font-semibold",
                     isSelected ? "text-emerald-400" : "text-white/40"
-                  )}>{apy.toFixed(1)}% APY</p>
+                  )}>{apy}% APY</p>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Earnings Preview */}
+        {/* Earnings Preview - Always visible */}
         <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-teal-500/10 border border-emerald-500/20">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -377,10 +237,6 @@ export const SavingsVault = ({
             const progress = Math.min(100, (daysElapsed / totalDays) * 100);
             const daysLeft = Math.max(0, Math.ceil((endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
             const isComplete = daysLeft === 0;
-            
-            // Calculate current earnings
-            const dailyRate = saving.interest_rate / 365 / 100;
-            const currentEarnings = saving.amount * dailyRate * daysElapsed;
 
             return (
               <div 
@@ -393,8 +249,16 @@ export const SavingsVault = ({
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-3">
                     <div className="relative">
+                      {/* Circular Progress Ring */}
                       <svg className="w-14 h-14 -rotate-90">
-                        <circle cx="28" cy="28" r="24" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="4" />
+                        <circle
+                          cx="28"
+                          cy="28"
+                          r="24"
+                          fill="none"
+                          stroke="rgba(255,255,255,0.1)"
+                          strokeWidth="4"
+                        />
                         <circle
                           cx="28"
                           cy="28"
@@ -405,7 +269,9 @@ export const SavingsVault = ({
                           strokeLinecap="round"
                           strokeDasharray={`${progress * 1.508} 150.8`}
                           className="transition-all duration-500"
-                          style={{ filter: isComplete ? 'drop-shadow(0 0 6px #10b981)' : undefined }}
+                          style={{
+                            filter: isComplete ? 'drop-shadow(0 0 6px #10b981)' : undefined
+                          }}
                         />
                       </svg>
                       <div className="absolute inset-0 flex items-center justify-center">
@@ -419,7 +285,7 @@ export const SavingsVault = ({
                     <div>
                       <p className="text-xl font-bold text-white tabular-nums">${formatNumber(saving.amount)}</p>
                       <p className="text-xs text-emerald-400">
-                        +${formatNumber(currentEarnings)} earned · {saving.interest_rate}% APY
+                        +${formatNumber(saving.expected_profit)} profit · {saving.interest_rate}% APY
                       </p>
                     </div>
                   </div>
@@ -462,7 +328,7 @@ export const SavingsVault = ({
         <div className="text-center py-8 phantom-card rounded-2xl">
           <PiggyBank className="w-12 h-12 text-white/20 mx-auto mb-3" />
           <p className="text-sm text-white/40">No active deposits yet</p>
-          <p className="text-xs text-white/30 mt-1">Start saving to earn from borrower interest!</p>
+          <p className="text-xs text-white/30 mt-1">Start saving to earn interest!</p>
         </div>
       )}
     </div>
