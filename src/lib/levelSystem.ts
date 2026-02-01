@@ -61,9 +61,9 @@ const calculateXP = (level: number): number => {
   return Math.floor(25 * Math.pow(level, 2.2));
 };
 
-// Fee discount calculation: 0% to 50%
+// Fee discount calculation: 0% to 5% (minimal, sustainable)
 const calculateFeeDiscount = (level: number): number => {
-  return Math.min(50, Math.floor(level * 0.5));
+  return Math.min(5, Math.floor(level * 0.05));
 };
 
 // Get tier name for a level
@@ -83,24 +83,24 @@ const getLevelPositionInTier = (level: number): number => {
   return (level - tierDef.levels[0]) % 10;
 };
 
-// Generate benefits based on level
+// Generate benefits based on level (sustainable - no exchange losses)
 const generateBenefits = (level: number): string[] => {
   const benefits: string[] = [];
   
   if (level >= 1) benefits.push("Basic trading access");
-  if (level >= 5) benefits.push("Community chat");
-  if (level >= 10) benefits.push("5% bonus on deposits");
-  if (level >= 15) benefits.push("Market insights");
-  if (level >= 20) benefits.push("Priority withdrawal");
-  if (level >= 25) benefits.push("Advanced charts");
-  if (level >= 30) benefits.push("Priority support");
-  if (level >= 40) benefits.push("Custom alerts");
-  if (level >= 50) benefits.push("VIP badge");
-  if (level >= 60) benefits.push("Early access");
-  if (level >= 70) benefits.push("Exclusive events");
-  if (level >= 80) benefits.push("Personal manager");
-  if (level >= 90) benefits.push("Zero withdrawal fees");
-  if (level >= 100) benefits.push("All perks unlocked", "Nexus God status");
+  if (level >= 5) benefits.push("Community chat access");
+  if (level >= 10) benefits.push("Bronze profile badge");
+  if (level >= 15) benefits.push("Market insights access");
+  if (level >= 20) benefits.push("Priority queue position");
+  if (level >= 25) benefits.push("Advanced charts unlock");
+  if (level >= 30) benefits.push("Priority support queue");
+  if (level >= 40) benefits.push("Custom price alerts");
+  if (level >= 50) benefits.push("VIP badge & border");
+  if (level >= 60) benefits.push("Early feature access");
+  if (level >= 70) benefits.push("Exclusive events invite");
+  if (level >= 80) benefits.push("Leaderboard visibility");
+  if (level >= 90) benefits.push("Premium profile themes");
+  if (level >= 100) benefits.push("All features unlocked", "Nexus God status");
   
   return benefits.slice(-3); // Return last 3 benefits
 };
