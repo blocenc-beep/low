@@ -247,7 +247,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   // Row 2: 🎮 GAMES & SERVICES - Fun games and financial services
   const features2 = [
     { id: "lottery", label: "Jackpot", icon: Ticket, color: "text-purple-400", bgColor: "bg-gradient-to-br from-purple-500/25 to-violet-500/15 border border-purple-500/20" },
-    { id: "coinflip", label: "Predict", icon: Target, color: "text-yellow-400", bgColor: "bg-gradient-to-br from-yellow-500/25 to-amber-500/15 border border-yellow-500/20" },
+    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-yellow-400", bgColor: "bg-gradient-to-br from-yellow-500/25 to-amber-500/15 border border-yellow-500/20" },
     { id: "bank", label: "Loans", icon: CreditCard, color: "text-violet-400", bgColor: "bg-gradient-to-br from-violet-500/25 to-indigo-500/15 border border-violet-500/20" },
     { id: "launchpad", label: "Launch", icon: Rocket, color: "text-indigo-400", bgColor: "bg-gradient-to-br from-indigo-500/25 to-blue-500/15 border border-indigo-500/20" },
     { id: "more", label: "More", icon: LayoutGrid, color: "text-slate-400", bgColor: "bg-gradient-to-br from-slate-500/20 to-gray-500/10 border border-slate-500/15" },
@@ -287,13 +287,13 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     },
     { 
       id: "coinflip",
-      title: "SKILL PREDICTION", 
+      title: "COIN FLIP", 
       subtitle: "Test your analysis skills", 
       badge: "SKILL",
       badgeColor: "bg-blue-500 text-white",
       gradient: "from-blue-900/60 to-indigo-900/40",
       borderColor: "border-blue-500/40",
-      icon: Target,
+      icon: Coins,
       iconColor: "text-blue-400",
     },
     { 
