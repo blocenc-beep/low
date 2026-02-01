@@ -56,7 +56,7 @@ export const DesktopTradingLayout = ({
   const [userOrders, setUserOrders] = useState<any[]>([]);
   const [tradeHistory, setTradeHistory] = useState<any[]>([]);
 
-  // Fetch user's open orders
+  // Fetch user's open orders (including partial)
   useEffect(() => {
     if (!userId) {
       setUserOrders([]);
@@ -68,7 +68,7 @@ export const DesktopTradingLayout = ({
         .from('orders')
         .select('*, tokens(symbol)')
         .eq('user_id', userId)
-        .eq('status', 'open')
+        .in('status', ['open', 'partial'])
         .order('created_at', { ascending: false });
       
       if (data) setUserOrders(data);
@@ -78,7 +78,7 @@ export const DesktopTradingLayout = ({
 
     // Subscribe to order changes
     const channel = supabase
-      .channel(`user-orders-${userId}`)
+      .channel(`desktop-user-orders-${userId}`)
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
@@ -89,8 +89,13 @@ export const DesktopTradingLayout = ({
       })
       .subscribe();
 
+    // Also listen for trade-completed event
+    const handleTradeComplete = () => loadOrders();
+    window.addEventListener('trade-completed', handleTradeComplete);
+
     return () => {
       channel.unsubscribe();
+      window.removeEventListener('trade-completed', handleTradeComplete);
     };
   }, [userId]);
 
