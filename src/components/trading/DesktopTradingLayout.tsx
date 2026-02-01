@@ -232,12 +232,6 @@ export const DesktopTradingLayout = ({
                   {tab.label}
                 </button>
               ))}
-              <div className="flex-1" />
-              {activeBottomTab === 'orders' && (
-                <Button variant="ghost" size="sm" className="text-xs h-7" onClick={onUserOrdersOpen}>
-                  View All
-                </Button>
-              )}
             </div>
             <div className="flex-1 overflow-auto p-2">
               {activeBottomTab === 'orders' && (
