@@ -607,7 +607,7 @@ export const ChatBubble = memo(() => {
 
   const chatContent = (
     <div 
-      className={`flex flex-col ${themeStyles.bg} ${themeStyles.text} ${isFullscreen ? 'h-full' : 'h-[350px]'}`}
+      className={`flex flex-col ${themeStyles.bg} ${themeStyles.text} ${isFullscreen ? 'h-full' : 'h-[480px]'}`}
       style={chatTheme === 'transparent' ? { backgroundColor: themeStyles.customBg } : undefined}
     >
       {/* Header - Compact */}
