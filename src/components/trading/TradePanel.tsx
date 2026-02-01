@@ -287,22 +287,43 @@ export const TradePanel = ({
 
           const result = data as any;
           if (error || !result?.success) {
-            toast.error(result?.error || "Market order failed");
+            // Show specific error messages for pump/dump prevention
+            const errorMsg = result?.error || "Market order failed";
+            if (errorMsg.includes("Insufficient") && errorMsg.includes("liquidity")) {
+              toast.error("Not enough liquidity in orderbook. Place a limit order instead.", {
+                description: `Available: ${result?.available_liquidity?.toFixed(4) || 0} tokens`
+              });
+            } else if (errorMsg.includes("could not be filled")) {
+              toast.error("Market order requires existing limit orders to match.", {
+                description: "Place a limit order or wait for more liquidity."
+              });
+            } else {
+              toast.error(errorMsg);
+            }
+            setIsLoading(false);
             return;
           }
 
           const matched = Number(result.matched_amount || 0);
           const execPrice = Number(result.exec_price || currentMarketPrice || 0);
           if (matched <= 0 || execPrice <= 0) {
-            toast.error("No liquidity to fill at market");
+            toast.error("No liquidity to fill at market. Use limit order.");
+            setIsLoading(false);
             return;
           }
 
-          toast.success(
-            side === "buy"
-              ? `Bought ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(8)}`
-              : `Sold ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(8)}`
-          );
+          // Show partial fill warning if applicable
+          if (matched < tokenAmount * 0.99) {
+            toast.warning(`Partial fill: ${matched.toFixed(4)} of ${tokenAmount.toFixed(4)} ${token.symbol}`, {
+              description: `Filled within 5% slippage limit @ $${execPrice.toFixed(6)}`
+            });
+          } else {
+            toast.success(
+              side === "buy"
+                ? `Bought ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(6)}`
+                : `Sold ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(6)}`
+            );
+          }
 
           window.dispatchEvent(
             new CustomEvent("trade-completed", {
@@ -310,6 +331,8 @@ export const TradePanel = ({
             })
           );
 
+          setIsLoading(false);
+          setAmount("");
           return;
         }
 
