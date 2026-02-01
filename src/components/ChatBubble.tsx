@@ -733,11 +733,14 @@ export const ChatBubble = memo(() => {
       </div>
 
       {/* Gift Emoji Picker */}
-      {showGiftPicker && selectedGiftTarget && (
+      {showGiftPicker && (
         <div className="p-2 border-t border-border/20 bg-amber-500/5">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[10px] text-muted-foreground">
-              Send gift to <span className="font-semibold text-amber-500">@{selectedGiftTarget.shortId}</span>
+              {selectedGiftTarget 
+                ? <>Send gift to <span className="font-semibold text-amber-500">@{selectedGiftTarget.shortId}</span></>
+                : <span className="font-semibold text-amber-500">Select a user from chat to send gift</span>
+              }
             </span>
             <button
               onClick={() => {
@@ -749,27 +752,33 @@ export const ChatBubble = memo(() => {
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
-          <div className="grid grid-cols-5 gap-1.5">
-            {giftItems.map((gift) => (
-              <button
-                key={gift.id}
-                onClick={() => handleSendEmojiGift(gift)}
-                disabled={sending || userBalance < gift.price}
-                className={`flex flex-col items-center p-1.5 rounded-lg transition-all
-                  ${userBalance >= gift.price 
-                    ? 'hover:bg-amber-500/20 hover:scale-110' 
-                    : 'opacity-40 cursor-not-allowed'
-                  }
-                  ${gift.rarity === 'legendary' ? 'bg-amber-500/10' : ''}
-                  ${gift.rarity === 'mythic' ? 'bg-purple-500/10' : ''}
-                `}
-                title={`${gift.name} - $${gift.price}`}
-              >
-                <span className="text-lg">{gift.emoji}</span>
-                <span className="text-[8px] text-muted-foreground">${gift.price}</span>
-              </button>
-            ))}
-          </div>
+          {selectedGiftTarget ? (
+            <div className="grid grid-cols-5 gap-1.5">
+              {giftItems.map((gift) => (
+                <button
+                  key={gift.id}
+                  onClick={() => handleSendEmojiGift(gift)}
+                  disabled={sending || userBalance < gift.price}
+                  className={`flex flex-col items-center p-1.5 rounded-lg transition-all
+                    ${userBalance >= gift.price 
+                      ? 'hover:bg-amber-500/20 hover:scale-110' 
+                      : 'opacity-40 cursor-not-allowed'
+                    }
+                    ${gift.rarity === 'legendary' ? 'bg-amber-500/10' : ''}
+                    ${gift.rarity === 'mythic' ? 'bg-purple-500/10' : ''}
+                  `}
+                  title={`${gift.name} - $${gift.price}`}
+                >
+                  <span className="text-lg">{gift.emoji}</span>
+                  <span className="text-[8px] text-muted-foreground">${gift.price}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[10px] text-muted-foreground text-center py-2">
+              Tap the <Gift className="w-3 h-3 inline text-amber-500" /> icon next to a message to send a gift
+            </p>
+          )}
         </div>
       )}
 
