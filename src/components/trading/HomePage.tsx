@@ -25,9 +25,11 @@ interface HomePageProps {
   onWalletClick?: () => void;
   onBankingClick?: (section: "savings" | "credit") => void;
   onLogout?: () => void;
+  onMiningClick?: () => void;
+  onLaunchpadClick?: () => void;
 }
 
-export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick, onBankingClick, onLogout }: HomePageProps) => {
+export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewardsClick, onEarnSectionNavigate, onWalletClick, onBankingClick, onLogout, onMiningClick, onLaunchpadClick }: HomePageProps) => {
   const navigate = useNavigate();
   const [tokens, setTokens] = useState<TokenListItem[]>([]);
   const [priceChanges, setPriceChanges] = useState<Record<string, number>>({});
@@ -42,6 +44,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showInviteSheet, setShowInviteSheet] = useState(false);
+  const [showMiningSheet, setShowMiningSheet] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [hasNewTokens, setHasNewTokens] = useState(false);
   const [featureClicks, setFeatureClicks] = useState<Record<string, number>>(() => {
@@ -228,22 +231,22 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   const hottestFeature = getHottestFeature();
 
-  // Row 1: Primary functional features (5 items)
+  // Row 1: Primary functional features (5 items) - Enhanced gradients
   const features1 = [
-    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-teal-400", bgColor: "bg-teal-400/15" },
-    { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-emerald-400/15" },
-    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-amber-400/15" },
-    { id: "bank", label: "Credit", icon: Building2, color: "text-sky-400", bgColor: "bg-sky-400/15" },
-    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-violet-400", bgColor: "bg-violet-400/15" },
+    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-teal-400", bgColor: "bg-gradient-to-br from-teal-500/20 to-emerald-500/10" },
+    { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-emerald-400", bgColor: "bg-gradient-to-br from-emerald-500/20 to-green-500/10" },
+    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/20 to-yellow-500/10" },
+    { id: "bank", label: "Credit", icon: Building2, color: "text-sky-400", bgColor: "bg-gradient-to-br from-sky-500/20 to-blue-500/10" },
+    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-violet-400", bgColor: "bg-gradient-to-br from-violet-500/20 to-purple-500/10" },
   ];
 
-  // Row 2: Secondary features (5 items to match row 1)
+  // Row 2: Secondary features (5 items to match row 1) - ALL FUNCTIONAL
   const features2 = [
-    { id: "rewards", label: "Rewards", icon: Gift, color: "text-rose-400", bgColor: "bg-rose-400/15" },
-    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-orange-400", bgColor: "bg-orange-400/15", comingSoon: true },
-    { id: "invite", label: "Invite", icon: Users, color: "text-indigo-400", bgColor: "bg-indigo-400/15" },
-    { id: "launchpad", label: "Launch", icon: Rocket, color: "text-cyan-400", bgColor: "bg-cyan-400/15", comingSoon: true },
-    { id: "more", label: "More", icon: LayoutGrid, color: "text-muted-foreground", bgColor: "bg-muted/20" },
+    { id: "rewards", label: "Rewards", icon: Gift, color: "text-rose-400", bgColor: "bg-gradient-to-br from-rose-500/20 to-pink-500/10" },
+    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/20 to-orange-500/10" },
+    { id: "invite", label: "Invite", icon: Users, color: "text-indigo-400", bgColor: "bg-gradient-to-br from-indigo-500/20 to-purple-500/10" },
+    { id: "launchpad", label: "Launch", icon: Rocket, color: "text-cyan-400", bgColor: "bg-gradient-to-br from-cyan-500/20 to-blue-500/10" },
+    { id: "more", label: "More", icon: LayoutGrid, color: "text-slate-400", bgColor: "bg-gradient-to-br from-slate-500/15 to-gray-500/10" },
   ];
 
   // Banner auto-rotation - SLOWER speed (6 seconds)
@@ -504,38 +507,36 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           })}
         </div>
 
-        {/* Features Grid Row 2 - 5 items to match row 1 */}
+        {/* Features Grid Row 2 - 5 items to match row 1 - ALL FUNCTIONAL */}
         <div className="px-4 mt-2 grid grid-cols-5 gap-2">
           {features2.map((feature) => {
             const Icon = feature.icon;
             const isHot = hottestFeature === feature.id;
-            const isComingSoon = 'comingSoon' in feature && feature.comingSoon;
             return (
               <button
                 key={feature.id}
                 onClick={() => {
-                  if (feature.id !== "more" && !isComingSoon) trackFeatureClick(feature.id);
+                  if (feature.id !== "more") trackFeatureClick(feature.id);
                   if (feature.id === "more") {
                     setShowMoreSheet(true);
                   } else if (feature.id === "invite") {
                     setShowInviteSheet(true);
                   } else if (feature.id === "rewards" && onRewardsClick) {
                     onRewardsClick();
-                  } else if (isComingSoon) {
-                    // Show toast for coming soon features
-                    return;
+                  } else if (feature.id === "mining") {
+                    if (onMiningClick) {
+                      onMiningClick();
+                    } else {
+                      setShowMiningSheet(true);
+                    }
+                  } else if (feature.id === "launchpad" && onLaunchpadClick) {
+                    onLaunchpadClick();
                   }
                 }}
                 className="flex flex-col items-center gap-1.5 py-2 relative group"
               >
-                {/* Coming Soon Badge */}
-                {isComingSoon && (
-                  <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 z-10">
-                    <span className="px-1 py-0.5 text-[6px] font-bold bg-muted text-muted-foreground rounded uppercase">Soon</span>
-                  </div>
-                )}
                 {/* Hot Badge - Animated */}
-                {isHot && !isComingSoon && (
+                {isHot && (
                   <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
                     <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/50 animate-pulse">
                       <div className="absolute -inset-1 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-md opacity-70 animate-pulse" />
@@ -546,10 +547,10 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     </div>
                   </div>
                 )}
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot && !isComingSoon ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''} ${isComingSoon ? 'opacity-60' : ''}`}>
+                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 border border-white/5 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
                   <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
                 </div>
-                <span className={`text-[10px] font-medium group-hover:text-foreground transition-colors ${isComingSoon ? 'text-muted-foreground/60' : 'text-muted-foreground'}`}>{feature.label}</span>
+                <span className="text-[10px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">{feature.label}</span>
               </button>
             );
           })}
@@ -772,6 +773,68 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         
         <div className="px-5">
           <ReferralCard userId={userId} />
+        </div>
+      </SheetContent>
+    </Sheet>
+
+    {/* Mining Sheet - Coming Soon */}
+    <Sheet open={showMiningSheet} onOpenChange={setShowMiningSheet}>
+      <SheetContent side="bottom" className="h-auto max-h-[70vh] rounded-t-[2.5rem] px-0 pt-0 pb-8 bg-background border-t border-border/30">
+        <SheetTitle className="sr-only">Cloud Mining</SheetTitle>
+        {/* Handle bar */}
+        <div className="flex justify-center pt-4 pb-2">
+          <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30" />
+        </div>
+        
+        <div className="px-5 text-center">
+          {/* Mining Icon */}
+          <div className="w-20 h-20 mx-auto rounded-2xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 flex items-center justify-center mb-4 shadow-lg">
+            <Pickaxe className="w-10 h-10 text-amber-400" />
+          </div>
+          
+          <h3 className="text-xl font-bold text-foreground mb-2">Cloud Mining</h3>
+          <p className="text-sm text-muted-foreground mb-6">
+            Passive crypto mining without hardware. Coming very soon!
+          </p>
+          
+          {/* Features Preview */}
+          <div className="space-y-3 mb-6">
+            <div className="flex items-center gap-3 p-3 rounded-xl bg-card border border-border/50">
+              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-emerald-500/20 to-green-500/10 flex items-center justify-center">
+                <Zap className="w-5 h-5 text-emerald-400" />
+              </div>
+              <div className="text-left">
+                <div className="text-sm font-medium text-foreground">Hashrate Plans</div>
+                <div className="text-xs text-muted-foreground">Choose your mining power</div>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-3 p-3 rounded-xl bg-card border border-border/50">
+              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-sky-500/20 to-blue-500/10 flex items-center justify-center">
+                <Clock className="w-5 h-5 text-sky-400" />
+              </div>
+              <div className="text-left">
+                <div className="text-sm font-medium text-foreground">24/7 Mining</div>
+                <div className="text-xs text-muted-foreground">Earn while you sleep</div>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-3 p-3 rounded-xl bg-card border border-border/50">
+              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-violet-500/20 to-purple-500/10 flex items-center justify-center">
+                <Bitcoin className="w-5 h-5 text-violet-400" />
+              </div>
+              <div className="text-left">
+                <div className="text-sm font-medium text-foreground">Multiple Coins</div>
+                <div className="text-xs text-muted-foreground">BTC, TON, KCS & more</div>
+              </div>
+            </div>
+          </div>
+          
+          {/* Coming Soon Badge */}
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500/15 border border-amber-500/30">
+            <Sparkles className="w-4 h-4 text-amber-400" />
+            <span className="text-sm font-medium text-amber-400">Launching Soon</span>
+          </div>
         </div>
       </SheetContent>
     </Sheet>
