@@ -44,7 +44,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showInviteSheet, setShowInviteSheet] = useState(false);
-  const [showMiningSheet, setShowMiningSheet] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [hasNewTokens, setHasNewTokens] = useState(false);
   const [featureClicks, setFeatureClicks] = useState<Record<string, number>>(() => {
@@ -526,8 +525,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                   } else if (feature.id === "mining") {
                     if (onMiningClick) {
                       onMiningClick();
-                    } else {
-                      setShowMiningSheet(true);
                     }
                   } else if (feature.id === "launchpad" && onLaunchpadClick) {
                     onLaunchpadClick();
@@ -773,68 +770,6 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         
         <div className="px-5">
           <ReferralCard userId={userId} />
-        </div>
-      </SheetContent>
-    </Sheet>
-
-    {/* Mining Sheet - Coming Soon */}
-    <Sheet open={showMiningSheet} onOpenChange={setShowMiningSheet}>
-      <SheetContent side="bottom" className="h-auto max-h-[70vh] rounded-t-[2.5rem] px-0 pt-0 pb-8 bg-background border-t border-border/30">
-        <SheetTitle className="sr-only">Cloud Mining</SheetTitle>
-        {/* Handle bar */}
-        <div className="flex justify-center pt-4 pb-2">
-          <div className="w-12 h-1.5 rounded-full bg-muted-foreground/30" />
-        </div>
-        
-        <div className="px-5 text-center">
-          {/* Mining Icon */}
-          <div className="w-20 h-20 mx-auto rounded-2xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 flex items-center justify-center mb-4 shadow-lg">
-            <Pickaxe className="w-10 h-10 text-amber-400" />
-          </div>
-          
-          <h3 className="text-xl font-bold text-foreground mb-2">Cloud Mining</h3>
-          <p className="text-sm text-muted-foreground mb-6">
-            Passive crypto mining without hardware. Coming very soon!
-          </p>
-          
-          {/* Features Preview */}
-          <div className="space-y-3 mb-6">
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-card border border-border/50">
-              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-emerald-500/20 to-green-500/10 flex items-center justify-center">
-                <Zap className="w-5 h-5 text-emerald-400" />
-              </div>
-              <div className="text-left">
-                <div className="text-sm font-medium text-foreground">Hashrate Plans</div>
-                <div className="text-xs text-muted-foreground">Choose your mining power</div>
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-card border border-border/50">
-              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-sky-500/20 to-blue-500/10 flex items-center justify-center">
-                <Clock className="w-5 h-5 text-sky-400" />
-              </div>
-              <div className="text-left">
-                <div className="text-sm font-medium text-foreground">24/7 Mining</div>
-                <div className="text-xs text-muted-foreground">Earn while you sleep</div>
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-card border border-border/50">
-              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-violet-500/20 to-purple-500/10 flex items-center justify-center">
-                <Bitcoin className="w-5 h-5 text-violet-400" />
-              </div>
-              <div className="text-left">
-                <div className="text-sm font-medium text-foreground">Multiple Coins</div>
-                <div className="text-xs text-muted-foreground">BTC, TON, KCS & more</div>
-              </div>
-            </div>
-          </div>
-          
-          {/* Coming Soon Badge */}
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500/15 border border-amber-500/30">
-            <Sparkles className="w-4 h-4 text-amber-400" />
-            <span className="text-sm font-medium text-amber-400">Launching Soon</span>
-          </div>
         </div>
       </SheetContent>
     </Sheet>

@@ -732,6 +732,80 @@ export type Database = {
           },
         ]
       }
+      mining_earnings: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          session_id: string | null
+          source: string
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          session_id?: string | null
+          source?: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          session_id?: string | null
+          source?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mining_earnings_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "mining_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mining_sessions: {
+        Row: {
+          boosts_used: number
+          created_at: string
+          ends_at: string | null
+          hash_rate: number
+          id: string
+          is_active: boolean
+          started_at: string | null
+          total_mined: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          boosts_used?: number
+          created_at?: string
+          ends_at?: string | null
+          hash_rate?: number
+          id?: string
+          is_active?: boolean
+          started_at?: string | null
+          total_mined?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          boosts_used?: number
+          created_at?: string
+          ends_at?: string | null
+          hash_rate?: number
+          id?: string
+          is_active?: boolean
+          started_at?: string | null
+          total_mined?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       orders: {
         Row: {
           amount: number
