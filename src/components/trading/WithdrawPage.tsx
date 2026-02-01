@@ -193,7 +193,7 @@ export const WithdrawPage = ({ userId, balance, onClose, onSuccess }: WithdrawPa
   };
 
   return (
-    <div className="fixed inset-0 bg-background z-50 flex flex-col">
+    <div className="fixed inset-0 bg-background z-[60] flex flex-col">
       {/* Header */}
       <div className="flex items-center gap-3 p-4 border-b border-border">
         <button onClick={onClose} className="p-2 rounded-lg hover:bg-muted/50">
@@ -346,7 +346,7 @@ export const WithdrawPage = ({ userId, balance, onClose, onSuccess }: WithdrawPa
       </ScrollArea>
 
       {/* Fixed Withdraw Button */}
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-background border-t border-border z-10">
+      <div className="fixed bottom-0 left-0 right-0 pt-4 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] bg-background border-t border-border z-[70]">
         <Button
           onClick={handleSubmit}
           disabled={
