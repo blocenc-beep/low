@@ -5,18 +5,10 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { Lock, ArrowRight, Loader2, TrendingUp, TrendingDown, Zap, Shield, Activity } from "lucide-react";
 
-// Live ticker data with real tokens
+// Live ticker data
 const tickerData = [
   { symbol: "BTC", price: 97542.80, change: 2.34 },
-  { symbol: "ETH", price: 3521.45, change: -1.23 },
-  { symbol: "KCS", price: 12.85, change: 4.52 },
-  { symbol: "BNB", price: 612.33, change: 0.89 },
-  { symbol: "SOL", price: 178.92, change: 5.67 },
-  { symbol: "XRP", price: 2.45, change: 3.21 },
-  { symbol: "DOGE", price: 0.3842, change: -0.85 },
-  { symbol: "ADA", price: 1.12, change: 1.45 },
-  { symbol: "AVAX", price: 42.56, change: -2.12 },
-  { symbol: "DOT", price: 8.92, change: 2.78 },
+  { symbol: "TON", price: 6.85, change: 3.12 },
 ];
 
 const LiveTicker = () => {
