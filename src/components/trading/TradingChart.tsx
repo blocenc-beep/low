@@ -93,6 +93,8 @@ export const TradingChart = memo(({
   const [currentPrice, setCurrentPrice] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [candleOffset, setCandleOffset] = useState(0);
+  const [isTokenChanging, setIsTokenChanging] = useState(false);
+  const prevTokenIdRef = useRef<string | null>(null);
   
   // Crosshair state - dual crosshair measurement system
   const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
@@ -279,6 +281,8 @@ export const TradingChart = memo(({
           if (mappedCandles.length > 0) {
             setCurrentPrice(mappedCandles[mappedCandles.length - 1].close_price);
           }
+          // Clear token changing state after successful load
+          setIsTokenChanging(false);
         }
       }
     } catch (err) {
@@ -315,8 +319,17 @@ export const TradingChart = memo(({
   useEffect(() => {
     if (!token?.id) {
       setCandles([]);
+      setIsTokenChanging(false);
       return;
     }
+    
+    // Detect token change and show loading overlay
+    const tokenChanged = prevTokenIdRef.current !== null && prevTokenIdRef.current !== token.id;
+    if (tokenChanged) {
+      setIsTokenChanging(true);
+      setCandles([]); // Clear immediately to prevent showing old data
+    }
+    prevTokenIdRef.current = token.id;
     
     timeframeRef.current = timeframe;
     setCandleOffset(0);
@@ -1377,13 +1390,13 @@ export const TradingChart = memo(({
 
       <div className="flex-1 min-h-0 relative">
         {/* Minimal loading indicator - small spinner instead of full overlay */}
-        {isLoading && (
+        {isLoading && !isTokenChanging && candles.length > 0 && (
           <div className="absolute top-2 right-2 z-10">
             <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           </div>
         )}
-        {/* Full loader only on initial load with no data */}
-        {candles.length === 0 && isLoading && (
+        {/* Full CubeLoader on initial load, timeframe change, OR token change */}
+        {(candles.length === 0 || isTokenChanging) && isLoading && (
           <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">
             <CubeLoader size={40} />
           </div>
