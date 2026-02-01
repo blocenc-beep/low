@@ -30,6 +30,30 @@ export const useReferral = (userId: string | null) => {
   useEffect(() => {
     if (userId) {
       loadReferralStats();
+      
+      // Subscribe to profile changes for real-time XP updates
+      const channel = supabase
+        .channel(`profile-xp-${userId}`)
+        .on('postgres_changes', {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'profiles',
+          filter: `id=eq.${userId}`
+        }, (payload) => {
+          if (payload.new) {
+            const newData = payload.new as { xp?: number; level?: number };
+            setStats(prev => ({
+              ...prev,
+              xp: newData.xp || prev.xp,
+              level: newData.level || prev.level,
+            }));
+          }
+        })
+        .subscribe();
+      
+      return () => {
+        supabase.removeChannel(channel);
+      };
     }
   }, [userId]);
 

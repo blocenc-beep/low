@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/formatNumber";
-import { compressImage, getLevelColor, getLevelGlow, getLevelTier } from "@/lib/imageCompression";
+import { compressImage, getLevelColor, getLevelGlow, getLevelTier, extractDominantColor } from "@/lib/imageCompression";
 import { 
   User, Camera, ChevronRight, Shield, Bell, Globe, LogOut, 
   Wallet, Star, X, Pencil, Check, Zap, Lock, TrendingUp,
@@ -15,6 +15,7 @@ import { Progress } from "@/components/ui/progress";
 import { useReferral } from "@/hooks/useReferral";
 import { getLevelInfo, getTierColorClasses, formatXP } from "@/lib/levelSystem";
 import { LevelProgressModal } from "./LevelProgressModal";
+import { awardDailyLoginXP, awardProfileXP } from "@/hooks/useXPSystem";
 
 interface ProfileSettingsSheetProps {
   open: boolean;
@@ -42,15 +43,19 @@ export const ProfileSettingsSheet = ({
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [showLevelModal, setShowLevelModal] = useState(false);
+  const [avatarBgColor, setAvatarBgColor] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Use real referral/XP data
   const { xp, levelInfo } = useReferral(userId);
 
-  // Load user stats and avatar
+  // Load user stats and avatar, award daily login XP
   useEffect(() => {
     const loadStats = async () => {
       if (!userId) return;
+      
+      // Award daily login XP
+      awardDailyLoginXP(userId);
       
       // Load profile with avatar
       const { data: profile } = await supabase
@@ -61,6 +66,11 @@ export const ProfileSettingsSheet = ({
       
       if (profile?.avatar_url) {
         setAvatarUrl(profile.avatar_url);
+        // Extract dominant color from avatar
+        const color = await extractDominantColor(profile.avatar_url);
+        if (color) {
+          setAvatarBgColor(`rgb(${color.r}, ${color.g}, ${color.b})`);
+        }
       }
       
       const { data: holdings } = await supabase
@@ -143,6 +153,16 @@ export const ProfileSettingsSheet = ({
 
       setAvatarUrl(urlWithTimestamp);
       onAvatarChange?.(urlWithTimestamp);
+      
+      // Extract dominant color and award XP
+      const color = await extractDominantColor(urlWithTimestamp);
+      if (color) {
+        setAvatarBgColor(`rgb(${color.r}, ${color.g}, ${color.b})`);
+      }
+      
+      // Award XP for completing profile
+      awardProfileXP(userId);
+      
       toast.success("Profile picture updated!");
     } catch (error) {
       console.error('Avatar upload error:', error);
@@ -189,11 +209,20 @@ export const ProfileSettingsSheet = ({
           <X className="w-5 h-5 text-muted-foreground" />
         </button>
 
-        {/* Header - Premium Professional Design */}
-        <div className="relative px-6 pt-2 pb-8">
-          {/* Premium gradient background */}
-          <div className="absolute inset-0 bg-gradient-to-b from-primary/10 via-primary/5 to-transparent" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/8 via-transparent to-transparent" />
+        {/* Header - Premium Professional Design with Dynamic Avatar Background */}
+        <div className="relative px-6 pt-2 pb-8 overflow-hidden">
+          {/* Dynamic background from avatar color */}
+          {avatarBgColor && avatarUrl && (
+            <div 
+              className="absolute inset-0 opacity-40 blur-3xl transition-all duration-500"
+              style={{ 
+                background: `radial-gradient(ellipse at center top, ${avatarBgColor}, transparent 70%)` 
+              }} 
+            />
+          )}
+          {/* Fallback gradient background */}
+          <div className={`absolute inset-0 bg-gradient-to-b ${avatarUrl ? 'from-transparent' : 'from-primary/10'} via-primary/5 to-transparent`} />
+          <div className={`absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] ${avatarUrl ? 'from-transparent' : 'from-primary/8'} via-transparent to-transparent`} />
           
           {/* Avatar & Info */}
           <div className="relative flex flex-col items-center">
@@ -206,14 +235,21 @@ export const ProfileSettingsSheet = ({
               className="hidden"
             />
             
-            {/* Enhanced Avatar with animated level ring */}
+            {/* Enhanced Avatar with animated level ring & glow from avatar color */}
             <div className="relative">
+              {/* Dynamic color glow when avatar exists */}
+              {avatarBgColor && avatarUrl && (
+                <div 
+                  className="absolute -inset-3 rounded-full opacity-50 blur-xl animate-pulse"
+                  style={{ backgroundColor: avatarBgColor }}
+                />
+              )}
               {/* Outer glow ring */}
               <div className={`absolute -inset-1.5 rounded-full bg-gradient-to-br ${getLevelColor(levelInfo.level)} opacity-30 blur-md animate-pulse`} />
               
               {/* Main avatar container with level-based gradient ring */}
               <div className={`relative p-1 rounded-full bg-gradient-to-br ${getLevelColor(levelInfo.level)} shadow-xl ${getLevelGlow(levelInfo.level)}`}>
-                <div className="w-24 h-24 rounded-full bg-background p-0.5 overflow-hidden">
+                <div className="w-28 h-28 rounded-full bg-background p-0.5 overflow-hidden">
                   <div className="w-full h-full rounded-full overflow-hidden bg-muted">
                     {avatarUrl ? (
                       <img 
@@ -222,7 +258,7 @@ export const ProfileSettingsSheet = ({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-primary via-primary/80 to-primary/60 flex items-center justify-center text-3xl font-bold text-primary-foreground">
+                      <div className="w-full h-full bg-gradient-to-br from-primary via-primary/80 to-primary/60 flex items-center justify-center text-4xl font-bold text-primary-foreground">
                         {userName.charAt(0).toUpperCase()}
                       </div>
                     )}
@@ -279,38 +315,61 @@ export const ProfileSettingsSheet = ({
               )}
             </div>
 
-            {/* XP Display */}
-            <div className="mt-2 flex items-center gap-1.5 text-muted-foreground">
-              <Zap className="w-3.5 h-3.5 text-amber-500" />
-              <span className="text-sm font-medium">{formatXP(xp)} XP</span>
+            {/* XP Progress Card - Enhanced */}
+            <div className="mt-4 w-full max-w-xs">
+              <div className={`p-4 rounded-2xl bg-gradient-to-br ${getTierColorClasses(levelInfo.tier).gradient} border ${getTierColorClasses(levelInfo.tier).border}`}>
+                {/* Level Header */}
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="text-3xl">{levelInfo.badge}</div>
+                    <div>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${getTierColorClasses(levelInfo.tier).bg} ${getTierColorClasses(levelInfo.tier).text}`}>
+                        {levelInfo.tier}
+                      </span>
+                      <p className="text-base font-bold text-foreground mt-0.5">
+                        Lv.{levelInfo.level} {levelInfo.title}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className={`text-lg font-bold ${getTierColorClasses(levelInfo.tier).text}`}>
+                      {levelInfo.feeDiscount}%
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">Fee Off</p>
+                  </div>
+                </div>
+                
+                {/* XP Progress */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground flex items-center gap-1">
+                      <Zap className="w-3 h-3 text-amber-500" />
+                      {formatXP(xp)} XP
+                    </span>
+                    <span className="text-muted-foreground">
+                      {formatXP(levelInfo.xpForNext)} XP
+                    </span>
+                  </div>
+                  <Progress value={levelInfo.progress} className="h-2" />
+                  <p className="text-[10px] text-center text-muted-foreground">
+                    {formatXP(Math.max(0, levelInfo.xpForNext - xp))} XP to next level
+                  </p>
+                </div>
+              </div>
+              
+              {/* View All Levels Button */}
+              <button 
+                onClick={() => setShowLevelModal(true)}
+                className="mt-2 w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-muted/40 hover:bg-muted/60 transition-colors text-sm text-muted-foreground hover:text-foreground"
+              >
+                <Trophy className="w-4 h-4" />
+                View All 100 Levels
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
 
-            {/* Clickable Level Badge - Professional Design */}
-            <button 
-              onClick={() => setShowLevelModal(true)}
-              className={`mt-4 group flex items-center gap-3 px-5 py-3 rounded-2xl bg-gradient-to-r ${getTierColorClasses(levelInfo.tier).gradient} border ${getTierColorClasses(levelInfo.tier).border} hover:shadow-lg transition-all`}
-            >
-              <div className="text-2xl">{levelInfo.badge}</div>
-              <div className="text-left flex-1">
-                <div className="flex items-center gap-2">
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${getTierColorClasses(levelInfo.tier).bg} ${getTierColorClasses(levelInfo.tier).text}`}>
-                    {levelInfo.tier}
-                  </span>
-                </div>
-                <p className={`text-sm font-bold ${getTierColorClasses(levelInfo.tier).text} mt-0.5`}>
-                  Lv.{levelInfo.level} {levelInfo.title}
-                </p>
-              </div>
-              <div className="w-px h-10 bg-border/30" />
-              <div className="text-right">
-                <p className={`text-sm font-bold ${getTierColorClasses(levelInfo.tier).text}`}>{Math.round(levelInfo.progress)}%</p>
-                <p className="text-[10px] text-muted-foreground">{levelInfo.feeDiscount}% off</p>
-              </div>
-              <ChevronRight className={`w-4 h-4 ${getTierColorClasses(levelInfo.tier).text} opacity-60 group-hover:translate-x-0.5 transition-transform`} />
-            </button>
-
             {/* Status Pills - Redesigned */}
-            <div className="flex items-center gap-2 mt-4 flex-wrap">
+            <div className="flex items-center gap-2 mt-4 flex-wrap justify-center">
               <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full ${getTierColorClasses(levelInfo.tier).bg} border ${getTierColorClasses(levelInfo.tier).border}`}>
                 <Trophy className={`w-3.5 h-3.5 ${getTierColorClasses(levelInfo.tier).text}`} />
                 <span className={`text-[11px] font-semibold ${getTierColorClasses(levelInfo.tier).text}`}>{levelInfo.tier}</span>
