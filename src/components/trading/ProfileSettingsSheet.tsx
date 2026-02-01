@@ -124,11 +124,19 @@ export const ProfileSettingsSheet = ({
       // Add cache-busting timestamp
       const urlWithTimestamp = `${publicUrl}?t=${Date.now()}`;
 
-      // Update profile
+      // Update profile with upsert to handle both new and existing profiles
+      const { data: userData } = await supabase.auth.getUser();
+      const userEmail = userData?.user?.email || '';
+      
       const { error: updateError } = await supabase
         .from('profiles')
-        .update({ avatar_url: urlWithTimestamp })
-        .eq('id', userId);
+        .upsert({ 
+          id: userId, 
+          avatar_url: urlWithTimestamp,
+          email: userEmail
+        }, { 
+          onConflict: 'id' 
+        });
 
       if (updateError) throw updateError;
 
