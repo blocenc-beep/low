@@ -7,7 +7,7 @@ import {
   Flame, TrendingDown, Sparkles, Zap, Shield, Heart, Star,
   Trophy, Target, Gamepad2, Crown, Gem, Lock, Clock, Percent,
   CreditCard, BadgeDollarSign, Banknote, HandCoins, CircleDollarSign,
-  Bitcoin, X, User, Bell
+  Bitcoin, X, User, Bell, Eye, ArrowLeftRight
 } from "lucide-react";
 import { formatNumber, formatPrice } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -230,22 +230,31 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   const hottestFeature = getHottestFeature();
 
-  // Row 1: Primary functional features (5 items) - Enhanced gradients
+  // Row 1: Primary functional features (5 items) - Premium glass design
   const features1 = [
-    { id: "savings", label: "Vault", icon: Lock, color: "text-emerald-400", bgColor: "bg-gradient-to-br from-emerald-500/25 to-teal-500/15 border border-emerald-500/20" },
-    { id: "rain", label: "$RAIN", icon: DollarSign, color: "text-green-400", bgColor: "bg-gradient-to-br from-green-500/20 to-emerald-500/10" },
-    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/20 to-yellow-500/10" },
-    { id: "bank", label: "Credit", icon: CreditCard, color: "text-violet-400", bgColor: "bg-gradient-to-br from-violet-500/25 to-purple-500/15 border border-violet-500/20" },
-    { id: "lottery", label: "Lottery", icon: Ticket, color: "text-pink-400", bgColor: "bg-gradient-to-br from-pink-500/20 to-rose-500/10" },
+    { id: "lottery", label: "Jackpot", icon: Trophy, color: "text-yellow-400", bgColor: "bg-gradient-to-br from-yellow-500/30 via-amber-500/20 to-orange-500/15 border border-yellow-500/30 shadow-lg shadow-yellow-500/10", badge: "🔥", badgeColor: "bg-gradient-to-r from-orange-500 to-red-500" },
+    { id: "rain", label: "Watch & Earn", icon: Eye, color: "text-emerald-400", bgColor: "bg-gradient-to-br from-emerald-500/30 via-green-500/20 to-teal-500/15 border border-emerald-500/30 shadow-lg shadow-emerald-500/10", badge: "FREE", badgeColor: "bg-gradient-to-r from-emerald-500 to-green-600" },
+    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/30 via-yellow-500/20 to-orange-500/15 border border-amber-500/30 shadow-lg shadow-amber-500/10", badge: "2x", badgeColor: "bg-gradient-to-r from-amber-500 to-orange-500" },
+    { id: "savings", label: "Vault", icon: Lock, color: "text-sky-400", bgColor: "bg-gradient-to-br from-sky-500/30 via-blue-500/20 to-cyan-500/15 border border-sky-500/30 shadow-lg shadow-sky-500/10", badge: "8%", badgeColor: "bg-gradient-to-r from-sky-500 to-blue-600" },
+    { id: "bank", label: "Credit", icon: CreditCard, color: "text-violet-400", bgColor: "bg-gradient-to-br from-violet-500/30 via-purple-500/20 to-indigo-500/15 border border-violet-500/30 shadow-lg shadow-violet-500/10", badge: "NEW", badgeColor: "bg-gradient-to-r from-violet-500 to-purple-600" },
   ];
 
-  // Row 2: Secondary features (5 items to match row 1) - ALL FUNCTIONAL
+  // Row 2: Secondary features (5 items)
   const features2 = [
-    { id: "rewards", label: "Rewards", icon: Gift, color: "text-rose-400", bgColor: "bg-gradient-to-br from-rose-500/20 to-pink-500/10" },
-    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/20 to-orange-500/10" },
-    { id: "invite", label: "Invite", icon: Users, color: "text-indigo-400", bgColor: "bg-gradient-to-br from-indigo-500/20 to-purple-500/10" },
-    { id: "launchpad", label: "Launch", icon: Rocket, color: "text-cyan-400", bgColor: "bg-gradient-to-br from-cyan-500/20 to-blue-500/10" },
-    { id: "more", label: "More", icon: LayoutGrid, color: "text-slate-400", bgColor: "bg-gradient-to-br from-slate-500/15 to-gray-500/10" },
+    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-orange-400", bgColor: "bg-gradient-to-br from-orange-500/30 via-amber-500/20 to-yellow-500/15 border border-orange-500/30 shadow-lg shadow-orange-500/10", badge: "⛏️", badgeColor: "bg-gradient-to-r from-orange-500 to-amber-600" },
+    { id: "rewards", label: "Rewards", icon: Gift, color: "text-pink-400", bgColor: "bg-gradient-to-br from-pink-500/30 via-rose-500/20 to-red-500/15 border border-pink-500/30 shadow-lg shadow-pink-500/10", badge: "🎁", badgeColor: "bg-gradient-to-r from-pink-500 to-rose-600" },
+    { id: "invite", label: "Referral", icon: Users, color: "text-indigo-400", bgColor: "bg-gradient-to-br from-indigo-500/30 via-blue-500/20 to-purple-500/15 border border-indigo-500/30 shadow-lg shadow-indigo-500/10", badge: "$10", badgeColor: "bg-gradient-to-r from-indigo-500 to-blue-600" },
+    { id: "launchpad", label: "Launch", icon: Rocket, color: "text-cyan-400", bgColor: "bg-gradient-to-br from-cyan-500/30 via-teal-500/20 to-blue-500/15 border border-cyan-500/30 shadow-lg shadow-cyan-500/10", badge: "🚀", badgeColor: "bg-gradient-to-r from-cyan-500 to-teal-600" },
+    { id: "more", label: "More", icon: LayoutGrid, color: "text-slate-400", bgColor: "bg-gradient-to-br from-slate-500/25 via-gray-500/15 to-zinc-500/10 border border-slate-500/20", badge: "20+", badgeColor: "bg-gradient-to-r from-slate-500 to-gray-600" },
+  ];
+  
+  // Row 3: Additional features (NEW ROW!)
+  const features3 = [
+    { id: "staking", label: "Staking", icon: TrendingUp, color: "text-teal-400", bgColor: "bg-gradient-to-br from-teal-500/30 via-emerald-500/20 to-green-500/15 border border-teal-500/30 shadow-lg shadow-teal-500/10", badge: "APY", badgeColor: "bg-gradient-to-r from-teal-500 to-emerald-600" },
+    { id: "prediction", label: "Predict", icon: Target, color: "text-purple-400", bgColor: "bg-gradient-to-br from-purple-500/30 via-violet-500/20 to-indigo-500/15 border border-purple-500/30 shadow-lg shadow-purple-500/10", badge: "WIN", badgeColor: "bg-gradient-to-r from-purple-500 to-violet-600" },
+    { id: "airdrop", label: "Airdrop", icon: Sparkles, color: "text-rose-400", bgColor: "bg-gradient-to-br from-rose-500/30 via-pink-500/20 to-red-500/15 border border-rose-500/30 shadow-lg shadow-rose-500/10", badge: "🪂", badgeColor: "bg-gradient-to-r from-rose-500 to-pink-600" },
+    { id: "nft", label: "NFTs", icon: Gem, color: "text-fuchsia-400", bgColor: "bg-gradient-to-br from-fuchsia-500/30 via-pink-500/20 to-purple-500/15 border border-fuchsia-500/30 shadow-lg shadow-fuchsia-500/10", badge: "ART", badgeColor: "bg-gradient-to-r from-fuchsia-500 to-pink-600" },
+    { id: "p2p", label: "P2P", icon: ArrowLeftRight, color: "text-lime-400", bgColor: "bg-gradient-to-br from-lime-500/30 via-green-500/20 to-emerald-500/15 border border-lime-500/30 shadow-lg shadow-lime-500/10", badge: "FAST", badgeColor: "bg-gradient-to-r from-lime-500 to-green-600" },
   ];
 
   // Banner auto-rotation - SLOWER speed (6 seconds)
@@ -459,8 +468,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           </div>
         </div>
 
-        {/* Features Grid Row 1 - Enhanced depth */}
-        <div className="px-4 mt-5 grid grid-cols-5 gap-2">
+        {/* Features Grid Row 1 - Premium Glass Design */}
+        <div className="px-4 mt-5 grid grid-cols-5 gap-3">
           {features1.map((feature) => {
             const Icon = feature.icon;
             const isHot = hottestFeature === feature.id;
@@ -479,35 +488,35 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     onEarnSectionNavigate("coinflip");
                   } else if (feature.id === "lottery" && onEarnSectionNavigate) {
                     onEarnSectionNavigate("lottery");
-                  } else if (feature.id === "rain" || feature.id === "coinflip" || feature.id === "lottery") {
-                    onTabChange("earn");
                   }
                 }}
                 className="flex flex-col items-center gap-1.5 py-2 group relative"
               >
-                {/* Hot Badge */}
-                {isHot && (
-                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
-                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/40">
-                      <div className="absolute inset-0 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-sm opacity-60" />
-                      <div className="relative flex items-center gap-0.5">
-                        <Flame className="w-2 h-2 text-white" />
-                        <span className="text-[7px] font-bold text-white uppercase tracking-wide">Hot</span>
-                      </div>
+                {/* Badge on top-right */}
+                {feature.badge && (
+                  <div className="absolute -top-0.5 -right-0.5 z-10">
+                    <div className={`px-1.5 py-0.5 ${feature.badgeColor} rounded-full shadow-lg`}>
+                      <span className="text-[8px] font-bold text-white">{feature.badge}</span>
                     </div>
                   </div>
                 )}
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
-                  <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
+                {/* Hot indicator */}
+                {isHot && (
+                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-20">
+                    <div className="w-2 h-2 bg-red-500 rounded-full animate-ping" />
+                  </div>
+                )}
+                <div className={`w-14 h-14 rounded-2xl ${feature.bgColor} flex items-center justify-center transition-all duration-300 group-hover:scale-110 group-active:scale-95 ${isHot ? 'ring-2 ring-orange-500/60 ring-offset-2 ring-offset-background' : ''}`}>
+                  <Icon className={`w-7 h-7 ${feature.color} drop-shadow-lg`} />
                 </div>
-                <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
+                <span className="text-[10px] text-muted-foreground font-semibold group-hover:text-foreground transition-colors">{feature.label}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Features Grid Row 2 - 5 items to match row 1 - ALL FUNCTIONAL */}
-        <div className="px-4 mt-2 grid grid-cols-5 gap-2">
+        {/* Features Grid Row 2 */}
+        <div className="px-4 mt-3 grid grid-cols-5 gap-3">
           {features2.map((feature) => {
             const Icon = feature.icon;
             const isHot = hottestFeature === feature.id;
@@ -532,22 +541,57 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                 }}
                 className="flex flex-col items-center gap-1.5 py-2 relative group"
               >
-                {/* Hot Badge - Animated */}
-                {isHot && (
-                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
-                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/50 animate-pulse">
-                      <div className="absolute -inset-1 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-md opacity-70 animate-pulse" />
-                      <div className="relative flex items-center gap-0.5">
-                        <Flame className="w-2.5 h-2.5 text-white animate-bounce" style={{ animationDuration: '1s' }} />
-                        <span className="text-[7px] font-bold text-white uppercase tracking-wide">Hot</span>
-                      </div>
+                {/* Badge on top-right */}
+                {feature.badge && (
+                  <div className="absolute -top-0.5 -right-0.5 z-10">
+                    <div className={`px-1.5 py-0.5 ${feature.badgeColor} rounded-full shadow-lg`}>
+                      <span className="text-[8px] font-bold text-white">{feature.badge}</span>
                     </div>
                   </div>
                 )}
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 border border-white/5 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
-                  <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
+                {/* Hot indicator */}
+                {isHot && (
+                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-20">
+                    <div className="w-2 h-2 bg-red-500 rounded-full animate-ping" />
+                  </div>
+                )}
+                <div className={`w-14 h-14 rounded-2xl ${feature.bgColor} flex items-center justify-center transition-all duration-300 group-hover:scale-110 group-active:scale-95 ${isHot ? 'ring-2 ring-orange-500/60 ring-offset-2 ring-offset-background' : ''}`}>
+                  <Icon className={`w-7 h-7 ${feature.color} drop-shadow-lg`} />
                 </div>
-                <span className="text-[10px] font-medium text-muted-foreground group-hover:text-foreground transition-colors">{feature.label}</span>
+                <span className="text-[10px] font-semibold text-muted-foreground group-hover:text-foreground transition-colors">{feature.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Features Grid Row 3 - NEW! */}
+        <div className="px-4 mt-3 grid grid-cols-5 gap-3">
+          {features3.map((feature) => {
+            const Icon = feature.icon;
+            return (
+              <button
+                key={feature.id}
+                onClick={() => {
+                  trackFeatureClick(feature.id);
+                  // Coming soon features - show toast
+                  if (["staking", "prediction", "airdrop", "nft", "p2p"].includes(feature.id)) {
+                    setShowMoreSheet(true);
+                  }
+                }}
+                className="flex flex-col items-center gap-1.5 py-2 relative group"
+              >
+                {/* Badge on top-right */}
+                {feature.badge && (
+                  <div className="absolute -top-0.5 -right-0.5 z-10">
+                    <div className={`px-1.5 py-0.5 ${feature.badgeColor} rounded-full shadow-lg`}>
+                      <span className="text-[8px] font-bold text-white">{feature.badge}</span>
+                    </div>
+                  </div>
+                )}
+                <div className={`w-14 h-14 rounded-2xl ${feature.bgColor} flex items-center justify-center transition-all duration-300 group-hover:scale-110 group-active:scale-95`}>
+                  <Icon className={`w-7 h-7 ${feature.color} drop-shadow-lg`} />
+                </div>
+                <span className="text-[10px] font-semibold text-muted-foreground group-hover:text-foreground transition-colors">{feature.label}</span>
               </button>
             );
           })}
