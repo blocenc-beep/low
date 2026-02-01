@@ -11,7 +11,7 @@ interface OrderBookProps {
 
 // THROTTLE (not debounce) - executes first, ignores rest within window
 const THROTTLE_MS = 200; // Faster throttle for better responsiveness
-const FALLBACK_POLL_INTERVAL = 10000; // 10 seconds for active updates
+const FALLBACK_POLL_INTERVAL = 60000; // 60 seconds backup only (realtime handles updates)
 const OrderBookComponent = ({
   token,
   userId
