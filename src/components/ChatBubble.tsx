@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, memo } from "react";
-import { MessageCircle, X, Send, Gift, Maximize2, Minimize2 } from "lucide-react";
+import { MessageCircle, X, Send, Gift, Maximize2, Minimize2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -625,9 +625,13 @@ export const ChatBubble = memo(() => {
           <button
             onClick={() => setShowGiftForm(!showGiftForm)}
             aria-label="Toggle gift form"
-            className={`p-1.5 rounded-md ${showGiftForm ? 'bg-amber-500/20 text-amber-400' : 'bg-muted/30 text-muted-foreground'}`}
+            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors
+              ${showGiftForm 
+                ? 'bg-primary text-primary-foreground' 
+                : 'bg-muted/40 text-muted-foreground hover:bg-muted/60'
+              }`}
           >
-            <Gift className="w-3.5 h-3.5" />
+            <Plus className="w-4 h-4" />
           </button>
           <Input
             placeholder="Type a message..."
