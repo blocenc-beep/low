@@ -94,9 +94,24 @@ export const TradingChart = memo(({
   const [isLoading, setIsLoading] = useState(false);
   const [candleOffset, setCandleOffset] = useState(0);
   
-  // Crosshair state
+  // Crosshair state - dual crosshair measurement system
   const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
   const crosshairRef = useRef<{ x: number; y: number } | null>(null);
+  
+  // Locked crosshair for measurement tool
+  const [lockedCrosshair, setLockedCrosshair] = useState<{
+    x: number;
+    y: number;
+    price: number;
+    candleIndex: number;
+  } | null>(null);
+  const [secondCrosshair, setSecondCrosshair] = useState<{
+    x: number;
+    y: number;
+    price: number;
+    candleIndex: number;
+  } | null>(null);
+  const [measurementMode, setMeasurementMode] = useState(false);
 
   // Interaction refs
   const isDragging = useRef(false);
@@ -114,6 +129,10 @@ export const TradingChart = memo(({
   const lastMoveTime = useRef(0);
   const animationFrame = useRef<number | null>(null);
   const tokenIdRef = useRef<string | null>(null);
+  
+  // Touch tap detection for measurement tool
+  const touchStartPos = useRef<{ x: number; y: number; time: number } | null>(null);
+  const hasMoved = useRef(false);
 
   const zoomRef = useRef(zoom);
   const scrollOffsetRef = useRef(0);
@@ -614,7 +633,223 @@ export const TradingChart = memo(({
 
     // Draw crosshair if active and not dragging
     const ch = crosshairRef.current;
-    if (ch && !isDragging.current) {
+    const crosshairStep = layout.step;
+    
+    // Helper function to calculate price from Y position
+    const getPriceFromY = (yPos: number) => maxPrice + padding - (yPos / layout.chartHeight) * (priceRange + padding * 2);
+    
+    // Helper function to calculate candle index from X position
+    const getCandleIndexFromX = (xPos: number) => {
+      const slotPos = (xPos - layout.candlePlotLeft) / crosshairStep;
+      return Math.floor(leftCandleIndexFloat + slotPos);
+    };
+    
+    // Draw locked crosshair (first measurement point)
+    if (lockedCrosshair && !isDragging.current) {
+      const { x: lx, y: ly, price: lPrice, candleIndex: lCandleIdx } = lockedCrosshair;
+      
+      // Recalculate Y position based on price (accounts for zoom/scroll)
+      const adjustedLY = layout.chartHeight - ((lPrice - minPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
+      
+      // Recalculate X position based on candle index (accounts for scroll)
+      const slotPosL = lCandleIdx - leftCandleIndexFloat;
+      const adjustedLX = layout.candlePlotLeft + slotPosL * crosshairStep + crosshairStep / 2;
+      
+      if (adjustedLX >= layout.candlePlotLeft - 50 && adjustedLX <= layout.plotRight + 50) {
+        // Locked crosshair lines - solid purple
+        ctx.strokeStyle = "hsla(270, 80%, 60%, 0.7)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([]);
+        
+        // Horizontal line
+        ctx.beginPath();
+        ctx.moveTo(layout.candlePlotLeft, adjustedLY);
+        ctx.lineTo(layout.plotRight, adjustedLY);
+        ctx.stroke();
+        
+        // Vertical line
+        ctx.beginPath();
+        ctx.moveTo(adjustedLX, 0);
+        ctx.lineTo(adjustedLX, layout.chartHeight);
+        ctx.stroke();
+        
+        // Locked point marker (circle)
+        ctx.beginPath();
+        ctx.arc(adjustedLX, adjustedLY, 6, 0, Math.PI * 2);
+        ctx.fillStyle = "hsla(270, 80%, 60%, 0.9)";
+        ctx.fill();
+        ctx.strokeStyle = "hsla(0, 0%, 100%, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        
+        // Price label for locked crosshair
+        const lockedLabelHeight = isMobile ? 14 : 18;
+        const lockedLabelY = Math.max(2, Math.min(layout.chartHeight - lockedLabelHeight - 2, adjustedLY - lockedLabelHeight / 2));
+        const lockedLabelWidth = isMobile ? 52 : 65;
+        const lockedLabelX = layout.plotRight - lockedLabelWidth - 4;
+        
+        ctx.fillStyle = "hsla(270, 60%, 40%, 0.95)";
+        ctx.beginPath();
+        if (typeof (ctx as CanvasRenderingContext2D & { roundRect?: (x: number, y: number, w: number, h: number, r: number) => void }).roundRect === "function") {
+          (ctx as CanvasRenderingContext2D & { roundRect: (x: number, y: number, w: number, h: number, r: number) => void }).roundRect(lockedLabelX, lockedLabelY, lockedLabelWidth, lockedLabelHeight, 3);
+        } else {
+          ctx.rect(lockedLabelX, lockedLabelY, lockedLabelWidth, lockedLabelHeight);
+        }
+        ctx.fill();
+        
+        ctx.fillStyle = "hsla(0, 0%, 100%, 0.95)";
+        ctx.font = isMobile ? "bold 8px monospace" : "bold 9px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(formatPrice(lPrice), lockedLabelX + lockedLabelWidth / 2, lockedLabelY + (isMobile ? 10 : 13));
+        
+        // Draw measurement data if second crosshair exists
+        if (secondCrosshair) {
+          const { price: sPrice, candleIndex: sCandleIdx } = secondCrosshair;
+          
+          // Recalculate second crosshair positions
+          const adjustedSY = layout.chartHeight - ((sPrice - minPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
+          const slotPosS = sCandleIdx - leftCandleIndexFloat;
+          const adjustedSX = layout.candlePlotLeft + slotPosS * crosshairStep + crosshairStep / 2;
+          
+          // Second crosshair lines - dashed cyan
+          ctx.strokeStyle = "hsla(180, 80%, 50%, 0.7)";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          
+          // Horizontal line
+          ctx.beginPath();
+          ctx.moveTo(layout.candlePlotLeft, adjustedSY);
+          ctx.lineTo(layout.plotRight, adjustedSY);
+          ctx.stroke();
+          
+          // Vertical line
+          ctx.beginPath();
+          ctx.moveTo(adjustedSX, 0);
+          ctx.lineTo(adjustedSX, layout.chartHeight);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          
+          // Second point marker
+          ctx.beginPath();
+          ctx.arc(adjustedSX, adjustedSY, 6, 0, Math.PI * 2);
+          ctx.fillStyle = "hsla(180, 80%, 50%, 0.9)";
+          ctx.fill();
+          ctx.strokeStyle = "hsla(0, 0%, 100%, 0.9)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          
+          // Draw connecting line between two points
+          ctx.strokeStyle = "hsla(0, 0%, 100%, 0.4)";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.moveTo(adjustedLX, adjustedLY);
+          ctx.lineTo(adjustedSX, adjustedSY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          
+          // Calculate measurement data
+          const priceDiff = sPrice - lPrice;
+          const percentChange = ((sPrice - lPrice) / lPrice) * 100;
+          const candleCount = Math.abs(sCandleIdx - lCandleIdx);
+          const isUp = priceDiff >= 0;
+          
+          // Measurement info box (between the two points)
+          const boxX = Math.min(adjustedLX, adjustedSX) + Math.abs(adjustedSX - adjustedLX) / 2;
+          const boxY = Math.min(adjustedLY, adjustedSY) + Math.abs(adjustedSY - adjustedLY) / 2;
+          const boxWidth = isMobile ? 80 : 100;
+          const boxHeight = isMobile ? 42 : 52;
+          
+          // Box background
+          ctx.fillStyle = "hsla(0, 0%, 8%, 0.95)";
+          ctx.beginPath();
+          if (typeof (ctx as CanvasRenderingContext2D & { roundRect?: (x: number, y: number, w: number, h: number, r: number) => void }).roundRect === "function") {
+            (ctx as CanvasRenderingContext2D & { roundRect: (x: number, y: number, w: number, h: number, r: number) => void }).roundRect(boxX - boxWidth / 2, boxY - boxHeight / 2, boxWidth, boxHeight, 6);
+          } else {
+            ctx.rect(boxX - boxWidth / 2, boxY - boxHeight / 2, boxWidth, boxHeight);
+          }
+          ctx.fill();
+          
+          // Border
+          ctx.strokeStyle = isUp ? "hsla(142, 76%, 50%, 0.6)" : "hsla(0, 84%, 60%, 0.6)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          
+          // Percentage change (large)
+          ctx.fillStyle = isUp ? "hsl(142, 76%, 50%)" : "hsl(0, 84%, 60%)";
+          ctx.font = isMobile ? "bold 12px sans-serif" : "bold 14px sans-serif";
+          ctx.textAlign = "center";
+          const percentText = `${isUp ? "+" : ""}${percentChange.toFixed(2)}%`;
+          ctx.fillText(percentText, boxX, boxY - (isMobile ? 6 : 8));
+          
+          // Candle count
+          ctx.fillStyle = "hsla(0, 0%, 80%, 1)";
+          ctx.font = isMobile ? "9px sans-serif" : "11px sans-serif";
+          ctx.fillText(`${candleCount} candles`, boxX, boxY + (isMobile ? 6 : 8));
+          
+          // Price difference
+          ctx.fillStyle = "hsla(0, 0%, 60%, 1)";
+          ctx.font = isMobile ? "8px monospace" : "9px monospace";
+          const priceDiffText = `${isUp ? "+" : ""}${formatPrice(priceDiff)}`;
+          ctx.fillText(priceDiffText, boxX, boxY + (isMobile ? 16 : 20));
+          
+          // Minus button to remove second crosshair (small circle)
+          const minusBtnX = boxX + boxWidth / 2 - 8;
+          const minusBtnY = boxY - boxHeight / 2 - 8;
+          const minusBtnR = isMobile ? 8 : 10;
+          
+          ctx.beginPath();
+          ctx.arc(minusBtnX, minusBtnY, minusBtnR, 0, Math.PI * 2);
+          ctx.fillStyle = "hsla(0, 70%, 50%, 0.9)";
+          ctx.fill();
+          ctx.strokeStyle = "hsla(0, 0%, 100%, 0.8)";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          
+          // Minus symbol
+          ctx.strokeStyle = "hsla(0, 0%, 100%, 1)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(minusBtnX - 4, minusBtnY);
+          ctx.lineTo(minusBtnX + 4, minusBtnY);
+          ctx.stroke();
+        } else if (measurementMode) {
+          // Show plus button when measurement mode is active but no second crosshair yet
+          const plusBtnX = adjustedLX + 15;
+          const plusBtnY = adjustedLY - 15;
+          const plusBtnR = isMobile ? 10 : 12;
+          
+          ctx.beginPath();
+          ctx.arc(plusBtnX, plusBtnY, plusBtnR, 0, Math.PI * 2);
+          ctx.fillStyle = "hsla(142, 70%, 45%, 0.9)";
+          ctx.fill();
+          ctx.strokeStyle = "hsla(0, 0%, 100%, 0.8)";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          
+          // Plus symbol
+          ctx.strokeStyle = "hsla(0, 0%, 100%, 1)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(plusBtnX - 5, plusBtnY);
+          ctx.lineTo(plusBtnX + 5, plusBtnY);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(plusBtnX, plusBtnY - 5);
+          ctx.lineTo(plusBtnX, plusBtnY + 5);
+          ctx.stroke();
+          
+          // Hint text
+          ctx.fillStyle = "hsla(0, 0%, 100%, 0.7)";
+          ctx.font = isMobile ? "8px sans-serif" : "10px sans-serif";
+          ctx.textAlign = "left";
+          ctx.fillText("Click + or tap to add 2nd point", plusBtnX + plusBtnR + 5, plusBtnY + 3);
+        }
+      }
+    }
+    
+    // Draw regular crosshair if not locked and not dragging
+    if (ch && !isDragging.current && !lockedCrosshair) {
       const { x, y } = ch;
       
       // Only draw if cursor is within chart area
@@ -639,7 +874,7 @@ export const TradingChart = memo(({
         ctx.setLineDash([]);
         
         // Price label on left axis
-        const crosshairPrice = maxPrice + padding - (y / layout.chartHeight) * (priceRange + padding * 2);
+        const crosshairPrice = getPriceFromY(y);
         const priceLabelHeight = isMobile ? 14 : 18;
         const priceLabelY = Math.max(2, Math.min(layout.chartHeight - priceLabelHeight - 2, y - priceLabelHeight / 2));
         
@@ -652,8 +887,7 @@ export const TradingChart = memo(({
         ctx.textAlign = "left";
         
         // Find which candle the cursor is on and show OHLC
-        const slotPos = (x - layout.candlePlotLeft) / step;
-        const candleIndex = Math.floor(leftCandleIndexFloat + slotPos);
+        const candleIndex = getCandleIndexFromX(x);
         
         if (candleIndex >= 0 && candleIndex < candles.length) {
           const hoveredCandle = candles[candleIndex];
@@ -667,7 +901,11 @@ export const TradingChart = memo(({
           ctx.beginPath();
           const tooltipW = isMobile ? 130 : 160;
           const tooltipH = lineHeight * 4 + 10;
-          ctx.roundRect ? ctx.roundRect(tooltipX, tooltipY, tooltipW, tooltipH, 4) : ctx.fillRect(tooltipX, tooltipY, tooltipW, tooltipH);
+          if (typeof (ctx as CanvasRenderingContext2D & { roundRect?: (x: number, y: number, w: number, h: number, r: number) => void }).roundRect === "function") {
+            (ctx as CanvasRenderingContext2D & { roundRect: (x: number, y: number, w: number, h: number, r: number) => void }).roundRect(tooltipX, tooltipY, tooltipW, tooltipH, 4);
+          } else {
+            ctx.rect(tooltipX, tooltipY, tooltipW, tooltipH);
+          }
           ctx.fill();
           
           ctx.font = isMobile ? "9px monospace" : "10px monospace";
@@ -700,7 +938,7 @@ export const TradingChart = memo(({
         }
       }
     }
-  }, [candles, patternsByIndex, candleCountdown, isMobile]);
+  }, [candles, patternsByIndex, candleCountdown, isMobile, lockedCrosshair, secondCrosshair, measurementMode]);
 
   const scheduleDraw = useCallback(() => {
     if (drawRaf.current) return;
@@ -897,6 +1135,116 @@ export const TradingChart = memo(({
     }
   }, [animateMomentum]);
 
+  // Click handler for measurement tool
+  const handleChartClick = useCallback((e: React.MouseEvent) => {
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect || candles.length === 0) return;
+    
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    
+    const layout = getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile);
+    
+    // Only handle clicks in chart area
+    if (x < layout.candlePlotLeft || x > layout.plotRight || y < 0 || y > layout.chartHeight) {
+      // Click outside chart area - clear measurement
+      setLockedCrosshair(null);
+      setSecondCrosshair(null);
+      setMeasurementMode(false);
+      scheduleDraw();
+      return;
+    }
+    
+    // Calculate price and candle index from click position
+    const priceRange = Math.max(...candles.map(c => c.high_price)) - Math.min(...candles.map(c => c.low_price)) || 1;
+    const maxPrice = Math.max(...candles.map(c => c.high_price));
+    const minPrice = Math.min(...candles.map(c => c.low_price));
+    const padding = priceRange * (isMobile ? 0.03 : 0.035);
+    
+    const price = maxPrice + padding - (y / layout.chartHeight) * (priceRange + padding * 2);
+    
+    // Calculate candle index
+    const visibleSlots = layout.candleSlots - layout.rightPadSlots;
+    const maxOffset = Math.max(0, candles.length - visibleSlots);
+    const clampedOffset = clamp(scrollOffsetRef.current, 0, maxOffset);
+    const rightSlotIndex = layout.candleSlots - layout.rightPadSlots - 1;
+    const rightCandleIndex = candles.length - 1 - clampedOffset;
+    const leftCandleIndexFloat = rightCandleIndex - rightSlotIndex;
+    
+    const slotPos = (x - layout.candlePlotLeft) / layout.step;
+    const candleIndex = Math.floor(leftCandleIndexFloat + slotPos);
+    
+    if (candleIndex < 0 || candleIndex >= candles.length) return;
+    
+    // If we have a locked crosshair and measurement mode is active
+    if (lockedCrosshair && measurementMode) {
+      // Check if clicking on minus button (to remove second crosshair)
+      if (secondCrosshair) {
+        // Calculate minus button position
+        const adjustedSY = layout.chartHeight - ((secondCrosshair.price - minPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
+        const slotPosS = secondCrosshair.candleIndex - leftCandleIndexFloat;
+        const adjustedSX = layout.candlePlotLeft + slotPosS * layout.step + layout.step / 2;
+        
+        const adjustedLY = layout.chartHeight - ((lockedCrosshair.price - minPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
+        const slotPosL = lockedCrosshair.candleIndex - leftCandleIndexFloat;
+        const adjustedLX = layout.candlePlotLeft + slotPosL * layout.step + layout.step / 2;
+        
+        const boxX = Math.min(adjustedLX, adjustedSX) + Math.abs(adjustedSX - adjustedLX) / 2;
+        const boxY = Math.min(adjustedLY, adjustedSY) + Math.abs(adjustedSY - adjustedLY) / 2;
+        const boxWidth = isMobile ? 80 : 100;
+        const boxHeight = isMobile ? 42 : 52;
+        
+        const minusBtnX = boxX + boxWidth / 2 - 8;
+        const minusBtnY = boxY - boxHeight / 2 - 8;
+        const minusBtnR = isMobile ? 8 : 10;
+        
+        // Check if click is on minus button
+        const distToMinus = Math.sqrt((x - minusBtnX) ** 2 + (y - minusBtnY) ** 2);
+        if (distToMinus <= minusBtnR + 5) {
+          setSecondCrosshair(null);
+          scheduleDraw();
+          return;
+        }
+      }
+      
+      // Set second crosshair
+      setSecondCrosshair({
+        x,
+        y,
+        price,
+        candleIndex
+      });
+      scheduleDraw();
+    } else {
+      // No locked crosshair - create first one
+      setLockedCrosshair({
+        x,
+        y,
+        price,
+        candleIndex
+      });
+      setSecondCrosshair(null);
+      setMeasurementMode(true);
+      scheduleDraw();
+    }
+  }, [candles, isMobile, lockedCrosshair, measurementMode, secondCrosshair, scheduleDraw]);
+
+  // Clear measurement on escape key or click outside
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLockedCrosshair(null);
+        setSecondCrosshair(null);
+        setMeasurementMode(false);
+        scheduleDraw();
+      }
+    };
+    
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [scheduleDraw]);
+
   // Touch handlers
   const getTouchDistance = (touches: React.TouchList) => {
     if (touches.length < 2) return 0;
@@ -915,12 +1263,21 @@ export const TradingChart = memo(({
       isDragging.current = true;
       isPinching.current = false;
       lastX.current = e.touches[0].clientX;
+      lastY.current = e.touches[0].clientY;
       lastMoveTime.current = Date.now();
       velocityX.current = 0;
+      hasMoved.current = false;
       
-      // Double tap to reset
+      // Store touch start position for tap detection
+      touchStartPos.current = {
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY,
+        time: Date.now()
+      };
+      
+      // Double tap to reset zoom (not measurement)
       const now = Date.now();
-      if (now - lastTapTime.current < 300) {
+      if (now - lastTapTime.current < 300 && !lockedCrosshair) {
         zoomRef.current = 1;
         scrollOffsetRef.current = 0;
         setZoom(1);
@@ -931,11 +1288,21 @@ export const TradingChart = memo(({
       isDragging.current = false;
       isPinching.current = true;
       lastTouchDistance.current = getTouchDistance(e.touches);
+      touchStartPos.current = null;
     }
-  }, [scheduleDraw]);
+  }, [scheduleDraw, lockedCrosshair]);
   
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     e.preventDefault();
+    
+    // Mark that we've moved (not a tap)
+    if (touchStartPos.current) {
+      const dx = e.touches[0].clientX - touchStartPos.current.x;
+      const dy = e.touches[0].clientY - touchStartPos.current.y;
+      if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+        hasMoved.current = true;
+      }
+    }
     
     if (e.touches.length === 1 && isDragging.current && !isPinching.current) {
       const dx = e.touches[0].clientX - lastX.current;
@@ -995,16 +1362,76 @@ export const TradingChart = memo(({
     }
   }, [candles.length, isLoading, loadMoreCandles, isMobile, computeAnchoredOffset, scheduleDraw]);
   
-  const handleTouchEnd = useCallback(() => {
+  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
     isDragging.current = false;
     isPinching.current = false;
     lastTouchDistance.current = 0;
     
-    // Start momentum
+    // Check if this was a tap (short duration, no movement)
+    if (touchStartPos.current && !hasMoved.current) {
+      const tapDuration = Date.now() - touchStartPos.current.time;
+      if (tapDuration < 300) {
+        // This was a tap - trigger measurement
+        const canvas = canvasRef.current;
+        const rect = canvas?.getBoundingClientRect();
+        if (rect && candles.length > 0) {
+          const x = touchStartPos.current.x - rect.left;
+          const y = touchStartPos.current.y - rect.top;
+          
+          const layout = getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile);
+          
+          // Only handle taps in chart area
+          if (x >= layout.candlePlotLeft && x <= layout.plotRight && y >= 0 && y <= layout.chartHeight) {
+            // Calculate price and candle index from tap position
+            const priceRange = Math.max(...candles.map(c => c.high_price)) - Math.min(...candles.map(c => c.low_price)) || 1;
+            const maxPrice = Math.max(...candles.map(c => c.high_price));
+            const minPrice = Math.min(...candles.map(c => c.low_price));
+            const padding = priceRange * 0.03;
+            
+            const price = maxPrice + padding - (y / layout.chartHeight) * (priceRange + padding * 2);
+            
+            // Calculate candle index
+            const visibleSlots = layout.candleSlots - layout.rightPadSlots;
+            const maxOffset = Math.max(0, candles.length - visibleSlots);
+            const clampedOffset = clamp(scrollOffsetRef.current, 0, maxOffset);
+            const rightSlotIndex = layout.candleSlots - layout.rightPadSlots - 1;
+            const rightCandleIndex = candles.length - 1 - clampedOffset;
+            const leftCandleIndexFloat = rightCandleIndex - rightSlotIndex;
+            
+            const slotPos = (x - layout.candlePlotLeft) / layout.step;
+            const candleIndex = Math.floor(leftCandleIndexFloat + slotPos);
+            
+            if (candleIndex >= 0 && candleIndex < candles.length) {
+              if (lockedCrosshair && measurementMode) {
+                // Set second crosshair
+                setSecondCrosshair({ x, y, price, candleIndex });
+              } else {
+                // Set first crosshair
+                setLockedCrosshair({ x, y, price, candleIndex });
+                setSecondCrosshair(null);
+                setMeasurementMode(true);
+              }
+              scheduleDraw();
+            }
+          } else {
+            // Tap outside chart area - clear measurement
+            setLockedCrosshair(null);
+            setSecondCrosshair(null);
+            setMeasurementMode(false);
+            scheduleDraw();
+          }
+        }
+      }
+    }
+    
+    touchStartPos.current = null;
+    hasMoved.current = false;
+    
+    // Start momentum if we were dragging
     if (Math.abs(velocityX.current) > 0.5) {
       animateMomentum();
     }
-  }, [animateMomentum]);
+  }, [animateMomentum, candles, isMobile, lockedCrosshair, measurementMode, scheduleDraw]);
 
   const resetZoom = useCallback(() => {
     zoomRef.current = 1;
@@ -1043,12 +1470,13 @@ export const TradingChart = memo(({
         <canvas
           ref={canvasRef}
           className="absolute inset-0 w-full h-full touch-none"
-          style={{ cursor: 'crosshair' }}
+          style={{ cursor: lockedCrosshair ? 'crosshair' : 'crosshair' }}
           onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
           onMouseLeave={handleMouseLeave}
+          onClick={handleChartClick}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
