@@ -21,11 +21,11 @@ const VIRTUAL_BOT_IDS = new Set([
 ]);
 
 // ============== ANTI-MANIPULATION MATCHING ENGINE CONFIG ==============
+// CRITICAL: Keep 2% limit in sync with atomic_match_order RPC function
 const CONFIG = {
   // HARD price protection - prevents pump/dump
-  MAX_SINGLE_TRADE_IMPACT: 0.02,      // 2% max price impact per single trade
-  MAX_CUMULATIVE_IMPACT: 0.05,        // 5% cumulative impact per matching cycle
-  PRICE_BAND_PERCENT: 0.02,           // 2% price band (matches RPC function)
+  MAX_PRICE_IMPACT: 0.02,             // 2% HARD LIMIT - same as RPC function
+  PRICE_BAND_PERCENT: 0.02,           // 2% price band for limit-limit matching
   MIN_PRICE: 0.00000001,
   
   // Matching algorithm settings
@@ -44,9 +44,6 @@ const CONFIG = {
   
   // Real user priority
   REAL_USER_PRIORITY_BOOST: 2.0,
-  
-  // Slippage control - STRICT
-  MAX_SLIPPAGE_PERCENT: 0.02,         // 2% max slippage (synced with RPC)
 };
 
 // ============== TYPES ==============
@@ -92,15 +89,26 @@ class SimpleMatchingEngine {
   }
 
   /**
-   * SIMPLE MATCHING: Buy price >= Sell price = MATCH
-   * No complex conditions, just basic order book matching
+   * PROTECTED MATCHING: Buy price >= Sell price = MATCH
+   * WITH 2% PRICE BAND PROTECTION to prevent pump/dump manipulation
    */
   findMatches(): MatchResult[] {
     const matches: MatchResult[] = [];
     
+    // Calculate 2% price protection bounds
+    const maxAllowedPrice = this.currentPrice * (1 + CONFIG.MAX_PRICE_IMPACT);
+    const minAllowedPrice = this.currentPrice * (1 - CONFIG.MAX_PRICE_IMPACT);
+    
+    console.log(`[Engine] ${this.tokenSymbol}: 2% Price band: $${minAllowedPrice.toFixed(8)} - $${maxAllowedPrice.toFixed(8)} (current: $${this.currentPrice.toFixed(8)})`);
+    
     // Sort: Buy orders by price DESC (highest first), Sell orders by price ASC (lowest first)
     const sortedBuys = [...this.buyOrders]
-      .filter(o => this.getRemainingAmount(o) > CONFIG.MIN_MATCH_AMOUNT)
+      .filter(o => {
+        const remaining = this.getRemainingAmount(o);
+        // ANTI-MANIPULATION: Only include buy orders within 2% of current price
+        const withinBand = o.price <= maxAllowedPrice && o.price >= minAllowedPrice;
+        return remaining > CONFIG.MIN_MATCH_AMOUNT && withinBand;
+      })
       .sort((a, b) => {
         // Real users first, then by price
         const aIsReal = !VIRTUAL_BOT_IDS.has(a.user_id);
@@ -110,7 +118,12 @@ class SimpleMatchingEngine {
       });
 
     const sortedSells = [...this.sellOrders]
-      .filter(o => this.getRemainingAmount(o) > CONFIG.MIN_MATCH_AMOUNT)
+      .filter(o => {
+        const remaining = this.getRemainingAmount(o);
+        // ANTI-MANIPULATION: Only include sell orders within 2% of current price
+        const withinBand = o.price <= maxAllowedPrice && o.price >= minAllowedPrice;
+        return remaining > CONFIG.MIN_MATCH_AMOUNT && withinBand;
+      })
       .sort((a, b) => {
         const aIsReal = !VIRTUAL_BOT_IDS.has(a.user_id);
         const bIsReal = !VIRTUAL_BOT_IDS.has(b.user_id);
@@ -119,14 +132,17 @@ class SimpleMatchingEngine {
       });
 
     if (sortedBuys.length === 0 || sortedSells.length === 0) {
-      console.log(`[Engine] ${this.tokenSymbol}: No orders to match`);
+      console.log(`[Engine] ${this.tokenSymbol}: No orders within 2% band to match`);
       return matches;
     }
 
-    console.log(`[Engine] ${this.tokenSymbol}: ${sortedBuys.length} buys, ${sortedSells.length} sells`);
+    console.log(`[Engine] ${this.tokenSymbol}: ${sortedBuys.length} buys, ${sortedSells.length} sells within 2% band`);
     console.log(`[Engine] ${this.tokenSymbol}: Best bid: $${sortedBuys[0]?.price.toFixed(8)}, Best ask: $${sortedSells[0]?.price.toFixed(8)}`);
 
-    // CRITICAL FIX: Match ALL crossing orders
+    // Track cumulative price movement to prevent exceeding 2% in a single cycle
+    let cumulativePriceMove = 0;
+    
+    // Match ALL crossing orders within 2% band
     for (const buyOrder of sortedBuys) {
       let buyRemaining = this.getRemainingAmount(buyOrder);
       if (buyRemaining <= CONFIG.MIN_MATCH_AMOUNT) continue;
@@ -139,13 +155,21 @@ class SimpleMatchingEngine {
 
         // CORE MATCHING CONDITION: Buyer willing to pay >= Seller asking
         if (buyOrder.price >= sellOrder.price) {
-          // No self-trading
+          // No self-trading (except for bots)
           if (buyOrder.user_id === sellOrder.user_id && !VIRTUAL_BOT_IDS.has(buyOrder.user_id)) {
             continue;
           }
 
           // Execute at the SELLER'S price (maker price - better for buyer)
           const matchPrice = sellOrder.price;
+          
+          // Check cumulative price impact
+          const priceMove = Math.abs(matchPrice - this.lastMatchPrice) / this.currentPrice;
+          if (cumulativePriceMove + priceMove > CONFIG.MAX_PRICE_IMPACT) {
+            console.log(`[Engine] ${this.tokenSymbol}: Stopping - would exceed 2% cumulative impact`);
+            break;
+          }
+          
           const fillAmount = Math.min(buyRemaining, sellRemaining);
 
           if (fillAmount < CONFIG.PARTIAL_FILL_MIN) continue;
@@ -171,6 +195,7 @@ class SimpleMatchingEngine {
           this.recordFill(buyOrder.id, fillAmount);
           this.recordFill(sellOrder.id, fillAmount);
           buyRemaining -= fillAmount;
+          cumulativePriceMove += priceMove;
           this.lastMatchPrice = matchPrice;
           this.matchCount++;
 
@@ -179,7 +204,7 @@ class SimpleMatchingEngine {
       }
     }
 
-    console.log(`[Engine] ${this.tokenSymbol}: Found ${matches.length} matches`);
+    console.log(`[Engine] ${this.tokenSymbol}: Found ${matches.length} matches within 2% band`);
     return matches;
   }
 

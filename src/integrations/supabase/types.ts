@@ -1596,30 +1596,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      atomic_match_order:
-        | {
-            Args: {
-              p_amount: number
-              p_order_id: string
-              p_order_type: string
-              p_price: number
-              p_side: string
-              p_token_id: string
-              p_user_id: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_amount: number
-              p_order_type: string
-              p_price: number
-              p_side: string
-              p_token_id: string
-              p_user_id: string
-            }
-            Returns: Json
-          }
+      atomic_match_order: {
+        Args: {
+          p_amount: number
+          p_order_type: string
+          p_price: number
+          p_side: string
+          p_token_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       buy_lottery_tickets: {
         Args: {
           p_amount_paid: number
