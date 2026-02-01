@@ -116,6 +116,10 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
         borderColor: 'rgba(255, 255, 255, 0.1)',
         timeVisible: true,
         secondsVisible: false,
+        rightOffset: 5, // Limit right-side empty space to 5 bars max
+        fixRightEdge: false,
+        fixLeftEdge: false,
+        minBarSpacing: 1,
       },
       handleScroll: { mouseWheel: true, pressedMouseMove: true },
       handleScale: { mouseWheel: true, pinch: true },
