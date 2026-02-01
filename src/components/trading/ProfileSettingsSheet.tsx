@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
-import { useReferral, getLevelInfo, LEVEL_TIERS } from "@/hooks/useReferral";
+import { useReferral } from "@/hooks/useReferral";
+import { getLevelInfo, getTierColorClasses, formatXP } from "@/lib/levelSystem";
 import { LevelProgressModal } from "./LevelProgressModal";
 
 interface ProfileSettingsSheetProps {
@@ -281,32 +282,38 @@ export const ProfileSettingsSheet = ({
             {/* XP Display */}
             <div className="mt-2 flex items-center gap-1.5 text-muted-foreground">
               <Zap className="w-3.5 h-3.5 text-amber-500" />
-              <span className="text-sm font-medium">{xp.toLocaleString()} XP</span>
+              <span className="text-sm font-medium">{formatXP(xp)} XP</span>
             </div>
 
-            {/* Clickable Level Badge */}
+            {/* Clickable Level Badge - Professional Design */}
             <button 
               onClick={() => setShowLevelModal(true)}
-              className="mt-4 group flex items-center gap-3 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-orange-500/15 border border-amber-500/25 hover:border-amber-500/40 hover:shadow-lg hover:shadow-amber-500/10 transition-all"
+              className={`mt-4 group flex items-center gap-3 px-5 py-3 rounded-2xl bg-gradient-to-r ${getTierColorClasses(levelInfo.tier).gradient} border ${getTierColorClasses(levelInfo.tier).border} hover:shadow-lg transition-all`}
             >
               <div className="text-2xl">{levelInfo.badge}</div>
-              <div className="text-left">
-                <p className="text-sm font-bold text-amber-500">Level {levelInfo.level}</p>
-                <p className="text-[11px] text-amber-600/80">{levelInfo.title}</p>
+              <div className="text-left flex-1">
+                <div className="flex items-center gap-2">
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${getTierColorClasses(levelInfo.tier).bg} ${getTierColorClasses(levelInfo.tier).text}`}>
+                    {levelInfo.tier}
+                  </span>
+                </div>
+                <p className={`text-sm font-bold ${getTierColorClasses(levelInfo.tier).text} mt-0.5`}>
+                  Lv.{levelInfo.level} {levelInfo.title}
+                </p>
               </div>
-              <div className="w-px h-8 bg-amber-500/20" />
+              <div className="w-px h-10 bg-border/30" />
               <div className="text-right">
-                <p className="text-xs font-semibold text-amber-500">{Math.round(levelInfo.progress)}%</p>
-                <p className="text-[10px] text-muted-foreground">Progress</p>
+                <p className={`text-sm font-bold ${getTierColorClasses(levelInfo.tier).text}`}>{Math.round(levelInfo.progress)}%</p>
+                <p className="text-[10px] text-muted-foreground">{levelInfo.feeDiscount}% off</p>
               </div>
-              <ChevronRight className="w-4 h-4 text-amber-500/60 group-hover:translate-x-0.5 transition-transform" />
+              <ChevronRight className={`w-4 h-4 ${getTierColorClasses(levelInfo.tier).text} opacity-60 group-hover:translate-x-0.5 transition-transform`} />
             </button>
 
             {/* Status Pills - Redesigned */}
-            <div className="flex items-center gap-2 mt-4">
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500/10 to-orange-500/10 border border-amber-500/20">
-                <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                <span className="text-[11px] font-semibold text-amber-500">{getLevelTier(levelInfo.level)}</span>
+            <div className="flex items-center gap-2 mt-4 flex-wrap">
+              <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full ${getTierColorClasses(levelInfo.tier).bg} border ${getTierColorClasses(levelInfo.tier).border}`}>
+                <Trophy className={`w-3.5 h-3.5 ${getTierColorClasses(levelInfo.tier).text}`} />
+                <span className={`text-[11px] font-semibold ${getTierColorClasses(levelInfo.tier).text}`}>{levelInfo.tier}</span>
               </div>
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-primary/10 to-violet-500/10 border border-primary/20">
                 <Zap className="w-3.5 h-3.5 text-primary" />
