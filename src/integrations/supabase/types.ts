@@ -501,6 +501,89 @@ export type Database = {
         }
         Relationships: []
       }
+      gift_items: {
+        Row: {
+          commission_percent: number | null
+          created_at: string | null
+          emoji: string
+          id: string
+          is_active: boolean | null
+          name: string
+          price: number
+          rarity: string | null
+          resale_value: number
+          sort_order: number | null
+        }
+        Insert: {
+          commission_percent?: number | null
+          created_at?: string | null
+          emoji: string
+          id?: string
+          is_active?: boolean | null
+          name: string
+          price: number
+          rarity?: string | null
+          resale_value: number
+          sort_order?: number | null
+        }
+        Update: {
+          commission_percent?: number | null
+          created_at?: string | null
+          emoji?: string
+          id?: string
+          is_active?: boolean | null
+          name?: string
+          price?: number
+          rarity?: string | null
+          resale_value?: number
+          sort_order?: number | null
+        }
+        Relationships: []
+      }
+      gift_transactions: {
+        Row: {
+          commission: number | null
+          created_at: string | null
+          gift_item_id: string
+          id: string
+          quantity: number | null
+          recipient_id: string
+          sender_id: string
+          total_value: number
+          transaction_type: string
+        }
+        Insert: {
+          commission?: number | null
+          created_at?: string | null
+          gift_item_id: string
+          id?: string
+          quantity?: number | null
+          recipient_id: string
+          sender_id: string
+          total_value: number
+          transaction_type: string
+        }
+        Update: {
+          commission?: number | null
+          created_at?: string | null
+          gift_item_id?: string
+          id?: string
+          quantity?: number | null
+          recipient_id?: string
+          sender_id?: string
+          total_value?: number
+          transaction_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_transactions_gift_item_id_fkey"
+            columns: ["gift_item_id"]
+            isOneToOne: false
+            referencedRelation: "gift_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       holdings: {
         Row: {
           amount: number
@@ -1290,6 +1373,47 @@ export type Database = {
           status?: string
         }
         Relationships: []
+      }
+      user_gifts: {
+        Row: {
+          created_at: string | null
+          gift_item_id: string
+          id: string
+          quantity: number | null
+          received_at: string | null
+          sender_email: string | null
+          sender_id: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          gift_item_id: string
+          id?: string
+          quantity?: number | null
+          received_at?: string | null
+          sender_email?: string | null
+          sender_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          gift_item_id?: string
+          id?: string
+          quantity?: number | null
+          received_at?: string | null
+          sender_email?: string | null
+          sender_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_gifts_gift_item_id_fkey"
+            columns: ["gift_item_id"]
+            isOneToOne: false
+            referencedRelation: "gift_items"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_rewards: {
         Row: {

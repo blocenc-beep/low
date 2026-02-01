@@ -146,3 +146,81 @@ All colors MUST be HSL.
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
+
+/* Gift System Animations */
+@keyframes gift-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.gift-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.gift-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(
+    90deg, 
+    transparent 0%, 
+    hsla(0, 0%, 100%, 0.05) 50%, 
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: gift-shimmer 4s infinite;
+  pointer-events: none;
+}
+
+/* Subtle pulse for selected gift */
+@keyframes gift-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+
+.gift-selected {
+  animation: gift-pulse 2s ease-in-out infinite;
+}
+
+/* Rarity glow effects */
+.gift-common { 
+  box-shadow: 0 0 8px hsla(217, 19%, 57%, 0.15); 
+}
+
+.gift-rare { 
+  box-shadow: 0 0 12px hsla(271, 91%, 65%, 0.25); 
+}
+
+.gift-epic { 
+  box-shadow: 0 0 16px hsla(330, 81%, 60%, 0.25); 
+}
+
+.gift-legendary { 
+  box-shadow: 0 0 20px hsla(43, 96%, 56%, 0.35);
+  animation: legendary-glow 3s ease-in-out infinite alternate;
+}
+
+.gift-mythic { 
+  box-shadow: 0 0 24px hsla(330, 81%, 60%, 0.4);
+  animation: mythic-glow 2s ease-in-out infinite alternate;
+}
+
+@keyframes legendary-glow {
+  0% { box-shadow: 0 0 15px hsla(43, 96%, 56%, 0.3); }
+  100% { box-shadow: 0 0 25px hsla(43, 96%, 56%, 0.45); }
+}
+
+@keyframes mythic-glow {
+  0% { box-shadow: 0 0 20px hsla(271, 91%, 65%, 0.4); }
+  100% { box-shadow: 0 0 30px hsla(330, 81%, 60%, 0.5); }
+}
+
+/* Float effect on hover */
+.gift-card:hover {
+  transform: translateY(-2px);
+  transition: transform 0.2s ease;
+}

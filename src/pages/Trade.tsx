@@ -400,6 +400,7 @@ const Trade = () => {
         <div className={`h-full ${mobileTab === "wallet" ? "block" : "hidden"}`}>
           <WalletPage 
             userId={userId} 
+            userEmail={session?.user?.email}
             balance={balance} 
             onTabChange={setMobileTab}
           />
