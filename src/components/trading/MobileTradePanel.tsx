@@ -17,14 +17,6 @@ interface MobileTradePanelProps {
   onOpenOrders?: () => void;
 }
 
-interface TradeRecord {
-  token_id: string;
-  buyer_id: string;
-  seller_id: string;
-  price: number;
-  amount: number;
-  total: number;
-}
 export const MobileTradePanel = ({
   token,
   userId,
@@ -236,254 +228,93 @@ export const MobileTradePanel = ({
       const fee = 0; // No trading fee
       const orderPrice = orderType === "market" ? Number(token.current_price) : parseFloat(price);
       if (orderType === "market") {
-        // Execute market order atomically on backend to prevent "fake" price moves
-        // and reduce network load (single RPC call instead of many row updates).
-        const useLegacyMarketFlow = (window as any).__legacy_market_flow === true;
-        if (!useLegacyMarketFlow) {
-          const { data, error } = await supabase.rpc("atomic_match_order", {
-            p_token_id: token.id,
-            p_user_id: userId,
-            p_side: side,
-            p_price: orderPrice || 0,
-            p_amount: tokenAmount,
-            p_order_type: "market",
-          });
+        // ANTI-MANIPULATION: All market orders go through atomic RPC with 2% hard limit
+        const { data, error } = await supabase.rpc("atomic_match_order", {
+          p_token_id: token.id,
+          p_user_id: userId,
+          p_side: side,
+          p_price: orderPrice || 0,
+          p_amount: tokenAmount,
+          p_order_type: "market",
+        });
 
-          const result = data as any;
-          if (error || !result?.success) {
-            toast.error(result?.error || "Market order failed");
-            return;
+        const result = data as {
+          success: boolean;
+          error?: string;
+          matched_amount?: number;
+          remaining_amount?: number;
+          exec_price?: number;
+          price_impact?: number;
+          available_liquidity?: number;
+          max_allowed_impact?: number;
+        } | null;
+
+        if (error || !result?.success) {
+          const errorMsg = result?.error || error?.message || "Market order failed";
+          
+          // Show specific error messages for anti-manipulation controls
+          if (errorMsg.includes("liquidity") || errorMsg.includes("Insufficient")) {
+            toast.error("Insufficient liquidity within 2% price range", {
+              description: `Available: ${(result?.available_liquidity || 0).toFixed(4)} tokens. Use limit order instead.`,
+              duration: 5000,
+            });
+          } else if (errorMsg.includes("2%") || errorMsg.includes("price range")) {
+            toast.error("Order would exceed 2% price impact limit", {
+              description: "Place a smaller order or use limit order",
+              duration: 5000,
+            });
+          } else if (errorMsg.includes("balance")) {
+            toast.error("Insufficient balance");
+          } else if (errorMsg.includes("holdings")) {
+            toast.error("Insufficient token holdings");
+          } else {
+            toast.error(errorMsg);
           }
-
-          const matched = Number(result.matched_amount || 0);
-          const execPrice = Number(result.exec_price || orderPrice || 0);
-          if (matched <= 0 || execPrice <= 0) {
-            toast.error("No liquidity to fill at market");
-            return;
-          }
-
-          toast.success(
-            side === "buy"
-              ? `Bought ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(8)}`
-              : `Sold ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(8)}`
-          );
-
-          window.dispatchEvent(
-            new CustomEvent("trade-completed", {
-              detail: { userId, tokenId: token.id, price: execPrice, amount: matched },
-            })
-          );
-
+          setIsLoading(false);
           return;
         }
 
-        // MARKET ORDER - Sweep the orderbook with price-time priority
-        if (side === "buy") {
-          const {
-            data: sellOrders
-          } = await supabase.from("orders").select("*").eq("token_id", token.id).eq("side", "sell").eq("status", "open").order("price", {
-            ascending: true
-          }).order("created_at", {
-            ascending: true
-          }).limit(100);
-          if (!sellOrders || sellOrders.length === 0) {
-            toast.error("No sell orders available");
-            setIsLoading(false);
-            return;
-          }
-          let remainingAmount = tokenAmount;
-          let totalCost = 0;
-          let lastFilledPrice = 0;
-          const tradesCreated: TradeRecord[] = [];
-          for (const order of sellOrders) {
-            if (remainingAmount <= 0) break;
-            const oPrice = parseFloat(String(order.price));
-            const availableAmount = parseFloat(String(order.amount)) - parseFloat(String(order.filled_amount || 0));
-            const fillAmount = Math.min(remainingAmount, availableAmount);
-            const fillCost = fillAmount * oPrice;
+        const matched = Number(result.matched_amount || 0);
+        const execPrice = Number(result.exec_price || orderPrice || 0);
+        const priceImpact = Number(result.price_impact || 0);
+        const remaining = Number(result.remaining_amount || 0);
 
-            // Check if buyer can afford
-            if (totalCost + fillCost > balance) {
-              const affordableAmount = (balance - totalCost) / oPrice;
-              if (affordableAmount > 0.00000001) {
-                remainingAmount = affordableAmount;
-              } else break;
-            }
-            const actualFill = Math.min(remainingAmount, availableAmount);
-            const actualCost = actualFill * oPrice;
-
-            // Update order
-            const newFilledAmount = parseFloat(String(order.filled_amount || 0)) + actualFill;
-            await supabase.from("orders").update({
-              filled_amount: newFilledAmount,
-              status: newFilledAmount >= parseFloat(String(order.amount)) ? "filled" : "partial"
-            }).eq("id", order.id);
-
-            // Transfer money to seller
-            if (order.is_bot) {
-              const {
-                data: botData
-              } = await supabase.from("users").select("balance").eq("id", order.user_id).single();
-              if (botData) {
-                await supabase.from("users").update({
-                  balance: parseFloat(String(botData.balance)) + actualCost
-                }).eq("id", order.user_id);
-              }
-            } else {
-              const {
-                data: sellerProfile
-              } = await supabase.from("profiles").select("balance").eq("id", order.user_id).single();
-              if (sellerProfile) {
-                await supabase.from("profiles").update({
-                  balance: parseFloat(String(sellerProfile.balance)) + actualCost
-                }).eq("id", order.user_id);
-              }
-            }
-            tradesCreated.push({
-              token_id: token.id,
-              buyer_id: userId,
-              seller_id: order.user_id,
-              price: oPrice,
-              amount: actualFill,
-              total: actualCost
-            });
-            totalCost += actualCost;
-            remainingAmount -= actualFill;
-            lastFilledPrice = oPrice;
-          }
-          if (tradesCreated.length === 0) {
-            toast.error("Could not fill any orders");
-            setIsLoading(false);
-            return;
-          }
-
-          // Deduct buyer's balance
-          await supabase.from("profiles").update({
-            balance: balance - totalCost
-          }).eq("id", userId);
-
-          // Add tokens to buyer (no fee)
-          const tokensReceived = tokenAmount - remainingAmount;
-          const currentHolding = holding?.amount || 0;
-          const avgBuyPrice = holding?.buy_price ? (currentHolding * holding.buy_price + tokensReceived * lastFilledPrice) / (currentHolding + tokensReceived) : lastFilledPrice;
-          await supabase.from("holdings").upsert({
-            user_id: userId,
-            token_id: token.id,
-            amount: currentHolding + tokensReceived,
-            buy_price: avgBuyPrice
-          }, {
-            onConflict: "user_id,token_id"
+        if (matched <= 0) {
+          toast.error("No liquidity available within 2% price range", {
+            description: "Place a limit order to set your desired price"
           });
-          await supabase.from("trades").insert(tradesCreated);
-
-          // Update token price
-          await supabase.from("tokens").update({
-            current_price: lastFilledPrice,
-            market_cap: lastFilledPrice * parseFloat(String(token.total_supply)),
-            volume_24h: parseFloat(String(token.volume_24h || 0)) + totalCost
-          }).eq("id", token.id);
-          toast.success(`Bought ${tokensReceived.toFixed(4)} ${token.symbol} @ avg $${(totalCost / (tokenAmount - remainingAmount)).toFixed(8)}`);
-        } else {
-          // MARKET SELL
-          // CRITICAL FIX: Get FRESH holding from database, not from stale props
-          const {
-            data: freshHolding
-          } = await supabase.from("holdings").select("amount").eq("user_id", userId).eq("token_id", token.id).single();
-          const actualHolding = freshHolding ? parseFloat(String(freshHolding.amount)) : 0;
-          if (actualHolding <= 0) {
-            toast.error("No tokens to sell");
-            setIsLoading(false);
-            return;
-          }
-
-          // Cap tokenAmount at actual holding (fixes 100% sell bug)
-          const actualTokenAmount = Math.min(tokenAmount, actualHolding);
-          const {
-            data: buyOrders
-          } = await supabase.from("orders").select("*").eq("token_id", token.id).eq("side", "buy").eq("status", "open").order("price", {
-            ascending: false
-          }).order("created_at", {
-            ascending: true
-          }).limit(100);
-          if (!buyOrders || buyOrders.length === 0) {
-            toast.error("No buy orders available");
-            setIsLoading(false);
-            return;
-          }
-          let remainingAmount = actualTokenAmount; // FIXED: Use capped amount, not original tokenAmount
-          let totalReceived = 0;
-          let lastFilledPrice = 0;
-          const tradesCreated: TradeRecord[] = [];
-          for (const order of buyOrders) {
-            if (remainingAmount <= 0) break;
-            const oPrice = parseFloat(String(order.price));
-            const availableAmount = parseFloat(String(order.amount)) - parseFloat(String(order.filled_amount || 0));
-            const fillAmount = Math.min(remainingAmount, availableAmount);
-            const fillValue = fillAmount * oPrice;
-            const newFilledAmount = parseFloat(String(order.filled_amount || 0)) + fillAmount;
-            await supabase.from("orders").update({
-              filled_amount: newFilledAmount,
-              status: newFilledAmount >= parseFloat(String(order.amount)) ? "filled" : "partial"
-            }).eq("id", order.id);
-
-            // Add tokens to buyer
-            const {
-              data: buyerHolding
-            } = await supabase.from("holdings").select("*").eq("user_id", order.user_id).eq("token_id", token.id).single();
-            const buyerCurrentAmount = buyerHolding ? parseFloat(String(buyerHolding.amount)) : 0;
-            await supabase.from("holdings").upsert({
-              user_id: order.user_id,
-              token_id: token.id,
-              amount: buyerCurrentAmount + fillAmount,
-              buy_price: oPrice
-            }, {
-              onConflict: "user_id,token_id"
-            });
-            tradesCreated.push({
-              token_id: token.id,
-              buyer_id: order.user_id,
-              seller_id: userId,
-              price: oPrice,
-              amount: fillAmount,
-              total: fillValue
-            });
-            totalReceived += fillValue;
-            remainingAmount -= fillAmount;
-            lastFilledPrice = oPrice;
-          }
-          if (tradesCreated.length === 0) {
-            toast.error("Could not fill any orders");
-            setIsLoading(false);
-            return;
-          }
-
-          // FIXED ORDER: First remove tokens from seller, THEN add USD
-          const soldAmount = actualTokenAmount - remainingAmount;
-          const newHoldingAmount = actualHolding - soldAmount;
-          if (newHoldingAmount > 0.00000001) {
-            await supabase.from("holdings").update({
-              amount: newHoldingAmount
-            }).eq("user_id", userId).eq("token_id", token.id);
-          } else {
-            // IMPORTANT: holdings table has no DELETE policy for users.
-            // So when selling 100%, we set amount=0 instead of deleting the row.
-            await supabase.from("holdings").update({
-              amount: 0
-            }).eq("user_id", userId).eq("token_id", token.id);
-          }
-
-          // Now add USD to seller (no fee)
-          await supabase.from("profiles").update({
-            balance: balance + totalReceived
-          }).eq("id", userId);
-          await supabase.from("trades").insert(tradesCreated);
-          await supabase.from("tokens").update({
-            current_price: lastFilledPrice,
-            market_cap: lastFilledPrice * parseFloat(String(token.total_supply)),
-            volume_24h: parseFloat(String(token.volume_24h || 0)) + totalReceived
-          }).eq("id", token.id);
-          toast.success(`Sold ${soldAmount.toFixed(4)} ${token.symbol} @ avg $${(totalReceived / soldAmount).toFixed(8)}`);
+          setIsLoading(false);
+          return;
         }
+
+        // Show success with price impact info
+        const impactText = priceImpact > 0.5 ? ` (${priceImpact.toFixed(2)}% impact)` : "";
+        
+        if (remaining > tokenAmount * 0.01) {
+          // Partial fill - remaining > 1%
+          toast.warning(`Partial fill: ${matched.toFixed(4)} of ${tokenAmount.toFixed(4)} ${token.symbol}`, {
+            description: `Filled within 2% limit @ $${execPrice.toFixed(6)}${impactText}. Remaining cancelled.`,
+            duration: 5000,
+          });
+        } else {
+          toast.success(
+            side === "buy"
+              ? `Bought ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(6)}${impactText}`
+              : `Sold ${matched.toFixed(4)} ${token.symbol} @ $${execPrice.toFixed(6)}${impactText}`
+          );
+        }
+
+        window.dispatchEvent(
+          new CustomEvent("trade-completed", {
+            detail: { userId, tokenId: token.id, price: execPrice, amount: matched },
+          })
+        );
+
+        setIsLoading(false);
+        setAmount("");
+        setSliderValue([0]);
+        setTotalInputValue("");
+        return;
       } else {
         // LIMIT ORDER
         const total = orderPrice * tokenAmount;
