@@ -9,6 +9,30 @@ interface OrderBookProps {
   userId: string;
 }
 
+// Throttle helper - batches updates to reduce re-renders
+const createThrottledUpdater = <T,>(delay: number) => {
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  let pendingUpdates: Array<(prev: T) => T> = [];
+  
+  return (setState: React.Dispatch<React.SetStateAction<T>>, updater: (prev: T) => T) => {
+    pendingUpdates.push(updater);
+    
+    if (!timeoutId) {
+      timeoutId = setTimeout(() => {
+        setState(prev => {
+          let result = prev;
+          for (const update of pendingUpdates) {
+            result = update(result);
+          }
+          return result;
+        });
+        pendingUpdates = [];
+        timeoutId = null;
+      }, delay);
+    }
+  };
+};
+
 // OPTIMISTIC UPDATE: Local state management without refetch
 const OrderBookComponent = ({
   token,
@@ -23,6 +47,9 @@ const OrderBookComponent = ({
   const lastPriceRef = useRef<number>(0);
   const tokenIdRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
+  
+  // Throttle realtime updates - batch every 150ms to reduce renders
+  const throttledOrderUpdate = useRef(createThrottledUpdater<OrderBookOrder[]>(150)).current;
 
   const updatePriceWithAnimation = useCallback((newPrice: number) => {
     if (newPrice <= 0) return;
@@ -80,17 +107,17 @@ const OrderBookComponent = ({
     }
   }, [userId]);
 
-  // OPTIMISTIC UPDATE: Handle realtime changes locally
+  // OPTIMISTIC UPDATE: Handle realtime changes locally with throttling
   const handleOrderChange = useCallback((payload: any) => {
     if (!mountedRef.current) return;
     
     const { eventType, new: newRecord, old: oldRecord } = payload;
     
-    setOrders(prevOrders => {
+    // Use throttled update to batch multiple rapid changes
+    throttledOrderUpdate(setOrders, (prevOrders) => {
       let updatedOrders = [...prevOrders];
       
       if (eventType === 'INSERT' && newRecord) {
-        // New order - add to list if open/partial
         if (newRecord.status === 'open' || newRecord.status === 'partial') {
           const remaining = parseFloat(String(newRecord.amount)) - parseFloat(String(newRecord.filled_amount || 0));
           if (remaining > 0.00000001 && (newRecord.side === 'buy' || newRecord.side === 'sell')) {
@@ -102,13 +129,11 @@ const OrderBookComponent = ({
               user_id: newRecord.user_id || ""
             };
             
-            // Check if order already exists
             const exists = updatedOrders.some(o => o.id === newOrder.id);
             if (!exists) {
               updatedOrders.push(newOrder);
             }
             
-            // Track user orders
             if (newRecord.user_id === userId) {
               setUserOrders(prev => new Set([...prev, newRecord.id]));
             }
@@ -120,7 +145,6 @@ const OrderBookComponent = ({
         const remaining = parseFloat(String(newRecord.amount)) - parseFloat(String(newRecord.filled_amount || 0));
         
         if (newStatus === 'filled' || newStatus === 'cancelled' || remaining <= 0.00000001) {
-          // Order completed/cancelled - remove from list
           updatedOrders = updatedOrders.filter(o => o.id !== orderId);
           setUserOrders(prev => {
             const newSet = new Set(prev);
@@ -128,7 +152,6 @@ const OrderBookComponent = ({
             return newSet;
           });
         } else {
-          // Order partially filled - update amount in place
           const orderIndex = updatedOrders.findIndex(o => o.id === orderId);
           if (orderIndex !== -1) {
             updatedOrders[orderIndex] = {
@@ -136,7 +159,6 @@ const OrderBookComponent = ({
               amount: remaining
             };
           } else if (newRecord.side === 'buy' || newRecord.side === 'sell') {
-            // Order not in list but should be - add it
             updatedOrders.push({
               id: orderId,
               price: parseFloat(String(newRecord.price || 0)),
@@ -147,7 +169,6 @@ const OrderBookComponent = ({
           }
         }
       } else if (eventType === 'DELETE' && oldRecord) {
-        // Order deleted - remove from list
         updatedOrders = updatedOrders.filter(o => o.id !== oldRecord.id);
         setUserOrders(prev => {
           const newSet = new Set(prev);
@@ -158,7 +179,7 @@ const OrderBookComponent = ({
       
       return updatedOrders;
     });
-  }, [userId]);
+  }, [userId, throttledOrderUpdate]);
 
   // Main effect - Token change handling
   useEffect(() => {
@@ -184,7 +205,7 @@ const OrderBookComponent = ({
       updatePriceWithAnimation(currentPrice);
     }
 
-    // REALTIME subscription - OPTIMISTIC UPDATES (no refetch)
+    // REALTIME subscription - OPTIMISTIC UPDATES with throttling
     const channel = supabase
       .channel(`orderbook-optimistic-${token.id}-${Date.now()}`)
       .on('postgres_changes', {
