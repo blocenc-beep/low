@@ -252,114 +252,115 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     { id: "more", label: "More", icon: LayoutGrid, color: "text-slate-400", bgColor: "bg-gradient-to-br from-slate-500/20 to-gray-500/10 border border-slate-500/15" },
   ];
 
-  // Banner auto-rotation - 5 seconds for better UX
+  // Banner auto-rotation - 8 seconds for better UX (slower for readability)
   useEffect(() => {
     const interval = setInterval(() => {
       setActiveBanner((prev) => (prev + 1) % banners.length);
-    }, 5000);
+    }, 8000);
     return () => clearInterval(interval);
   }, []);
 
+  // Professional unified purple/pink theme banners
   const banners = [
     { 
       id: "lottery",
-      title: "🎰 Mega Jackpot", 
+      title: "Mega Jackpot", 
       subtitle: "Win up to $10,000 • Try now!", 
-      badge: "🔥 LIVE",
+      badge: "LIVE",
       gradient: "from-violet-600 via-purple-600 to-fuchsia-500",
       icon: Ticket,
       accent: "text-violet-100",
-      glow: "shadow-lg shadow-purple-500/40"
+      glow: "shadow-lg shadow-purple-500/30"
     },
     { 
       id: "rain",
-      title: "💸 Watch & Earn", 
+      title: "Watch & Earn", 
       subtitle: "Free $8 daily rewards • 0 risk", 
-      badge: "🎁 FREE",
-      gradient: "from-emerald-500 via-teal-500 to-cyan-500",
+      badge: "FREE",
+      gradient: "from-purple-600 via-violet-500 to-indigo-500",
       icon: DollarSign,
-      accent: "text-emerald-100",
-      glow: "shadow-lg shadow-emerald-500/40"
+      accent: "text-purple-100",
+      glow: "shadow-lg shadow-violet-500/30"
     },
     { 
       id: "coinflip",
-      title: "🪙 Coin Flip Battle", 
+      title: "Coin Flip Battle", 
       subtitle: "2x your money • 50/50 odds", 
-      badge: "⚡ HOT",
-      gradient: "from-amber-500 via-orange-500 to-red-500",
+      badge: "HOT",
+      gradient: "from-fuchsia-600 via-pink-500 to-rose-500",
       icon: Coins,
-      accent: "text-amber-100",
-      glow: "shadow-lg shadow-orange-500/40"
+      accent: "text-pink-100",
+      glow: "shadow-lg shadow-pink-500/30"
     },
     { 
       id: "savings",
-      title: "🏦 Savings Vault", 
+      title: "Savings Vault", 
       subtitle: "Earn 8% APY • Guaranteed returns", 
-      badge: "✅ SAFE",
-      gradient: "from-sky-500 via-blue-500 to-indigo-500",
+      badge: "8% APY",
+      gradient: "from-indigo-600 via-purple-500 to-violet-500",
       icon: PiggyBank,
-      accent: "text-sky-100",
-      glow: "shadow-lg shadow-blue-500/40"
+      accent: "text-indigo-100",
+      glow: "shadow-lg shadow-purple-500/30"
     },
     { 
       id: "bank",
-      title: "💳 Instant Credit", 
+      title: "Instant Credit", 
       subtitle: "Get loans at 75% LTV • Fast approval", 
-      badge: "🆕 NEW",
-      gradient: "from-slate-600 via-zinc-600 to-neutral-700",
+      badge: "75% LTV",
+      gradient: "from-slate-700 via-purple-900 to-violet-900",
       icon: Building2,
-      accent: "text-slate-100",
-      glow: "shadow-lg shadow-zinc-500/30"
+      accent: "text-violet-100",
+      glow: "shadow-lg shadow-purple-500/20"
     },
     { 
       id: "mining",
-      title: "⛏️ Cloud Mining", 
+      title: "Cloud Mining", 
       subtitle: "Earn crypto 24/7 • Auto pilot", 
-      badge: "🚀 SOON",
+      badge: "24/7",
       gradient: "from-rose-500 via-pink-500 to-fuchsia-500",
       icon: Pickaxe,
       accent: "text-rose-100",
-      glow: "shadow-lg shadow-pink-500/40"
+      glow: "shadow-lg shadow-fuchsia-500/30"
     },
     { 
       id: "referral",
-      title: "👥 Invite & Earn", 
+      title: "Invite & Earn", 
       subtitle: "Get 10% of friends' trades forever", 
-      badge: "💰 BONUS",
-      gradient: "from-green-500 via-emerald-500 to-teal-500",
+      badge: "10% BONUS",
+      gradient: "from-violet-500 via-purple-500 to-fuchsia-500",
       icon: Users,
-      accent: "text-green-100",
-      glow: "shadow-lg shadow-green-500/40"
+      accent: "text-violet-100",
+      glow: "shadow-lg shadow-purple-500/30"
     },
     { 
       id: "launchpad",
-      title: "🚀 Token Launchpad", 
+      title: "Token Launchpad", 
       subtitle: "Create your own token • Go viral", 
-      badge: "🔥 TRENDING",
+      badge: "NEW",
       gradient: "from-indigo-500 via-violet-500 to-purple-600",
       icon: Rocket,
       accent: "text-indigo-100",
-      glow: "shadow-lg shadow-violet-500/40"
+      glow: "shadow-lg shadow-violet-500/30"
     },
     { 
       id: "staking",
-      title: "🔒 Stake & Earn", 
+      title: "Stake & Earn", 
       subtitle: "Lock tokens • Get rewards daily", 
-      badge: "📈 12% APY",
-      gradient: "from-cyan-500 via-blue-500 to-violet-500",
+      badge: "12% APY",
+      gradient: "from-purple-500 via-indigo-500 to-violet-600",
       icon: Lock,
-      accent: "text-cyan-100",
-      glow: "shadow-lg shadow-cyan-500/40"
+      accent: "text-purple-100",
+      glow: "shadow-lg shadow-indigo-500/30"
     },
     { 
       id: "rewards",
-      title: "🎁 Daily Rewards", 
+      title: "Daily Rewards", 
       subtitle: "Claim free tokens every day", 
-      badge: "🎉 CLAIM",
-      gradient: "from-yellow-500 via-amber-500 to-orange-500",
+      badge: "DAILY",
+      gradient: "from-pink-500 via-fuchsia-500 to-purple-500",
       icon: Gift,
-      accent: "text-yellow-100",
-      glow: "shadow-lg shadow-amber-500/40"
+      accent: "text-pink-100",
+      glow: "shadow-lg shadow-fuchsia-500/30"
     },
   ];
 
