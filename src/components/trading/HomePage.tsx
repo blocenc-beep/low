@@ -234,22 +234,22 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   const hottestFeature = getHottestFeature();
 
-  // Row 1: 💰 EARN MONEY - Features that help users earn/save
+  // Row 1: 💰 EARN MONEY - Yellow/Gold for money-related (psychology: wealth, optimism)
   const features1 = [
-    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-emerald-400", bgColor: "bg-gradient-to-br from-emerald-500/25 to-teal-500/15 border border-emerald-500/20" },
-    { id: "rain", label: "Free $8", icon: DollarSign, color: "text-green-400", bgColor: "bg-gradient-to-br from-green-500/25 to-emerald-500/15 border border-green-500/20" },
-    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/25 to-orange-500/15 border border-amber-500/20" },
-    { id: "rewards", label: "Rewards", icon: Gift, color: "text-rose-400", bgColor: "bg-gradient-to-br from-rose-500/25 to-pink-500/15 border border-rose-500/20" },
-    { id: "invite", label: "Invite", icon: Users, color: "text-cyan-400", bgColor: "bg-gradient-to-br from-cyan-500/25 to-blue-500/15 border border-cyan-500/20" },
+    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-yellow-400", bgColor: "bg-gradient-to-br from-yellow-500/25 to-amber-500/15 border border-yellow-500/20" },
+    { id: "rain", label: "Free $8", icon: DollarSign, color: "text-yellow-300", bgColor: "bg-gradient-to-br from-yellow-400/25 to-amber-400/15 border border-yellow-400/20" },
+    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/25 to-yellow-500/15 border border-amber-500/20" },
+    { id: "rewards", label: "Rewards", icon: Gift, color: "text-yellow-500", bgColor: "bg-gradient-to-br from-yellow-500/25 to-orange-500/15 border border-yellow-500/20" },
+    { id: "invite", label: "Invite", icon: Users, color: "text-primary", bgColor: "bg-gradient-to-br from-primary/25 to-emerald-500/15 border border-primary/20" },
   ];
 
-  // Row 2: 🎮 GAMES & SERVICES - Fun games and financial services
+  // Row 2: 🎮 GAMES & SERVICES - Yellow for excitement/winning
   const features2 = [
-    { id: "lottery", label: "Jackpot", icon: Ticket, color: "text-purple-400", bgColor: "bg-gradient-to-br from-purple-500/25 to-violet-500/15 border border-purple-500/20" },
-    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-yellow-400", bgColor: "bg-gradient-to-br from-yellow-500/25 to-amber-500/15 border border-yellow-500/20" },
-    { id: "bank", label: "Loans", icon: CreditCard, color: "text-violet-400", bgColor: "bg-gradient-to-br from-violet-500/25 to-indigo-500/15 border border-violet-500/20" },
-    { id: "launchpad", label: "Launch", icon: Rocket, color: "text-indigo-400", bgColor: "bg-gradient-to-br from-indigo-500/25 to-blue-500/15 border border-indigo-500/20" },
-    { id: "more", label: "More", icon: LayoutGrid, color: "text-slate-400", bgColor: "bg-gradient-to-br from-slate-500/20 to-gray-500/10 border border-slate-500/15" },
+    { id: "lottery", label: "Jackpot", icon: Ticket, color: "text-yellow-400", bgColor: "bg-gradient-to-br from-yellow-500/25 to-amber-500/15 border border-yellow-500/20" },
+    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/25 to-yellow-500/15 border border-amber-500/20" },
+    { id: "bank", label: "Loans", icon: CreditCard, color: "text-primary", bgColor: "bg-gradient-to-br from-primary/25 to-emerald-500/15 border border-primary/20" },
+    { id: "launchpad", label: "Launch", icon: Rocket, color: "text-primary", bgColor: "bg-gradient-to-br from-primary/25 to-teal-500/15 border border-primary/20" },
+    { id: "more", label: "More", icon: LayoutGrid, color: "text-muted-foreground", bgColor: "bg-gradient-to-br from-muted/50 to-muted/30 border border-border" },
   ];
 
   // Banner auto-rotation - 8 seconds for better UX (slower for readability)
@@ -260,64 +260,65 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
     return () => clearInterval(interval);
   }, []);
 
-  // Professional dark theme banners - matching exchange aesthetic
+  // Professional dark theme banners with psychology-based yellow/gold accents
+  // Yellow = Money, Winning, Excitement, Value | Green = Trust, Growth | Primary = Core actions
   const banners = [
     { 
       id: "lottery",
       title: "Mega Jackpot", 
       subtitle: "Win up to $10,000", 
       badge: "LIVE",
-      badgeColor: "bg-danger/90 text-white",
-      gradient: "from-card via-card to-danger/20",
-      borderColor: "border-danger/30",
+      badgeColor: "bg-yellow-500 text-black font-bold",
+      gradient: "from-card via-card to-yellow-500/20",
+      borderColor: "border-yellow-500/40",
       icon: Ticket,
-      iconBg: "bg-danger/20",
-      iconColor: "text-danger"
+      iconBg: "bg-yellow-500/20",
+      iconColor: "text-yellow-400"
     },
     { 
       id: "rain",
       title: "Watch & Earn", 
       subtitle: "Free $8 daily rewards", 
-      badge: "FREE",
-      badgeColor: "bg-success/90 text-white",
-      gradient: "from-card via-card to-success/20",
-      borderColor: "border-success/30",
+      badge: "FREE $8",
+      badgeColor: "bg-yellow-400 text-black font-bold",
+      gradient: "from-card via-card to-yellow-400/20",
+      borderColor: "border-yellow-400/40",
       icon: DollarSign,
-      iconBg: "bg-success/20",
-      iconColor: "text-success"
+      iconBg: "bg-yellow-400/20",
+      iconColor: "text-yellow-300"
     },
     { 
       id: "coinflip",
       title: "Coin Flip", 
       subtitle: "2x your money • 50/50", 
-      badge: "HOT",
-      badgeColor: "bg-orange-500/90 text-white",
-      gradient: "from-card via-card to-orange-500/20",
-      borderColor: "border-orange-500/30",
+      badge: "2X WIN",
+      badgeColor: "bg-amber-500 text-black font-bold",
+      gradient: "from-card via-card to-amber-500/20",
+      borderColor: "border-amber-500/40",
       icon: Coins,
-      iconBg: "bg-orange-500/20",
-      iconColor: "text-orange-400"
+      iconBg: "bg-amber-500/20",
+      iconColor: "text-amber-400"
     },
     { 
       id: "savings",
       title: "Savings Vault", 
       subtitle: "Earn 8% APY guaranteed", 
       badge: "8% APY",
-      badgeColor: "bg-emerald-600/90 text-white",
-      gradient: "from-card via-card to-emerald-500/20",
-      borderColor: "border-emerald-500/30",
+      badgeColor: "bg-yellow-500 text-black font-bold",
+      gradient: "from-card via-card to-yellow-500/20",
+      borderColor: "border-yellow-500/40",
       icon: PiggyBank,
-      iconBg: "bg-emerald-500/20",
-      iconColor: "text-emerald-400"
+      iconBg: "bg-yellow-500/20",
+      iconColor: "text-yellow-400"
     },
     { 
       id: "bank",
       title: "Instant Credit", 
       subtitle: "75% LTV • Fast approval", 
       badge: "CREDIT",
-      badgeColor: "bg-primary/90 text-white",
+      badgeColor: "bg-primary text-primary-foreground font-bold",
       gradient: "from-card via-card to-primary/20",
-      borderColor: "border-primary/30",
+      borderColor: "border-primary/40",
       icon: Building2,
       iconBg: "bg-primary/20",
       iconColor: "text-primary"
@@ -327,11 +328,11 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
       title: "Cloud Mining", 
       subtitle: "Earn crypto 24/7", 
       badge: "24/7",
-      badgeColor: "bg-amber-500/90 text-white",
-      gradient: "from-card via-card to-amber-500/20",
-      borderColor: "border-amber-500/30",
+      badgeColor: "bg-amber-400 text-black font-bold",
+      gradient: "from-card via-card to-amber-400/20",
+      borderColor: "border-amber-400/40",
       icon: Pickaxe,
-      iconBg: "bg-amber-500/20",
+      iconBg: "bg-amber-400/20",
       iconColor: "text-amber-400"
     },
     { 
@@ -339,48 +340,48 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
       title: "Invite & Earn", 
       subtitle: "10% of friends' trades", 
       badge: "10%",
-      badgeColor: "bg-cyan-500/90 text-white",
-      gradient: "from-card via-card to-cyan-500/20",
-      borderColor: "border-cyan-500/30",
+      badgeColor: "bg-primary text-primary-foreground font-bold",
+      gradient: "from-card via-card to-primary/20",
+      borderColor: "border-primary/40",
       icon: Users,
-      iconBg: "bg-cyan-500/20",
-      iconColor: "text-cyan-400"
+      iconBg: "bg-primary/20",
+      iconColor: "text-primary"
     },
     { 
       id: "launchpad",
       title: "Token Launch", 
       subtitle: "Create your own token", 
       badge: "NEW",
-      badgeColor: "bg-indigo-500/90 text-white",
-      gradient: "from-card via-card to-indigo-500/20",
-      borderColor: "border-indigo-500/30",
+      badgeColor: "bg-primary text-primary-foreground font-bold",
+      gradient: "from-card via-card to-primary/20",
+      borderColor: "border-primary/40",
       icon: Rocket,
-      iconBg: "bg-indigo-500/20",
-      iconColor: "text-indigo-400"
+      iconBg: "bg-primary/20",
+      iconColor: "text-primary"
     },
     { 
       id: "staking",
       title: "Stake & Earn", 
       subtitle: "Lock tokens • 12% APY", 
       badge: "12% APY",
-      badgeColor: "bg-violet-500/90 text-white",
-      gradient: "from-card via-card to-violet-500/20",
-      borderColor: "border-violet-500/30",
+      badgeColor: "bg-yellow-500 text-black font-bold",
+      gradient: "from-card via-card to-yellow-500/20",
+      borderColor: "border-yellow-500/40",
       icon: Lock,
-      iconBg: "bg-violet-500/20",
-      iconColor: "text-violet-400"
+      iconBg: "bg-yellow-500/20",
+      iconColor: "text-yellow-400"
     },
     { 
       id: "rewards",
       title: "Daily Rewards", 
       subtitle: "Claim free tokens", 
       badge: "DAILY",
-      badgeColor: "bg-rose-500/90 text-white",
-      gradient: "from-card via-card to-rose-500/20",
-      borderColor: "border-rose-500/30",
+      badgeColor: "bg-yellow-400 text-black font-bold",
+      gradient: "from-card via-card to-yellow-400/20",
+      borderColor: "border-yellow-400/40",
       icon: Gift,
-      iconBg: "bg-rose-500/20",
-      iconColor: "text-rose-400"
+      iconBg: "bg-yellow-400/20",
+      iconColor: "text-yellow-300"
     },
   ];
 
