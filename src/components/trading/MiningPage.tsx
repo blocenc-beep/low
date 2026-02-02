@@ -1,11 +1,24 @@
-import { useState, useEffect, useRef } from "react";
-import { ArrowLeft, DollarSign, Zap, Users, Cpu, Wallet, Activity, Server, CheckCircle, Clock, Shield, ChevronDown, ChevronUp, Coins, Minus, Plus, HardDrive, Flame, TrendingUp } from "lucide-react";
+import { useState } from "react";
+import { 
+  ArrowLeft, Wallet, TrendingUp, Users, Lock, 
+  Unlock, Clock, DollarSign, Shield, Info,
+  ChevronDown, ChevronUp, Coins, Zap, PiggyBank,
+  BarChart3, ArrowUpRight
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
+import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { useInvestmentQueue } from "@/hooks/useInvestmentQueue";
-import { formatHashRate } from "./mining/types";
+import { useStakingPool } from "@/hooks/useStakingPool";
+import { 
+  formatHashRate, 
+  formatLockTimeRemaining, 
+  isLocked,
+  calculateEstimatedAPY 
+} from "./mining/types";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 interface MiningPageProps {
   onBack: () => void;
@@ -14,248 +27,107 @@ interface MiningPageProps {
   onBalanceChange?: (newBalance: number) => void;
 }
 
-// Mining Terminal Component - Real-time mining simulation
-const MiningTerminal = ({ 
-  isActive, 
-  hashRate, 
-  blockNumber,
-  earnings,
-  poolHashRate 
-}: { 
-  isActive: boolean; 
-  hashRate: number;
-  blockNumber: number;
-  earnings: number;
-  poolHashRate: number;
-}) => {
-  const [logs, setLogs] = useState<string[]>([]);
-  const [currentTime, setCurrentTime] = useState(new Date());
-  const terminalRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    if (!isActive) {
-      setLogs(["[--:--:--] Waiting for mining session..."]);
-      return;
-    }
-
-    const generateLog = () => {
-      const time = currentTime.toTimeString().slice(0, 8);
-      const logTypes = [
-        `[${time}] STRATUM: New job received #${Math.random().toString(36).substring(2, 10)}`,
-        `[${time}] MINER: Hashrate stable at ${formatHashRate(hashRate)}`,
-        `[${time}] BLOCK: Searching for nonce...`,
-        `[${time}] GPU: Temperature 65°C, Power 120W`,
-        `[${time}] SHARE: Submitted share accepted ✓`,
-        `[${time}] POOL: Difficulty adjusted to ${(Math.random() * 1000000).toFixed(0)}`,
-        `[${time}] WALLET: Pending payout +$${(Math.random() * 0.01).toFixed(4)}`,
-        `[${time}] STRATUM: Keep-alive sent`,
-      ];
-      
-      return logTypes[Math.floor(Math.random() * logTypes.length)];
-    };
-
-    const interval = setInterval(() => {
-      setLogs(prev => {
-        const newLogs = [...prev, generateLog()];
-        return newLogs.slice(-10);
-      });
-    }, 2000 + Math.random() * 1500);
-
-    const time = currentTime.toTimeString().slice(0, 8);
-    setLogs([
-      `[${time}] INIT: Connecting to mining pool...`,
-      `[${time}] AUTH: Worker authenticated ✓`,
-      `[${time}] STRATUM: Subscribed to pool`,
-      `[${time}] MINER: Starting mining threads...`,
-    ]);
-
-    return () => clearInterval(interval);
-  }, [isActive, hashRate, currentTime]);
-
-  useEffect(() => {
-    if (terminalRef.current) {
-      terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
-    }
-  }, [logs]);
-
-  const yourShare = poolHashRate > 0 ? ((hashRate / poolHashRate) * 100) : 0;
-
-  return (
-    <div className="bg-gradient-to-br from-emerald-950/80 via-black/90 to-emerald-950/50 rounded-2xl border border-emerald-500/30 overflow-hidden shadow-xl shadow-emerald-500/10">
-      {/* Terminal Header */}
-      <div className="bg-gradient-to-r from-emerald-900/50 to-emerald-800/30 px-4 py-3 flex items-center justify-between border-b border-emerald-500/20">
-        <div className="flex items-center gap-3">
-          <div className={cn(
-            "w-3 h-3 rounded-full shadow-lg",
-            isActive ? "bg-emerald-400 animate-pulse shadow-emerald-400/50" : "bg-gray-500"
-          )} />
-          <span className={cn(
-            "text-sm font-bold tracking-wide",
-            isActive ? "text-emerald-400" : "text-gray-500"
-          )}>
-            {isActive ? "⛏️ MINING ACTIVE" : "OFFLINE"}
-          </span>
-        </div>
-        <div className="flex items-center gap-3 text-sm font-mono">
-          <div className="px-2 py-1 bg-emerald-500/10 rounded-lg border border-emerald-500/20">
-            <span className="text-emerald-400 font-bold">{formatHashRate(hashRate)}</span>
-          </div>
-          <div className="px-2 py-1 bg-amber-500/10 rounded-lg border border-amber-500/20">
-            <span className="text-amber-400 font-bold">#{blockNumber.toLocaleString()}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Stats Bar */}
-      <div className="grid grid-cols-3 gap-px bg-emerald-500/10">
-        <div className="bg-black/50 px-3 py-2.5 text-center">
-          <div className="text-[10px] text-emerald-400/60 uppercase tracking-wider mb-0.5">Pool Rate</div>
-          <div className="text-sm font-bold text-emerald-400 font-mono">{formatHashRate(poolHashRate)}</div>
-        </div>
-        <div className="bg-black/50 px-3 py-2.5 text-center">
-          <div className="text-[10px] text-amber-400/60 uppercase tracking-wider mb-0.5">Your Share</div>
-          <div className="text-sm font-bold text-amber-400 font-mono">{yourShare.toFixed(2)}%</div>
-        </div>
-        <div className="bg-black/50 px-3 py-2.5 text-center">
-          <div className="text-[10px] text-primary/60 uppercase tracking-wider mb-0.5">Earnings</div>
-          <div className="text-sm font-bold text-primary font-mono">${earnings.toFixed(2)}</div>
-        </div>
-      </div>
-
-      {/* Terminal Output */}
-      <div 
-        ref={terminalRef}
-        className="p-3 h-28 overflow-y-auto font-mono text-xs scrollbar-thin scrollbar-thumb-emerald-500/20 bg-black/40"
-      >
-        {logs.map((log, i) => (
-          <div 
-            key={i} 
-            className={cn(
-              "mb-1 transition-all leading-relaxed",
-              log.includes("SHARE") && "text-emerald-400",
-              log.includes("BLOCK") && "text-amber-400",
-              log.includes("WALLET") && "text-primary",
-              log.includes("✓") && "text-emerald-400",
-              !log.includes("SHARE") && !log.includes("BLOCK") && !log.includes("WALLET") && !log.includes("✓") && "text-emerald-400/60"
-            )}
-          >
-            {log}
-          </div>
-        ))}
-        {isActive && (
-          <div className="text-emerald-400 animate-pulse flex items-center gap-2">
-            <span>Mining in progress</span>
-            <span className="inline-block w-2 h-4 bg-emerald-400" />
-          </div>
-        )}
-      </div>
-    </div>
-  );
+// Revenue source display names
+const REVENUE_SOURCE_LABELS: Record<string, { label: string; icon: string }> = {
+  trading: { label: 'Trading Fees', icon: '📈' },
+  card_war: { label: 'Card War', icon: '🃏' },
+  coin_flip: { label: 'Coin Flip', icon: '🪙' },
+  lottery: { label: 'Lottery', icon: '🎰' },
+  spread: { label: 'Market Making', icon: '💹' },
+  staking_fee: { label: 'Staking Fees', icon: '💰' },
+  staking_commission: { label: 'Commission', icon: '🏦' },
 };
 
 export const MiningPage = ({ onBack, userId, balance, onBalanceChange }: MiningPageProps) => {
-  const [amount, setAmount] = useState(50);
-  const [blockNumber, setBlockNumber] = useState(867323);
-  const [showDetails, setShowDetails] = useState(false);
+  const [amount, setAmount] = useState(100);
+  const [showTransparency, setShowTransparency] = useState(false);
+  const [showMyStakes, setShowMyStakes] = useState(true);
 
   const {
-    activeInvestments,
-    completedInvestments,
+    activeStakes,
     poolStats,
-    queueCount,
+    revenueBySource,
+    stakerCount,
     isLoading,
-    isInvesting,
-    totalEarned,
-    invest,
-    withdraw,
-  } = useInvestmentQueue(userId);
+    isStaking,
+    totalStaked,
+    totalEarnings,
+    totalHashRate,
+    stake,
+    withdrawStake,
+    claimEarnings,
+  } = useStakingPool(userId);
 
-  const currentHashRate = activeInvestments.reduce((sum, inv) => sum + inv.hash_rate, 0);
-  const poolHashRate = poolStats?.global_hash_rate || 0;
-  const isActiveMining = activeInvestments.length > 0;
-
-  // Min/Max amounts
+  // Config
   const MIN_AMOUNT = 10;
   const MAX_AMOUNT = 5000;
+  const PLATFORM_FEE = 0.20; // 20%
 
-  useEffect(() => {
-    if (!isActiveMining) return;
-    const interval = setInterval(() => {
-      setBlockNumber(prev => prev + Math.floor(Math.random() * 3));
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [isActiveMining]);
-
-  const getMultiplier = (amt: number) => {
-    if (amt >= 1000) return 1.7;
-    if (amt >= 300) return 1.6;
-    return 1.5;
-  };
+  // Calculations
+  const stakingAmount = amount * (1 - PLATFORM_FEE);
+  const platformFee = amount * PLATFORM_FEE;
+  const estimatedHashRate = stakingAmount * 100;
   
-  const multiplier = getMultiplier(amount);
-  const targetReturn = amount * multiplier;
-  const profit = targetReturn - amount;
-  const estimatedHashRate = amount * 100;
+  // Estimated daily earnings based on pool activity
+  const globalHashRate = poolStats?.global_hash_rate || 1;
+  const pendingDistribution = poolStats?.pending_distribution || 0;
+  const userSharePercent = globalHashRate > 0 
+    ? (totalHashRate / globalHashRate) * 100 
+    : 0;
+  
+  // APY estimates
+  const apyEstimate = calculateEstimatedAPY(
+    (pendingDistribution * 0.8 * (estimatedHashRate / (globalHashRate + estimatedHashRate))),
+    stakingAmount
+  );
 
   const handleAmountChange = (value: number) => {
     const clampedValue = Math.max(MIN_AMOUNT, Math.min(MAX_AMOUNT, value));
     setAmount(clampedValue);
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseInt(e.target.value) || MIN_AMOUNT;
-    handleAmountChange(value);
-  };
-
-  const handleInvest = async () => {
-    const success = await invest(amount, balance, onBalanceChange);
+  const handleStake = async () => {
+    const success = await stake(amount, balance, onBalanceChange);
     if (success) {
-      setAmount(50);
+      setAmount(100);
     }
   };
 
-  const handleWithdraw = async (investmentId: string, amountPaid: number) => {
-    await withdraw(investmentId, () => {
-      onBalanceChange?.(balance + amountPaid);
+  const handleWithdraw = async (investmentId: string) => {
+    await withdrawStake(investmentId, (newBal, oldBal) => {
+      onBalanceChange?.(newBal);
     });
   };
 
-  // Quick amount buttons
-  const quickAmounts = [25, 50, 100, 250, 500, 1000];
+  const handleClaimEarnings = async (investmentId: string, earnings: number) => {
+    await claimEarnings(investmentId, () => {
+      onBalanceChange?.(balance + earnings);
+    });
+  };
 
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <div className="relative">
-            <Cpu className="w-12 h-12 text-emerald-500 animate-pulse" />
-            <div className="absolute inset-0 w-12 h-12 rounded-full bg-emerald-500/20 animate-ping" />
-          </div>
-          <span className="text-muted-foreground font-medium">Loading mining rig...</span>
+          <PiggyBank className="w-12 h-12 text-primary animate-pulse" />
+          <span className="text-muted-foreground font-medium">Loading staking pool...</span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-emerald-950/10 pb-24">
+    <div className="min-h-screen bg-background pb-24">
       {/* Header */}
       <div className="sticky top-0 z-50 bg-background/95 backdrop-blur-xl border-b border-border/50">
         <div className="flex items-center justify-between px-4 py-3">
           <button onClick={onBack} className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors">
             <ArrowLeft className="w-5 h-5" />
             <span className="font-bold text-foreground text-lg flex items-center gap-2">
-              <span className="text-2xl">⛏️</span> Mining Rig
+              <span className="text-2xl">💎</span> Staking Pool
             </span>
           </button>
-          <div className="flex items-center gap-2 bg-gradient-to-r from-primary/10 to-primary/5 px-4 py-2 rounded-full border border-primary/20">
+          <div className="flex items-center gap-2 bg-primary/10 px-4 py-2 rounded-full border border-primary/20">
             <Wallet className="w-4 h-4 text-primary" />
             <span className="font-bold text-lg">${balance.toFixed(2)}</span>
           </div>
@@ -263,90 +135,80 @@ export const MiningPage = ({ onBack, userId, balance, onBalanceChange }: MiningP
       </div>
 
       <div className="px-4 py-5 space-y-5">
-        {/* Mining Terminal */}
-        <MiningTerminal 
-          isActive={isActiveMining}
-          hashRate={currentHashRate}
-          blockNumber={blockNumber}
-          earnings={totalEarned}
-          poolHashRate={poolHashRate}
-        />
-
-        {/* Quick Stats */}
-        <div className="grid grid-cols-3 gap-3">
-          <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-500/20 rounded-2xl p-3.5 text-center">
-            <Server className="w-5 h-5 text-emerald-400 mx-auto mb-1.5" />
-            <div className="text-lg font-bold font-mono text-emerald-400">{formatHashRate(currentHashRate)}</div>
-            <div className="text-[10px] text-muted-foreground font-medium">Your Power</div>
-          </div>
-          <div className="bg-gradient-to-br from-amber-500/10 to-amber-500/5 border border-amber-500/20 rounded-2xl p-3.5 text-center">
-            <Users className="w-5 h-5 text-amber-400 mx-auto mb-1.5" />
-            <div className="text-lg font-bold text-amber-400">{queueCount}</div>
-            <div className="text-[10px] text-muted-foreground font-medium">Active Miners</div>
-          </div>
-          <div className="bg-gradient-to-br from-primary/10 to-primary/5 border border-primary/20 rounded-2xl p-3.5 text-center">
-            <Coins className="w-5 h-5 text-primary mx-auto mb-1.5" />
-            <div className="text-lg font-bold text-primary">${totalEarned.toFixed(0)}</div>
-            <div className="text-[10px] text-muted-foreground font-medium">Your Earnings</div>
-          </div>
+        {/* Hero Stats */}
+        <div className="grid grid-cols-2 gap-3">
+          <Card className="bg-gradient-to-br from-primary/10 to-primary/5 border-primary/20">
+            <CardContent className="p-4 text-center">
+              <PiggyBank className="w-6 h-6 text-primary mx-auto mb-2" />
+              <div className="text-2xl font-bold text-primary">${totalStaked.toFixed(2)}</div>
+              <div className="text-xs text-muted-foreground">Your Stake</div>
+            </CardContent>
+          </Card>
+          <Card className="bg-gradient-to-br from-green-500/10 to-green-500/5 border-green-500/20">
+            <CardContent className="p-4 text-center">
+              <TrendingUp className="w-6 h-6 text-green-500 mx-auto mb-2" />
+              <div className="text-2xl font-bold text-green-500">${totalEarnings.toFixed(2)}</div>
+              <div className="text-xs text-muted-foreground">Earnings</div>
+            </CardContent>
+          </Card>
         </div>
 
-        {/* Buy Hash Power Section */}
-        <div className="bg-gradient-to-br from-card/80 to-card/40 border border-emerald-500/20 rounded-2xl p-5 backdrop-blur-sm">
-          <div className="flex items-center justify-between mb-5">
-            <h2 className="font-bold text-lg flex items-center gap-2">
-              <HardDrive className="w-5 h-5 text-emerald-400" />
-              Buy Hash Power
-            </h2>
-            <div className="flex items-center gap-1.5 text-xs bg-emerald-500/10 text-emerald-400 px-3 py-1.5 rounded-full border border-emerald-500/20">
-              <Flame className="w-3 h-3" />
-              <span className="font-bold">$1 = 100 H/s</span>
-            </div>
-          </div>
-
-          {/* Hash Power Display */}
-          <div className="bg-gradient-to-br from-emerald-950/60 to-black/60 rounded-xl p-5 mb-5 border border-emerald-500/20">
-            <div className="text-center mb-4">
-              <div className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Hash Power You'll Get</div>
-              <div className="text-4xl font-bold text-emerald-400 font-mono flex items-center justify-center gap-2">
-                <Zap className="w-8 h-8" />
-                {formatHashRate(estimatedHashRate)}
+        {/* Pool Stats */}
+        <Card className="border-border/50">
+          <CardContent className="p-4">
+            <div className="grid grid-cols-3 gap-4 text-center">
+              <div>
+                <Users className="w-5 h-5 text-muted-foreground mx-auto mb-1" />
+                <div className="font-bold">{stakerCount}</div>
+                <div className="text-[10px] text-muted-foreground">Stakers</div>
+              </div>
+              <div>
+                <Zap className="w-5 h-5 text-amber-500 mx-auto mb-1" />
+                <div className="font-bold">{formatHashRate(globalHashRate)}</div>
+                <div className="text-[10px] text-muted-foreground">Pool Power</div>
+              </div>
+              <div>
+                <BarChart3 className="w-5 h-5 text-primary mx-auto mb-1" />
+                <div className="font-bold">{userSharePercent.toFixed(2)}%</div>
+                <div className="text-[10px] text-muted-foreground">Your Share</div>
               </div>
             </div>
+          </CardContent>
+        </Card>
 
-            {/* Amount Input with +/- buttons */}
-            <div className="flex items-center gap-3 mb-4">
-              <button
-                onClick={() => handleAmountChange(amount - 10)}
-                disabled={amount <= MIN_AMOUNT}
-                className="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 hover:bg-emerald-500/30 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-              >
-                <Minus className="w-5 h-5" />
-              </button>
+        {/* Stake Card */}
+        <Card className="border-primary/30 bg-gradient-to-br from-card to-card/80">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg flex items-center gap-2">
+              <Coins className="w-5 h-5 text-primary" />
+              Stake USDT
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Amount Input */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Amount to stake</span>
+                <button 
+                  onClick={() => setAmount(Math.min(balance, MAX_AMOUNT))}
+                  className="text-primary text-xs font-medium hover:underline"
+                >
+                  Max: ${Math.min(balance, MAX_AMOUNT).toFixed(0)}
+                </button>
+              </div>
               
-              <div className="flex-1 relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-muted-foreground">$</span>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-bold text-muted-foreground">$</span>
                 <Input
                   type="number"
                   value={amount}
-                  onChange={handleInputChange}
+                  onChange={(e) => handleAmountChange(parseInt(e.target.value) || MIN_AMOUNT)}
                   min={MIN_AMOUNT}
                   max={MAX_AMOUNT}
-                  className="h-14 text-center text-3xl font-bold bg-black/40 border-emerald-500/30 rounded-xl pl-10 pr-4 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="h-14 text-center text-2xl font-bold pl-10 pr-4 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
               
-              <button
-                onClick={() => handleAmountChange(amount + 10)}
-                disabled={amount >= MAX_AMOUNT}
-                className="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 hover:bg-emerald-500/30 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-              >
-                <Plus className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Slider */}
-            <div className="px-1 mb-4">
               <Slider
                 value={[amount]}
                 onValueChange={(values) => handleAmountChange(values[0])}
@@ -355,224 +217,244 @@ export const MiningPage = ({ onBack, userId, balance, onBalanceChange }: MiningP
                 step={10}
                 className="w-full"
               />
-              <div className="flex justify-between text-xs text-muted-foreground mt-2">
+              
+              <div className="flex justify-between text-xs text-muted-foreground">
                 <span>${MIN_AMOUNT}</span>
                 <span>${MAX_AMOUNT}</span>
               </div>
             </div>
 
-            {/* Quick Amount Buttons */}
-            <div className="grid grid-cols-6 gap-2">
-              {quickAmounts.map((amt) => (
-                <button
-                  key={amt}
-                  onClick={() => handleAmountChange(amt)}
-                  className={cn(
-                    "py-2 rounded-lg text-xs font-bold transition-all duration-200",
-                    amount === amt
-                      ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/30"
-                      : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20"
-                  )}
-                >
-                  ${amt}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Returns Preview */}
-          <div className="grid grid-cols-3 gap-3 mb-5">
-            <div className="bg-black/30 rounded-xl p-3 text-center border border-border/30">
-              <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Investment</div>
-              <div className="text-lg font-bold">${amount}</div>
-            </div>
-            <div className="bg-black/30 rounded-xl p-3 text-center border border-border/30">
-              <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Returns</div>
-              <div className="text-lg font-bold text-primary">${targetReturn.toFixed(0)}</div>
-            </div>
-            <div className="bg-emerald-500/10 rounded-xl p-3 text-center border border-emerald-500/20">
-              <div className="text-[10px] text-emerald-400/80 uppercase tracking-wider mb-1">Profit</div>
-              <div className="text-lg font-bold text-emerald-400 flex items-center justify-center gap-1">
-                <TrendingUp className="w-4 h-4" />
-                +{((multiplier - 1) * 100).toFixed(0)}%
+            {/* Fee Breakdown */}
+            <div className="bg-muted/30 rounded-xl p-4 space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">You pay</span>
+                <span className="font-bold">${amount.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Platform fee (20%)</span>
+                <span className="text-destructive">-${platformFee.toFixed(2)}</span>
+              </div>
+              <div className="border-t border-border pt-2 flex justify-between text-sm">
+                <span className="font-medium">Your stake</span>
+                <span className="font-bold text-primary">${stakingAmount.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Hash power</span>
+                <span className="text-amber-500 font-medium">{formatHashRate(estimatedHashRate)}</span>
               </div>
             </div>
-          </div>
 
-          {/* Multiplier Info */}
-          <div className="flex items-center justify-center gap-4 mb-5 text-xs">
-            <div className={cn("px-3 py-1.5 rounded-full border", amount < 300 ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-400" : "bg-muted/30 border-border/30 text-muted-foreground")}>
-              $10-$299: 150%
-            </div>
-            <div className={cn("px-3 py-1.5 rounded-full border", amount >= 300 && amount < 1000 ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-400" : "bg-muted/30 border-border/30 text-muted-foreground")}>
-              $300-$999: 160%
-            </div>
-            <div className={cn("px-3 py-1.5 rounded-full border", amount >= 1000 ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-400" : "bg-muted/30 border-border/30 text-muted-foreground")}>
-              $1000+: 170%
-            </div>
-          </div>
-
-          {/* Start Mining Button */}
-          <Button
-            onClick={handleInvest}
-            disabled={isInvesting || balance < amount || !userId || amount < MIN_AMOUNT}
-            className="w-full h-14 bg-gradient-to-r from-emerald-600 via-emerald-500 to-emerald-600 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-lg shadow-xl shadow-emerald-500/30 transition-all duration-300 hover:shadow-emerald-500/40 hover:scale-[1.02] active:scale-[0.98] rounded-xl"
-          >
-            {isInvesting ? (
-              <div className="flex items-center gap-2">
-                <Cpu className="w-5 h-5 animate-spin" />
-                Deploying Miners...
+            {/* APY Estimate */}
+            <div className="bg-gradient-to-r from-green-500/10 to-primary/10 rounded-xl p-4 border border-green-500/20">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium flex items-center gap-1">
+                  <TrendingUp className="w-4 h-4 text-green-500" />
+                  Est. Daily Return
+                </span>
+                <span className="text-xs text-muted-foreground">(Variable)</span>
               </div>
-            ) : !userId ? (
-              <div className="flex items-center gap-2">
-                <Shield className="w-5 h-5" />
-                Login to Start Mining
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-bold text-green-500">
+                  {apyEstimate.min.toFixed(1)}% - {apyEstimate.max.toFixed(1)}%
+                </span>
+                <span className="text-xs text-muted-foreground">per day</span>
               </div>
-            ) : balance < amount ? (
-              "Insufficient Balance"
-            ) : (
-              <div className="flex items-center gap-2">
-                <Zap className="w-5 h-5" />
-                Buy {formatHashRate(estimatedHashRate)} for ${amount}
+              <p className="text-xs text-muted-foreground mt-2">
+                Returns depend on platform activity. 30% of all fees go to the staking pool.
+              </p>
+            </div>
+
+            {/* Lock Period Notice */}
+            <div className="flex items-start gap-3 bg-amber-500/10 rounded-xl p-3 border border-amber-500/20">
+              <Lock className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-amber-500">24-Hour Lock Period</p>
+                <p className="text-xs text-muted-foreground">
+                  Your stake will be locked for 24 hours. You can claim earnings anytime.
+                </p>
               </div>
-            )}
-          </Button>
-        </div>
+            </div>
 
-        {/* Active Mining Sessions */}
-        {activeInvestments.length > 0 && (
-          <div className="bg-card/50 border border-emerald-500/20 rounded-2xl p-5 backdrop-blur-sm">
-            <h3 className="font-bold mb-4 flex items-center gap-2 text-lg">
-              <Activity className="w-5 h-5 text-emerald-400" />
-              Your Mining Rigs
-              <span className="ml-auto text-xs bg-emerald-500/20 text-emerald-400 px-2.5 py-1 rounded-full font-bold">
-                {activeInvestments.length} Active
-              </span>
-            </h3>
-            
-            <div className="space-y-3">
-              {activeInvestments.map((inv) => {
-                const progress = (inv.amount_paid / inv.target_payout) * 100;
-                
-                return (
-                  <div key={inv.id} className="bg-gradient-to-br from-emerald-950/50 to-black/50 rounded-xl p-4 border border-emerald-500/20">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-lg shadow-emerald-400/50" />
-                        <span className="font-bold text-emerald-400">{formatHashRate(inv.hash_rate)}</span>
-                      </div>
-                      <span className="text-xs text-muted-foreground bg-muted/50 px-2.5 py-1 rounded-full font-medium">
-                        Queue #{inv.queue_position || "..."}
-                      </span>
-                    </div>
+            {/* Stake Button */}
+            <Button 
+              onClick={handleStake}
+              disabled={isStaking || !userId || balance < amount}
+              className="w-full h-12 text-lg font-bold"
+            >
+              {isStaking ? (
+                'Staking...'
+              ) : !userId ? (
+                'Login to Stake'
+              ) : balance < amount ? (
+                'Insufficient Balance'
+              ) : (
+                <>Stake ${amount}</>
+              )}
+            </Button>
+          </CardContent>
+        </Card>
 
-                    {/* Progress Bar */}
-                    <div className="h-3 bg-black/50 rounded-full overflow-hidden mb-2 border border-emerald-500/10">
+        {/* Active Stakes */}
+        {activeStakes.length > 0 && (
+          <Collapsible open={showMyStakes} onOpenChange={setShowMyStakes}>
+            <Card>
+              <CollapsibleTrigger asChild>
+                <CardHeader className="cursor-pointer hover:bg-muted/30 transition-colors">
+                  <CardTitle className="text-base flex items-center justify-between">
+                    <span className="flex items-center gap-2">
+                      <PiggyBank className="w-5 h-5 text-primary" />
+                      Your Active Stakes ({activeStakes.length})
+                    </span>
+                    {showMyStakes ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </CardTitle>
+                </CardHeader>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <CardContent className="space-y-3 pt-0">
+                  {activeStakes.map((stake) => {
+                    const locked = isLocked(stake.lock_until);
+                    const lockRemaining = formatLockTimeRemaining(stake.lock_until);
+                    
+                    return (
                       <div 
-                        className="h-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-emerald-400 rounded-full transition-all duration-700 relative overflow-hidden"
-                        style={{ width: `${Math.min(progress, 100)}%` }}
+                        key={stake.id} 
+                        className="bg-muted/30 rounded-xl p-4 border border-border/50"
                       >
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer" />
+                        <div className="flex items-center justify-between mb-3">
+                          <div>
+                            <div className="font-bold text-lg">${stake.amount.toFixed(2)}</div>
+                            <div className="text-xs text-muted-foreground">{formatHashRate(stake.hash_rate)}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-green-500 font-bold">+${stake.amount_paid.toFixed(4)}</div>
+                            <div className="text-xs text-muted-foreground">Earnings</div>
+                          </div>
+                        </div>
+                        
+                        {/* Lock status */}
+                        <div className="flex items-center gap-2 mb-3 text-xs">
+                          {locked ? (
+                            <div className="flex items-center gap-1 text-amber-500">
+                              <Lock className="w-3 h-3" />
+                              <span>Locked: {lockRemaining}</span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 text-green-500">
+                              <Unlock className="w-3 h-3" />
+                              <span>Unlocked</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Actions */}
+                        <div className="flex gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleClaimEarnings(stake.id, stake.amount_paid)}
+                            disabled={stake.amount_paid < 0.01}
+                            className="flex-1"
+                          >
+                            <DollarSign className="w-4 h-4 mr-1" />
+                            Claim ${stake.amount_paid.toFixed(2)}
+                          </Button>
+                          <Button
+                            variant={locked ? "ghost" : "secondary"}
+                            size="sm"
+                            onClick={() => handleWithdraw(stake.id)}
+                            disabled={locked}
+                            className="flex-1"
+                          >
+                            <ArrowUpRight className="w-4 h-4 mr-1" />
+                            Withdraw All
+                          </Button>
+                        </div>
                       </div>
-                    </div>
+                    );
+                  })}
+                </CardContent>
+              </CollapsibleContent>
+            </Card>
+          </Collapsible>
+        )}
 
-                    <div className="flex items-center justify-between text-sm mb-3">
-                      <span className="text-muted-foreground font-mono">
-                        ${inv.amount_paid.toFixed(2)} / ${inv.target_payout.toFixed(2)}
-                      </span>
-                      <span className="text-emerald-400 font-bold">{progress.toFixed(1)}%</span>
-                    </div>
+        {/* Transparency Section */}
+        <Collapsible open={showTransparency} onOpenChange={setShowTransparency}>
+          <Card className="border-border/50">
+            <CollapsibleTrigger asChild>
+              <CardHeader className="cursor-pointer hover:bg-muted/30 transition-colors">
+                <CardTitle className="text-base flex items-center justify-between">
+                  <span className="flex items-center gap-2">
+                    <Shield className="w-5 h-5 text-blue-500" />
+                    Pool Transparency
+                  </span>
+                  {showTransparency ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </CardTitle>
+              </CardHeader>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <CardContent className="space-y-4 pt-0">
+                {/* How it works */}
+                <div className="bg-blue-500/10 rounded-xl p-4 border border-blue-500/20">
+                  <h4 className="font-medium flex items-center gap-2 mb-2">
+                    <Info className="w-4 h-4 text-blue-500" />
+                    How Earnings Are Generated
+                  </h4>
+                  <ul className="text-xs text-muted-foreground space-y-1.5">
+                    <li>• 30% of all platform fees go to the staking pool</li>
+                    <li>• Earnings are distributed based on your hash power share</li>
+                    <li>• Platform keeps 20% of distributed earnings</li>
+                    <li>• Returns vary based on platform activity (0.5% - 2% daily)</li>
+                  </ul>
+                </div>
 
-                    {inv.amount_paid > 0 && (
-                      <Button
-                        onClick={() => handleWithdraw(inv.id, inv.amount_paid)}
-                        className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 h-11 font-bold rounded-lg shadow-lg shadow-emerald-500/20"
-                      >
-                        <DollarSign className="w-4 h-4 mr-2" />
-                        Collect ${inv.amount_paid.toFixed(2)}
-                      </Button>
+                {/* Revenue Sources */}
+                <div>
+                  <h4 className="font-medium mb-3 flex items-center gap-2">
+                    <BarChart3 className="w-4 h-4 text-primary" />
+                    Recent Revenue Sources
+                  </h4>
+                  <div className="space-y-2">
+                    {Object.entries(revenueBySource).length > 0 ? (
+                      Object.entries(revenueBySource).map(([source, data]) => {
+                        const sourceInfo = REVENUE_SOURCE_LABELS[source] || { label: source, icon: '💵' };
+                        return (
+                          <div key={source} className="flex items-center justify-between bg-muted/30 rounded-lg p-3">
+                            <div className="flex items-center gap-2">
+                              <span>{sourceInfo.icon}</span>
+                              <span className="text-sm">{sourceInfo.label}</span>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-sm font-medium">${data.total.toFixed(2)}</div>
+                              <div className="text-xs text-green-500">+${data.poolAllocation.toFixed(2)} to pool</div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="text-center text-muted-foreground text-sm py-4">
+                        No revenue recorded yet. Earnings will appear as the platform generates fees.
+                      </div>
                     )}
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+                </div>
 
-        {/* Completed Sessions */}
-        {completedInvestments.length > 0 && (
-          <div className="bg-card/50 border border-border/50 rounded-2xl overflow-hidden">
-            <button
-              onClick={() => setShowDetails(!showDetails)}
-              className="w-full p-4 flex items-center justify-between hover:bg-muted/30 transition-colors"
-            >
-              <div className="flex items-center gap-2">
-                <CheckCircle className="w-5 h-5 text-emerald-500" />
-                <span className="font-bold">Completed Mining</span>
-                <span className="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full">
-                  {completedInvestments.length}
-                </span>
-              </div>
-              {showDetails ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-            </button>
-            
-            {showDetails && (
-              <div className="p-4 pt-0 space-y-2 max-h-48 overflow-y-auto">
-                {completedInvestments.slice(0, 10).map((inv) => (
-                  <div key={inv.id} className="flex items-center justify-between py-2.5 px-3 bg-muted/30 rounded-lg text-sm">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle className="w-4 h-4 text-emerald-500" />
-                      <span className="text-muted-foreground">{formatHashRate(inv.hash_rate)}</span>
-                    </div>
-                    <span className="text-emerald-400 font-bold">+${(inv.target_payout - inv.amount).toFixed(0)}</span>
+                {/* Pool Stats */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-muted/30 rounded-lg p-3 text-center">
+                    <div className="text-xs text-muted-foreground mb-1">Total Pool</div>
+                    <div className="font-bold">${poolStats?.pool_balance?.toFixed(2) || '0.00'}</div>
                   </div>
-                ))}
-              </div>
-            )}
-            
-            {totalEarned > 0 && (
-              <div className="p-4 border-t border-border/50 flex items-center justify-between bg-gradient-to-r from-emerald-500/5 to-transparent">
-                <span className="text-muted-foreground font-medium">Total Earnings</span>
-                <span className="font-bold text-emerald-400 text-xl">${totalEarned.toFixed(2)}</span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* How It Works */}
-        <div className="bg-gradient-to-br from-muted/30 to-muted/10 rounded-2xl p-5 border border-border/30">
-          <h4 className="font-bold mb-3 flex items-center gap-2">
-            <Clock className="w-4 h-4 text-primary" />
-            How Mining Works
-          </h4>
-          <div className="space-y-2.5">
-            {[
-              { icon: "💰", text: "Buy hash power with any amount you want" },
-              { icon: "⛏️", text: "Your miner joins the pool and starts working" },
-              { icon: "📈", text: "Earnings accumulate from pool rewards" },
-              { icon: "💸", text: "Collect earnings anytime they're available" },
-            ].map((item, i) => (
-              <div key={i} className="flex items-center gap-3 text-sm text-muted-foreground">
-                <span className="text-lg">{item.icon}</span>
-                <span>{item.text}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+                  <div className="bg-muted/30 rounded-lg p-3 text-center">
+                    <div className="text-xs text-muted-foreground mb-1">Total Paid Out</div>
+                    <div className="font-bold text-green-500">${poolStats?.total_paid_out?.toFixed(2) || '0.00'}</div>
+                  </div>
+                </div>
+              </CardContent>
+            </CollapsibleContent>
+          </Card>
+        </Collapsible>
       </div>
-
-      {/* Login Prompt */}
-      {!userId && (
-        <div className="fixed bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-background via-background to-transparent">
-          <Button 
-            onClick={onBack} 
-            className="w-full h-14 bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-bold text-lg shadow-xl shadow-emerald-500/30 rounded-xl"
-          >
-            <Shield className="w-5 h-5 mr-2" />
-            Login to Start Mining
-          </Button>
-        </div>
-      )}
     </div>
   );
 };

@@ -811,30 +811,39 @@ export type Database = {
           active_queue_count: number
           global_hash_rate: number
           id: string
+          last_distribution_at: string | null
           last_payout_at: string | null
+          pending_distribution: number | null
           pool_balance: number
           total_invested: number
           total_paid_out: number
+          total_platform_revenue: number | null
           updated_at: string
         }
         Insert: {
           active_queue_count?: number
           global_hash_rate?: number
           id?: string
+          last_distribution_at?: string | null
           last_payout_at?: string | null
+          pending_distribution?: number | null
           pool_balance?: number
           total_invested?: number
           total_paid_out?: number
+          total_platform_revenue?: number | null
           updated_at?: string
         }
         Update: {
           active_queue_count?: number
           global_hash_rate?: number
           id?: string
+          last_distribution_at?: string | null
           last_payout_at?: string | null
+          pending_distribution?: number | null
           pool_balance?: number
           total_invested?: number
           total_paid_out?: number
+          total_platform_revenue?: number | null
           updated_at?: string
         }
         Relationships: []
@@ -847,6 +856,7 @@ export type Database = {
           created_at: string
           hash_rate: number
           id: string
+          lock_until: string | null
           queue_position: number | null
           status: string
           target_payout: number
@@ -859,6 +869,7 @@ export type Database = {
           created_at?: string
           hash_rate?: number
           id?: string
+          lock_until?: string | null
           queue_position?: number | null
           status?: string
           target_payout: number
@@ -871,6 +882,7 @@ export type Database = {
           created_at?: string
           hash_rate?: number
           id?: string
+          lock_until?: string | null
           queue_position?: number | null
           status?: string
           target_payout?: number
@@ -1209,6 +1221,36 @@ export type Database = {
           },
         ]
       }
+      mining_pool_config: {
+        Row: {
+          id: string
+          max_daily_apy: number | null
+          min_daily_apy: number | null
+          min_lock_hours: number | null
+          platform_fee_percent: number | null
+          pool_allocation_percent: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          id?: string
+          max_daily_apy?: number | null
+          min_daily_apy?: number | null
+          min_lock_hours?: number | null
+          platform_fee_percent?: number | null
+          pool_allocation_percent?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          id?: string
+          max_daily_apy?: number | null
+          min_daily_apy?: number | null
+          min_lock_hours?: number | null
+          platform_fee_percent?: number | null
+          pool_allocation_percent?: number | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       mining_sessions: {
         Row: {
           boosts_used: number
@@ -1380,6 +1422,30 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      platform_revenue: {
+        Row: {
+          amount: number
+          created_at: string | null
+          id: string
+          mining_pool_allocation: number
+          source: string
+        }
+        Insert: {
+          amount?: number
+          created_at?: string | null
+          id?: string
+          mining_pool_allocation?: number
+          source: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string | null
+          id?: string
+          mining_pool_allocation?: number
+          source?: string
+        }
+        Relationships: []
       }
       prediction_bets: {
         Row: {
@@ -2043,6 +2109,11 @@ export type Database = {
         }
         Returns: Json
       }
+      claim_staking_earnings: {
+        Args: { p_investment_id: string; p_user_id: string }
+        Returns: Json
+      }
+      distribute_staking_earnings: { Args: never; Returns: Json }
       find_user_by_email: {
         Args: { target_email: string }
         Returns: {
@@ -2070,7 +2141,19 @@ export type Database = {
         }
         Returns: Json
       }
+      record_platform_revenue: {
+        Args: { p_amount: number; p_source: string }
+        Returns: undefined
+      }
+      stake_investment: {
+        Args: { p_amount: number; p_user_id: string }
+        Returns: Json
+      }
       withdraw_investment_earnings: {
+        Args: { p_investment_id: string; p_user_id: string }
+        Returns: Json
+      }
+      withdraw_stake: {
         Args: { p_investment_id: string; p_user_id: string }
         Returns: Json
       }
