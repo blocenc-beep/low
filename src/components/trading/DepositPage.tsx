@@ -6,8 +6,6 @@ import { formatNumber } from "@/lib/formatNumber";
 import { ArrowLeft, Copy, Check, Clock, CheckCircle2, XCircle, Wallet, QrCode, AlertTriangle, ShieldX } from "lucide-react";
 import { toast } from "sonner";
 
-import { validateTxId, getTxIdFormatHint } from "@/lib/txidValidation";
-
 interface DepositPageProps {
   userId: string;
   onClose: () => void;
@@ -35,7 +33,6 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
   const [selectedNetwork, setSelectedNetwork] = useState<typeof NETWORKS[0] | null>(null);
   const [amount, setAmount] = useState("");
   const [transactionId, setTransactionId] = useState("");
-  const [txIdError, setTxIdError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [requests, setRequests] = useState<DepositRequest[]>([]);
@@ -83,20 +80,6 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
     }
   };
 
-  // Validate TxID on change
-  const handleTxIdChange = (value: string) => {
-    setTransactionId(value);
-    if (value.length >= 3) {
-      const validation = validateTxId(value, selectedNetwork?.id);
-      if (!validation.isValid) {
-        setTxIdError(validation.error || null);
-      } else {
-        setTxIdError(null);
-      }
-    } else {
-      setTxIdError(null);
-    }
-  };
 
   const handleSubmit = async () => {
     const depositAmount = parseFloat(amount);
@@ -105,10 +88,9 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
       return;
     }
 
-    // Validate TxID with our validator
-    const txValidation = validateTxId(transactionId, selectedNetwork?.id);
-    if (!txValidation.isValid) {
-      toast.error(txValidation.error || "Invalid Transaction ID");
+    // Basic validation - just check if not empty
+    if (!transactionId.trim()) {
+      toast.error("Please enter a transaction ID or hash");
       return;
     }
 
@@ -330,23 +312,14 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
                 <label className="text-xs text-muted-foreground mb-1 block">Transaction ID / Hash</label>
                 <Input
                   type="text"
-                  placeholder="Enter your transaction hash..."
+                  placeholder="Paste transaction hash or TxID..."
                   value={transactionId}
-                  onChange={(e) => handleTxIdChange(e.target.value)}
-                  className={`h-10 bg-card font-mono text-xs ${
-                    txIdError ? "border-destructive focus:ring-destructive" : "border-border"
-                  }`}
+                  onChange={(e) => setTransactionId(e.target.value)}
+                  className="h-10 bg-card font-mono text-xs border-border"
                 />
-                {txIdError ? (
-                  <p className="text-[10px] text-destructive mt-0.5 flex items-center gap-1">
-                    <XCircle className="w-3 h-3" />
-                    {txIdError}
-                  </p>
-                ) : (
-                  <p className="text-[10px] text-muted-foreground mt-0.5">
-                    {selectedNetwork ? getTxIdFormatHint(selectedNetwork.id) : "Copy the hash after sending"}
-                  </p>
-                )}
+                <p className="text-[10px] text-muted-foreground mt-0.5">
+                  Copy the hash from your wallet after sending
+                </p>
               </div>
 
               {/* Warning - Compact */}
@@ -398,7 +371,7 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
           <div className="pb-[env(safe-area-inset-bottom)]">
             <Button
               onClick={handleSubmit}
-              disabled={loading || !amount || parseFloat(amount) < 10 || !transactionId || !!txIdError}
+              disabled={loading || !amount || parseFloat(amount) < 10 || !transactionId.trim()}
               className="w-full h-12 text-base font-semibold"
             >
               {loading ? "Submitting..." : "Submit Deposit Request"}
