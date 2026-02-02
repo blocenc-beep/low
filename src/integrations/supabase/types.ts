@@ -1856,6 +1856,66 @@ export type Database = {
           },
         ]
       }
+      token_requests: {
+        Row: {
+          admin_notes: string | null
+          algorithm_config: Json | null
+          bot_percent: number | null
+          created_at: string
+          id: string
+          logo_url: string | null
+          market_cap: number
+          name: string
+          owner_reserve_percent: number | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          symbol: string
+          total_cost: number
+          total_supply: number
+          user_email: string | null
+          user_id: string
+        }
+        Insert: {
+          admin_notes?: string | null
+          algorithm_config?: Json | null
+          bot_percent?: number | null
+          created_at?: string
+          id?: string
+          logo_url?: string | null
+          market_cap: number
+          name: string
+          owner_reserve_percent?: number | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          symbol: string
+          total_cost: number
+          total_supply: number
+          user_email?: string | null
+          user_id: string
+        }
+        Update: {
+          admin_notes?: string | null
+          algorithm_config?: Json | null
+          bot_percent?: number | null
+          created_at?: string
+          id?: string
+          logo_url?: string | null
+          market_cap?: number
+          name?: string
+          owner_reserve_percent?: number | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          symbol?: string
+          total_cost?: number
+          total_supply?: number
+          user_email?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       tokens: {
         Row: {
           algorithm_config: Json | null
