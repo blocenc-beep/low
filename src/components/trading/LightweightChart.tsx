@@ -133,7 +133,8 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
         rightOffset: 12, // Allow some empty space to the right for latest data visibility
         fixRightEdge: false,
         fixLeftEdge: false,
-        minBarSpacing: 1,
+        minBarSpacing: 3, // Minimum spacing between candles
+        barSpacing: 8, // Default spacing between candles for better visibility
         shiftVisibleRangeOnNewBar: true, // Auto-scroll to new bars
       },
       handleScroll: { mouseWheel: true, pressedMouseMove: true },
