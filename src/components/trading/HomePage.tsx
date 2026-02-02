@@ -346,7 +346,13 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         <div className="flex items-center justify-between px-4 py-3">
           {/* Profile Avatar with Level Ring */}
           <button 
-            onClick={() => setShowProfileModal(true)}
+            onClick={() => {
+              if (userId) {
+                setShowProfileModal(true);
+              } else {
+                navigate('/auth');
+              }
+            }}
             className="group relative"
           >
             {/* Level-based colored ring */}
