@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback, memo, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/formatNumber";
-import { Maximize2, Minimize2, Info } from "lucide-react";
+import { Maximize2, Minimize2, Info, PenTool, TrendingUp, Minus, ArrowRight, Ruler, Type, MousePointer, Trash2, ChevronDown, X } from "lucide-react";
 import { clamp, getLayout, getVisibleCandleCount } from "@/components/trading/chart/layout";
 import { CubeLoader } from "@/components/ui/cube-loader";
 import { CoinInfoPanel } from "./CoinInfoPanel";
@@ -22,6 +22,128 @@ const getMaxOffset = (candleCount: number, layout: { candleSlots: number; rightP
 const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1D"] as const;
 
 type ChartView = 'chart' | 'coinInfo';
+type DrawingTool = 'cursor' | 'trendline' | 'horizontal' | 'ray' | 'fib' | 'text';
+
+const DRAWING_TOOLS: { id: DrawingTool; icon: React.ElementType; label: string }[] = [
+  { id: 'cursor', icon: MousePointer, label: 'Select' },
+  { id: 'trendline', icon: TrendingUp, label: 'Trend Line' },
+  { id: 'horizontal', icon: Minus, label: 'Horizontal' },
+  { id: 'ray', icon: ArrowRight, label: 'Ray' },
+  { id: 'fib', icon: Ruler, label: 'Fibonacci' },
+  { id: 'text', icon: Type, label: 'Text' },
+];
+
+const DRAWING_COLORS = ['#10b981', '#ef4444', '#3b82f6', '#f59e0b', '#8b5cf6', '#ffffff'];
+
+// Drawing Tools Panel Component
+const DrawingToolsPanel = memo(({ 
+  isOpen, 
+  onClose,
+  activeTool,
+  onToolChange,
+  selectedColor,
+  onColorChange,
+  onClearAll,
+  drawingCount
+}: { 
+  isOpen: boolean;
+  onClose: () => void;
+  activeTool: DrawingTool;
+  onToolChange: (tool: DrawingTool) => void;
+  selectedColor: string;
+  onColorChange: (color: string) => void;
+  onClearAll: () => void;
+  drawingCount: number;
+}) => {
+  const [showColors, setShowColors] = useState(false);
+  
+  if (!isOpen) return null;
+  
+  return (
+    <div className="absolute right-2 top-10 z-30 bg-card/95 backdrop-blur-md rounded-xl border border-border shadow-xl p-2 w-36 animate-in fade-in slide-in-from-right-2 duration-200">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-border/50">
+        <span className="text-[10px] font-semibold text-foreground">Drawing Tools</span>
+        <button
+          onClick={onClose}
+          className="w-5 h-5 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+        >
+          <X className="w-3 h-3" />
+        </button>
+      </div>
+      
+      {/* Tools Grid */}
+      <div className="grid grid-cols-3 gap-1 mb-2">
+        {DRAWING_TOOLS.map(({ id, icon: Icon, label }) => (
+          <button
+            key={id}
+            onClick={() => onToolChange(id)}
+            className={`flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-[9px] font-medium transition-all ${
+              activeTool === id
+                ? 'bg-primary/20 text-primary ring-1 ring-primary/30'
+                : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+            }`}
+            title={label}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            <span className="truncate w-full text-center">{label.split(' ')[0]}</span>
+          </button>
+        ))}
+      </div>
+      
+      {/* Color Picker */}
+      <div className="space-y-1.5">
+        <button
+          onClick={() => setShowColors(!showColors)}
+          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-all"
+        >
+          <div 
+            className="w-3.5 h-3.5 rounded-full border border-white/20 shadow-sm"
+            style={{ backgroundColor: selectedColor }}
+          />
+          <span className="flex-1 text-left">Line Color</span>
+          <ChevronDown className={`w-3 h-3 transition-transform ${showColors ? 'rotate-180' : ''}`} />
+        </button>
+        
+        {showColors && (
+          <div className="flex gap-1 p-1.5 bg-muted/30 rounded-lg">
+            {DRAWING_COLORS.map(color => (
+              <button
+                key={color}
+                onClick={() => {
+                  onColorChange(color);
+                  setShowColors(false);
+                }}
+                className={`w-5 h-5 rounded-full transition-transform hover:scale-110 ${
+                  selectedColor === color ? 'ring-2 ring-white ring-offset-1 ring-offset-card' : ''
+                }`}
+                style={{ backgroundColor: color }}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+      
+      {/* Actions */}
+      <div className="mt-2 pt-2 border-t border-border/50 space-y-1">
+        <button
+          onClick={onClearAll}
+          disabled={drawingCount === 0}
+          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] font-medium text-destructive hover:bg-destructive/10 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <Trash2 className="w-3 h-3" />
+          <span>Clear All ({drawingCount})</span>
+        </button>
+      </div>
+      
+      {/* Hint */}
+      <p className="text-[8px] text-muted-foreground/60 text-center mt-2">
+        Click & drag on chart to draw
+      </p>
+    </div>
+  );
+});
+DrawingToolsPanel.displayName = 'DrawingToolsPanel';
 
 const TimeframeSelector = memo(({ 
   timeframe, 
@@ -31,7 +153,9 @@ const TimeframeSelector = memo(({
   isFullscreen,
   onToggleFullscreen,
   activeView,
-  onViewChange
+  onViewChange,
+  showDrawingTools,
+  onToggleDrawingTools
 }: { 
   timeframe: string; 
   isLoading: boolean;
@@ -41,6 +165,8 @@ const TimeframeSelector = memo(({
   onToggleFullscreen: () => void;
   activeView: ChartView;
   onViewChange: (view: ChartView) => void;
+  showDrawingTools: boolean;
+  onToggleDrawingTools: () => void;
 }) => {
   const lastClickTime = useRef(0);
   
@@ -49,11 +175,9 @@ const TimeframeSelector = memo(({
     const timeDiff = now - lastClickTime.current;
     
     if (timeDiff < 300) {
-      // Double click - toggle fullscreen
       onToggleFullscreen();
       lastClickTime.current = 0;
     } else {
-      // Single click - reset zoom (will execute after a short delay if no second click)
       lastClickTime.current = now;
       setTimeout(() => {
         if (lastClickTime.current === now) {
@@ -65,7 +189,7 @@ const TimeframeSelector = memo(({
   
   return (
     <div className="flex items-center gap-0.5 px-1 py-0.5 border-b border-border bg-background shrink-0">
-      {/* View Tabs - Chart / Coin Info */}
+      {/* View Tabs */}
       <div className="flex items-center gap-0.5 mr-2 pr-2 border-r border-border">
         <button
           onClick={() => onViewChange('chart')}
@@ -90,7 +214,7 @@ const TimeframeSelector = memo(({
         </button>
       </div>
       
-      {/* Timeframes - only show when on chart view */}
+      {/* Timeframes */}
       {activeView === 'chart' && (
         <>
           {TIMEFRAMES.map(tf => (
@@ -110,17 +234,36 @@ const TimeframeSelector = memo(({
         </>
       )}
       
-      <button
-        onClick={handleFullscreenButtonClick}
-        className={`ml-auto px-1.5 py-0.5 text-[10px] rounded transition-colors ${
-          isFullscreen 
-            ? 'bg-primary text-primary-foreground' 
-            : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
-        }`}
-        title="Click: Reset view | Double-click: Fullscreen"
-      >
-        {isFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
-      </button>
+      {/* Right Side Controls */}
+      <div className="ml-auto flex items-center gap-0.5">
+        {/* Drawing Tools Button */}
+        {activeView === 'chart' && (
+          <button
+            onClick={onToggleDrawingTools}
+            className={`px-1.5 py-0.5 text-[10px] rounded transition-colors flex items-center gap-1 ${
+              showDrawingTools 
+                ? 'bg-primary text-primary-foreground' 
+                : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+            }`}
+            title="Drawing Tools"
+          >
+            <PenTool className="w-3 h-3" />
+          </button>
+        )}
+        
+        {/* Fullscreen Button */}
+        <button
+          onClick={handleFullscreenButtonClick}
+          className={`px-1.5 py-0.5 text-[10px] rounded transition-colors ${
+            isFullscreen 
+              ? 'bg-primary text-primary-foreground' 
+              : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+          }`}
+          title="Click: Reset view | Double-click: Fullscreen"
+        >
+          {isFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+        </button>
+      </div>
     </div>
   );
 });
@@ -168,6 +311,10 @@ export const TradingChart = memo(({
   const [isTokenChanging, setIsTokenChanging] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [activeView, setActiveView] = useState<ChartView>('chart');
+  const [showDrawingTools, setShowDrawingTools] = useState(false);
+  const [drawingTool, setDrawingTool] = useState<DrawingTool>('cursor');
+  const [drawingColor, setDrawingColor] = useState('#3b82f6');
+  const [drawings, setDrawings] = useState<{id: string; type: DrawingTool; points: {x: number; y: number; price: number}[]; color: string}[]>([]);
   const prevTokenIdRef = useRef<string | null>(null);
   
   // Crosshair state - dual crosshair measurement system
@@ -1539,28 +1686,57 @@ export const TradingChart = memo(({
         onToggleFullscreen={toggleFullscreen}
         activeView={activeView}
         onViewChange={setActiveView}
+        showDrawingTools={showDrawingTools}
+        onToggleDrawingTools={() => setShowDrawingTools(!showDrawingTools)}
       />
 
       {activeView === 'coinInfo' ? (
         <CoinInfoPanel token={token} />
       ) : (
         <div className="flex-1 min-h-0 relative">
-          {/* Minimal loading indicator - small spinner instead of full overlay */}
+          {/* Drawing Tools Panel */}
+          <DrawingToolsPanel
+            isOpen={showDrawingTools}
+            onClose={() => setShowDrawingTools(false)}
+            activeTool={drawingTool}
+            onToolChange={setDrawingTool}
+            selectedColor={drawingColor}
+            onColorChange={setDrawingColor}
+            onClearAll={() => setDrawings([])}
+            drawingCount={drawings.length}
+          />
+          
+          {/* Minimal loading indicator */}
           {isLoading && !isTokenChanging && candles.length > 0 && (
             <div className="absolute top-2 right-2 z-10">
               <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
             </div>
           )}
-          {/* Full CubeLoader on initial load, timeframe change, OR token change */}
+          {/* Full CubeLoader */}
           {(candles.length === 0 || isTokenChanging) && isLoading && (
             <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">
               <CubeLoader size={40} />
             </div>
           )}
+          
+          {/* Drawing Mode Indicator */}
+          {drawingTool !== 'cursor' && (
+            <div className="absolute left-1/2 -translate-x-1/2 top-10 z-20 bg-primary/90 text-primary-foreground px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-2 shadow-lg animate-in fade-in">
+              <PenTool className="w-3 h-3" />
+              <span>{DRAWING_TOOLS.find(t => t.id === drawingTool)?.label} mode</span>
+              <button
+                onClick={() => setDrawingTool('cursor')}
+                className="hover:bg-white/20 rounded p-0.5 transition-colors"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+          
           <canvas
             ref={canvasRef}
             className="absolute inset-0 w-full h-full touch-none"
-            style={{ cursor: 'default' }}
+            style={{ cursor: drawingTool !== 'cursor' ? 'crosshair' : 'default' }}
             onWheel={handleWheel}
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
