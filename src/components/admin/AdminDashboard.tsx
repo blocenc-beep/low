@@ -863,31 +863,38 @@ export const AdminDashboard = () => {
         {/* Tabs Container */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
           {/* Mobile Tab Navigation - Scrollable */}
-          <div className="lg:hidden overflow-x-auto scrollbar-hide border-b border-border">
-            <TabsList className="inline-flex h-11 min-w-full px-2 gap-1 bg-transparent">
-              {[
-                { value: "deposits", icon: ArrowDownCircle, label: "Dep" },
-                { value: "withdrawals", icon: ArrowUpCircle, label: "With" },
-                { value: "users", icon: Users, label: "Users" },
-                { value: "stability", icon: Settings, label: "Fees" },
-                { value: "tokenManage", icon: Settings, label: "Tokens" },
-                { value: "bots", icon: Bot, label: "Bots" },
-                { value: "tokens", icon: Coins, label: "Req" },
-                { value: "matcher", icon: Zap, label: "Match" },
-                { value: "savings", icon: PiggyBank, label: "Save" },
-                { value: "loans", icon: CreditCard, label: "Loan" },
-                { value: "mining", icon: Pickaxe, label: "Mine" },
-              ].map((tab) => (
-                <TabsTrigger
-                  key={tab.value}
-                  value={tab.value}
-                  className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 text-xs data-[state=active]:bg-primary/10 data-[state=active]:text-primary rounded-lg"
-                >
-                  <tab.icon className="w-4 h-4" />
-                  <span>{tab.label}</span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
+          <div className="lg:hidden relative border-b border-border">
+            {/* Scroll hint gradient - left */}
+            <div className="absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-background to-transparent z-10 pointer-events-none" />
+            {/* Scroll hint gradient - right */}
+            <div className="absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-background to-transparent z-10 pointer-events-none" />
+            
+            <div className="overflow-x-auto pb-1" style={{ WebkitOverflowScrolling: 'touch' }}>
+              <TabsList className="inline-flex h-11 px-3 gap-1.5 bg-transparent whitespace-nowrap">
+                {[
+                  { value: "deposits", icon: ArrowDownCircle, label: "Dep" },
+                  { value: "withdrawals", icon: ArrowUpCircle, label: "With" },
+                  { value: "users", icon: Users, label: "Users" },
+                  { value: "stability", icon: Settings, label: "Fees" },
+                  { value: "tokenManage", icon: Settings, label: "Tokens" },
+                  { value: "bots", icon: Bot, label: "Bots" },
+                  { value: "tokens", icon: Coins, label: "Req" },
+                  { value: "matcher", icon: Zap, label: "Match" },
+                  { value: "savings", icon: PiggyBank, label: "Save" },
+                  { value: "loans", icon: CreditCard, label: "Loan" },
+                  { value: "mining", icon: Pickaxe, label: "Mine" },
+                ].map((tab) => (
+                  <TabsTrigger
+                    key={tab.value}
+                    value={tab.value}
+                    className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 text-xs data-[state=active]:bg-primary/10 data-[state=active]:text-primary rounded-lg border border-transparent data-[state=active]:border-primary/20"
+                  >
+                    <tab.icon className="w-4 h-4" />
+                    <span>{tab.label}</span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
           </div>
 
           {/* Desktop Hidden Tabs (content controlled by sidebar) */}
