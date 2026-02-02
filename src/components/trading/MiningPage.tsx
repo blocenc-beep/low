@@ -177,19 +177,93 @@ export const MiningPage = ({ onBack, userId, balance, onBalanceChange }: MiningP
           </div>
         </div>
 
-        {/* Revenue Breakdown - Transparency Section */}
+        {/* Revenue Breakdown - Hash Mining Terminal Style */}
         {pendingDistribution > 0 && (
-          <div className="p-4 rounded-xl bg-primary/5 border border-primary/20">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-primary" />
-                <span className="text-sm font-medium">Pending Distribution</span>
-              </div>
-              <span className="text-lg font-bold text-primary">${formatNumber(pendingDistribution)}</span>
+          <div className="relative overflow-hidden rounded-xl bg-black/90 border border-emerald-500/30 shadow-[0_0_30px_rgba(16,185,129,0.15)]">
+            {/* Scanning line animation */}
+            <div className="absolute inset-0 overflow-hidden pointer-events-none">
+              <div className="absolute w-full h-[1px] bg-gradient-to-r from-transparent via-emerald-400/50 to-transparent animate-[scan_3s_linear_infinite]" 
+                   style={{ animation: 'scan 3s linear infinite' }} />
             </div>
-            <p className="text-xs text-muted-foreground">
-              Revenue from trading fees, games, and services waiting to be distributed to miners.
-            </p>
+            
+            {/* Matrix-style hash background */}
+            <div className="absolute inset-0 opacity-[0.03] font-mono text-[8px] text-emerald-400 overflow-hidden select-none pointer-events-none leading-tight">
+              {Array(8).fill(0).map((_, i) => (
+                <div key={i} className="whitespace-nowrap">
+                  {Array(20).fill(0).map((_, j) => (
+                    <span key={j} className="inline-block w-16">
+                      {Math.random().toString(16).slice(2, 10)}
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+            
+            <div className="relative p-4">
+              {/* Terminal Header */}
+              <div className="flex items-center gap-2 mb-3 pb-2 border-b border-emerald-500/20">
+                <div className="flex gap-1">
+                  <div className="w-2 h-2 rounded-full bg-red-500/80" />
+                  <div className="w-2 h-2 rounded-full bg-yellow-500/80" />
+                  <div className="w-2 h-2 rounded-full bg-emerald-500/80" />
+                </div>
+                <span className="font-mono text-[10px] text-emerald-400/70 uppercase tracking-widest">
+                  mining_pool.exe
+                </span>
+                <div className="ml-auto flex items-center gap-1">
+                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="font-mono text-[9px] text-emerald-400/60">LIVE</span>
+                </div>
+              </div>
+              
+              {/* Main Content */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="relative">
+                    <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center">
+                      <BarChart3 className="w-5 h-5 text-emerald-400" />
+                    </div>
+                    <div className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-400 animate-ping opacity-75" />
+                    <div className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-emerald-400" />
+                  </div>
+                  <div>
+                    <p className="font-mono text-xs text-emerald-400/70 uppercase tracking-wider">Pending Distribution</p>
+                    <p className="font-mono text-sm text-muted-foreground mt-0.5">
+                      <span className="text-emerald-400/50">$</span> Awaiting next block...
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="font-mono text-2xl font-bold text-emerald-400 tracking-tight">
+                    <span className="text-emerald-400/50 text-lg">$</span>
+                    {formatNumber(pendingDistribution)}
+                  </p>
+                  <div className="flex items-center gap-1 justify-end mt-1">
+                    <div className="w-1 h-1 rounded-full bg-emerald-400/60" />
+                    <span className="font-mono text-[9px] text-emerald-400/50 uppercase">Revenue Pool</span>
+                  </div>
+                </div>
+              </div>
+              
+              {/* Hash Animation Row */}
+              <div className="mt-3 p-2 rounded-lg bg-emerald-950/50 border border-emerald-500/10">
+                <div className="flex items-center gap-2 overflow-hidden">
+                  <span className="text-emerald-500/60 text-[10px] font-mono shrink-0">BLOCK:</span>
+                  <div className="overflow-hidden">
+                    <p className="font-mono text-[10px] text-emerald-400/40 whitespace-nowrap animate-[marquee_20s_linear_infinite]"
+                       style={{ animation: 'marquee 20s linear infinite' }}>
+                      0x{Date.now().toString(16)}a1b2c3d4e5f6...mining...{Math.random().toString(16).slice(2,18)}...pending...
+                    </p>
+                  </div>
+                </div>
+              </div>
+              
+              {/* Info text */}
+              <p className="font-mono text-[10px] text-emerald-400/40 mt-3 flex items-center gap-1">
+                <span className="text-emerald-400/60">›</span>
+                Trading fees, games & services → distributed to active miners
+              </p>
+            </div>
           </div>
         )}
 
