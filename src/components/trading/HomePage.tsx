@@ -504,7 +504,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
         </div>
 
         {/* Features Grid Row 1 - Professional circular style */}
-        <div className="px-4 mt-5 grid grid-cols-5 gap-2">
+        <div className="px-4 mt-5 grid grid-cols-5 gap-3">
           {features1.map((feature) => {
             const Icon = feature.icon;
             const isHot = hottestFeature === feature.id;
@@ -527,24 +527,24 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     setShowInviteSheet(true);
                   }
                 }}
-                className="flex flex-col items-center gap-2 py-2 group"
+                className="flex flex-col items-center gap-3 py-2 group"
               >
                 <div className="relative">
-                  <div className="w-11 h-11 rounded-full bg-card border border-border flex items-center justify-center group-hover:border-primary/30 transition-all">
-                    <Icon className={`w-5 h-5 ${feature.color}`} />
+                  <div className="w-14 h-14 rounded-full bg-card border border-border flex items-center justify-center group-hover:border-primary/30 transition-all">
+                    <Icon className={`w-6 h-6 ${feature.color}`} />
                   </div>
                   {isHot && (
-                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-orange-500 rounded-full border-2 border-background" />
+                    <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-orange-500 rounded-full border-2 border-background" />
                   )}
                 </div>
-                <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
+                <span className="text-xs text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
               </button>
             );
           })}
         </div>
 
         {/* Features Grid Row 2 */}
-        <div className="px-4 mt-2 grid grid-cols-5 gap-2">
+        <div className="px-4 mt-3 grid grid-cols-5 gap-3">
           {features2.map((feature) => {
             const Icon = feature.icon;
             const isHot = hottestFeature === feature.id;
@@ -565,17 +565,17 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     setShowMoreSheet(true);
                   }
                 }}
-                className="flex flex-col items-center gap-2 py-2 group"
+                className="flex flex-col items-center gap-3 py-2 group"
               >
                 <div className="relative">
-                  <div className="w-11 h-11 rounded-full bg-card border border-border flex items-center justify-center group-hover:border-primary/30 transition-all">
-                    <Icon className={`w-5 h-5 ${feature.color}`} />
+                  <div className="w-14 h-14 rounded-full bg-card border border-border flex items-center justify-center group-hover:border-primary/30 transition-all">
+                    <Icon className={`w-6 h-6 ${feature.color}`} />
                   </div>
                   {isHot && (
-                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-orange-500 rounded-full border-2 border-background" />
+                    <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-orange-500 rounded-full border-2 border-background" />
                   )}
                 </div>
-                <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
+                <span className="text-xs text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
               </button>
             );
           })}
