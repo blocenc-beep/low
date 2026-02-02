@@ -1631,7 +1631,7 @@ serve(async (req) => {
   );
 
   try {
-    const { data: tokens } = await supabase.from('tokens').select('*').eq('status', 'listed');
+    const { data: tokens } = await supabase.from('tokens').select('*').in('status', ['listed', 'active']);
     
     if (!tokens || tokens.length === 0) {
       return new Response(JSON.stringify({ message: 'No tokens' }), {
