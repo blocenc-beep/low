@@ -80,7 +80,22 @@ serve(async (req) => {
     const botTokens = (totalSupply * botPercentValue) / 100;
     const botUsdt = (marketCapValue * botPercentValue) / 100;
 
-    // Create the token
+    // Create the token with default trending_growth personality
+    const defaultAlgorithmConfig = {
+      ...(request.algorithm_config || {}),
+      default_personality: 'trending_growth',
+      volatility_factor: 1.2,  // trending_growth volatility
+      algorithm_version: 'v2-growth',
+      market_state: {
+        sentiment: 0.1,  // Slight bullish start
+        trend: 0.1,
+        volatility: 0.02,
+        cumulativeGains: 0,
+        consecutiveUp: 0,
+        consecutiveDown: 0,
+      }
+    };
+
     const { data: newToken, error: tokenError } = await supabase
       .from('tokens')
       .insert({
@@ -95,7 +110,7 @@ serve(async (req) => {
         owner_reserve: ownerTokens,
         creator_id: request.user_id,
         status: 'listed',
-        algorithm_config: request.algorithm_config,
+        algorithm_config: defaultAlgorithmConfig,
         bot_token_allocation_percent: botPercentValue,
         bot_initial_liquidity_usdt: botUsdt,
         logo_url: request.logo_url,
