@@ -2,13 +2,19 @@ export const clamp = (v: number, min: number, max: number) => Math.max(min, Math
 
 // Base visible candle count based on zoom level
 // Enhanced zoom: allows zooming in much closer (min 10 candles) and out further (max 500)
+// FIX: Clamp zoom factor to prevent extreme values that cause blank chart
 export const getVisibleCandleCount = (zoom: number, isMobile: boolean) => {
+  // Clamp zoom to reasonable range (0.2 = zoomed out max, 5 = zoomed in max)
+  const clampedZoom = Math.max(0.2, Math.min(5, zoom));
+  
   const baseVisibleCandles = isMobile ? 80 : 140;  // Increased for more candles by default
   const maxVisibleCandles = 500;
-  const minVisibleCandles = isMobile ? 10 : 15;
+  // FIX: Increased minimum to ensure chart always has enough candles visible
+  const minVisibleCandles = isMobile ? 15 : 20;
+  
   return Math.max(
     minVisibleCandles,
-    Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / zoom))
+    Math.min(maxVisibleCandles, Math.floor(baseVisibleCandles / clampedZoom))
   );
 };
 

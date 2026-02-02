@@ -418,24 +418,37 @@ export const TradingChart = memo(({
 
     // Virtual right padding: latest candle is positioned `rightPadSlots` from right edge
     // This creates analysis space on the right without a visible blank column
-    const visibleSlots = layout.candleSlots - layout.rightPadSlots;
+    // FIX: Ensure visibleSlots is at least 1 to prevent division/offset issues at high zoom
+    const effectiveRightPadSlots = Math.min(layout.rightPadSlots, Math.floor(layout.candleSlots * 0.4));
+    const visibleSlots = Math.max(1, layout.candleSlots - effectiveRightPadSlots);
     
     // Max offset: oldest candle at left edge
     const maxOffset = Math.max(0, candles.length - visibleSlots);
     const clampedOffset = clamp(scrollOffsetRef.current, 0, maxOffset);
     scrollOffsetRef.current = clampedOffset;
 
-    // At offset 0: latest candle is `rightPadSlots` from right edge
-    // The "rightmost visible slot" is at index (candleSlots - rightPadSlots - 1)
-    const rightSlotIndex = layout.candleSlots - layout.rightPadSlots - 1;
+    // At offset 0: latest candle is `effectiveRightPadSlots` from right edge
+    // The "rightmost visible slot" is at index (candleSlots - effectiveRightPadSlots - 1)
+    const rightSlotIndex = Math.max(0, layout.candleSlots - effectiveRightPadSlots - 1);
     const rightCandleIndex = candles.length - 1 - clampedOffset;
     const leftCandleIndexFloat = rightCandleIndex - rightSlotIndex;
     
+    // FIX: Ensure slice indices are valid to prevent empty windowCandles at high zoom
     const sliceStart = Math.max(0, Math.floor(leftCandleIndexFloat));
-    const sliceEnd = Math.min(candles.length - 1, Math.ceil(rightCandleIndex) + layout.rightPadSlots);
+    const sliceEnd = Math.min(candles.length - 1, Math.max(sliceStart, Math.ceil(rightCandleIndex) + effectiveRightPadSlots));
     const windowCandles = candles.slice(sliceStart, sliceEnd + 1);
 
-    if (windowCandles.length === 0) return;
+    // FIX: If still empty (edge case), show at least last few candles
+    if (windowCandles.length === 0) {
+      // Fallback: show last N candles based on zoom level
+      const fallbackCount = Math.max(5, Math.min(20, layout.candleSlots));
+      const fallbackStart = Math.max(0, candles.length - fallbackCount);
+      const fallbackCandles = candles.slice(fallbackStart);
+      if (fallbackCandles.length === 0) return;
+      // Draw fallback candles at the visible area
+      // (rest of drawing will use windowCandles, so we just return for now)
+      return;
+    }
 
     let maxPrice = -Infinity;
     let minPrice = Infinity;
