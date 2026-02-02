@@ -222,19 +222,25 @@ const TimeframeSelector = memo(({
   const lastClickTime = useRef(0);
   
   const handleFullscreenButtonClick = () => {
-    const now = Date.now();
-    const timeDiff = now - lastClickTime.current;
-    
-    if (timeDiff < 300) {
+    if (isMobile) {
+      // Mobile: Single tap for fullscreen toggle (more reliable on touch devices)
       onToggleFullscreen();
-      lastClickTime.current = 0;
     } else {
-      lastClickTime.current = now;
-      setTimeout(() => {
-        if (lastClickTime.current === now) {
-          onResetZoom();
-        }
-      }, 300);
+      // Desktop: Double-click for fullscreen, single-click for reset
+      const now = Date.now();
+      const timeDiff = now - lastClickTime.current;
+      
+      if (timeDiff < 300) {
+        onToggleFullscreen();
+        lastClickTime.current = 0;
+      } else {
+        lastClickTime.current = now;
+        setTimeout(() => {
+          if (lastClickTime.current === now) {
+            onResetZoom();
+          }
+        }, 300);
+      }
     }
   };
   
@@ -324,7 +330,7 @@ const TimeframeSelector = memo(({
               ? 'bg-primary text-primary-foreground' 
               : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
           }`}
-          title="Click: Reset view | Double-click: Fullscreen"
+          title={isMobile ? "Toggle Fullscreen" : "Click: Reset view | Double-click: Fullscreen"}
         >
           {isFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
         </button>
@@ -498,36 +504,68 @@ export const TradingChart = memo(({
     
     if (!isFullscreen) {
       // Enter fullscreen
-      if (isMobile) {
-        // Mobile: Request landscape fullscreen
-        const elem = containerRef.current;
-        if (elem.requestFullscreen) {
-          elem.requestFullscreen().then(() => {
-            // Try to lock to landscape on mobile
-            if (screen.orientation && 'lock' in screen.orientation) {
-              (screen.orientation as any).lock('landscape').catch(() => {});
-            }
-          }).catch(() => {});
-        } else if ((elem as any).webkitRequestFullscreen) {
-          (elem as any).webkitRequestFullscreen();
-        }
+      const elem = containerRef.current;
+      
+      // Try multiple fullscreen methods for maximum compatibility
+      const requestFS = elem.requestFullscreen || 
+                        (elem as any).webkitRequestFullscreen || 
+                        (elem as any).mozRequestFullScreen ||
+                        (elem as any).msRequestFullscreen;
+      
+      if (requestFS) {
+        requestFS.call(elem).then(() => {
+          setIsFullscreen(true);
+          // Try to lock to landscape on mobile
+          if (isMobile && screen.orientation && 'lock' in screen.orientation) {
+            (screen.orientation as any).lock('landscape').catch(() => {});
+          }
+        }).catch((err: Error) => {
+          console.log('Fullscreen failed:', err.message);
+          // Fallback: Use CSS-based fullscreen for unsupported browsers
+          if (containerRef.current) {
+            containerRef.current.style.position = 'fixed';
+            containerRef.current.style.top = '0';
+            containerRef.current.style.left = '0';
+            containerRef.current.style.width = '100vw';
+            containerRef.current.style.height = '100vh';
+            containerRef.current.style.zIndex = '9999';
+            containerRef.current.style.backgroundColor = 'hsl(var(--background))';
+            setIsFullscreen(true);
+          }
+        });
       } else {
-        // Desktop: Request fullscreen
-        const elem = containerRef.current;
-        if (elem.requestFullscreen) {
-          elem.requestFullscreen().catch(() => {});
-        } else if ((elem as any).webkitRequestFullscreen) {
-          (elem as any).webkitRequestFullscreen();
-        }
+        // No native fullscreen support - use CSS fallback
+        containerRef.current.style.position = 'fixed';
+        containerRef.current.style.top = '0';
+        containerRef.current.style.left = '0';
+        containerRef.current.style.width = '100vw';
+        containerRef.current.style.height = '100vh';
+        containerRef.current.style.zIndex = '9999';
+        containerRef.current.style.backgroundColor = 'hsl(var(--background))';
+        setIsFullscreen(true);
       }
-      setIsFullscreen(true);
     } else {
       // Exit fullscreen
-      if (document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
-      } else if ((document as any).webkitExitFullscreen) {
-        (document as any).webkitExitFullscreen();
+      const exitFS = document.exitFullscreen || 
+                     (document as any).webkitExitFullscreen || 
+                     (document as any).mozCancelFullScreen ||
+                     (document as any).msExitFullscreen;
+      
+      if (exitFS && (document.fullscreenElement || (document as any).webkitFullscreenElement)) {
+        exitFS.call(document).catch(() => {});
       }
+      
+      // Always reset CSS in case we used fallback
+      if (containerRef.current) {
+        containerRef.current.style.position = '';
+        containerRef.current.style.top = '';
+        containerRef.current.style.left = '';
+        containerRef.current.style.width = '';
+        containerRef.current.style.height = '';
+        containerRef.current.style.zIndex = '';
+        containerRef.current.style.backgroundColor = '';
+      }
+      
       // Unlock orientation
       if (screen.orientation && 'unlock' in screen.orientation) {
         (screen.orientation as any).unlock();
