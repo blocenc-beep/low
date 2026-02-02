@@ -28,9 +28,10 @@ interface GroupedOrder {
 function groupOrders(orders: OrderRow[], side: "buy" | "sell", midPrice: number): GroupedOrder[] {
   const groups = new Map<number, { amount: number; total: number }>();
   
-  // Filter: Only show orders within 3% of mid price
-  const minPrice = midPrice * 0.97;
-  const maxPrice = midPrice * 1.03;
+  // WIDER FILTER: Show orders within 5% of mid price (was 3%)
+  // This ensures more bot orders are visible
+  const minPrice = midPrice * 0.95;
+  const maxPrice = midPrice * 1.05;
 
   for (const order of orders) {
     if (order.side !== side) continue;
@@ -62,7 +63,7 @@ function groupOrders(orders: OrderRow[], side: "buy" | "sell", midPrice: number)
     result.sort((a, b) => a.price - b.price);
   }
 
-  return result.slice(0, 5); // Limit to 5 price levels per side
+  return result.slice(0, 8); // Show 8 price levels per side (was 5)
 }
 
 Deno.serve(async (req) => {
@@ -102,13 +103,14 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     // Fetch orders and token data in parallel
+    // Increase limit to get more orders for better orderbook depth
     const [ordersResult, tokenResult] = await Promise.all([
       supabase
         .from("orders")
         .select("id, price, amount, filled_amount, side, user_id")
         .eq("token_id", tokenId)
         .in("status", ["open", "partial"])
-        .limit(200),
+        .limit(500),
       supabase
         .from("tokens")
         .select("current_price, market_price")
