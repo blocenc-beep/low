@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -65,6 +65,9 @@ export const TxIdMatcherTab = () => {
   const [showHistory, setShowHistory] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
   const [matchHistory, setMatchHistory] = useState<DepositRequest[]>([]);
+  
+  // Double-click protection ref
+  const actionInProgressRef = useRef<Set<string>>(new Set());
 
   // Parse bank SMS data: supports "TxID, Amount" or "TxID Amount" format
   const parseBankData = (text: string): BankTransaction[] => {
@@ -256,7 +259,7 @@ export const TxIdMatcherTab = () => {
     toast.success(`Scan complete: ${matched} matched, ${mismatched} mismatched`);
   };
 
-  // Approve matched deposits
+  // Approve matched deposits with double-click protection
   const confirmAllMatched = async () => {
     const matched = matchResults.filter(r => r.status === 'matched' && !r.isDuplicate);
     if (matched.length === 0) {
@@ -264,28 +267,46 @@ export const TxIdMatcherTab = () => {
       return;
     }
 
+    // Guard: prevent rapid re-clicks
+    if (isConfirming) return;
     setIsConfirming(true);
+    
     let successCount = 0;
+    const userId = (await supabase.auth.getUser()).data.user?.id;
 
     for (const result of matched) {
-      const { error } = await supabase
-        .from("deposit_requests")
-        .update({ status: "approved" })
-        .eq("id", result.depositRequest.id);
+      // Skip if already being processed
+      if (actionInProgressRef.current.has(result.depositRequest.id)) {
+        continue;
+      }
+      actionInProgressRef.current.add(result.depositRequest.id);
+      
+      try {
+        // Database-level protection: only update if still pending
+        const { data, error } = await supabase
+          .from("deposit_requests")
+          .update({ status: "approved" })
+          .eq("id", result.depositRequest.id)
+          .eq("status", "pending")
+          .select()
+          .single();
 
-      if (!error) {
-        successCount++;
-        // Log audit trail
-        await supabase.from("admin_audit_logs").insert({
-          admin_id: (await supabase.auth.getUser()).data.user?.id,
-          action_type: "txid_auto_approve",
-          target_table: "deposit_requests",
-          target_id: result.depositRequest.id,
-          new_value: {
-            amount: result.bankAmount,
-            txid: result.depositRequest.transaction_id
-          }
-        });
+        if (data && !error) {
+          successCount++;
+          // Log audit trail
+          await supabase.from("admin_audit_logs").insert({
+            admin_id: userId,
+            action_type: "txid_auto_approve",
+            target_table: "deposit_requests",
+            target_id: result.depositRequest.id,
+            new_value: {
+              amount: result.bankAmount,
+              txid: result.depositRequest.transaction_id
+            }
+          });
+        }
+      } finally {
+        actionInProgressRef.current.delete(result.depositRequest.id);
       }
     }
 
@@ -300,74 +321,103 @@ export const TxIdMatcherTab = () => {
     setIsConfirming(false);
   };
 
-  // Handle mismatch actions
+  // Handle mismatch actions with double-click protection
   const handleMismatchAction = async (
     result: MatchResult, 
     action: 'approve_actual' | 'reject' | 'review'
   ) => {
-    setProcessingId(result.depositRequest.id);
-    const userId = (await supabase.auth.getUser()).data.user?.id;
+    const depositId = result.depositRequest.id;
+    
+    // Double-click guard
+    if (actionInProgressRef.current.has(depositId)) {
+      return;
+    }
+    actionInProgressRef.current.add(depositId);
+    setProcessingId(depositId);
+    
+    try {
+      const userId = (await supabase.auth.getUser()).data.user?.id;
 
-    if (action === 'approve_actual' && result.bankAmount) {
-      // Update amount to actual bank amount and approve
-      const { error } = await supabase
-        .from("deposit_requests")
-        .update({ 
-          status: "approved",
-          amount: result.bankAmount,
-          admin_notes: `Amount corrected from ${result.userClaimedAmount} to ${result.bankAmount}`
-        })
-        .eq("id", result.depositRequest.id);
+      if (action === 'approve_actual' && result.bankAmount) {
+        // Database-level protection: only update if still pending
+        const { data, error } = await supabase
+          .from("deposit_requests")
+          .update({ 
+            status: "approved",
+            amount: result.bankAmount,
+            admin_notes: `Amount corrected from ${result.userClaimedAmount} to ${result.bankAmount}`
+          })
+          .eq("id", depositId)
+          .eq("status", "pending")
+          .select()
+          .single();
 
-      if (!error) {
-        await supabase.from("admin_audit_logs").insert({
-          admin_id: userId,
-          action_type: "amount_correction_approve",
-          target_table: "deposit_requests",
-          target_id: result.depositRequest.id,
-          old_value: { claimed_amount: result.userClaimedAmount },
-          new_value: { actual_amount: result.bankAmount, difference: result.difference }
-        });
-        toast.success(`Approved with actual amount: ৳${formatNumber(result.bankAmount, 0)}`);
-      }
-    } else if (action === 'reject') {
-      const { error } = await supabase
-        .from("deposit_requests")
-        .update({ 
-          status: "rejected",
-          admin_notes: `Rejected: Amount mismatch (claimed ${result.userClaimedAmount}, actual ${result.bankAmount})`
-        })
-        .eq("id", result.depositRequest.id);
-
-      if (!error) {
-        await supabase.from("admin_audit_logs").insert({
-          admin_id: userId,
-          action_type: "fraud_rejection",
-          target_table: "deposit_requests",
-          target_id: result.depositRequest.id,
-          old_value: { claimed_amount: result.userClaimedAmount },
-          new_value: { actual_amount: result.bankAmount, reason: "amount_mismatch" }
-        });
-
-        // Flag user if high risk
-        if (result.isHighRisk) {
-          await supabase.from("user_restrictions").insert({
-            user_id: result.depositRequest.user_id,
-            restriction_type: "fraud_attempt",
-            reason: `Attempted to claim ৳${result.userClaimedAmount} for actual ৳${result.bankAmount} deposit`,
-            restricted_by: userId
-          });
+        if (!data) {
+          toast.warning("Already processed - refreshing...");
+          return;
         }
 
-        toast.success("Deposit rejected");
-      }
-    }
+        if (!error) {
+          await supabase.from("admin_audit_logs").insert({
+            admin_id: userId,
+            action_type: "amount_correction_approve",
+            target_table: "deposit_requests",
+            target_id: depositId,
+            old_value: { claimed_amount: result.userClaimedAmount },
+            new_value: { actual_amount: result.bankAmount, difference: result.difference }
+          });
+          toast.success(`Approved with actual amount: ৳${formatNumber(result.bankAmount, 0)}`);
+        }
+      } else if (action === 'reject') {
+        // Database-level protection: only update if still pending
+        const { data, error } = await supabase
+          .from("deposit_requests")
+          .update({ 
+            status: "rejected",
+            admin_notes: `Rejected: Amount mismatch (claimed ${result.userClaimedAmount}, actual ${result.bankAmount})`
+          })
+          .eq("id", depositId)
+          .eq("status", "pending")
+          .select()
+          .single();
 
-    // Refresh results
-    setMatchResults(prev => 
-      prev.filter(r => r.depositRequest.id !== result.depositRequest.id)
-    );
-    setProcessingId(null);
+        if (!data) {
+          toast.warning("Already processed - refreshing...");
+          return;
+        }
+
+        if (!error) {
+          await supabase.from("admin_audit_logs").insert({
+            admin_id: userId,
+            action_type: "fraud_rejection",
+            target_table: "deposit_requests",
+            target_id: depositId,
+            old_value: { claimed_amount: result.userClaimedAmount },
+            new_value: { actual_amount: result.bankAmount, reason: "amount_mismatch" }
+          });
+
+          // Flag user if high risk
+          if (result.isHighRisk) {
+            await supabase.from("user_restrictions").insert({
+              user_id: result.depositRequest.user_id,
+              restriction_type: "fraud_attempt",
+              reason: `Attempted to claim ৳${result.userClaimedAmount} for actual ৳${result.bankAmount} deposit`,
+              restricted_by: userId
+            });
+          }
+
+          toast.success("Deposit rejected");
+        }
+      }
+
+      // Optimistic UI update - remove from results
+      setMatchResults(prev => 
+        prev.filter(r => r.depositRequest.id !== depositId)
+      );
+    } finally {
+      actionInProgressRef.current.delete(depositId);
+      setProcessingId(null);
+    }
   };
 
   const copyToClipboard = (text: string, label: string) => {
