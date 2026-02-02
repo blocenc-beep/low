@@ -223,7 +223,7 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
   }
 
   return (
-    <div className="fixed inset-0 bg-background z-50 flex flex-col">
+    <div className="fixed inset-0 bg-background z-[100] flex flex-col">
       {/* Header */}
       <div className="flex items-center gap-3 p-4 border-b border-border shrink-0">
         <button onClick={onClose} className="p-2 rounded-lg hover:bg-muted/50">
@@ -394,8 +394,8 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
 
       {/* Fixed Submit Button */}
       {step === "details" && selectedNetwork && (
-        <div className="fixed bottom-0 left-0 right-0 p-4 bg-background border-t border-border z-50">
-          <div className="pb-safe">
+        <div className="fixed bottom-0 left-0 right-0 p-4 bg-background border-t border-border z-[110]">
+          <div className="pb-[env(safe-area-inset-bottom)]">
             <Button
               onClick={handleSubmit}
               disabled={loading || !amount || parseFloat(amount) < 10 || !transactionId || !!txIdError}
