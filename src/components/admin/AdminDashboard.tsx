@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/formatNumber";
-import { CheckCircle2, XCircle, Clock, RefreshCw, Download, Upload, ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { CheckCircle2, XCircle, Clock, RefreshCw, Download, Upload, ArrowLeft, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,6 +13,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+
+// Lazy load TxID Matcher for code splitting
+const TxIdMatcherTab = lazy(() => import("./tabs/TxIdMatcherTab").then(m => ({ default: m.TxIdMatcherTab })));
 
 const ITEMS_PER_PAGE = 20;
 
@@ -415,12 +418,16 @@ export const AdminDashboard = () => {
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-        <TabsList className="mx-4 mb-2">
-          <TabsTrigger value="deposits" className="flex-1">
+        <TabsList className="mx-4 mb-2 grid grid-cols-3">
+          <TabsTrigger value="deposits">
             Deposits ({pendingDeposits})
           </TabsTrigger>
-          <TabsTrigger value="withdrawals" className="flex-1">
+          <TabsTrigger value="withdrawals">
             Withdrawals ({pendingWithdraws})
+          </TabsTrigger>
+          <TabsTrigger value="matcher" className="gap-1">
+            <Search className="w-3 h-3" />
+            Matcher
           </TabsTrigger>
         </TabsList>
 
@@ -546,6 +553,13 @@ export const AdminDashboard = () => {
             onPrev={() => setWithdrawPage(p => Math.max(0, p - 1))}
             onNext={() => setWithdrawPage(p => p + 1)}
           />
+        </TabsContent>
+
+        {/* TxID Matcher Tab */}
+        <TabsContent value="matcher" className="flex-1 overflow-hidden m-0">
+          <Suspense fallback={<div className="p-8 text-center text-muted-foreground">Loading matcher...</div>}>
+            <TxIdMatcherTab />
+          </Suspense>
         </TabsContent>
       </Tabs>
     </div>
