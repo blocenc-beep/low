@@ -429,6 +429,12 @@ export const TradingChart = memo(({
   } | null>(null);
   const [measurementMode, setMeasurementMode] = useState(false);
 
+  // Y-axis drag state for price scale adjustment
+  const [priceScaleMultiplier, setPriceScaleMultiplier] = useState(1);
+  const isYAxisDragging = useRef(false);
+  const yAxisDragStartY = useRef(0);
+  const yAxisDragStartMultiplier = useRef(1);
+
   // Interaction refs
   const isDragging = useRef(false);
   const isDrawingRef = useRef(false);
@@ -756,6 +762,7 @@ export const TradingChart = memo(({
     // Don't clear candles immediately - let new ones replace to avoid flash
     scrollOffsetRef.current = 0;
     setZoom(1);
+    setPriceScaleMultiplier(1); // Reset price scale on timeframe change
     setPatterns([]);
     setCandleOffset(0);
     timeframeRef.current = newTimeframe;
@@ -778,6 +785,7 @@ export const TradingChart = memo(({
     if (tokenChanged) {
       setIsTokenChanging(true);
       setCandles([]); // Clear immediately to prevent showing old data
+      setPriceScaleMultiplier(1); // Reset price scale on token change
     }
     prevTokenIdRef.current = token.id;
     
@@ -908,7 +916,15 @@ export const TradingChart = memo(({
       if (c.high_price > maxPrice) maxPrice = c.high_price;
       if (c.low_price < minPrice) minPrice = c.low_price;
     }
-    const priceRange = maxPrice - minPrice || 1;
+    const rawPriceRange = maxPrice - minPrice || 1;
+    
+    // Apply price scale multiplier from Y-axis drag
+    // multiplier > 1 = zoomed in (less price range), < 1 = zoomed out (more price range)
+    const priceRange = rawPriceRange / priceScaleMultiplier;
+    const midPrice = (maxPrice + minPrice) / 2;
+    // Recalculate max/min based on scaled range
+    const scaledMaxPrice = midPrice + priceRange / 2;
+    const scaledMinPrice = midPrice - priceRange / 2;
     const padding = priceRange * (isMobile ? 0.03 : 0.035);
 
     const step = layout.step;
@@ -917,12 +933,18 @@ export const TradingChart = memo(({
     const lineMode = candleWidth < (isMobile ? 1.2 : 1.4);
 
     // Draw LEFT Y-axis price labels first (before clipping)
+    // Highlight Y-axis area when dragging
+    if (isYAxisDragging.current) {
+      ctx.fillStyle = "hsla(0, 0%, 100%, 0.03)";
+      ctx.fillRect(0, 0, layout.axisWidth, layout.chartHeight);
+    }
+    
     ctx.fillStyle = "hsla(0, 0%, 100%, 0.55)";
     ctx.font = isMobile ? "8px monospace" : "10px monospace";
     ctx.textAlign = "right";
     for (let i = 0; i <= 4; i++) {
       const y = (layout.chartHeight / 4) * i;
-      const price = maxPrice + padding - ((priceRange + padding * 2) / 4) * i;
+      const price = scaledMaxPrice + padding - ((priceRange + padding * 2) / 4) * i;
       ctx.fillText(formatPrice(price), layout.axisWidth - 4, y + 3);
     }
 
@@ -968,7 +990,7 @@ export const TradingChart = memo(({
         const xCenter = layout.candlePlotLeft + slotPos * step + step / 2;
         const y =
           layout.chartHeight -
-          ((candle.close_price - minPrice + padding) / (priceRange + padding * 2)) *
+          ((candle.close_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
             layout.chartHeight;
 
         if (!started) {
@@ -991,19 +1013,19 @@ export const TradingChart = memo(({
         const x = layout.candlePlotLeft + slotPos * step + (step - candleWidth) / 2;
         const openY =
           layout.chartHeight -
-          ((candle.open_price - minPrice + padding) / (priceRange + padding * 2)) *
+          ((candle.open_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
             layout.chartHeight;
         const closeY =
           layout.chartHeight -
-          ((candle.close_price - minPrice + padding) / (priceRange + padding * 2)) *
+          ((candle.close_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
             layout.chartHeight;
         const highY =
           layout.chartHeight -
-          ((candle.high_price - minPrice + padding) / (priceRange + padding * 2)) *
+          ((candle.high_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
             layout.chartHeight;
         const lowY =
           layout.chartHeight -
-          ((candle.low_price - minPrice + padding) / (priceRange + padding * 2)) *
+          ((candle.low_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
             layout.chartHeight;
         const isGreen = candle.close_price >= candle.open_price;
         ctx.fillStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
@@ -1047,7 +1069,7 @@ export const TradingChart = memo(({
     // Canvas drawings (trendline/horizontal/ray/fib/text)
     // ------------------------------------------------------------
     const priceToY = (price: number) =>
-      layout.chartHeight - ((price - minPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
+      layout.chartHeight - ((price - scaledMinPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
 
     const candleIndexToX = (idx: number) => {
       const slotPos = idx - leftCandleIndexFloat;
@@ -1737,7 +1759,7 @@ export const TradingChart = memo(({
 
   useEffect(() => {
     scheduleDraw();
-  }, [candles, patternsByIndex, candleCountdown, isMobile, zoom, drawings, scheduleDraw]);
+  }, [candles, patternsByIndex, candleCountdown, isMobile, zoom, drawings, scheduleDraw, priceScaleMultiplier]);
 
   useEffect(() => {
     return () => {
@@ -1884,17 +1906,41 @@ export const TradingChart = memo(({
       if (c.high_price > maxPrice) maxPrice = c.high_price;
       if (c.low_price < minPrice) minPrice = c.low_price;
     }
-    const priceRange = maxPrice - minPrice || 1;
+    const rawPriceRange = maxPrice - minPrice || 1;
+    // Apply price scale multiplier for consistency with chart rendering
+    const priceRange = rawPriceRange / priceScaleMultiplier;
+    const midPrice = (maxPrice + minPrice) / 2;
+    const scaledMaxPrice = midPrice + priceRange / 2;
+    const scaledMinPrice = midPrice - priceRange / 2;
     const padding = priceRange * (isMobile ? 0.03 : 0.035);
 
-    const price = maxPrice + padding - (y / layout.chartHeight) * (priceRange + padding * 2);
+    const price = scaledMaxPrice + padding - (y / layout.chartHeight) * (priceRange + padding * 2);
     const slotPos = (x - layout.candlePlotLeft) / layout.step;
     const candleIndex = Math.floor(leftCandleIndexFloat + slotPos);
 
     return { x, y, price, candleIndex, layout };
-  }, [candles, isMobile]);
+  }, [candles, isMobile, priceScaleMultiplier]);
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    
+    // Check if click is on Y-axis area (left side)
+    if (rect) {
+      const x = e.clientX - rect.left;
+      const layout = getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile);
+      
+      if (x < layout.axisWidth) {
+        // Y-axis drag to adjust price scale
+        e.preventDefault();
+        isYAxisDragging.current = true;
+        yAxisDragStartY.current = e.clientY;
+        yAxisDragStartMultiplier.current = priceScaleMultiplier;
+        scheduleDraw();
+        return;
+      }
+    }
+    
     // Check for drawing hit first when in cursor mode
     if (drawingTool === 'cursor') {
       const hit = hitTestDrawing(e.clientX, e.clientY);
@@ -1997,11 +2043,22 @@ export const TradingChart = memo(({
       cancelAnimationFrame(animationFrame.current);
       animationFrame.current = null;
     }
-  }, [drawingTool, drawingColor, getInteractionPoint, scheduleDraw, hitTestDrawing, selectedDrawingId, drawings]);
+  }, [drawingTool, drawingColor, getInteractionPoint, scheduleDraw, hitTestDrawing, selectedDrawingId, drawings, isMobile, priceScaleMultiplier]);
   
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     const canvas = canvasRef.current;
     const rect = canvas?.getBoundingClientRect();
+    
+    // Handle Y-axis drag for price scale adjustment
+    if (isYAxisDragging.current && rect) {
+      const dy = e.clientY - yAxisDragStartY.current;
+      // Drag up = zoom in (multiplier increases), drag down = zoom out
+      const sensitivity = 0.005;
+      const newMultiplier = clamp(yAxisDragStartMultiplier.current * (1 - dy * sensitivity), 0.2, 5);
+      setPriceScaleMultiplier(newMultiplier);
+      scheduleDraw();
+      return;
+    }
     
     // Always update crosshair position
     if (rect) {
@@ -2009,7 +2066,17 @@ export const TradingChart = memo(({
       const y = e.clientY - rect.top;
       crosshairRef.current = { x, y };
       
-      if (!isDragging.current) {
+      // Update cursor style based on position
+      const layout = getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile);
+      if (x < layout.axisWidth && canvas) {
+        canvas.style.cursor = 'ns-resize';
+      } else if (drawingTool !== 'cursor' && canvas) {
+        canvas.style.cursor = 'crosshair';
+      } else if (canvas) {
+        canvas.style.cursor = 'default';
+      }
+      
+      if (!isDragging.current && !isYAxisDragging.current) {
         scheduleDraw();
       }
     }
@@ -2114,6 +2181,14 @@ export const TradingChart = memo(({
   // Mouse leave - hide crosshair
   const handleMouseLeave = useCallback(() => {
     crosshairRef.current = null;
+    
+    // Stop Y-axis drag
+    if (isYAxisDragging.current) {
+      isYAxisDragging.current = false;
+      scheduleDraw();
+      return;
+    }
+    
     if (isDrawingRef.current) {
       isDrawingRef.current = false;
       draftDrawingRef.current = null;
@@ -2133,6 +2208,13 @@ export const TradingChart = memo(({
   }, [animateMomentum, scheduleDraw, selectedDrawingId]);
   
   const handleMouseUp = useCallback(() => {
+    // Stop Y-axis drag
+    if (isYAxisDragging.current) {
+      isYAxisDragging.current = false;
+      scheduleDraw();
+      return;
+    }
+    
     if (isDrawingRef.current && draftDrawingRef.current) {
       const completed = draftDrawingRef.current;
       isDrawingRef.current = false;
@@ -2510,8 +2592,9 @@ export const TradingChart = memo(({
     zoomRef.current = 1;
     scrollOffsetRef.current = 0;
     setZoom(1);
+    setPriceScaleMultiplier(1);
     scheduleDraw();
-  }, []);
+  }, [scheduleDraw]);
   
   if (!token) {
     return (
