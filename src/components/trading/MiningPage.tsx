@@ -1,9 +1,10 @@
 import { useState, useMemo } from "react";
 import { 
   ArrowLeft, Wallet, TrendingUp, Users, Lock, 
-  Unlock, DollarSign, Info,
-  ChevronDown, ChevronUp, Zap, 
-  ArrowUpRight, Timer, Activity, Sparkles, Cpu, Layers, Gift
+  Unlock, DollarSign, Info, Cpu, Layers, Gift,
+  ChevronDown, ChevronUp, Zap, ArrowUpRight, 
+  Timer, Activity, BarChart3, CircleDollarSign,
+  Shield, Clock, Percent, RefreshCw, Server
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,7 @@ import {
 } from "./mining/types";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { formatNumber } from "@/lib/formatNumber";
+import { Progress } from "@/components/ui/progress";
 
 interface MiningPageProps {
   onBack: () => void;
@@ -39,9 +41,11 @@ export const MiningPage = ({ onBack, userId, balance, onBalanceChange }: MiningP
     totalStaked,
     totalEarnings,
     totalHashRate,
+    revenueBySource,
     stake,
     withdrawStake,
     claimEarnings,
+    refresh,
   } = useStakingPool(userId);
 
   // Config
@@ -58,6 +62,7 @@ export const MiningPage = ({ onBack, userId, balance, onBalanceChange }: MiningP
   const pendingDistribution = poolStats?.pending_distribution || 0;
   const poolBalance = poolStats?.pool_balance || 0;
   const totalInvested = poolStats?.total_invested || 0;
+  const totalPaidOut = poolStats?.total_paid_out || 0;
 
   const userSharePercent = globalHashRate > 0 
     ? (totalHashRate / globalHashRate) * 100 
@@ -100,261 +105,277 @@ export const MiningPage = ({ onBack, userId, balance, onBalanceChange }: MiningP
     await claimEarnings(investmentId, () => onBalanceChange?.(balance + earnings));
   };
 
+  // Calculate revenue breakdown for transparency
+  const totalRevenueGenerated = Object.values(revenueBySource).reduce((sum, r) => sum + r.poolAllocation, 0);
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="relative">
-            <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-emerald-500 to-cyan-500 animate-pulse" />
-            <Cpu className="w-8 h-8 text-white absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
-          </div>
-          <span className="text-sm text-muted-foreground">Loading pool...</span>
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-10 h-10 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
+          <span className="text-sm text-muted-foreground">Loading pool data...</span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-emerald-950/20 pb-24">
-      {/* Header with Glassmorphism */}
-      <div className="sticky top-0 z-50 backdrop-blur-xl bg-background/80 border-b border-border/50">
+    <div className="min-h-screen bg-background pb-24">
+      {/* Professional Header */}
+      <div className="sticky top-0 z-50 bg-background/95 backdrop-blur-sm border-b border-border">
         <div className="flex items-center justify-between px-4 py-3">
           <button 
             onClick={onBack} 
             className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
-            <span className="font-bold">Mining Pool</span>
+            <span className="font-semibold">Mining Pool</span>
           </button>
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-            <Wallet className="w-4 h-4 text-emerald-500" />
-            <span className="font-bold text-emerald-500">${formatNumber(balance)}</span>
+          <div className="flex items-center gap-3">
+            <button onClick={() => refresh()} className="p-2 rounded-full hover:bg-muted transition-colors">
+              <RefreshCw className="w-4 h-4 text-muted-foreground" />
+            </button>
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-border">
+              <Wallet className="w-4 h-4 text-primary" />
+              <span className="font-semibold text-sm">${formatNumber(balance)}</span>
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="px-4 py-5 space-y-5">
+      <div className="px-4 py-4 space-y-4">
         
-        {/* Hero Card - Unique Gradient Design */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-600/20 via-cyan-600/15 to-teal-600/20 border border-emerald-500/30 p-5">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-emerald-400/10 via-transparent to-transparent" />
-          <div className="absolute -top-20 -right-20 w-40 h-40 bg-cyan-500/10 rounded-full blur-3xl animate-pulse" />
-          <div className="absolute -bottom-10 -left-10 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl" />
-          
-          <div className="relative">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/25">
-                <Cpu className="w-6 h-6 text-white" />
-              </div>
-              <div>
-                <h2 className="text-lg font-bold text-white">Staking Pool</h2>
-                <p className="text-xs text-emerald-300/70">Earn passive income</p>
-              </div>
+        {/* Pool Statistics Grid - Clean Professional Style */}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="p-4 rounded-xl bg-card border border-border">
+            <div className="flex items-center gap-2 mb-2">
+              <Server className="w-4 h-4 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground uppercase tracking-wide">Global Hashrate</span>
             </div>
-            
-            <div className="grid grid-cols-4 gap-2">
-              {[
-                { icon: Users, label: "Stakers", value: stakerCount, color: "text-white" },
-                { icon: Activity, label: "Hash Rate", value: formatHashRate(globalHashRate), color: "text-cyan-400" },
-                { icon: DollarSign, label: "Pool", value: `$${formatNumber(poolBalance)}`, color: "text-emerald-400" },
-                { icon: Layers, label: "TVL", value: `$${formatNumber(totalInvested)}`, color: "text-white" },
-              ].map((stat, i) => (
-                <div key={i} className="text-center">
-                  <div className="w-10 h-10 mx-auto mb-2 rounded-xl bg-white/5 backdrop-blur-sm border border-white/10 flex items-center justify-center">
-                    <stat.icon className={cn("w-5 h-5", stat.color)} />
-                  </div>
-                  <p className={cn("text-sm font-bold", stat.color)}>{stat.value}</p>
-                  <p className="text-[10px] text-white/50">{stat.label}</p>
-                </div>
-              ))}
+            <p className="text-xl font-bold">{formatHashRate(globalHashRate)}</p>
+          </div>
+          <div className="p-4 rounded-xl bg-card border border-border">
+            <div className="flex items-center gap-2 mb-2">
+              <Users className="w-4 h-4 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground uppercase tracking-wide">Active Miners</span>
             </div>
+            <p className="text-xl font-bold">{stakerCount}</p>
+          </div>
+          <div className="p-4 rounded-xl bg-card border border-border">
+            <div className="flex items-center gap-2 mb-2">
+              <Layers className="w-4 h-4 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground uppercase tracking-wide">Total Staked</span>
+            </div>
+            <p className="text-xl font-bold">${formatNumber(totalInvested)}</p>
+          </div>
+          <div className="p-4 rounded-xl bg-card border border-border">
+            <div className="flex items-center gap-2 mb-2">
+              <CircleDollarSign className="w-4 h-4 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground uppercase tracking-wide">Pool Balance</span>
+            </div>
+            <p className="text-xl font-bold text-primary">${formatNumber(poolBalance)}</p>
           </div>
         </div>
 
-        {/* Your Position - Glowing Card */}
-        {userId && totalStaked > 0 && (
-          <div className="relative overflow-hidden p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-transparent to-cyan-500/10 border border-emerald-500/20">
-            <div className="absolute top-0 left-0 w-24 h-24 bg-emerald-500/20 rounded-full blur-2xl -translate-x-1/2 -translate-y-1/2" />
-            
-            <div className="relative flex items-center justify-between mb-4">
+        {/* Revenue Breakdown - Transparency Section */}
+        {pendingDistribution > 0 && (
+          <div className="p-4 rounded-xl bg-primary/5 border border-primary/20">
+            <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-emerald-400" />
-                <span className="text-sm font-semibold">Your Position</span>
+                <BarChart3 className="w-4 h-4 text-primary" />
+                <span className="text-sm font-medium">Pending Distribution</span>
               </div>
-              <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-medium">
-                {userSharePercent.toFixed(2)}% pool share
+              <span className="text-lg font-bold text-primary">${formatNumber(pendingDistribution)}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Revenue from trading fees, games, and services waiting to be distributed to miners.
+            </p>
+          </div>
+        )}
+
+        {/* Your Position - Only show if user has stakes */}
+        {userId && totalStaked > 0 && (
+          <div className="p-4 rounded-xl bg-card border border-border">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold">Your Mining Position</h3>
+              <span className="text-xs px-2 py-1 rounded-full bg-primary/10 text-primary font-medium">
+                {userSharePercent.toFixed(2)}% share
               </span>
             </div>
             
-            <div className="relative grid grid-cols-3 gap-3">
-              <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
-                <p className="text-xl font-bold">${formatNumber(totalStaked)}</p>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Staked</p>
+            <div className="grid grid-cols-3 gap-3 mb-4">
+              <div className="text-center p-3 rounded-lg bg-muted/50">
+                <p className="text-lg font-bold">${formatNumber(totalStaked)}</p>
+                <p className="text-[10px] text-muted-foreground uppercase">Staked</p>
               </div>
-              <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-center">
-                <p className="text-xl font-bold text-cyan-400">{formatHashRate(totalHashRate)}</p>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Power</p>
+              <div className="text-center p-3 rounded-lg bg-muted/50">
+                <p className="text-lg font-bold">{formatHashRate(totalHashRate)}</p>
+                <p className="text-[10px] text-muted-foreground uppercase">Hashrate</p>
               </div>
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-center">
-                <p className="text-xl font-bold text-emerald-400">+${totalEarnings.toFixed(2)}</p>
-                <p className="text-[10px] text-emerald-400/70 uppercase tracking-wide">Earned</p>
+              <div className="text-center p-3 rounded-lg bg-primary/10">
+                <p className="text-lg font-bold text-primary">+${totalEarnings.toFixed(2)}</p>
+                <p className="text-[10px] text-primary/70 uppercase">Earned</p>
               </div>
+            </div>
+
+            {/* Pool Share Visualization */}
+            <div className="space-y-2">
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">Your share of the pool</span>
+                <span className="font-medium">{userSharePercent.toFixed(2)}%</span>
+              </div>
+              <Progress value={Math.min(userSharePercent, 100)} className="h-2" />
             </div>
           </div>
         )}
 
-        {/* Stake Card - Clean Modern Design */}
-        <div className="relative overflow-hidden rounded-3xl bg-card border border-border">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/5 rounded-full blur-3xl" />
+        {/* Stake Card - Clean Professional Design */}
+        <div className="p-4 rounded-xl bg-card border border-border">
+          <div className="flex items-center gap-2 mb-4">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Zap className="w-4 h-4 text-primary" />
+            </div>
+            <div>
+              <h3 className="font-semibold">Start Mining</h3>
+              <p className="text-xs text-muted-foreground">Stake to earn from platform revenue</p>
+            </div>
+          </div>
           
-          <div className="relative p-5">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="p-2.5 rounded-xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 border border-emerald-500/20">
-                <Zap className="w-5 h-5 text-emerald-400" />
-              </div>
-              <div>
-                <h3 className="font-bold">Stake & Earn</h3>
-                <p className="text-xs text-muted-foreground">Start mining rewards</p>
-              </div>
-            </div>
-            
-            {/* Amount Input - Large & Clean */}
-            <div className="relative mb-4">
-              <div className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-muted-foreground">$</div>
-              <Input
-                type="number"
-                value={amount}
-                onChange={(e) => handleAmountChange(parseInt(e.target.value) || MIN_AMOUNT)}
-                min={MIN_AMOUNT}
-                max={MAX_AMOUNT}
-                className="h-16 text-3xl font-bold pl-10 pr-16 bg-muted/30 border-border rounded-2xl [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/50"
-              />
-              <button 
-                onClick={() => setAmount(Math.min(balance, MAX_AMOUNT))}
-                className="absolute right-3 top-1/2 -translate-y-1/2 px-3 py-1.5 text-xs font-bold text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25 rounded-lg transition-colors border border-emerald-500/20"
-              >
-                MAX
-              </button>
-            </div>
-            
-            <Slider
-              value={[amount]}
-              onValueChange={(v) => handleAmountChange(v[0])}
+          {/* Amount Input */}
+          <div className="relative mb-3">
+            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-muted-foreground">$</div>
+            <Input
+              type="number"
+              value={amount}
+              onChange={(e) => handleAmountChange(parseInt(e.target.value) || MIN_AMOUNT)}
               min={MIN_AMOUNT}
               max={MAX_AMOUNT}
-              step={10}
-              className="mb-5"
+              className="h-14 text-2xl font-bold pl-9 pr-16 bg-muted/30 border-border rounded-xl [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
-            
-            {/* Quick Amounts - Pill Style */}
-            <div className="flex gap-2 mb-5">
-              {[100, 250, 500, 1000].map((preset) => (
-                <button
-                  key={preset}
-                  onClick={() => setAmount(preset)}
-                  className={cn(
-                    "flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all",
-                    amount === preset 
-                      ? "bg-gradient-to-r from-emerald-500 to-cyan-500 text-white shadow-lg shadow-emerald-500/25" 
-                      : "bg-muted/50 text-muted-foreground hover:bg-muted border border-border"
-                  )}
-                >
-                  ${preset}
-                </button>
-              ))}
-            </div>
-
-            {/* Summary - Clean Lines */}
-            <div className="space-y-0 mb-5 rounded-2xl bg-muted/30 border border-border overflow-hidden">
-              <div className="flex justify-between p-3 border-b border-border">
-                <span className="text-sm text-muted-foreground">You pay</span>
-                <span className="font-bold">${amount.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between p-3 border-b border-border bg-destructive/5">
-                <span className="text-sm text-muted-foreground">Platform fee (20%)</span>
-                <span className="font-medium text-destructive">-${platformFee.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between p-3 border-b border-border">
-                <span className="text-sm text-muted-foreground">Net stake</span>
-                <span className="font-bold text-emerald-500">${stakingAmount.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between p-3">
-                <span className="text-sm text-muted-foreground flex items-center gap-1.5">
-                  <Cpu className="w-3.5 h-3.5" />
-                  Hash power
-                </span>
-                <span className="font-bold text-cyan-500">{formatHashRate(profitCalculation.hashRate)}</span>
-              </div>
-            </div>
-
-            {/* Earnings Preview - Unique Gradient Cards */}
-            <div className="grid grid-cols-3 gap-2 mb-5">
-              <div className="relative overflow-hidden p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 to-emerald-500/5 border border-emerald-500/20 text-center">
-                <div className="absolute top-0 left-0 w-full h-0.5 bg-gradient-to-r from-transparent via-emerald-500 to-transparent" />
-                <p className="text-[10px] text-emerald-400/70 uppercase tracking-wide mb-1">Daily</p>
-                <p className="text-lg font-bold text-emerald-400">${profitCalculation.dailyNet.toFixed(4)}</p>
-              </div>
-              <div className="relative overflow-hidden p-3 rounded-2xl bg-gradient-to-br from-cyan-500/15 to-cyan-500/5 border border-cyan-500/20 text-center">
-                <div className="absolute top-0 left-0 w-full h-0.5 bg-gradient-to-r from-transparent via-cyan-500 to-transparent" />
-                <p className="text-[10px] text-cyan-400/70 uppercase tracking-wide mb-1">Weekly</p>
-                <p className="text-lg font-bold text-cyan-400">${profitCalculation.weeklyNet.toFixed(2)}</p>
-              </div>
-              <div className="relative overflow-hidden p-3 rounded-2xl bg-gradient-to-br from-teal-500/15 to-teal-500/5 border border-teal-500/20 text-center">
-                <div className="absolute top-0 left-0 w-full h-0.5 bg-gradient-to-r from-transparent via-teal-500 to-transparent" />
-                <p className="text-[10px] text-teal-400/70 uppercase tracking-wide mb-1">Monthly</p>
-                <p className="text-lg font-bold text-teal-400">${profitCalculation.monthlyNet.toFixed(2)}</p>
-              </div>
-            </div>
-
-            {/* Info Badges */}
-            <div className="flex items-center justify-center gap-3 mb-5">
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-xs text-amber-500">
-                <Timer className="w-3.5 h-3.5" />
-                <span>24h lock</span>
-              </div>
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-500">
-                <TrendingUp className="w-3.5 h-3.5" />
-                <span>{profitCalculation.dailyROI.toFixed(2)}% ROI</span>
-              </div>
-            </div>
-
-            {/* Stake Button - Gradient */}
-            <Button 
-              onClick={handleStake}
-              disabled={isStaking || !userId || balance < amount}
-              className="w-full h-14 font-bold text-base bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-600 hover:to-cyan-600 text-white shadow-lg shadow-emerald-500/25 rounded-2xl transition-all active:scale-[0.98]"
-              size="lg"
+            <button 
+              onClick={() => setAmount(Math.min(balance, MAX_AMOUNT))}
+              className="absolute right-3 top-1/2 -translate-y-1/2 px-2.5 py-1 text-xs font-semibold text-primary bg-primary/10 hover:bg-primary/20 rounded-md transition-colors"
             >
-              {isStaking ? (
-                <span className="flex items-center gap-2">
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Processing...
-                </span>
-              ) : !userId ? (
-                <span className="flex items-center gap-2">
-                  <Lock className="w-5 h-5" />
-                  Login to Stake
-                </span>
-              ) : balance < amount ? (
-                'Insufficient Balance'
-              ) : (
-                <span className="flex items-center gap-2">
-                  <Zap className="w-5 h-5" />
-                  Stake ${amount}
-                </span>
-              )}
-            </Button>
+              MAX
+            </button>
           </div>
+          
+          <Slider
+            value={[amount]}
+            onValueChange={(v) => handleAmountChange(v[0])}
+            min={MIN_AMOUNT}
+            max={MAX_AMOUNT}
+            step={10}
+            className="mb-4"
+          />
+          
+          {/* Quick Amounts */}
+          <div className="flex gap-2 mb-4">
+            {[100, 250, 500, 1000].map((preset) => (
+              <button
+                key={preset}
+                onClick={() => setAmount(preset)}
+                className={cn(
+                  "flex-1 py-2 rounded-lg text-sm font-medium transition-all",
+                  amount === preset 
+                    ? "bg-primary text-primary-foreground" 
+                    : "bg-muted text-muted-foreground hover:bg-muted/80"
+                )}
+              >
+                ${preset}
+              </button>
+            ))}
+          </div>
+
+          {/* Summary Table */}
+          <div className="rounded-lg border border-border overflow-hidden mb-4">
+            <div className="flex justify-between p-3 bg-muted/30">
+              <span className="text-sm text-muted-foreground">Stake Amount</span>
+              <span className="font-semibold">${amount.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between p-3 border-t border-border">
+              <span className="text-sm text-muted-foreground">Platform Fee (20%)</span>
+              <span className="font-medium text-destructive">-${platformFee.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between p-3 border-t border-border bg-muted/30">
+              <span className="text-sm text-muted-foreground">Net Stake</span>
+              <span className="font-bold text-primary">${stakingAmount.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between p-3 border-t border-border">
+              <span className="text-sm text-muted-foreground flex items-center gap-1.5">
+                <Cpu className="w-3.5 h-3.5" />
+                Hash Power
+              </span>
+              <span className="font-bold">{formatHashRate(profitCalculation.hashRate)}</span>
+            </div>
+          </div>
+
+          {/* Estimated Earnings */}
+          <div className="grid grid-cols-3 gap-2 mb-4">
+            <div className="p-3 rounded-lg bg-muted/50 text-center">
+              <p className="text-xs text-muted-foreground mb-1">Daily Est.</p>
+              <p className="text-sm font-bold">${profitCalculation.dailyNet.toFixed(4)}</p>
+            </div>
+            <div className="p-3 rounded-lg bg-muted/50 text-center">
+              <p className="text-xs text-muted-foreground mb-1">Weekly Est.</p>
+              <p className="text-sm font-bold">${profitCalculation.weeklyNet.toFixed(2)}</p>
+            </div>
+            <div className="p-3 rounded-lg bg-muted/50 text-center">
+              <p className="text-xs text-muted-foreground mb-1">Monthly Est.</p>
+              <p className="text-sm font-bold">${profitCalculation.monthlyNet.toFixed(2)}</p>
+            </div>
+          </div>
+
+          {/* Info Tags */}
+          <div className="flex items-center justify-center gap-2 mb-4 flex-wrap">
+            <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted text-xs text-muted-foreground">
+              <Clock className="w-3 h-3" />
+              <span>24h Lock</span>
+            </div>
+            <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted text-xs text-muted-foreground">
+              <Percent className="w-3 h-3" />
+              <span>20% Commission</span>
+            </div>
+            <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted text-xs text-muted-foreground">
+              <Shield className="w-3 h-3" />
+              <span>Secure</span>
+            </div>
+          </div>
+
+          {/* Stake Button */}
+          <Button 
+            onClick={handleStake}
+            disabled={isStaking || !userId || balance < amount}
+            className="w-full h-12 font-semibold text-sm rounded-xl"
+            size="lg"
+          >
+            {isStaking ? (
+              <span className="flex items-center gap-2">
+                <div className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
+                Processing...
+              </span>
+            ) : !userId ? (
+              <span className="flex items-center gap-2">
+                <Lock className="w-4 h-4" />
+                Login to Mine
+              </span>
+            ) : balance < amount ? (
+              'Insufficient Balance'
+            ) : (
+              <span className="flex items-center gap-2">
+                <Zap className="w-4 h-4" />
+                Start Mining - ${amount}
+              </span>
+            )}
+          </Button>
         </div>
 
-        {/* Active Stakes - Modern Cards */}
+        {/* Active Stakes */}
         {activeStakes.length > 0 && (
           <div className="space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="font-bold">Active Stakes</h3>
-              <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 font-medium">
-                {activeStakes.length} active
-              </span>
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold">Active Stakes</h3>
+              <span className="text-xs text-muted-foreground">{activeStakes.length} active</span>
             </div>
             
             {activeStakes.map((stakeItem) => {
@@ -364,87 +385,69 @@ export const MiningPage = ({ onBack, userId, balance, onBalanceChange }: MiningP
               return (
                 <div 
                   key={stakeItem.id} 
-                  className={cn(
-                    "relative overflow-hidden p-4 rounded-2xl border transition-all",
-                    locked 
-                      ? "bg-amber-500/5 border-amber-500/20" 
-                      : "bg-emerald-500/5 border-emerald-500/20"
-                  )}
+                  className="p-4 rounded-xl bg-card border border-border"
                 >
-                  {/* Glow Effect */}
-                  <div className={cn(
-                    "absolute top-0 right-0 w-24 h-24 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2",
-                    locked ? "bg-amber-500/10" : "bg-emerald-500/10"
-                  )} />
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-3">
+                      <div className={cn(
+                        "w-10 h-10 rounded-lg flex items-center justify-center",
+                        locked ? "bg-amber-500/10" : "bg-primary/10"
+                      )}>
+                        <Cpu className={cn("w-5 h-5", locked ? "text-amber-500" : "text-primary")} />
+                      </div>
+                      <div>
+                        <p className="font-bold">${stakeItem.amount.toFixed(2)}</p>
+                        <p className="text-xs text-muted-foreground">{formatHashRate(stakeItem.hash_rate)}</p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-bold text-primary">+${stakeItem.amount_paid.toFixed(2)}</p>
+                      <p className="text-xs text-muted-foreground">earned</p>
+                    </div>
+                  </div>
                   
-                  <div className="relative">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-3">
-                        <div className={cn(
-                          "w-12 h-12 rounded-2xl flex items-center justify-center",
-                          locked 
-                            ? "bg-amber-500/15 border border-amber-500/30" 
-                            : "bg-emerald-500/15 border border-emerald-500/30"
-                        )}>
-                          <Cpu className={cn("w-6 h-6", locked ? "text-amber-400" : "text-emerald-400")} />
-                        </div>
-                        <div>
-                          <p className="text-lg font-bold">${stakeItem.amount.toFixed(2)}</p>
-                          <p className="text-xs text-muted-foreground">{formatHashRate(stakeItem.hash_rate)}</p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-lg font-bold text-emerald-400">+${stakeItem.amount_paid.toFixed(2)}</p>
-                        <p className="text-xs text-muted-foreground">earned</p>
-                      </div>
-                    </div>
-                    
-                    {/* Status Badge */}
-                    <div className={cn(
-                      "flex items-center gap-2 mb-4 px-3 py-2 rounded-xl text-xs font-medium",
-                      locked 
-                        ? "bg-amber-500/10 text-amber-500 border border-amber-500/20" 
-                        : "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
-                    )}>
-                      {locked ? (
-                        <>
-                          <Lock className="w-3.5 h-3.5" />
-                          <span>Locked • {lockRemaining} remaining</span>
-                        </>
-                      ) : (
-                        <>
-                          <Unlock className="w-3.5 h-3.5" />
-                          <span>Unlocked • Ready to withdraw</span>
-                        </>
-                      )}
-                    </div>
+                  {/* Status */}
+                  <div className={cn(
+                    "flex items-center gap-2 mb-3 px-3 py-2 rounded-lg text-xs font-medium",
+                    locked 
+                      ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" 
+                      : "bg-primary/10 text-primary"
+                  )}>
+                    {locked ? (
+                      <>
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Locked • {lockRemaining} remaining</span>
+                      </>
+                    ) : (
+                      <>
+                        <Unlock className="w-3.5 h-3.5" />
+                        <span>Unlocked • Ready to withdraw</span>
+                      </>
+                    )}
+                  </div>
 
-                    {/* Actions */}
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleClaimEarnings(stakeItem.id, stakeItem.amount_paid)}
-                        disabled={stakeItem.amount_paid < 0.01}
-                        className="flex-1 h-11 rounded-xl border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/10"
-                      >
-                        <Gift className="w-4 h-4 mr-1.5" />
-                        Claim ${stakeItem.amount_paid.toFixed(2)}
-                      </Button>
-                      <Button
-                        variant={locked ? "ghost" : "outline"}
-                        size="sm"
-                        onClick={() => handleWithdraw(stakeItem.id)}
-                        disabled={locked}
-                        className={cn(
-                          "flex-1 h-11 rounded-xl",
-                          !locked && "border-cyan-500/30 text-cyan-500 hover:bg-cyan-500/10"
-                        )}
-                      >
-                        <ArrowUpRight className="w-4 h-4 mr-1.5" />
-                        Withdraw All
-                      </Button>
-                    </div>
+                  {/* Actions */}
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleClaimEarnings(stakeItem.id, stakeItem.amount_paid)}
+                      disabled={stakeItem.amount_paid < 0.01}
+                      className="flex-1 h-10 rounded-lg"
+                    >
+                      <Gift className="w-4 h-4 mr-1.5" />
+                      Claim ${stakeItem.amount_paid.toFixed(2)}
+                    </Button>
+                    <Button
+                      variant={locked ? "ghost" : "outline"}
+                      size="sm"
+                      onClick={() => handleWithdraw(stakeItem.id)}
+                      disabled={locked}
+                      className="flex-1 h-10 rounded-lg"
+                    >
+                      <ArrowUpRight className="w-4 h-4 mr-1.5" />
+                      Withdraw
+                    </Button>
                   </div>
                 </div>
               );
@@ -452,49 +455,82 @@ export const MiningPage = ({ onBack, userId, balance, onBalanceChange }: MiningP
           </div>
         )}
 
-        {/* How It Works - Collapsible */}
+        {/* How It Works */}
         <Collapsible open={showHowItWorks} onOpenChange={setShowHowItWorks}>
           <CollapsibleTrigger asChild>
-            <button className="w-full flex items-center justify-between p-4 rounded-2xl bg-card border border-border hover:bg-muted/30 transition-colors">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-gradient-to-br from-blue-500/20 to-purple-500/20 border border-blue-500/20">
-                  <Info className="w-4 h-4 text-blue-400" />
-                </div>
-                <span className="font-semibold">How It Works</span>
+            <button className="w-full flex items-center justify-between p-4 rounded-xl bg-card border border-border hover:bg-muted/30 transition-colors">
+              <div className="flex items-center gap-2">
+                <Info className="w-4 h-4 text-muted-foreground" />
+                <span className="font-medium text-sm">How Mining Works</span>
               </div>
               {showHowItWorks ? (
-                <ChevronUp className="w-5 h-5 text-muted-foreground" />
+                <ChevronUp className="w-4 h-4 text-muted-foreground" />
               ) : (
-                <ChevronDown className="w-5 h-5 text-muted-foreground" />
+                <ChevronDown className="w-4 h-4 text-muted-foreground" />
               )}
             </button>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <div className="mt-3 p-4 rounded-2xl bg-muted/20 border border-border space-y-3">
-              {[
-                { step: "1", text: "Stake funds → 20% platform fee → 80% goes to pool", color: "from-emerald-500 to-cyan-500" },
-                { step: "2", text: "Platform earns from trading, games & services", color: "from-cyan-500 to-blue-500" },
-                { step: "3", text: "30% of all fees → distributed to stakers", color: "from-blue-500 to-purple-500" },
-                { step: "4", text: "Earn based on your hash power share", color: "from-purple-500 to-pink-500" },
-                { step: "5", text: "20% commission on earnings • 24h min lock", color: "from-pink-500 to-rose-500" },
-              ].map((item) => (
-                <div key={item.step} className="flex items-start gap-3">
-                  <div className={cn(
-                    "w-6 h-6 rounded-full bg-gradient-to-r flex items-center justify-center text-xs font-bold text-white shrink-0",
-                    item.color
-                  )}>
-                    {item.step}
-                  </div>
-                  <p className="text-sm text-muted-foreground">{item.text}</p>
+            <div className="mt-2 p-4 rounded-xl bg-muted/30 border border-border space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">1</div>
+                <div>
+                  <p className="text-sm font-medium">Stake Your Funds</p>
+                  <p className="text-xs text-muted-foreground">20% platform fee, 80% goes to mining pool</p>
                 </div>
-              ))}
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">2</div>
+                <div>
+                  <p className="text-sm font-medium">Platform Generates Revenue</p>
+                  <p className="text-xs text-muted-foreground">From trading fees, games, lottery & services</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">3</div>
+                <div>
+                  <p className="text-sm font-medium">Revenue Distribution</p>
+                  <p className="text-xs text-muted-foreground">30% of platform revenue → distributed to miners</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">4</div>
+                <div>
+                  <p className="text-sm font-medium">Earn Based on Hash Power</p>
+                  <p className="text-xs text-muted-foreground">Your share = Your hashrate ÷ Global hashrate</p>
+                </div>
+              </div>
+              <div className="mt-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  <strong>Note:</strong> 24h minimum lock period. 20% commission on earnings. Returns depend on platform activity.
+                </p>
+              </div>
             </div>
           </CollapsibleContent>
         </Collapsible>
 
+        {/* Pool Stats Summary */}
+        <div className="p-4 rounded-xl bg-muted/30 border border-border">
+          <h4 className="text-sm font-medium mb-3">Pool Statistics</h4>
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Total Paid Out</span>
+              <span className="font-medium">${formatNumber(totalPaidOut)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Active Miners</span>
+              <span className="font-medium">{stakerCount}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Pool Revenue (30%)</span>
+              <span className="font-medium">${formatNumber(totalRevenueGenerated)}</span>
+            </div>
+          </div>
+        </div>
+
         {/* Disclaimer */}
-        <p className="text-[10px] text-center text-muted-foreground/60 px-4">
-          Earnings depend on platform activity. Estimates based on current pool. Returns may vary.
+        <p className="text-[10px] text-center text-muted-foreground/70 px-4">
+          Mining earnings are variable and depend on platform activity. Past performance does not guarantee future results.
         </p>
       </div>
     </div>
