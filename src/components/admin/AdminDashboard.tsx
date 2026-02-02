@@ -28,7 +28,8 @@ import {
   AlertTriangle,
   Bot,
   Settings,
-  Shield
+  Shield,
+  BarChart3
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
@@ -37,6 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UserProfileDrawer } from "./components/UserProfileDrawer";
 
 // Lazy load tabs for code splitting
+const OverviewTab = lazy(() => import("./tabs/OverviewTab").then(m => ({ default: m.OverviewTab })));
 const TxIdMatcherTab = lazy(() => import("./tabs/TxIdMatcherTab").then(m => ({ default: m.TxIdMatcherTab })));
 const SavingsTab = lazy(() => import("./tabs/SavingsTab").then(m => ({ default: m.SavingsTab })));
 const LoansTab = lazy(() => import("./tabs/LoansTab").then(m => ({ default: m.LoansTab })));
@@ -86,7 +88,7 @@ export const AdminDashboard = () => {
   const [withdrawRequests, setWithdrawRequests] = useState<WithdrawRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState("deposits");
+  const [activeTab, setActiveTab] = useState("overview");
   const [historySearch, setHistorySearch] = useState("");
   const [restrictedDepositIds, setRestrictedDepositIds] = useState<Set<string>>(new Set());
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -797,6 +799,7 @@ export const AdminDashboard = () => {
         {/* Sidebar Navigation */}
         <nav className="flex-1 p-2 space-y-1">
           {[
+            { value: "overview", icon: BarChart3, label: "Overview", color: "text-primary" },
             { value: "deposits", icon: ArrowDownCircle, label: "Deposits", color: "text-success" },
             { value: "withdrawals", icon: ArrowUpCircle, label: "Withdrawals", color: "text-destructive" },
             { value: "users", icon: Users, label: "Users", color: "text-primary" },
@@ -890,6 +893,7 @@ export const AdminDashboard = () => {
             <div className="overflow-x-auto pb-1" style={{ WebkitOverflowScrolling: 'touch' }}>
               <TabsList className="inline-flex h-11 px-3 gap-1.5 bg-transparent whitespace-nowrap">
                 {[
+                  { value: "overview", icon: BarChart3, label: "All" },
                   { value: "deposits", icon: ArrowDownCircle, label: "Dep" },
                   { value: "withdrawals", icon: ArrowUpCircle, label: "With" },
                   { value: "users", icon: Users, label: "Users" },
@@ -918,6 +922,7 @@ export const AdminDashboard = () => {
           {/* Desktop Hidden Tabs (content controlled by sidebar) */}
           <div className="hidden lg:block">
             <TabsList className="hidden">
+              <TabsTrigger value="overview" />
               <TabsTrigger value="deposits" />
               <TabsTrigger value="withdrawals" />
               <TabsTrigger value="users" />
@@ -931,6 +936,13 @@ export const AdminDashboard = () => {
               <TabsTrigger value="mining" />
             </TabsList>
           </div>
+
+        {/* Overview Tab */}
+        <TabsContent value="overview" className="flex-1 overflow-hidden m-0">
+          <Suspense fallback={<TabLoader />}>
+            <OverviewTab />
+          </Suspense>
+        </TabsContent>
 
         {/* Deposits Tab */}
         <TabsContent value="deposits" className="flex-1 overflow-hidden m-0 flex flex-col">
