@@ -5,8 +5,15 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { 
   Loader2, AlertTriangle, Plus, Info, ChevronDown, ChevronUp,
-  Percent, Wallet, TrendingUp, TrendingDown, Shield, Target, Settings2
+  Percent, Wallet, TrendingUp, TrendingDown, Shield, Target, Settings2,
+  Download, Upload
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { 
@@ -22,13 +29,17 @@ interface TradePanelProps {
   userId: string;
   balance: number;
   holding: ProcessedHolding | null;
+  onDepositClick?: () => void;
+  onWithdrawClick?: () => void;
 }
 
 export const TradePanel = ({ 
   token, 
   userId, 
   balance,
-  holding 
+  holding,
+  onDepositClick,
+  onWithdrawClick
 }: TradePanelProps) => {
   const [orderType, setOrderType] = useState<"market" | "limit">("limit");
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -692,9 +703,23 @@ export const TradePanel = ({
             <span className="text-xs text-muted-foreground font-medium">
               {side === "buy" ? "USDT" : token?.symbol}
             </span>
-            <button className="ml-0.5 p-0.5 rounded hover:bg-success/10 text-success transition-colors">
-              <Plus className="w-3.5 h-3.5" />
-            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="ml-0.5 p-0.5 rounded hover:bg-success/10 text-success transition-colors">
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-[120px]">
+                <DropdownMenuItem onClick={onDepositClick} className="flex items-center gap-2 cursor-pointer">
+                  <Download className="w-4 h-4 text-success" />
+                  <span>Deposit</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onWithdrawClick} className="flex items-center gap-2 cursor-pointer">
+                  <Upload className="w-4 h-4 text-orange-500" />
+                  <span>Withdraw</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
