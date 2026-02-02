@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { X, TrendingUp, TrendingDown, Plus, Minus, RefreshCw, Settings2, Wallet, Users, Coins } from "lucide-react";
+import { X, TrendingUp, TrendingDown, Plus, Minus, RefreshCw, Settings2, Wallet, Users, Coins, Bot } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { formatNumber } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -224,6 +224,20 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
     }
   };
 
+  // Add Bots Handler
+  const handleAddBots = async (count: number) => {
+    try {
+      const { data, error } = await supabase.functions.invoke("token-admin", {
+        body: { action: "add_bots", token_id: token?.id, count }
+      });
+      if (error || data?.error) throw new Error(data?.error || "Failed");
+      toast({ title: `Added ${count} bots successfully!` });
+      loadData();
+    } catch (e: unknown) {
+      toast({ title: (e as Error).message, variant: "destructive" });
+    }
+  };
+
   if (!open) return null;
 
   const netPL = botPL.sold - botPL.bought;
@@ -408,6 +422,62 @@ export const TokenAdminModal = ({ open, onClose, token }: TokenAdminModalProps) 
                       </p>
                     </div>
                   </div>
+                </div>
+
+                {/* Section 3: Bot Management */}
+                <div className="bg-secondary/20 rounded-xl p-4 border border-border">
+                  <div className="flex items-center gap-2 mb-4">
+                    <Bot className="w-5 h-5 text-primary" />
+                    <span className="font-semibold">Bot Management</span>
+                  </div>
+                  
+                  {/* Bot Status */}
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-sm text-muted-foreground">
+                      Active: <span className="text-foreground font-medium">{activeBots}</span> / {totalBots}
+                    </span>
+                    <div className="w-24 h-2 bg-secondary rounded-full overflow-hidden">
+                      <div 
+                        className="h-full bg-success transition-all" 
+                        style={{ width: `${totalBots > 0 ? (activeBots / totalBots) * 100 : 0}%` }} 
+                      />
+                    </div>
+                  </div>
+                  
+                  {/* Quick Add Buttons */}
+                  <div className="grid grid-cols-3 gap-2 mb-3">
+                    <Button 
+                      onClick={() => handleAddBots(1)} 
+                      size="sm" 
+                      variant="outline"
+                      className="h-10"
+                    >
+                      <Plus className="w-3 h-3 mr-1" />
+                      +1 Bot
+                    </Button>
+                    <Button 
+                      onClick={() => handleAddBots(4)} 
+                      size="sm" 
+                      variant="outline"
+                      className="h-10"
+                    >
+                      <Plus className="w-3 h-3 mr-1" />
+                      +4 Bots
+                    </Button>
+                    <Button 
+                      onClick={() => handleAddBots(8)} 
+                      size="sm" 
+                      className="h-10 bg-primary hover:bg-primary/80"
+                    >
+                      <Plus className="w-3 h-3 mr-1" />
+                      +8 Bots
+                    </Button>
+                  </div>
+                  
+                  {/* Info */}
+                  <p className="text-[10px] text-muted-foreground text-center">
+                    💡 Each bot gets ~${Math.floor(Math.min((pool?.usdt_balance || 0) / 8 / 2, 500))} initial funding from pool
+                  </p>
                 </div>
               </>
             )}
