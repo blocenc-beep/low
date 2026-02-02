@@ -922,8 +922,10 @@ class MeanReversionGuard {
     
     const deviation = (currentPrice - recentAvgPrice) / recentAvgPrice;
     
-    if (deviation > 0.03) {
-      const pressure = Math.min(2.5, 1 + (deviation - 0.03) * 20);
+    // FASTER MEAN REVERSION: Trigger at 1.5% instead of 3%
+    if (deviation > 0.015) {
+      // Price is TOO HIGH - apply strong selling pressure
+      const pressure = Math.min(3.0, 1 + (deviation - 0.015) * 30);
       return { 
         buyPressure: 1 / pressure, 
         sellPressure: pressure, 
@@ -931,13 +933,24 @@ class MeanReversionGuard {
       };
     }
     
-    if (deviation < -0.03) {
-      const pressure = Math.min(2.5, 1 + (Math.abs(deviation) - 0.03) * 20);
+    if (deviation < -0.015) {
+      // Price is TOO LOW - apply strong buying pressure
+      const pressure = Math.min(3.0, 1 + (Math.abs(deviation) - 0.015) * 30);
       return { 
         buyPressure: pressure, 
         sellPressure: 1 / pressure, 
         shouldCounter: true 
       };
+    }
+    
+    // Light correction for smaller deviations (0.5% - 1.5%)
+    if (Math.abs(deviation) > 0.005) {
+      const lightPressure = 1 + Math.abs(deviation) * 5;
+      if (deviation > 0) {
+        return { buyPressure: 1, sellPressure: lightPressure, shouldCounter: false };
+      } else {
+        return { buyPressure: lightPressure, sellPressure: 1, shouldCounter: false };
+      }
     }
     
     return { buyPressure: 1, sellPressure: 1, shouldCounter: false };
@@ -1043,24 +1056,32 @@ function getTokenPersonality(symbol: string, tokenConfig: any): TokenPersonality
   return personalities[hash % personalities.length];
 }
 
-// Pattern pools for different personalities
+// Pattern pools for different personalities - BALANCED 50/50 BULLISH/BEARISH
 const PERSONALITY_PATTERNS: Record<TokenPersonality, TAPattern[]> = {
   volatile_meme: [
     'impulse_wave', 'zigzag', 'breakout_up', 'breakout_down',
     'bull_pennant', 'bear_pennant', 'double_bottom', 'double_top'
   ],
+  // FIXED: stable_blue_chip now has BALANCED bullish/bearish patterns
   stable_blue_chip: [
+    // Bullish patterns
     'channel', 'consolidation', 'range_bound', 'slow_grind',
-    'stair_step_up', 'accumulation', 'ascending_triangle'
+    'stair_step_up', 'accumulation', 'ascending_triangle', 'double_bottom',
+    // Bearish patterns - ADDED for balance
+    'stair_step_down', 'distribution', 'descending_triangle', 'double_top',
+    // Neutral patterns
+    'symmetrical_triangle', 'corrective_wave', 'zigzag'
   ],
   trending_growth: [
     'bull_flag', 'cup_and_handle', 'ascending_triangle', 
-    'stair_step_up', 'breakout_up', 'impulse_wave', 'rounding_bottom'
+    'stair_step_up', 'breakout_up', 'impulse_wave', 'rounding_bottom',
+    // Added bearish for corrections
+    'corrective_wave', 'bear_flag', 'stair_step_down'
   ],
   range_trader: [
     'channel', 'consolidation', 'range_bound', 'symmetrical_triangle',
-    'double_bottom', 'double_top', 'mean_reverter_special'
-  ] as any,
+    'double_bottom', 'double_top', 'zigzag', 'corrective_wave'
+  ],
   momentum_chaser: [
     'impulse_wave', 'breakout_up', 'breakout_down', 'bull_flag',
     'bear_flag', 'corrective_wave', 'zigzag'
@@ -1074,33 +1095,34 @@ const PERSONALITY_PATTERNS: Record<TokenPersonality, TAPattern[]> = {
     'bull_pennant', 'bear_pennant', 'head_and_shoulders'
   ],
   slow_and_steady: [
-    'slow_grind', 'stair_step_up', 'accumulation', 'channel',
-    'consolidation', 'ascending_triangle', 'cup_and_handle'
+    'slow_grind', 'stair_step_up', 'stair_step_down', 'accumulation', 
+    'distribution', 'channel', 'consolidation', 'ascending_triangle', 
+    'descending_triangle', 'cup_and_handle'
   ]
 };
 
 // Duration ranges per personality (shorter for volatile, longer for stable)
 const PERSONALITY_DURATIONS: Record<TokenPersonality, { min: number; max: number }> = {
   volatile_meme: { min: 30, max: 80 },
-  stable_blue_chip: { min: 150, max: 350 },
-  trending_growth: { min: 80, max: 200 },
-  range_trader: { min: 120, max: 280 },
+  stable_blue_chip: { min: 80, max: 200 }, // Reduced from 150-350 for faster pattern changes
+  trending_growth: { min: 60, max: 150 },
+  range_trader: { min: 80, max: 200 },
   momentum_chaser: { min: 40, max: 120 },
-  mean_reverter: { min: 100, max: 250 },
+  mean_reverter: { min: 60, max: 150 },
   news_reactive: { min: 20, max: 60 },
-  slow_and_steady: { min: 200, max: 400 }
+  slow_and_steady: { min: 120, max: 250 }
 };
 
 // Volatility multipliers per personality
 const PERSONALITY_VOLATILITY: Record<TokenPersonality, number> = {
   volatile_meme: 3.0,
-  stable_blue_chip: 0.5,
+  stable_blue_chip: 0.8,  // Increased from 0.5 for more visible patterns
   trending_growth: 1.2,
-  range_trader: 0.8,
+  range_trader: 0.9,
   momentum_chaser: 2.0,
-  mean_reverter: 0.7,
+  mean_reverter: 0.8,
   news_reactive: 2.5,
-  slow_and_steady: 0.4
+  slow_and_steady: 0.6   // Increased from 0.4
 };
 
 class TAPatternEngine {
@@ -1129,16 +1151,29 @@ class TAPatternEngine {
     trend: number, 
     personality: TokenPersonality = 'stable_blue_chip'
   ): PatternState {
-    const trendRandom = trend + (Math.random() - 0.5) * 0.4;
+    // BALANCED: Remove trend bias, let pattern selection be more random
+    // Real markets don't just follow trends - they have reversals too
+    const trendRandom = (Math.random() - 0.5) * 0.8; // Much weaker trend influence
     
     // Get patterns available for this personality
     let patternPool = PERSONALITY_PATTERNS[personality] || this.allPatterns;
     
-    // Filter by trend
-    if (trendRandom > 0.3) {
-      patternPool = patternPool.filter(p => this.bullishPatterns.includes(p) || Math.random() > 0.3);
-    } else if (trendRandom < -0.3) {
-      patternPool = patternPool.filter(p => !this.bullishPatterns.includes(p) || Math.random() > 0.3);
+    // BALANCED SELECTION: 50% chance to pick bullish, 50% chance bearish
+    // Instead of filtering by trend, we randomly pick direction
+    const pickBullish = Math.random() > 0.5;
+    
+    if (pickBullish) {
+      // 70% chance to pick from bullish pool if available
+      const bullishInPool = patternPool.filter(p => this.bullishPatterns.includes(p));
+      if (bullishInPool.length > 0 && Math.random() < 0.7) {
+        patternPool = bullishInPool;
+      }
+    } else {
+      // 70% chance to pick from bearish pool if available
+      const bearishInPool = patternPool.filter(p => !this.bullishPatterns.includes(p));
+      if (bearishInPool.length > 0 && Math.random() < 0.7) {
+        patternPool = bearishInPool;
+      }
     }
     
     if (patternPool.length === 0) patternPool = this.allPatterns;
@@ -1159,7 +1194,7 @@ class TAPatternEngine {
       patternStartPrice: currentPrice,
       patternTargetPrice: currentPrice * (1 + targetMove),
       priceHistory: [currentPrice],
-      trendDirection: trend > 0 ? 1 : trend < 0 ? -1 : 0,
+      trendDirection: targetMove > 0 ? 1 : targetMove < 0 ? -1 : 0,
       patternPhase: 0
     };
   }
