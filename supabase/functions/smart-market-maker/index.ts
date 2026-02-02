@@ -1242,32 +1242,40 @@ class MeanReversionGuard {
     tracker.lastPrice = currentPrice;
     this.cumulativeGainTracker.set(tokenId, tracker);
     
-    // FORCE CORRECTION CONDITIONS - TIGHTER THRESHOLDS:
-    // 1. Cumulative gains > 0.8% without correction (was 2%)
-    // 2. More than 5 consecutive up moves (was 10)
-    // 3. Random correction (40% chance after 0.5% gain)
+    // SYMMETRIC FORCE CORRECTION - EQUAL UP AND DOWN THRESHOLDS:
+    // Price going up too much = force down
+    // Price going down too much = force UP (EQUALLY AGGRESSIVE)
     
+    // UP CORRECTION (price rising too fast)
     if (tracker.gains > 0.008 || tracker.consecutiveUp > 5) {
-      // Reset tracker
       tracker.gains = 0;
       tracker.consecutiveUp = 0;
       this.cumulativeGainTracker.set(tokenId, tracker);
-      return { force: true, direction: 'down', strength: 0.9 + Math.random() * 0.3 }; // 90-120% correction strength
+      console.log(`[MeanReversion] ${tokenId}: FORCE DOWN - gains exceeded 0.8% or 5 consecutive ups`);
+      return { force: true, direction: 'down', strength: 0.9 + Math.random() * 0.3 };
     }
     
+    // DOWN CORRECTION (price falling too fast) - SAME THRESHOLD AS UP!
+    if (tracker.gains < -0.008) {
+      tracker.gains = 0;
+      this.cumulativeGainTracker.set(tokenId, tracker);
+      console.log(`[MeanReversion] ${tokenId}: FORCE UP - losses exceeded 0.8%`);
+      return { force: true, direction: 'up', strength: 0.9 + Math.random() * 0.3 };
+    }
+    
+    // Partial corrections at 0.5% deviation (BOTH DIRECTIONS)
     if (tracker.gains > 0.005 && Math.random() < 0.40) {
-      // 40% chance of correction after 0.5% gain (was 25% at 1%)
       const partialStrength = 0.4 + Math.random() * 0.3;
-      tracker.gains *= (1 - partialStrength); // Partial reset
+      tracker.gains *= (1 - partialStrength);
       this.cumulativeGainTracker.set(tokenId, tracker);
       return { force: true, direction: 'down', strength: partialStrength };
     }
     
-    // Also force UP corrections if price has been dropping too much
-    if (tracker.gains < -0.015) {
-      tracker.gains = 0;
+    if (tracker.gains < -0.005 && Math.random() < 0.40) {
+      const partialStrength = 0.4 + Math.random() * 0.3;
+      tracker.gains *= (1 - partialStrength);
       this.cumulativeGainTracker.set(tokenId, tracker);
-      return { force: true, direction: 'up', strength: 0.5 + Math.random() * 0.3 };
+      return { force: true, direction: 'up', strength: partialStrength };
     }
     
     return { force: false, direction: null, strength: 0 };
@@ -1369,10 +1377,10 @@ const PERSONALITY_PATTERNS: Record<TokenPersonality, TAPattern[]> = {
     'bull_pennant', 'bear_pennant', 'double_bottom', 'double_top'
   ],
   stable_blue_chip: [
-    'channel', 'consolidation', 'range_bound', 'slow_grind',
-    'stair_step_up', 'accumulation', 'ascending_triangle', 'double_bottom',
-    'stair_step_down', 'distribution', 'descending_triangle', 'double_top',
-    'symmetrical_triangle', 'corrective_wave', 'zigzag'
+    // BALANCED: 6 neutral, 4 bullish, 4 bearish - no one-directional bias
+    'channel', 'consolidation', 'range_bound', 'slow_grind', 'symmetrical_triangle', 'zigzag', // Neutral (6)
+    'stair_step_up', 'accumulation', 'ascending_triangle', 'double_bottom', // Bullish (4)
+    'stair_step_down', 'distribution', 'descending_triangle', 'double_top' // Bearish (4)
   ],
   trending_growth: [
     'bull_flag', 'cup_and_handle', 'ascending_triangle', 
@@ -1472,11 +1480,11 @@ class TAPatternEngine {
     // Take first half of shuffled pool (different for each token+time)
     const tokenSpecificPool = shuffledPool.slice(0, Math.max(3, Math.floor(shuffledPool.length / 2)));
     
-    // BALANCED SELECTION: More bearish to prevent pump bias
+    // TRULY BALANCED SELECTION: Equal bullish/bearish, with neutral dominating
     const randomSeed = Math.random();
-    const pickBullish = randomSeed < 0.30;  // 30% bullish (was 45%)
-    const pickBearish = randomSeed >= 0.30 && randomSeed < 0.65; // 35% bearish (was 25%)
-    // Remaining 35% is neutral/sideways (was 30%)
+    const pickBullish = randomSeed < 0.30;  // 30% bullish
+    const pickBearish = randomSeed >= 0.30 && randomSeed < 0.60; // 30% bearish (EQUAL to bullish)
+    // Remaining 40% is neutral/sideways - most common to prevent trends
     
     // ULTRA-HARD: Apply anti-pattern memory to filter repeated patterns
     let filteredPool = UltraHardPredictionBlocker.getFilteredPatterns(tokenSymbol, tokenSpecificPool);
