@@ -207,36 +207,6 @@ export const TokenInfo = ({
         </Popover>
       )}
 
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full bg-secondary/50 hover:bg-secondary">
-            <Info className="h-4 w-4" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-64" align="end">
-          <div className="space-y-3">
-            <h4 className="font-semibold text-sm">{token.name} ({token.symbol})</h4>
-            <div className="space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Market Cap:</span>
-                <span className="font-medium">${formatNumber(token.market_cap)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Liquidity:</span>
-                <span className="font-medium">${formatNumber(liquidity)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Supply:</span>
-                <span className="font-medium">{formatNumber(token.total_supply)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">24h Vol:</span>
-                <span className="font-medium">${formatNumber(token.volume_24h)}</span>
-              </div>
-            </div>
-          </div>
-        </PopoverContent>
-      </Popover>
     </div>
   );
 };
