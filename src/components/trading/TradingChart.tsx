@@ -6,6 +6,7 @@ import { clamp, getLayout, getVisibleCandleCount } from "@/components/trading/ch
 import { CubeLoader } from "@/components/ui/cube-loader";
 import { CoinInfoPanel } from "./CoinInfoPanel";
 import type { TokenListItem, TradeCompletedEventDetail } from "@/types/trading";
+import { saveSetting, getSetting } from "@/lib/indexedDB";
 
 // Helper to calculate max scroll offset based on visible slots (accounts for virtual right padding)
 // FIX: Always keep the latest candle visible - max scroll to RIGHT is 0 (latest candle can't go off screen)
@@ -440,6 +441,48 @@ export const TradingChart = memo(({
   useEffect(() => {
     tokenIdRef.current = token?.id || null;
   }, [token?.id]);
+  
+  // Load drawings from IndexedDB when token changes
+  const drawingsLoadedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!token?.id) return;
+    
+    // Don't reload if we already loaded for this token
+    if (drawingsLoadedRef.current === token.id) return;
+    
+    const loadDrawings = async () => {
+      try {
+        const saved = await getSetting<CanvasDrawing[]>(`drawings-${token.id}`, []);
+        if (saved && saved.length > 0) {
+          setDrawings(saved);
+        } else {
+          setDrawings([]);
+        }
+        drawingsLoadedRef.current = token.id;
+      } catch (error) {
+        console.error('Failed to load drawings:', error);
+        setDrawings([]);
+        drawingsLoadedRef.current = token.id;
+      }
+    };
+    
+    loadDrawings();
+  }, [token?.id]);
+  
+  // Save drawings to IndexedDB whenever they change
+  useEffect(() => {
+    if (!token?.id || drawingsLoadedRef.current !== token.id) return;
+    
+    const saveDrawings = async () => {
+      try {
+        await saveSetting(`drawings-${token.id}`, drawings);
+      } catch (error) {
+        console.error('Failed to save drawings:', error);
+      }
+    };
+    
+    saveDrawings();
+  }, [drawings, token?.id]);
 
   // Detect mobile
   useEffect(() => {

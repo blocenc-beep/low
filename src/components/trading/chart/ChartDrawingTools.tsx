@@ -11,6 +11,7 @@ import {
   ChevronDown
 } from "lucide-react";
 import { IChartApi, ISeriesApi, Time, LineStyle, CreatePriceLineOptions } from "lightweight-charts";
+import { saveChartDrawings, getChartDrawings, clearChartDrawings, ChartDrawing } from "@/lib/indexedDB";
 
 export type DrawingTool = 'cursor' | 'trendline' | 'horizontal' | 'ray' | 'fib' | 'text';
 
@@ -30,6 +31,7 @@ interface ChartDrawingToolsProps {
   containerRef: React.RefObject<HTMLDivElement>;
   isVisible?: boolean;
   onClose?: () => void;
+  tokenId?: string; // Token ID for persisting drawings
 }
 
 const TOOL_CONFIG: { id: DrawingTool; icon: React.ElementType; label: string; shortcut?: string }[] = [
@@ -53,16 +55,84 @@ const COLORS = [
 
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
-export const ChartDrawingTools = ({ chart, series, onToolChange, containerRef, isVisible = true, onClose }: ChartDrawingToolsProps) => {
+export const ChartDrawingTools = ({ chart, series, onToolChange, containerRef, isVisible = true, onClose, tokenId }: ChartDrawingToolsProps) => {
   const [activeTool, setActiveTool] = useState<DrawingTool>('cursor');
   const [selectedColor, setSelectedColor] = useState('#2196F3');
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [isDrawing, setIsDrawing] = useState(false);
   const [currentDrawing, setCurrentDrawing] = useState<Drawing | null>(null);
+  const [isLoaded, setIsLoaded] = useState(false);
   
   // Refs for price lines created on chart
   const priceLinesRef = useRef<Map<string, ReturnType<typeof series["createPriceLine"]>[]>>(new Map());
+  
+  // Load saved drawings from IndexedDB when token changes
+  useEffect(() => {
+    if (!tokenId || !series) return;
+    
+    const loadDrawings = async () => {
+      try {
+        const savedDrawings = await getChartDrawings(tokenId);
+        if (savedDrawings.length > 0) {
+          // Convert saved drawings to our Drawing type and recreate on chart
+          const loadedDrawings: Drawing[] = savedDrawings.map(d => ({
+            id: d.id,
+            type: d.type as DrawingTool,
+            points: d.points.map(p => ({ time: p.time as Time, price: p.price })),
+            color: d.color,
+            lineStyle: d.lineStyle,
+            text: d.text,
+          }));
+          
+          // Recreate price lines on chart
+          loadedDrawings.forEach(drawing => {
+            if (drawing.type === 'horizontal' && drawing.points[0]) {
+              addHorizontalLine(drawing.points[0].price, drawing.color, drawing.id);
+            } else if (drawing.type === 'fib' && drawing.points.length >= 2) {
+              addFibonacciLevels(
+                drawing.points[0].price,
+                drawing.points[1].price,
+                drawing.color,
+                drawing.id
+              );
+            }
+          });
+          
+          setDrawings(loadedDrawings);
+        }
+        setIsLoaded(true);
+      } catch (error) {
+        console.error('Failed to load saved drawings:', error);
+        setIsLoaded(true);
+      }
+    };
+    
+    loadDrawings();
+  }, [tokenId, series]);
+  
+  // Save drawings to IndexedDB whenever they change
+  useEffect(() => {
+    if (!tokenId || !isLoaded) return;
+    
+    const saveDrawingsToStorage = async () => {
+      try {
+        const drawingsToSave: ChartDrawing[] = drawings.map(d => ({
+          id: d.id,
+          type: d.type,
+          points: d.points.map(p => ({ time: p.time as number | string, price: p.price })),
+          color: d.color,
+          lineStyle: d.lineStyle,
+          text: d.text,
+        }));
+        await saveChartDrawings(tokenId, drawingsToSave);
+      } catch (error) {
+        console.error('Failed to save drawings:', error);
+      }
+    };
+    
+    saveDrawingsToStorage();
+  }, [drawings, tokenId, isLoaded]);
   
   // Handle keyboard shortcuts
   useEffect(() => {
