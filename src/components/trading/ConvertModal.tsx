@@ -60,11 +60,12 @@ export const ConvertModal = ({ open, setOpen, userId, balance, onSuccess }: Conv
       setHoldings(holdingsData as unknown as Holding[]);
     }
 
-    // Load all tokens
+    // Load all tokens (active or listed)
     const { data: tokensData } = await supabase
       .from("tokens")
       .select("id, symbol, name, current_price")
-      .eq("status", "active");
+      .in("status", ["active", "listed"])
+      .gt("current_price", 0);
     
     if (tokensData) {
       setTokens(tokensData as Token[]);
