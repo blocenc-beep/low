@@ -22,6 +22,7 @@ interface ChatMessage {
   gift_amount: number;
   gift_recipient_id: string | null;
   created_at: string;
+  sender_email?: string; // Profile email for display
 }
 
 // Theme types: 'default' | 'dark' | 'transparent'
@@ -115,8 +116,21 @@ export const ChatBubble = memo(() => {
         event: 'INSERT',
         schema: 'public',
         table: 'chat_messages'
-      }, (payload) => {
+      }, async (payload) => {
         const newMsg = payload.new as ChatMessage;
+        
+        // Fetch sender email for this message
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('email')
+          .eq('id', newMsg.sender_id)
+          .single();
+        
+        const msgWithEmail = {
+          ...newMsg,
+          sender_email: profile?.email || null
+        };
+        
         setMessages(prev => {
           // Check if message already exists (avoid duplicates)
           const exists = prev.some(m => m.id === newMsg.id);
@@ -131,11 +145,11 @@ export const ChatBubble = memo(() => {
           
           if (optimisticIndex !== -1) {
             const updated = [...prev];
-            updated[optimisticIndex] = newMsg;
+            updated[optimisticIndex] = msgWithEmail;
             return updated;
           }
           
-          return [...prev, newMsg];
+          return [...prev, msgWithEmail];
         });
         scrollToBottom();
       })
@@ -154,7 +168,21 @@ export const ChatBubble = memo(() => {
       .limit(50);
 
     if (data) {
-      setMessages(data as ChatMessage[]);
+      // Fetch sender emails for all unique sender_ids
+      const senderIds = [...new Set(data.map(m => m.sender_id))];
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id, email')
+        .in('id', senderIds);
+      
+      const emailMap = new Map(profiles?.map(p => [p.id, p.email]) || []);
+      
+      const messagesWithEmail = data.map(msg => ({
+        ...msg,
+        sender_email: emailMap.get(msg.sender_id) || null
+      })) as ChatMessage[];
+      
+      setMessages(messagesWithEmail);
       setTimeout(scrollToBottom, 100);
     }
   };
@@ -703,15 +731,17 @@ export const ChatBubble = memo(() => {
               >
                 <div className={`max-w-[80%] ${showSender ? 'mt-2' : 'mt-0.5'}`}>
                   {/* Sender info - only show for first message in group */}
-                  {!isMe && showSender && (
+                   {!isMe && showSender && (
                     <div className="flex items-center gap-1.5 mb-1 px-2">
                       <div className="w-5 h-5 rounded-full bg-gradient-to-br from-primary/50 to-primary/30 flex items-center justify-center">
                         <span className="text-[9px] font-bold text-primary-foreground">
-                          {msg.sender_id.slice(0, 2).toUpperCase()}
+                          {(msg.sender_email || msg.sender_id).slice(0, 2).toUpperCase()}
                         </span>
                       </div>
                       <span className="text-[10px] text-muted-foreground font-medium">
-                        {msg.sender_id.slice(0, 8)}
+                        {msg.sender_email 
+                          ? msg.sender_email.split('@')[0].slice(0, 12) 
+                          : msg.sender_id.slice(0, 8)}
                       </span>
                     </div>
                   )}
