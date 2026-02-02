@@ -359,8 +359,8 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full bg-gradient-to-br from-primary/30 to-primary/50 flex items-center justify-center">
-                    <User className="w-4 h-4 text-primary" />
+                  <div className="w-full h-full bg-gradient-to-br from-amber-400 to-amber-500 flex items-center justify-center">
+                    <User className="w-4 h-4 text-amber-900" />
                   </div>
                 )}
               </div>
