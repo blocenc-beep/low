@@ -112,13 +112,19 @@ export const TokensTab = () => {
     setSaving(true);
 
     try {
+      // Merge new liquidityConfig with existing algorithm_config to preserve market_state, algorithm_version, etc.
+      const mergedConfig = {
+        ...((selectedToken.algorithm_config as Record<string, unknown>) || {}),
+        ...liquidityConfig,
+      };
+      
       const { error } = await supabase
         .from("tokens")
         .update({
           name: editData.name,
           symbol: editData.symbol.toUpperCase(),
           current_price: editData.current_price,
-          algorithm_config: JSON.parse(JSON.stringify(liquidityConfig)),
+          algorithm_config: JSON.parse(JSON.stringify(mergedConfig)),
         })
         .eq("id", selectedToken.id);
 
