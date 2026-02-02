@@ -138,21 +138,58 @@ serve(async (req) => {
       console.log(`[Approve Token] Created holding of ${ownerTokens} tokens for owner`);
     }
 
-    // Initialize market maker bots if bot % is set
+    // Initialize bot pool and market maker bots if bot % is set
     if (botPercentValue > 0) {
       try {
-        await supabase.functions.invoke('init-trading', {
-          body: {
-            tokenId: newToken.id,
-            tokenAllocation: botTokens,
-            usdtAllocation: botUsdt,
-            initialPrice: marketPrice,
-          }
-        });
-        console.log(`[Approve Token] Initialized bots with ${botTokens} tokens and $${botUsdt}`);
+        const botCount = 8; // Standard 8 bots per token
+        const tokenPerBot = botTokens / botCount;
+        const usdtPerBot = botUsdt / botCount;
+
+        // 1. Create bot_pools entry FIRST
+        const { data: pool, error: poolError } = await supabase
+          .from('bot_pools')
+          .insert({
+            token_id: newToken.id,
+            usdt_balance: botUsdt,
+            token_balance: botTokens,
+            total_deposited: botUsdt,
+            total_withdrawn: 0,
+            max_usdt_per_trade: Math.min(500, usdtPerBot * 0.2),
+            max_token_per_trade: Math.min(500, tokenPerBot * 0.2),
+          })
+          .select()
+          .single();
+
+        if (poolError) throw poolError;
+        console.log(`[Approve Token] Created pool with $${botUsdt} USDT + ${botTokens} tokens`);
+
+        // 2. Create market_maker_bots entries
+        const botInserts = [];
+        for (let i = 1; i <= botCount; i++) {
+          botInserts.push({
+            token_id: newToken.id,
+            bot_index: i,
+            token_balance: tokenPerBot,
+            usdt_balance: usdtPerBot,
+            inventory_ratio: 0.5,
+            status: 'active',
+            pool_id: pool.id,
+            auto_funding_enabled: true,
+            min_usdt_threshold: Math.max(10, usdtPerBot * 0.1),
+            max_funding_request: Math.max(50, usdtPerBot * 0.5),
+          });
+        }
+
+        const { error: botsError } = await supabase
+          .from('market_maker_bots')
+          .insert(botInserts);
+        
+        if (botsError) throw botsError;
+        console.log(`[Approve Token] Created ${botCount} market maker bots linked to pool ${pool.id}`);
+        
       } catch (botError) {
-        console.error('[Approve Token] Error initializing bots:', botError);
-        // Continue anyway - bots can be set up later
+        console.error('[Approve Token] Error creating bot pool:', botError);
+        // Continue anyway - can be set up later via Token Admin
       }
     }
 
