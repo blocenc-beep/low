@@ -242,20 +242,20 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
 
   // Row 1: 💰 EARN MONEY - Features that help users earn/save
   const features1 = [
-    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-emerald-400", bgColor: "bg-gradient-to-br from-emerald-500/25 to-teal-500/15 border border-emerald-500/20" },
-    { id: "rain", label: "Free $8", icon: DollarSign, color: "text-green-400", bgColor: "bg-gradient-to-br from-green-500/25 to-emerald-500/15 border border-green-500/20" },
-    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-amber-400", bgColor: "bg-gradient-to-br from-amber-500/25 to-orange-500/15 border border-amber-500/20" },
-    { id: "rewards", label: "Rewards", icon: Gift, color: "text-rose-400", bgColor: "bg-gradient-to-br from-rose-500/25 to-pink-500/15 border border-rose-500/20" },
-    { id: "invite", label: "Invite", icon: Users, color: "text-cyan-400", bgColor: "bg-gradient-to-br from-cyan-500/25 to-blue-500/15 border border-cyan-500/20" },
+    { id: "savings", label: "Savings", icon: PiggyBank, color: "text-emerald-500" },
+    { id: "rain", label: "Free $8", icon: DollarSign, color: "text-green-500" },
+    { id: "mining", label: "Mining", icon: Pickaxe, color: "text-amber-500" },
+    { id: "rewards", label: "Rewards", icon: Gift, color: "text-rose-500" },
+    { id: "invite", label: "Invite", icon: Users, color: "text-cyan-500" },
   ];
 
   // Row 2: 🎮 GAMES & SERVICES - Fun games and financial services
   const features2 = [
-    { id: "lottery", label: "Jackpot", icon: Ticket, color: "text-purple-400", bgColor: "bg-gradient-to-br from-purple-500/25 to-violet-500/15 border border-purple-500/20" },
-    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-yellow-400", bgColor: "bg-gradient-to-br from-yellow-500/25 to-amber-500/15 border border-yellow-500/20" },
-    { id: "bank", label: "Loans", icon: CreditCard, color: "text-violet-400", bgColor: "bg-gradient-to-br from-violet-500/25 to-indigo-500/15 border border-violet-500/20" },
-    { id: "launchpad", label: "Launch", icon: Rocket, color: "text-indigo-400", bgColor: "bg-gradient-to-br from-indigo-500/25 to-blue-500/15 border border-indigo-500/20" },
-    { id: "more", label: "More", icon: LayoutGrid, color: "text-slate-400", bgColor: "bg-gradient-to-br from-slate-500/20 to-gray-500/10 border border-slate-500/15" },
+    { id: "lottery", label: "Jackpot", icon: Ticket, color: "text-purple-500" },
+    { id: "coinflip", label: "Coin Flip", icon: Coins, color: "text-yellow-500" },
+    { id: "bank", label: "Loans", icon: CreditCard, color: "text-violet-500" },
+    { id: "launchpad", label: "Launch", icon: Rocket, color: "text-indigo-500" },
+    { id: "more", label: "More", icon: LayoutGrid, color: "text-muted-foreground" },
   ];
 
   // Banner auto-rotation - 8 seconds for better UX (slower for readability)
@@ -503,7 +503,7 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
           </div>
         </div>
 
-        {/* Features Grid Row 1 - Enhanced depth */}
+        {/* Features Grid Row 1 - Professional circular style */}
         <div className="px-4 mt-5 grid grid-cols-5 gap-2">
           {features1.map((feature) => {
             const Icon = feature.icon;
@@ -527,21 +527,15 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     setShowInviteSheet(true);
                   }
                 }}
-                className="flex flex-col items-center gap-1.5 py-2 group relative"
+                className="flex flex-col items-center gap-2 py-2 group"
               >
-                {isHot && (
-                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
-                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/40">
-                      <div className="absolute inset-0 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-sm opacity-60" />
-                      <div className="relative flex items-center gap-0.5">
-                        <Flame className="w-2 h-2 text-white" />
-                        <span className="text-[7px] font-bold text-white uppercase tracking-wide">Hot</span>
-                      </div>
-                    </div>
+                <div className="relative">
+                  <div className="w-11 h-11 rounded-full bg-card border border-border flex items-center justify-center group-hover:border-primary/30 transition-all">
+                    <Icon className={`w-5 h-5 ${feature.color}`} />
                   </div>
-                )}
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
-                  <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
+                  {isHot && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-orange-500 rounded-full border-2 border-background" />
+                  )}
                 </div>
                 <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
               </button>
@@ -571,21 +565,15 @@ export const HomePage = ({ onSelectToken, onTabChange, onDepositClick, onRewards
                     setShowMoreSheet(true);
                   }
                 }}
-                className="flex flex-col items-center gap-1.5 py-2 group relative"
+                className="flex flex-col items-center gap-2 py-2 group"
               >
-                {isHot && (
-                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
-                    <div className="relative px-1.5 py-0.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 rounded-full shadow-lg shadow-orange-500/40">
-                      <div className="absolute inset-0 rounded-full bg-gradient-to-r from-orange-500 via-red-500 to-orange-500 blur-sm opacity-60" />
-                      <div className="relative flex items-center gap-0.5">
-                        <Flame className="w-2 h-2 text-white" />
-                        <span className="text-[7px] font-bold text-white uppercase tracking-wide">Hot</span>
-                      </div>
-                    </div>
+                <div className="relative">
+                  <div className="w-11 h-11 rounded-full bg-card border border-border flex items-center justify-center group-hover:border-primary/30 transition-all">
+                    <Icon className={`w-5 h-5 ${feature.color}`} />
                   </div>
-                )}
-                <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center shadow-md group-hover:shadow-lg transition-all duration-200 group-hover:scale-105 ${isHot ? 'ring-2 ring-orange-500/50 ring-offset-1 ring-offset-background' : ''}`}>
-                  <Icon className={`w-6 h-6 ${feature.color} drop-shadow-sm`} />
+                  {isHot && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-orange-500 rounded-full border-2 border-background" />
+                  )}
                 </div>
                 <span className="text-[10px] text-muted-foreground font-medium group-hover:text-foreground transition-colors">{feature.label}</span>
               </button>
