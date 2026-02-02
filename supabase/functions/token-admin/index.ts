@@ -338,6 +338,125 @@ serve(async (req) => {
         });
       }
 
+      case 'deposit_token': {
+        if (!amount || amount <= 0) {
+          return new Response(JSON.stringify({ error: 'Invalid amount' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        // Get user's token holding
+        const { data: holding } = await supabase
+          .from('holdings')
+          .select('amount')
+          .eq('user_id', userId)
+          .eq('token_id', token_id)
+          .single();
+
+        if (!holding || holding.amount < amount) {
+          return new Response(JSON.stringify({ error: 'Insufficient token balance' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        // Deduct from holdings
+        await supabase
+          .from('holdings')
+          .update({ amount: holding.amount - amount })
+          .eq('user_id', userId)
+          .eq('token_id', token_id);
+
+        // Add to pool
+        await supabase
+          .from('bot_pools')
+          .update({ 
+            token_balance: (pool.token_balance || 0) + amount,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', pool.id);
+
+        // Log transaction
+        await supabase
+          .from('bot_pool_transactions')
+          .insert({
+            pool_id: pool.id,
+            transaction_type: 'token_deposit',
+            amount,
+            asset_type: 'token',
+            description: 'Token deposited by owner'
+          });
+
+        console.log(`[Token Admin] Deposited ${amount} tokens to pool ${pool.id}`);
+
+        return new Response(JSON.stringify({ success: true, deposited_tokens: amount }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      case 'withdraw_token': {
+        if (!amount || amount <= 0 || amount > (pool.token_balance || 0)) {
+          return new Response(JSON.stringify({ error: 'Invalid amount or insufficient pool token balance' }), {
+            status: 400,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        // Get or create holding
+        let { data: holding } = await supabase
+          .from('holdings')
+          .select('*')
+          .eq('user_id', userId)
+          .eq('token_id', token_id)
+          .maybeSingle();
+
+        if (!holding) {
+          // Create new holding
+          const { error: insertError } = await supabase.from('holdings').insert({
+            user_id: userId,
+            token_id: token_id,
+            amount: 0,
+            buy_price: tokenData.current_price || 0
+          });
+          if (insertError) throw insertError;
+          holding = { amount: 0 };
+        }
+
+        // Add to holdings
+        await supabase
+          .from('holdings')
+          .update({ amount: (holding.amount || 0) + amount })
+          .eq('user_id', userId)
+          .eq('token_id', token_id);
+
+        // Deduct from pool
+        await supabase
+          .from('bot_pools')
+          .update({ 
+            token_balance: (pool.token_balance || 0) - amount,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', pool.id);
+
+        // Log transaction
+        await supabase
+          .from('bot_pool_transactions')
+          .insert({
+            pool_id: pool.id,
+            transaction_type: 'token_withdraw',
+            amount,
+            asset_type: 'token',
+            description: 'Token withdrawn by owner'
+          });
+
+        console.log(`[Token Admin] Withdrew ${amount} tokens from pool ${pool.id}`);
+
+        return new Response(JSON.stringify({ success: true, withdrawn_tokens: amount }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
       default:
         return new Response(JSON.stringify({ error: 'Unknown action' }), {
           status: 400,
