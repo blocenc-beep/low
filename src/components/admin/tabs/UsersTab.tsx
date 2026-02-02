@@ -122,28 +122,44 @@ export const UsersTab = () => {
 
       const { data, count, error } = await query;
 
-      if (error) throw error;
+      if (error) {
+        console.error("Error loading profiles:", error);
+        throw error;
+      }
 
-      // Check restrictions for each user
-      const usersWithRestrictions = await Promise.all(
-        (data || []).map(async (user) => {
-          const { data: restriction } = await supabase
-            .from("user_restrictions")
-            .select("restriction_type, reason")
-            .eq("user_id", user.id)
-            .eq("is_active", true)
-            .single();
+      // Don't check restrictions separately - it can fail silently
+      // Just set users directly first
+      const usersData = (data || []).map(user => ({
+        ...user,
+        is_restricted: false,
+        restriction_reason: null
+      }));
 
-          return {
-            ...user,
-            is_restricted: !!restriction,
-            restriction_reason: restriction?.reason
-          };
-        })
-      );
-
-      setUsers(usersWithRestrictions);
+      setUsers(usersData);
       setTotalCount(count || 0);
+
+      // Try to load restrictions separately (don't block if fails)
+      try {
+        const userIds = (data || []).map(u => u.id);
+        if (userIds.length > 0) {
+          const { data: restrictions } = await supabase
+            .from("user_restrictions")
+            .select("user_id, restriction_type, reason")
+            .in("user_id", userIds)
+            .eq("is_active", true);
+
+          if (restrictions && restrictions.length > 0) {
+            const restrictionMap = new Map(restrictions.map(r => [r.user_id, r]));
+            setUsers(prev => prev.map(user => ({
+              ...user,
+              is_restricted: restrictionMap.has(user.id),
+              restriction_reason: restrictionMap.get(user.id)?.reason || null
+            })));
+          }
+        }
+      } catch (restrictionError) {
+        console.warn("Could not load restrictions:", restrictionError);
+      }
     } catch (error) {
       console.error("Error loading users:", error);
       toast.error("Failed to load users");
