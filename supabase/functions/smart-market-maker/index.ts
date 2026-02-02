@@ -471,9 +471,9 @@ class SmartOrderBook {
     
     this.addSupportResistanceLevels(repairedBuys, repairedSells, currentPrice, tickSize);
     
-    // FIX: Tighter filter range to ensure orders stay close to mid price
-    const buyOrders = this.filterToRange(repairedBuys, currentPrice, 0.02);
-    const sellOrders = this.filterToRange(repairedSells, currentPrice, 0.02);
+    // FIX: VERY TIGHT filter range (1.5%) to ensure orders stay close to mid price
+    const buyOrders = this.filterToRange(repairedBuys, currentPrice, 0.015);
+    const sellOrders = this.filterToRange(repairedSells, currentPrice, 0.015);
     
     buyOrders.sort((a, b) => b.price - a.price);
     sellOrders.sort((a, b) => a.price - b.price);
@@ -497,20 +497,20 @@ class SmartOrderBook {
     };
     
     for (let i = 0; i < levelsPerSide; i++) {
-      // FIX: TIGHT SPREAD around mid price (0.1% - 1% max from mid)
-      // Level 0 = 0.1%, Level 1 = 0.15%, etc - never more than 1% from mid
-      const levelPercent = 0.001 + (i * 0.0006); // 0.1% to ~1% for 15 levels
-      const baseOffset = midPrice * Math.min(levelPercent, 0.01);
-      // Small randomness (±10% of the level offset)
-      const randomOffset = baseOffset * (0.9 + seededRandom(i) * 0.2);
+      // FIX: VERY TIGHT SPREAD around mid price (0.05% - 0.8% max from mid)
+      // Level 0 = 0.05%, Level 1 = 0.1%, etc - never more than 0.8% from mid
+      const levelPercent = 0.0005 + (i * 0.0005); // 0.05% to ~0.8% for 15 levels
+      const baseOffset = midPrice * Math.min(levelPercent, 0.008);
+      // Small randomness (±5% of the level offset for tighter grouping)
+      const randomOffset = baseOffset * (0.95 + seededRandom(i) * 0.1);
       
       const buyPrice = roundToTick(midPrice - randomOffset, tickSize);
-      const buyUsd = 20 + seededRandom(i) * 60; // $20-$80 per order
+      const buyUsd = 15 + seededRandom(i) * 45; // $15-$60 per order (smaller)
       const buyAmount = buyUsd / buyPrice;
       const buyBotIdx = (i * 3) % VIRTUAL_BOT_IDS.length;
       
-      // Only add if price is reasonable (within 2% of mid)
-      if (buyPrice > midPrice * 0.98 && buyPrice < midPrice) {
+      // Only add if price is reasonable (within 1.5% of mid)
+      if (buyPrice > midPrice * 0.985 && buyPrice < midPrice) {
         denseBuys.push({
           user_id: VIRTUAL_BOT_IDS[buyBotIdx],
           side: 'buy',
@@ -524,12 +524,12 @@ class SmartOrderBook {
       }
       
       const sellPrice = roundToTick(midPrice + randomOffset, tickSize);
-      const sellUsd = 20 + seededRandom(i + 100) * 60;
+      const sellUsd = 15 + seededRandom(i + 100) * 45; // $15-$60 (smaller)
       const sellAmount = sellUsd / sellPrice;
       const sellBotIdx = (i * 3 + 1) % VIRTUAL_BOT_IDS.length;
       
-      // Only add if price is reasonable (within 2% of mid)
-      if (sellPrice < midPrice * 1.02 && sellPrice > midPrice) {
+      // Only add if price is reasonable (within 1.5% of mid)
+      if (sellPrice < midPrice * 1.015 && sellPrice > midPrice) {
         denseSells.push({
           user_id: VIRTUAL_BOT_IDS[sellBotIdx],
           side: 'sell',
@@ -623,34 +623,37 @@ class SmartOrderBook {
     currentPrice: number,
     tickSize: number
   ): void {
+    // FIX: Much TIGHTER support/resistance levels (0.5% - 1.5% from mid, not 3-5%)
     const levels = [
-      Math.floor(currentPrice * 0.95 / 0.1) * 0.1,
-      Math.floor(currentPrice * 0.97 / 0.1) * 0.1,
-      Math.ceil(currentPrice * 1.03 / 0.1) * 0.1,
-      Math.ceil(currentPrice * 1.05 / 0.1) * 0.1,
+      currentPrice * 0.990,  // -1.0% support
+      currentPrice * 0.995,  // -0.5% support
+      currentPrice * 1.005,  // +0.5% resistance
+      currentPrice * 1.010,  // +1.0% resistance
     ];
     
     for (const level of levels) {
+      const roundedLevel = roundToTick(level, tickSize);
+      // Smaller whale orders for natural look
+      const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.3 + Math.random() * 0.5);
+      
       if (level < currentPrice) {
-        const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
         buyOrders.push({
           user_id: VIRTUAL_BOT_IDS[0],
           side: 'buy',
           order_type: 'limit',
-          price: roundToTick(level, tickSize),
-          amount: orderSize / level,
+          price: roundedLevel,
+          amount: orderSize / roundedLevel,
           filled_amount: 0,
           is_bot: true,
           status: 'open',
         });
       } else {
-        const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
         sellOrders.push({
           user_id: VIRTUAL_BOT_IDS[0],
           side: 'sell',
           order_type: 'limit',
-          price: roundToTick(level, tickSize),
-          amount: orderSize / level,
+          price: roundedLevel,
+          amount: orderSize / roundedLevel,
           filled_amount: 0,
           is_bot: true,
           status: 'open',

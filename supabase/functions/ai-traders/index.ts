@@ -228,8 +228,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.2,
     preferredOrderType: 'limit',
     tradeFrequency: 0.25,
-    positionSizing: { min: 25, max: 125 },    // 50% smaller again!
-    spreadTolerance: 0.015,
+    positionSizing: { min: 25, max: 125 },
+    spreadTolerance: 0.005, // Reduced from 0.015 to 0.5%
   },
   scalper: {
     name: 'Day Scalper',
@@ -239,8 +239,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.4,
     preferredOrderType: 'market',
     tradeFrequency: 0.7,
-    positionSizing: { min: 1.5, max: 7.5 },   // 50% smaller again!
-    spreadTolerance: 0.003,
+    positionSizing: { min: 1.5, max: 7.5 },
+    spreadTolerance: 0.001, // Reduced from 0.003 to 0.1%
   },
   swing: {
     name: 'Swing Trader',
@@ -250,8 +250,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.5,
     preferredOrderType: 'limit',
     tradeFrequency: 0.35,
-    positionSizing: { min: 5, max: 25 },      // 50% smaller again!
-    spreadTolerance: 0.01,
+    positionSizing: { min: 5, max: 25 },
+    spreadTolerance: 0.003, // Reduced from 0.01 to 0.3%
   },
   hodler: {
     name: 'Long Term Holder',
@@ -261,8 +261,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.1,
     preferredOrderType: 'limit',
     tradeFrequency: 0.08,
-    positionSizing: { min: 7.5, max: 50 },    // 50% smaller again!
-    spreadTolerance: 0.02,
+    positionSizing: { min: 7.5, max: 50 },
+    spreadTolerance: 0.006, // Reduced from 0.02 to 0.6%
   },
   fomo: {
     name: 'FOMO Buyer',
@@ -272,8 +272,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.95,
     preferredOrderType: 'market',
     tradeFrequency: 0.5,
-    positionSizing: { min: 2.5, max: 12.5 },  // 50% smaller again!
-    spreadTolerance: 0.001,
+    positionSizing: { min: 2.5, max: 12.5 },
+    spreadTolerance: 0.001, // 0.1%
   },
   panic_seller: {
     name: 'Panic Seller',
@@ -283,8 +283,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.9,
     preferredOrderType: 'market',
     tradeFrequency: 0.4,
-    positionSizing: { min: 2.5, max: 15 },    // 50% smaller again!
-    spreadTolerance: 0.001,
+    positionSizing: { min: 2.5, max: 15 },
+    spreadTolerance: 0.001, // 0.1%
   },
   smart_money: {
     name: 'Smart Money',
@@ -294,8 +294,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.15,
     preferredOrderType: 'limit',
     tradeFrequency: 0.3,
-    positionSizing: { min: 12.5, max: 75 },   // 50% smaller again!
-    spreadTolerance: 0.02,
+    positionSizing: { min: 12.5, max: 75 },
+    spreadTolerance: 0.006, // Reduced from 0.02 to 0.6%
   },
   retail: {
     name: 'Retail Trader',
@@ -305,8 +305,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.7,
     preferredOrderType: 'mixed',
     tradeFrequency: 0.45,
-    positionSizing: { min: 1.5, max: 7.5 },   // 50% smaller again!
-    spreadTolerance: 0.008,
+    positionSizing: { min: 1.5, max: 7.5 },
+    spreadTolerance: 0.003, // Reduced from 0.008 to 0.3%
   },
 };
 
@@ -491,17 +491,22 @@ function calculateOrderPrice(
   }
   
   const baseSpread = personality.spreadTolerance;
-  const volatilityAdjust = sentiment.volatility * 0.01;
+  const volatilityAdjust = sentiment.volatility * 0.005; // Reduced from 0.01
   const patienceFactor = personality.patience * 0.5 + 0.5;
   const spread = (baseSpread + volatilityAdjust) * patienceFactor;
-  const variance = (Math.random() - 0.5) * spread * 0.5;
+  const variance = (Math.random() - 0.5) * spread * 0.3; // Reduced variance
   
   let price = side === 'buy'
     ? currentPrice * (1 - spread + variance)
     : currentPrice * (1 + spread + variance);
   
-  // CLAMP limit order price too
-  price = clampTradePrice(price, anchorPrice);
+  // FIX: TIGHT CLAMP - max 1% from anchor price for limit orders
+  const maxLimitSpread = anchorPrice * 0.01; // 1% max
+  if (Math.abs(price - anchorPrice) > maxLimitSpread) {
+    price = side === 'buy' 
+      ? anchorPrice - maxLimitSpread * (0.5 + Math.random() * 0.5)
+      : anchorPrice + maxLimitSpread * (0.5 + Math.random() * 0.5);
+  }
   
   return { price, orderType: 'limit' };
 }
