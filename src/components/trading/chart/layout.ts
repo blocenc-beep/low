@@ -67,8 +67,8 @@ export const getLayout = (
 
   // Right padding for analysis - this is VIRTUAL padding (affects scroll limits, not visible area)
   // When at scroll offset 0 (latest), the last candle will be positioned this many slots from the right edge
-  // MORE SPACE: Good space for analysis and future candles
-  const rightPadSlots = isMobile ? 35 : 50;  // Extra space on right for analysis
+  // INCREASED: More space on the right for better analysis view
+  const rightPadSlots = isMobile ? Math.floor(totalSlots * 0.5) : Math.floor(totalSlots * 0.45);  // ~45-50% of visible area as right space
   
   // NO left padding - candles go all the way to the left edge when scrolling to oldest
   const leftPadSlots = 0;
