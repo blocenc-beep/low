@@ -931,17 +931,17 @@ class AdvancedChaosEngine {
   
   // Layer 5: Multi-fractal dimension jump
   static fractalJump(baseMove: number, scale: number = 1): number {
-    // Heavy-tailed distribution (occasional larger moves)
+    // REDUCED jumps - more gradual price movement
     const u = Math.random();
-    if (u < 0.95) {
-      // Normal move (95% of time)
-      return baseMove * (0.8 + Math.random() * 0.4) * scale;
-    } else if (u < 0.99) {
-      // Medium jump (4% of time)
-      return baseMove * (1.5 + Math.random() * 1.0) * scale;
+    if (u < 0.97) {
+      // Normal move (97% of time) - very smooth
+      return baseMove * (0.9 + Math.random() * 0.2) * scale;
+    } else if (u < 0.995) {
+      // Medium jump (2.5% of time) - still constrained
+      return baseMove * (1.1 + Math.random() * 0.3) * scale;
     } else {
-      // Large jump (1% of time) - but still constrained
-      return baseMove * (2.0 + Math.random() * 1.5) * scale;
+      // Larger jump (0.5% of time) - rare and still controlled
+      return baseMove * (1.3 + Math.random() * 0.5) * scale;
     }
   }
   
@@ -1033,12 +1033,12 @@ class AdvancedChaosEngine {
     personality: string
   ): number {
     // Personality affects chaos amplitude
-    const personalityAmplitude = personality.includes('volatile') ? 2.0 :
-                                 personality.includes('stable') ? 0.6 :
-                                 personality.includes('mean') ? 0.8 : 1.0;
+    const personalityAmplitude = personality.includes('volatile') ? 1.2 :
+                                 personality.includes('stable') ? 0.4 :
+                                 personality.includes('mean') ? 0.5 : 0.6;
     
-    // Chaos range: 0.005% - 0.03% (smaller but still visible)
-    const chaosRange = 0.0002 * volatilityMult * personalityAmplitude;
+    // REDUCED chaos range: 0.001% - 0.005% (very subtle)
+    const chaosRange = 0.00005 * volatilityMult * personalityAmplitude;
     
     // Apply fractal jump for occasional larger moves
     const baseMove = (chaosFactor - 0.5) * chaosRange;
@@ -1352,54 +1352,54 @@ class TAPatternEngine {
     return Math.random() > 0.5;
   }
 
-  // Pattern moves with REALISTIC amplitudes
+  // Pattern moves with SMOOTH, REALISTIC amplitudes (reduced for natural chart)
   static getPatternTargetMove(pattern: TAPattern, volatilityMult: number = 1): number {
-    const randomizer = 0.8 + Math.random() * 0.4;
-    const base = volatilityMult * randomizer;
+    const randomizer = 0.9 + Math.random() * 0.2; // Less random variation
+    const base = volatilityMult * randomizer * 0.5; // HALVED base amplitude
     
     switch (pattern) {
-      case 'ascending_triangle': return (0.0003 + Math.random() * 0.0002) * base;
-      case 'descending_triangle': return -(0.0003 + Math.random() * 0.0002) * base;
-      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.0003 + Math.random() * 0.0002) * base;
+      case 'ascending_triangle': return (0.0001 + Math.random() * 0.0001) * base;
+      case 'descending_triangle': return -(0.0001 + Math.random() * 0.0001) * base;
+      case 'symmetrical_triangle': return (Math.random() > 0.5 ? 1 : -1) * (0.0001 + Math.random() * 0.0001) * base;
       
-      case 'double_bottom': return (0.0004 + Math.random() * 0.0003) * base;
-      case 'double_top': return -(0.0004 + Math.random() * 0.0003) * base;
-      case 'triple_bottom': return (0.0005 + Math.random() * 0.0003) * base;
-      case 'triple_top': return -(0.0005 + Math.random() * 0.0003) * base;
+      case 'double_bottom': return (0.00015 + Math.random() * 0.0001) * base;
+      case 'double_top': return -(0.00015 + Math.random() * 0.0001) * base;
+      case 'triple_bottom': return (0.0002 + Math.random() * 0.0001) * base;
+      case 'triple_top': return -(0.0002 + Math.random() * 0.0001) * base;
       
-      case 'head_and_shoulders': return -(0.0005 + Math.random() * 0.0003) * base;
-      case 'inverse_head_and_shoulders': return (0.0005 + Math.random() * 0.0003) * base;
+      case 'head_and_shoulders': return -(0.0002 + Math.random() * 0.0001) * base;
+      case 'inverse_head_and_shoulders': return (0.0002 + Math.random() * 0.0001) * base;
       
-      case 'bull_flag': return (0.0003 + Math.random() * 0.0002) * base;
-      case 'bear_flag': return -(0.0003 + Math.random() * 0.0002) * base;
-      case 'bull_pennant': return (0.0004 + Math.random() * 0.0002) * base;
-      case 'bear_pennant': return -(0.0004 + Math.random() * 0.0002) * base;
+      case 'bull_flag': return (0.0001 + Math.random() * 0.0001) * base;
+      case 'bear_flag': return -(0.0001 + Math.random() * 0.0001) * base;
+      case 'bull_pennant': return (0.00015 + Math.random() * 0.0001) * base;
+      case 'bear_pennant': return -(0.00015 + Math.random() * 0.0001) * base;
       
-      case 'channel': return (Math.random() - 0.5) * 0.0003 * base;
-      case 'consolidation': return (Math.random() - 0.5) * 0.0002 * base;
-      case 'range_bound': return (Math.random() - 0.5) * 0.00025 * base;
+      case 'channel': return (Math.random() - 0.5) * 0.0001 * base;
+      case 'consolidation': return (Math.random() - 0.5) * 0.00008 * base;
+      case 'range_bound': return (Math.random() - 0.5) * 0.0001 * base;
       
-      case 'breakout_up': return (0.0005 + Math.random() * 0.0005) * base;
-      case 'breakout_down': return -(0.0005 + Math.random() * 0.0005) * base;
+      case 'breakout_up': return (0.0002 + Math.random() * 0.0002) * base;
+      case 'breakout_down': return -(0.0002 + Math.random() * 0.0002) * base;
       
-      case 'accumulation': return (0.0003 + Math.random() * 0.0002) * base;
-      case 'distribution': return -(0.0003 + Math.random() * 0.0002) * base;
+      case 'accumulation': return (0.0001 + Math.random() * 0.0001) * base;
+      case 'distribution': return -(0.0001 + Math.random() * 0.0001) * base;
       
-      case 'cup_and_handle': return (0.0005 + Math.random() * 0.0003) * base;
+      case 'cup_and_handle': return (0.0002 + Math.random() * 0.0001) * base;
       
-      case 'falling_wedge': return (0.0004 + Math.random() * 0.0003) * base;
-      case 'rising_wedge': return -(0.0004 + Math.random() * 0.0003) * base;
+      case 'falling_wedge': return (0.00015 + Math.random() * 0.0001) * base;
+      case 'rising_wedge': return -(0.00015 + Math.random() * 0.0001) * base;
       
-      case 'rounding_bottom': return (0.0005 + Math.random() * 0.0003) * base;
-      case 'rounding_top': return -(0.0005 + Math.random() * 0.0003) * base;
+      case 'rounding_bottom': return (0.0002 + Math.random() * 0.0001) * base;
+      case 'rounding_top': return -(0.0002 + Math.random() * 0.0001) * base;
       
-      case 'impulse_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.0005 + Math.random() * 0.0005) * base;
-      case 'corrective_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.0003 + Math.random() * 0.0003) * base;
-      case 'zigzag': return (Math.random() - 0.5) * 0.0005 * base;
+      case 'impulse_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.0002 + Math.random() * 0.0002) * base;
+      case 'corrective_wave': return (Math.random() > 0.5 ? 1 : -1) * (0.0001 + Math.random() * 0.0001) * base;
+      case 'zigzag': return (Math.random() - 0.5) * 0.0002 * base;
       
-      case 'stair_step_up': return (0.0003 + Math.random() * 0.0002) * base;
-      case 'stair_step_down': return -(0.0003 + Math.random() * 0.0002) * base;
-      case 'slow_grind': return (Math.random() > 0.6 ? 1 : -1) * (0.0002 + Math.random() * 0.0002) * base;
+      case 'stair_step_up': return (0.0001 + Math.random() * 0.0001) * base;
+      case 'stair_step_down': return -(0.0001 + Math.random() * 0.0001) * base;
+      case 'slow_grind': return (Math.random() > 0.6 ? 1 : -1) * (0.00008 + Math.random() * 0.00008) * base;
       
       default: return 0;
     }
@@ -1409,7 +1409,7 @@ class TAPatternEngine {
     const progress = state.patternProgress / 100;
     const { currentPattern, patternStartPrice, patternTargetPrice } = state;
     const totalMove = patternTargetPrice - patternStartPrice;
-    const volatilityMult = PERSONALITY_VOLATILITY[personality];
+    const volatilityMult = PERSONALITY_VOLATILITY[personality] * 0.3; // REDUCED volatility effect
     
     let patternPrice: number;
     
@@ -1439,7 +1439,7 @@ class TAPatternEngine {
       }
       
       case 'double_bottom': {
-        const swing = 0.00025 * volatilityMult;
+        const swing = 0.00008 * volatilityMult; // REDUCED swing
         if (progress < 0.25) patternPrice = patternStartPrice * (1 - swing * (progress / 0.25));
         else if (progress < 0.45) patternPrice = patternStartPrice * ((1 - swing) + swing * 0.6 * ((progress - 0.25) / 0.2));
         else if (progress < 0.65) patternPrice = patternStartPrice * ((1 - swing * 0.4) - swing * 0.6 * ((progress - 0.45) / 0.2));
@@ -1448,7 +1448,7 @@ class TAPatternEngine {
       }
       
       case 'double_top': {
-        const swing = 0.00025 * volatilityMult;
+        const swing = 0.00008 * volatilityMult; // REDUCED swing
         if (progress < 0.25) patternPrice = patternStartPrice * (1 + swing * (progress / 0.25));
         else if (progress < 0.45) patternPrice = patternStartPrice * ((1 + swing) - swing * 0.6 * ((progress - 0.25) / 0.2));
         else if (progress < 0.65) patternPrice = patternStartPrice * ((1 + swing * 0.4) + swing * 0.6 * ((progress - 0.45) / 0.2));
@@ -1457,7 +1457,7 @@ class TAPatternEngine {
       }
       
       case 'triple_bottom': {
-        const swing = 0.0003 * volatilityMult;
+        const swing = 0.0001 * volatilityMult; // REDUCED swing
         if (progress < 0.2) patternPrice = patternStartPrice * (1 - swing * (progress / 0.2));
         else if (progress < 0.35) patternPrice = patternStartPrice * ((1 - swing) + swing * 0.5 * ((progress - 0.2) / 0.15));
         else if (progress < 0.5) patternPrice = patternStartPrice * ((1 - swing * 0.5) - swing * 0.5 * ((progress - 0.35) / 0.15));
@@ -1468,7 +1468,7 @@ class TAPatternEngine {
       }
       
       case 'triple_top': {
-        const swing = 0.0003 * volatilityMult;
+        const swing = 0.0001 * volatilityMult; // REDUCED swing
         if (progress < 0.2) patternPrice = patternStartPrice * (1 + swing * (progress / 0.2));
         else if (progress < 0.35) patternPrice = patternStartPrice * ((1 + swing) - swing * 0.5 * ((progress - 0.2) / 0.15));
         else if (progress < 0.5) patternPrice = patternStartPrice * ((1 + swing * 0.5) + swing * 0.5 * ((progress - 0.35) / 0.15));
@@ -1479,7 +1479,7 @@ class TAPatternEngine {
       }
       
       case 'head_and_shoulders': {
-        const swing = 0.0004 * volatilityMult;
+        const swing = 0.00012 * volatilityMult; // REDUCED swing
         if (progress < 0.2) patternPrice = patternStartPrice * (1 + swing * 0.6 * (progress / 0.2));
         else if (progress < 0.35) patternPrice = patternStartPrice * ((1 + swing * 0.6) - swing * 0.6 * ((progress - 0.2) / 0.15));
         else if (progress < 0.5) patternPrice = patternStartPrice * (1 + swing * (progress - 0.35) / 0.15);
@@ -1490,7 +1490,7 @@ class TAPatternEngine {
       }
       
       case 'inverse_head_and_shoulders': {
-        const swing = 0.0004 * volatilityMult;
+        const swing = 0.00012 * volatilityMult; // REDUCED swing
         if (progress < 0.2) patternPrice = patternStartPrice * (1 - swing * 0.6 * (progress / 0.2));
         else if (progress < 0.35) patternPrice = patternStartPrice * ((1 - swing * 0.6) + swing * 0.6 * ((progress - 0.2) / 0.15));
         else if (progress < 0.5) patternPrice = patternStartPrice * (1 - swing * ((progress - 0.35) / 0.15));
@@ -1501,7 +1501,7 @@ class TAPatternEngine {
       }
       
       case 'cup_and_handle': {
-        const depth = 0.0003 * volatilityMult;
+        const depth = 0.0001 * volatilityMult; // REDUCED depth
         if (progress < 0.5) {
           const cupProgress = progress / 0.5;
           const cupCurve = Math.sin(cupProgress * Math.PI);
@@ -1518,20 +1518,20 @@ class TAPatternEngine {
       case 'falling_wedge':
       case 'rising_wedge': {
         const narrowing = 1 - progress * 0.7;
-        const oscillation = Math.sin(progress * Math.PI * 8) * 0.0002 * volatilityMult * narrowing;
+        const oscillation = Math.sin(progress * Math.PI * 8) * 0.00005 * volatilityMult * narrowing; // REDUCED
         patternPrice = patternStartPrice * (1 + oscillation) + totalMove * progress;
         break;
       }
       
       case 'rounding_bottom': {
-        const curveDepth = 0.0003 * volatilityMult;
+        const curveDepth = 0.0001 * volatilityMult; // REDUCED
         const curve = Math.sin(progress * Math.PI);
         patternPrice = patternStartPrice * (1 - curveDepth * curve) + totalMove * progress;
         break;
       }
       
       case 'rounding_top': {
-        const curveDepth = 0.0003 * volatilityMult;
+        const curveDepth = 0.0001 * volatilityMult; // REDUCED
         const curve = Math.sin(progress * Math.PI);
         patternPrice = patternStartPrice * (1 + curveDepth * curve) + totalMove * progress;
         break;
@@ -1544,16 +1544,16 @@ class TAPatternEngine {
         const waveProgress = wavePhase - currentWave;
         
         let waveMultiplier = 1;
-        if (currentWave % 2 === 0) waveMultiplier = 1.5;
-        else waveMultiplier = -0.5;
+        if (currentWave % 2 === 0) waveMultiplier = 1.2;
+        else waveMultiplier = -0.3;
         
-        const waveMove = Math.sin(waveProgress * Math.PI) * 0.0002 * volatilityMult * waveMultiplier;
+        const waveMove = Math.sin(waveProgress * Math.PI) * 0.00005 * volatilityMult * waveMultiplier; // REDUCED
         patternPrice = patternStartPrice + totalMove * progress + patternStartPrice * waveMove;
         break;
       }
       
       case 'corrective_wave': {
-        const correction = Math.sin(progress * Math.PI * 6) * 0.00015 * volatilityMult;
+        const correction = Math.sin(progress * Math.PI * 6) * 0.00004 * volatilityMult; // REDUCED
         patternPrice = patternStartPrice * (1 + correction) + totalMove * progress * 0.3;
         break;
       }
@@ -1563,7 +1563,7 @@ class TAPatternEngine {
         const zigPhase = progress * zigCount;
         const zigProgress = zigPhase - Math.floor(zigPhase);
         const zigDir = Math.floor(zigPhase) % 2 === 0 ? 1 : -1;
-        const zigMove = (zigProgress * 2 - 1) * zigDir * 0.0002 * volatilityMult;
+        const zigMove = (zigProgress * 2 - 1) * zigDir * 0.00005 * volatilityMult; // REDUCED
         patternPrice = patternStartPrice + totalMove * progress + patternStartPrice * zigMove;
         break;
       }
@@ -1575,7 +1575,7 @@ class TAPatternEngine {
         const currentStep = Math.floor(progress * stepCount);
         const stepProgress = (progress * stepCount) - currentStep;
         
-        const consolidation = Math.sin(stepProgress * Math.PI * 4) * 0.00005 * volatilityMult;
+        const consolidation = Math.sin(stepProgress * Math.PI * 4) * 0.00002 * volatilityMult; // REDUCED
         patternPrice = patternStartPrice + stepSize * currentStep + patternStartPrice * consolidation;
         
         if (stepProgress > 0.7) {
@@ -1585,7 +1585,7 @@ class TAPatternEngine {
       }
       
       case 'slow_grind': {
-        const microNoise = Math.sin(progress * Math.PI * 12) * 0.00003 * volatilityMult;
+        const microNoise = Math.sin(progress * Math.PI * 12) * 0.00001 * volatilityMult; // REDUCED
         patternPrice = patternStartPrice + totalMove * progress + patternStartPrice * microNoise;
         break;
       }
@@ -1595,7 +1595,7 @@ class TAPatternEngine {
       case 'range_bound':
       case 'symmetrical_triangle':
       default: {
-        const oscillation = Math.sin(progress * Math.PI * 6) * 0.00075 * volatilityMult * (1 - progress * 0.5);
+        const oscillation = Math.sin(progress * Math.PI * 6) * 0.0002 * volatilityMult * (1 - progress * 0.5); // REDUCED
         patternPrice = patternStartPrice * (1 + oscillation) + totalMove * progress;
         break;
       }
@@ -1845,12 +1845,12 @@ serve(async (req) => {
       
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // FIX: Allow slightly larger moves (0.5% per cycle) but stay close to anchor
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.005);
+      // FIX: Tighter clamp (0.1% per cycle) for smooth, gradual movements
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.001);
       
-      // Ensure patternPrice stays within 2% of anchor (safety net)
-      const minAllowed = anchorPrice * 0.98;
-      const maxAllowed = anchorPrice * 1.02;
+      // Ensure patternPrice stays within 1% of anchor (tighter safety net)
+      const minAllowed = anchorPrice * 0.99;
+      const maxAllowed = anchorPrice * 1.01;
       patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
       
       // Apply order imbalance bias
