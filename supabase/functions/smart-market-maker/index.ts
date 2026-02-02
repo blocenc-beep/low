@@ -242,11 +242,174 @@ const SPREAD_CONFIG = {
   LEVEL_INCREMENT_PERCENT: 0.002, // 0.2% between each level (was 0.00005%)
   BASE_ORDER_USD: 25,
   MIN_ORDER_USD: 5,
-  MAX_ORDER_USD: 100,
-  WHALE_ORDER_USD: 250,
+  MAX_ORDER_USD: 5000,  // Increased for whale orders
+  WHALE_ORDER_USD: 2500, // Larger whale orders
   VOLATILITY_WINDOW_MS: 60_000,
   SAFETY_SPREAD_LIMIT: 0.03,
+  // NEW: Realistic order size tiers (like real exchanges)
+  ORDER_SIZE_TIERS: [
+    { weight: 0.60, min: 5, max: 50, name: 'retail' },      // 60% small orders
+    { weight: 0.25, min: 50, max: 200, name: 'active' },    // 25% medium
+    { weight: 0.12, min: 200, max: 1000, name: 'large' },   // 12% large
+    { weight: 0.03, min: 1000, max: 5000, name: 'whale' },  // 3% whale
+  ],
 };
+
+// ============== POOL BALANCE DISTRIBUTION ==============
+interface PoolDistribution {
+  totalUsdt: number;
+  totalTokens: number;
+  perBotUsdt: number;
+  perBotTokens: number;
+  maxBuyPerTrade: number;
+  maxSellPerTrade: number;
+}
+
+function getPoolDistribution(
+  poolData: { usdt_balance: number; token_balance: number; max_usdt_per_trade?: number; max_token_per_trade?: number } | null
+): PoolDistribution {
+  const botCount = VIRTUAL_BOT_IDS.length; // 10 bots
+  
+  if (!poolData) {
+    // Unlimited virtual liquidity (legacy fallback)
+    return {
+      totalUsdt: Infinity,
+      totalTokens: Infinity,
+      perBotUsdt: 10000,  // Virtual $10k per bot
+      perBotTokens: 10000,
+      maxBuyPerTrade: 1000,
+      maxSellPerTrade: 1000,
+    };
+  }
+  
+  const totalUsdt = parseFloat(String(poolData.usdt_balance || 0));
+  const totalTokens = parseFloat(String(poolData.token_balance || 0));
+  
+  return {
+    totalUsdt,
+    totalTokens,
+    perBotUsdt: totalUsdt / botCount,
+    perBotTokens: totalTokens / botCount,
+    maxBuyPerTrade: parseFloat(String(poolData.max_usdt_per_trade || 500)),
+    maxSellPerTrade: parseFloat(String(poolData.max_token_per_trade || 500)),
+  };
+}
+
+// Generate tiered order sizes like real exchanges
+function generateTieredOrderSize(pool: PoolDistribution): number {
+  const random = Math.random();
+  let cumWeight = 0;
+  
+  for (const tier of SPREAD_CONFIG.ORDER_SIZE_TIERS) {
+    cumWeight += tier.weight;
+    if (random <= cumWeight) {
+      // Generate random size within tier
+      let size = tier.min + Math.random() * (tier.max - tier.min);
+      
+      // Apply psychological rounding
+      if (size > 100 && Math.random() < 0.7) {
+        size = Math.round(size / 50) * 50; // Round to nearest $50
+      }
+      if (size > 500 && Math.random() < 0.8) {
+        size = Math.round(size / 100) * 100; // Round to nearest $100
+      }
+      
+      // Cap at pool limit
+      return Math.min(size, pool.maxBuyPerTrade);
+    }
+  }
+  
+  return SPREAD_CONFIG.BASE_ORDER_USD;
+}
+
+// ============== PUMP PROTECTION ENGINE ==============
+class PumpProtectionEngine {
+  // Check if token is in "pumped" state
+  static isPumped(
+    currentPrice: number,
+    open24h: number,
+    threshold: number = 0.05  // 5% threshold
+  ): boolean {
+    if (open24h <= 0) return false;
+    const pumpPercent = (currentPrice - open24h) / open24h;
+    return pumpPercent > threshold;
+  }
+  
+  // Calculate pump percentage
+  static getPumpPercent(currentPrice: number, open24h: number): number {
+    if (open24h <= 0) return 0;
+    return (currentPrice - open24h) / open24h;
+  }
+  
+  // Calculate "safe buy zone" - where bot should place buy orders
+  static getSafeBuyZone(
+    currentPrice: number,
+    pumpPercent: number
+  ): { minBuy: number; maxBuy: number; spreadMultiplier: number } {
+    // If pumped 10%, bot should buy 5-8% below current price
+    const safetyBuffer = Math.min(pumpPercent * 0.5, 0.08); // Max 8% buffer
+    
+    return {
+      minBuy: currentPrice * (1 - safetyBuffer - 0.02),
+      maxBuy: currentPrice * (1 - safetyBuffer * 0.5),
+      spreadMultiplier: 1 + pumpPercent * 2, // Wider spread when pumped
+    };
+  }
+  
+  // Limit buy order sizes when pumped
+  static limitBuySize(
+    originalSize: number,
+    pumpPercent: number,
+    pool: PoolDistribution
+  ): number {
+    // Higher pump = smaller buys
+    const sizeMultiplier = Math.max(0.1, 1 - pumpPercent * 5);
+    const limitedSize = originalSize * sizeMultiplier;
+    
+    // Also cap at max per trade
+    return Math.min(limitedSize, pool.maxBuyPerTrade * 0.5);
+  }
+  
+  // Strategy when user sells after pump - should bot buy?
+  static handlePumpedSell(
+    sellPrice: number,
+    open24h: number,
+    sellAmount: number,
+    pool: PoolDistribution
+  ): { shouldBuy: boolean; buyPrice: number; buyAmount: number; reason: string } {
+    const pumpPercent = (sellPrice - open24h) / open24h;
+    
+    // If price is >8% above 24h open, DON'T buy aggressively
+    if (pumpPercent > 0.08) {
+      return {
+        shouldBuy: false,
+        buyPrice: 0,
+        buyAmount: 0,
+        reason: `Price ${(pumpPercent * 100).toFixed(1)}% above open - avoiding buy`,
+      };
+    }
+    
+    // If 5-8% pump, buy only at significant discount
+    if (pumpPercent > 0.05) {
+      const discountedPrice = sellPrice * 0.97; // Buy 3% below
+      const reducedAmount = sellAmount * 0.3;   // Only 30% of sell
+      return {
+        shouldBuy: true,
+        buyPrice: discountedPrice,
+        buyAmount: Math.min(reducedAmount, pool.maxBuyPerTrade / sellPrice),
+        reason: `Moderate pump - limited buy at ${discountedPrice.toFixed(4)}`,
+      };
+    }
+    
+    // Normal market - full participation
+    return {
+      shouldBuy: true,
+      buyPrice: sellPrice * 0.995, // Small 0.5% discount
+      buyAmount: Math.min(sellAmount, pool.maxBuyPerTrade / sellPrice),
+      reason: 'Normal market conditions',
+    };
+  }
+}
 
 // ============== INVENTORY MANIPULATION CONFIGURATION ==============
 const INVENTORY_MANIPULATION_CONFIG = {
@@ -411,12 +574,28 @@ class SmartOrderBook {
     sentiment: number,
     volatility: number,
     activeBots: BotPersonality[],
-    tokenMultipliers?: TokenAlgorithmMultipliers
+    tokenMultipliers?: TokenAlgorithmMultipliers,
+    poolDistribution?: PoolDistribution,  // NEW: Pool balance distribution
+    open24h?: number  // NEW: For pump detection
   ): { buyOrders: any[]; sellOrders: any[] } {
     const tickSize = SPREAD_CONFIG.TICK_SIZE;
+    const pool = poolDistribution || getPoolDistribution(null);
+    
+    // Check if pumped
+    const pumpPercent = open24h && open24h > 0 
+      ? PumpProtectionEngine.getPumpPercent(currentPrice, open24h)
+      : 0;
+    const isPumped = pumpPercent > 0.05;
     
     // Apply token-specific spread multiplier from algorithm_config
-    const spreadMultiplier = tokenMultipliers?.spreadMultiplier ?? 1.0;
+    let spreadMultiplier = tokenMultipliers?.spreadMultiplier ?? 1.0;
+    
+    // Wider spread when pumped
+    if (isPumped) {
+      const safeZone = PumpProtectionEngine.getSafeBuyZone(currentPrice, pumpPercent);
+      spreadMultiplier *= safeZone.spreadMultiplier;
+    }
+    
     const baseSpread = currentPrice * SPREAD_CONFIG.TOTAL_SPREAD_PERCENT;
     const spread = baseSpread * spreadMultiplier;
     
@@ -426,7 +605,15 @@ class SmartOrderBook {
     const marketCondition: 'normal' | 'volatile' | 'calm' = 
       volatility > 0.03 ? 'volatile' : volatility < 0.01 ? 'calm' : 'normal';
     
-    const { denseBuys, denseSells } = this.generateDenseOrderLadder(currentPrice, tickSize);
+    // Pass pool and pump info to ladder generator
+    const { denseBuys, denseSells } = this.generateDenseOrderLadder(
+      currentPrice, 
+      tickSize, 
+      pool, 
+      isPumped, 
+      pumpPercent,
+      open24h
+    );
     
     const personalityBuys: any[] = [];
     const personalitySells: any[] = [];
@@ -488,12 +675,23 @@ class SmartOrderBook {
   
   static generateDenseOrderLadder(
     midPrice: number,
-    tickSize: number
+    tickSize: number,
+    pool?: PoolDistribution,
+    isPumped?: boolean,
+    pumpPercent?: number,
+    open24h?: number
   ): { denseBuys: any[]; denseSells: any[] } {
     const denseBuys: any[] = [];
     const denseSells: any[] = [];
     
     const levelsPerSide = SPREAD_CONFIG.LEVELS_PER_SIDE;
+    const poolDist = pool || getPoolDistribution(null);
+    const pumped = isPumped || false;
+    const pumpPct = pumpPercent || 0;
+    
+    // Track pool usage to not exceed limits
+    let usedUsdt = 0;
+    let usedTokens = 0;
     
     const seed = Math.floor(midPrice * 10000) % 1000;
     const seededRandom = (index: number) => {
@@ -503,48 +701,62 @@ class SmartOrderBook {
     
     for (let i = 0; i < levelsPerSide; i++) {
       // FIX: TIGHT SPREAD around mid price (0.1% - 1% max from mid)
-      // Level 0 = 0.1%, Level 1 = 0.15%, etc - never more than 1% from mid
-      const levelPercent = 0.001 + (i * 0.0006); // 0.1% to ~1% for 15 levels
-      const baseOffset = midPrice * Math.min(levelPercent, 0.01);
-      // Small randomness (±10% of the level offset)
+      const levelPercent = 0.001 + (i * 0.0008); // 0.1% to ~1.3%
+      const baseOffset = midPrice * Math.min(levelPercent, 0.013);
       const randomOffset = baseOffset * (0.9 + seededRandom(i) * 0.2);
       
-      const buyPrice = roundToTick(midPrice - randomOffset, tickSize);
-      const buyUsd = 20 + seededRandom(i) * 60; // $20-$80 per order
-      const buyAmount = buyUsd / buyPrice;
-      const buyBotIdx = (i * 3) % VIRTUAL_BOT_IDS.length;
-      
-      // Only add if price is reasonable (within 2% of mid)
-      if (buyPrice > midPrice * 0.98 && buyPrice < midPrice) {
-        denseBuys.push({
-          user_id: VIRTUAL_BOT_IDS[buyBotIdx],
-          side: 'buy',
-          order_type: 'limit',
-          price: buyPrice,
-          amount: buyAmount,
-          filled_amount: 0,
-          is_bot: true,
-          status: 'open',
-        });
-      }
-      
+      // ============== SELL ORDERS (token liquidity) ==============
       const sellPrice = roundToTick(midPrice + randomOffset, tickSize);
-      const sellUsd = 20 + seededRandom(i + 100) * 60;
-      const sellAmount = sellUsd / sellPrice;
+      let sellUsd = generateTieredOrderSize(poolDist);
+      const sellTokens = sellUsd / sellPrice;
       const sellBotIdx = (i * 3 + 1) % VIRTUAL_BOT_IDS.length;
       
-      // Only add if price is reasonable (within 2% of mid)
-      if (sellPrice < midPrice * 1.02 && sellPrice > midPrice) {
-        denseSells.push({
-          user_id: VIRTUAL_BOT_IDS[sellBotIdx],
-          side: 'sell',
-          order_type: 'limit',
-          price: sellPrice,
-          amount: sellAmount,
-          filled_amount: 0,
-          is_bot: true,
-          status: 'open',
-        });
+      // Check pool limit (80% max usage)
+      if (usedTokens + sellTokens <= poolDist.totalTokens * 0.8) {
+        if (sellPrice < midPrice * 1.02 && sellPrice > midPrice) {
+          denseSells.push({
+            user_id: VIRTUAL_BOT_IDS[sellBotIdx],
+            side: 'sell',
+            order_type: 'limit',
+            price: sellPrice,
+            amount: sellTokens,
+            filled_amount: 0,
+            is_bot: true,
+            status: 'open',
+          });
+          usedTokens += sellTokens;
+        }
+      }
+      
+      // ============== BUY ORDERS (USDT liquidity) - with pump protection ==============
+      let buyPrice = roundToTick(midPrice - randomOffset, tickSize);
+      let buyUsd = generateTieredOrderSize(poolDist);
+      
+      // If pumped, reduce buy sizes and lower buy prices
+      if (pumped && pumpPct > 0.05) {
+        buyUsd = PumpProtectionEngine.limitBuySize(buyUsd, pumpPct, poolDist);
+        const safeZone = PumpProtectionEngine.getSafeBuyZone(midPrice, pumpPct);
+        buyPrice = Math.min(buyPrice, safeZone.maxBuy);
+      }
+      
+      const buyTokens = buyUsd / buyPrice;
+      const buyBotIdx = (i * 3) % VIRTUAL_BOT_IDS.length;
+      
+      // Check pool limit (80% max usage)
+      if (usedUsdt + buyUsd <= poolDist.totalUsdt * 0.8) {
+        if (buyPrice > midPrice * 0.98 && buyPrice < midPrice) {
+          denseBuys.push({
+            user_id: VIRTUAL_BOT_IDS[buyBotIdx],
+            side: 'buy',
+            order_type: 'limit',
+            price: buyPrice,
+            amount: buyTokens,
+            filled_amount: 0,
+            is_bot: true,
+            status: 'open',
+          });
+          usedUsdt += buyUsd;
+        }
       }
     }
     
@@ -2076,6 +2288,23 @@ serve(async (req) => {
       const currentPrice = parseFloat(String(token.current_price || 0.0001));
       const tokenConfig = (token.algorithm_config as any) || {};
       
+      // ============== FETCH BOT POOL FOR THIS TOKEN ==============
+      const { data: poolData } = await supabase
+        .from('bot_pools')
+        .select('id, usdt_balance, token_balance, max_usdt_per_trade, max_token_per_trade')
+        .eq('token_id', token.id)
+        .maybeSingle();
+      
+      const poolDistribution = getPoolDistribution(poolData);
+      const hasPool = poolData !== null;
+      
+      if (hasPool) {
+        console.log(`[Pool] ${token.symbol}: USDT=$${poolDistribution.totalUsdt.toFixed(0)}, Tokens=${poolDistribution.totalTokens.toFixed(2)}`);
+      } else {
+        console.log(`[Pool] ${token.symbol}: No pool - using virtual liquidity`);
+      }
+      // ============== END POOL FETCH ==============
+      
       // Get unique personality for this token WITH TIME MUTATION
       const personality = getTokenPersonality(token.symbol, tokenConfig, now);
       const volatilityMult = PERSONALITY_VOLATILITY[personality];
@@ -2412,12 +2641,15 @@ serve(async (req) => {
       
       console.log(`[Smart MM] ${token.symbol}: Active bots: ${activeBots.map(b => b.name).join(', ')}`);
 
-      // Build order book
+      // Build order book WITH POOL LIMITS AND PUMP PROTECTION
       const { buyOrders, sellOrders } = SmartOrderBook.build(
         patternPrice,
         marketState.sentiment,
         marketState.volatility,
-        activeBots
+        activeBots,
+        undefined,  // tokenMultipliers - use defaults
+        poolDistribution,  // NEW: Pass pool distribution for balance limits
+        marketState.dailyOpenPrice || anchorPrice  // NEW: Pass open24h for pump detection
       );
 
       // Apply inventory manipulation if needed
@@ -2545,6 +2777,57 @@ serve(async (req) => {
             },
           })
           .eq('id', token.id);
+
+        // ============== UPDATE POOL BALANCE AFTER REAL USER TRADES ==============
+        // Only deduct/add pool balance when bots trade with REAL users
+        if (hasPool && poolData) {
+          let poolUsdtChange = 0;
+          let poolTokenChange = 0;
+          
+          for (const trade of allTrades) {
+            const isBotBuyer = VIRTUAL_BOT_IDS.includes(trade.buyer_id);
+            const isBotSeller = VIRTUAL_BOT_IDS.includes(trade.seller_id);
+            
+            // Bot bought from real user: pool loses USDT, gains tokens
+            if (isBotBuyer && !isBotSeller) {
+              poolUsdtChange -= trade.total;
+              poolTokenChange += trade.amount;
+            }
+            // Bot sold to real user: pool gains USDT, loses tokens
+            else if (isBotSeller && !isBotBuyer) {
+              poolUsdtChange += trade.total;
+              poolTokenChange -= trade.amount;
+            }
+            // Bot-to-bot: no pool impact (internal transfer)
+          }
+          
+          // Update pool if there was interaction with real users
+          if (poolUsdtChange !== 0 || poolTokenChange !== 0) {
+            const newUsdtBalance = Math.max(0, poolDistribution.totalUsdt + poolUsdtChange);
+            const newTokenBalance = Math.max(0, poolDistribution.totalTokens + poolTokenChange);
+            
+            await supabase
+              .from('bot_pools')
+              .update({
+                usdt_balance: newUsdtBalance,
+                token_balance: newTokenBalance,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', poolData.id);
+            
+            console.log(`[Pool Update] ${token.symbol}: USDT ${poolUsdtChange >= 0 ? '+' : ''}$${poolUsdtChange.toFixed(2)}, Tokens ${poolTokenChange >= 0 ? '+' : ''}${poolTokenChange.toFixed(4)}`);
+            
+            // Warn if pool is running low
+            if (poolDistribution.totalUsdt > 0 && poolDistribution.totalTokens > 0) {
+              const usdtPercent = (newUsdtBalance / poolDistribution.totalUsdt) * 100;
+              const tokenPercent = (newTokenBalance / poolDistribution.totalTokens) * 100;
+              if (usdtPercent < 20 || tokenPercent < 20) {
+                console.warn(`[LOW POOL] ${token.symbol}: USDT ${usdtPercent.toFixed(0)}%, Tokens ${tokenPercent.toFixed(0)}% - Admin liquidity inject needed!`);
+              }
+            }
+          }
+        }
+        // ============== END POOL BALANCE UPDATE ==============
 
         totalTrades += allTrades.length;
         console.log(`[Smart MM] ${token.symbol}: Inserted ${allTrades.length} trades, new price: $${lastTradePrice.toFixed(4)}`);
