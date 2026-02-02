@@ -635,6 +635,33 @@ export type Database = {
         }
         Relationships: []
       }
+      friendships: {
+        Row: {
+          addressee_id: string
+          created_at: string | null
+          id: string
+          requester_id: string
+          status: string
+          updated_at: string | null
+        }
+        Insert: {
+          addressee_id: string
+          created_at?: string | null
+          id?: string
+          requester_id: string
+          status?: string
+          updated_at?: string | null
+        }
+        Update: {
+          addressee_id?: string
+          created_at?: string | null
+          id?: string
+          requester_id?: string
+          status?: string
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       gift_claims: {
         Row: {
           amount_received: number
@@ -1652,44 +1679,80 @@ export type Database = {
           },
         ]
       }
+      private_messages: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_read: boolean | null
+          message: string
+          receiver_id: string
+          sender_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_read?: boolean | null
+          message: string
+          receiver_id: string
+          sender_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_read?: boolean | null
+          message?: string
+          receiver_id?: string
+          sender_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null
           balance: number | null
+          bio: string | null
           created_at: string | null
           email: string
+          full_name: string | null
           id: string
           level: number | null
           referral_code: string | null
           referral_earnings: number | null
           referred_by: string | null
           total_referrals: number | null
+          username: string | null
           xp: number | null
         }
         Insert: {
           avatar_url?: string | null
           balance?: number | null
+          bio?: string | null
           created_at?: string | null
           email: string
+          full_name?: string | null
           id: string
           level?: number | null
           referral_code?: string | null
           referral_earnings?: number | null
           referred_by?: string | null
           total_referrals?: number | null
+          username?: string | null
           xp?: number | null
         }
         Update: {
           avatar_url?: string | null
           balance?: number | null
+          bio?: string | null
           created_at?: string | null
           email?: string
+          full_name?: string | null
           id?: string
           level?: number | null
           referral_code?: string | null
           referral_earnings?: number | null
           referred_by?: string | null
           total_referrals?: number | null
+          username?: string | null
           xp?: number | null
         }
         Relationships: []
