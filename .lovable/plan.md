@@ -1,62 +1,141 @@
-# Smart Bot এবং Pool-Scaled Orderbook - IMPLEMENTED ✅
 
-## সম্পন্ন পরিবর্তনসমূহ
+# Token Admin Modal এ Bot Add করার UI যোগ করার প্ল্যান
 
-### 1. ✅ Pool-Scaled Order Sizes
-**File:** `supabase/functions/smart-market-maker/index.ts`
+## বর্তমান সমস্যা
 
-- নতুন `getScaledOrderTiers()` ফাংশন যোগ করা হয়েছে
-- Pool value অনুযায়ী dynamic order sizing:
-  - Micro pool (<$500): $1-$30 orders
-  - Small pool ($500-$2k): $3-$200 orders  
-  - Medium pool ($2k-$10k): $5-$750 orders
-  - Large pool ($10k-$100k): $10-$2500 orders
-  - Whale pool ($100k+): $25-$7500 orders
+Token Admin Modal এ bot add করার কোনো UI নেই, যদিও backend এ `add_bots` action কাজ করছে।
 
-### 2. ✅ Instant Liquidity Refill
-**File:** `supabase/functions/trading-engine/index.ts`
+## সমাধান
 
-- `generateInstantRefillOrders()` ফাংশন যোগ করা হয়েছে
-- Real user trade এর পর সাথে সাথে bot orders inject হবে
-- Orderbook আর 15 সেকেন্ড খালি থাকবে না
-
-### 3. ✅ Minimum Orderbook Depth
-**File:** `supabase/functions/smart-market-maker/index.ts`
-
-- `ensureMinimumDepth()` ফাংশন SmartOrderBook class এ যোগ করা হয়েছে
-- Pool size অনুযায়ী minimum orders:
-  - $10k+: 15 orders per side
-  - $5k-$10k: 12 orders
-  - $2k-$5k: 10 orders
-  - $1k-$2k: 8 orders
-  - $500-$1k: 6 orders
-  - <$500: 4 orders
+TokenAdminModal.tsx এ একটি নতুন "Bot Management" section যোগ করা হবে।
 
 ---
 
-## Expected Behavior After Fix
+## পরিবর্তন: `src/components/trading/TokenAdminModal.tsx`
+
+### নতুন UI Section (Bot Performance এর নিচে)
 
 ```text
-Before:                              After:
-├─ Fixed $5-50 orders               ├─ Pool-scaled $1-$7500 orders
-├─ Orderbook empty 15s              ├─ Instant refill after match
-├─ 3-5 small orders total           ├─ Minimum 4-15 orders always
-└─ Bot balance ignored              └─ Orders scale with pool size
+┌─────────────────────────────────────────────────────────────┐
+│  🤖 Bot Management                                          │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  Active Bots: 0/0        [████████░░░░] 0%                 │
+│                                                             │
+│  ┌────────────┐  ┌────────────┐                            │
+│  │  + Add 4   │  │  + Add 8   │   Custom: [___] [Add]     │
+│  │   Bots     │  │   Bots     │                            │
+│  └────────────┘  └────────────┘                            │
+│                                                             │
+│  ⚠️ Each bot needs ~$500 USDT from pool                    │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### নতুন Function:
+
+```typescript
+// Add Bots Handler
+const handleAddBots = async (count: number) => {
+  try {
+    const { data, error } = await supabase.functions.invoke("token-admin", {
+      body: { action: "add_bots", token_id: token?.id, count }
+    });
+    if (error || data?.error) throw new Error(data?.error || "Failed");
+    toast({ title: `Added ${count} bots successfully!` });
+    loadData();
+  } catch (e) {
+    toast({ title: (e as Error).message, variant: "destructive" });
+  }
+};
+```
+
+### UI Code (Line ~310 এ যোগ হবে):
+
+```typescript
+{/* Section: Bot Management */}
+<div className="bg-secondary/20 rounded-xl p-4 border border-border">
+  <div className="flex items-center gap-2 mb-4">
+    <Bot className="w-5 h-5 text-primary" />
+    <span className="font-semibold">Bot Management</span>
+  </div>
+  
+  {/* Bot Status */}
+  <div className="flex items-center justify-between mb-4">
+    <span className="text-sm text-muted-foreground">
+      Active: <span className="text-foreground font-medium">{activeBots}</span> / {totalBots}
+    </span>
+    <div className="w-24 h-2 bg-secondary rounded-full overflow-hidden">
+      <div 
+        className="h-full bg-success transition-all" 
+        style={{ width: `${totalBots > 0 ? (activeBots / totalBots) * 100 : 0}%` }} 
+      />
+    </div>
+  </div>
+  
+  {/* Quick Add Buttons */}
+  <div className="grid grid-cols-3 gap-2 mb-3">
+    <Button 
+      onClick={() => handleAddBots(4)} 
+      size="sm" 
+      variant="outline"
+      className="h-10"
+    >
+      <Plus className="w-3 h-3 mr-1" />
+      +4 Bots
+    </Button>
+    <Button 
+      onClick={() => handleAddBots(8)} 
+      size="sm" 
+      variant="outline"
+      className="h-10"
+    >
+      <Plus className="w-3 h-3 mr-1" />
+      +8 Bots
+    </Button>
+    <Button 
+      onClick={() => handleAddBots(1)} 
+      size="sm" 
+      variant="outline"
+      className="h-10"
+    >
+      <Plus className="w-3 h-3 mr-1" />
+      +1 Bot
+    </Button>
+  </div>
+  
+  {/* Info */}
+  <p className="text-[10px] text-muted-foreground text-center">
+    💡 Each bot gets ~${Math.floor(Math.min((pool?.usdt_balance || 0) / 8 / 2, 500))} initial funding
+  </p>
+</div>
 ```
 
 ---
 
-## Bot সংখ্যা Status
+## Import যোগ করতে হবে
 
-| Token | Pool USDT | Pool Tokens | Bots | Status |
-|-------|-----------|-------------|------|--------|
-| BTC | $500,000 | 5 | 8 | ✅ |
-| TON | $100,000 | 15,000 | 8 | ✅ |
-| GHF | $1,100 | 1,100 | 8 | ✅ |
-| GGF | $47,695 | 175,000 | 0 | ⚠️ Needs bot creation |
+```typescript
+import { Bot } from "lucide-react"; // Line 5 এ যোগ
+```
 
 ---
 
-## Remaining Tasks
+## প্রত্যাশিত ফলাফল
 
-- [ ] GGF token এ 8 bots create করতে হবে (Admin dashboard থেকে)
+| আগে | পরে |
+|-----|-----|
+| শুধু "Active Bots: 0/8" দেখায় | Bot add করার buttons থাকবে |
+| Admin manually বট add করতে পারে না | "+4 Bots", "+8 Bots", "+1 Bot" buttons |
+| GGF এ 0 bots | UI থেকে 8 bots add করা যাবে |
+
+---
+
+## টেকনিক্যাল সামারি
+
+1. **File**: `src/components/trading/TokenAdminModal.tsx`
+2. **Changes**: 
+   - `Bot` icon import
+   - `handleAddBots()` function
+   - নতুন "Bot Management" UI section
+3. **Backend**: কোনো পরিবর্তন লাগবে না (`add_bots` action আগে থেকেই আছে)
