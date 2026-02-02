@@ -62,13 +62,25 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
 
   const LTV_RATIO = 0.75;
   const BASE_SAVINGS_APY = 5;
-  const LOAN_APR = 12;
+  const BASE_LOAN_APR = 12;
 
-  const durations = [
+  const savingsDurations = [
     { days: 7, bonus: 0 },
     { days: 30, bonus: 0.5 },
     { days: 90, bonus: 1 },
   ];
+
+  const loanDurations = [
+    { days: 7, aprMultiplier: 1.2 },
+    { days: 30, aprMultiplier: 1.0 },
+    { days: 90, aprMultiplier: 0.85 },
+  ];
+
+  // Get effective loan APR based on duration
+  const getEffectiveLoanAPR = (days: number) => {
+    const duration = loanDurations.find(d => d.days === days);
+    return BASE_LOAN_APR * (duration?.aprMultiplier || 1);
+  };
 
   const currentAPY = useMemo(() => {
     if (!poolStats) return BASE_SAVINGS_APY;
@@ -196,7 +208,7 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
 
     setIsLoading(true);
     try {
-      const duration = durations.find(d => d.days === selectedDuration)!;
+      const duration = savingsDurations.find(d => d.days === selectedDuration)!;
       const totalAPY = currentAPY + duration.bonus;
       const dailyRate = totalAPY / 365 / 100;
       const expectedProfit = amount * dailyRate * selectedDuration;
@@ -239,8 +251,49 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
 
     setIsLoading(true);
     try {
-      const penalty = saving.amount * 0.02;
-      const returnAmount = saving.amount - penalty;
+      const endDate = new Date(saving.end_date);
+      const now = new Date();
+      const isMatured = now >= endDate;
+      
+      let returnAmount: number;
+      let penalty = 0;
+      
+      if (isMatured) {
+        // Matured: return full amount + expected profit
+        returnAmount = saving.amount + saving.expected_profit;
+        
+        await supabase
+          .from("savings_deposits")
+          .update({ 
+            status: "completed",
+            withdrawn_early: false,
+            withdrawal_penalty: 0
+          })
+          .eq("id", savingsId);
+        
+        toast({ 
+          title: "🎉 Savings Claimed!", 
+          description: `$${formatNumber(returnAmount)} credited (+$${formatNumber(saving.expected_profit)} profit)` 
+        });
+      } else {
+        // Early withdrawal: 2% penalty
+        penalty = saving.amount * 0.02;
+        returnAmount = saving.amount - penalty;
+        
+        await supabase
+          .from("savings_deposits")
+          .update({ 
+            status: "withdrawn",
+            withdrawn_early: true,
+            withdrawal_penalty: penalty
+          })
+          .eq("id", savingsId);
+        
+        toast({ 
+          title: "Withdrawal complete", 
+          description: `$${formatNumber(returnAmount)} returned (-$${formatNumber(penalty)} penalty)` 
+        });
+      }
 
       await supabase
         .from("profiles")
@@ -248,23 +301,10 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
         .eq("id", userId);
 
       await supabase
-        .from("savings_deposits")
-        .update({ 
-          status: "withdrawn",
-          withdrawn_early: true,
-          withdrawal_penalty: penalty
-        })
-        .eq("id", savingsId);
-
-      await supabase
         .from("savings_pool")
         .update({ total_deposits: Math.max(0, (poolStats?.total_deposits || 0) - saving.amount) })
         .eq("id", poolStats?.id);
 
-      toast({ 
-        title: "Withdrawal complete", 
-        description: `$${formatNumber(returnAmount)} returned ($${formatNumber(penalty)} penalty deducted)` 
-      });
       loadData();
     } catch (error) {
       toast({ title: "Error", description: "Failed to withdraw", variant: "destructive" });
@@ -288,7 +328,8 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
 
     setIsLoading(true);
     try {
-      const dailyRate = LOAN_APR / 365 / 100;
+      const effectiveAPR = getEffectiveLoanAPR(selectedDuration);
+      const dailyRate = effectiveAPR / 365 / 100;
       const interest = amount * dailyRate * selectedDuration;
       const totalRepayment = amount + interest;
       const repaymentDate = new Date();
@@ -308,7 +349,7 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
           collateral_amount: collateralAmount,
           collateral_status: 'locked',
           duration_days: selectedDuration,
-          interest_rate: LOAN_APR,
+          interest_rate: effectiveAPR,
           daily_interest: interest / selectedDuration,
           total_repayment: totalRepayment,
           repayment_date: repaymentDate.toISOString(),
@@ -534,7 +575,7 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
               onBorrow={handleBorrow}
               onRepayFull={handleRepayFull}
               isLoading={isLoading}
-              loanAPR={LOAN_APR}
+              loanAPR={BASE_LOAN_APR}
             />
           )}
         </div>
