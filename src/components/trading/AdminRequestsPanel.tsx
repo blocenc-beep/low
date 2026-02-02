@@ -72,9 +72,9 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
         setDepositRequests(depositsWithEmail);
       }
 
-      // Load withdraw requests
+      // Load withdraw requests from withdrawal_requests table
       const { data: withdraws, error: withdrawError } = await supabase
-        .from("withdraw_requests")
+        .from("withdrawal_requests")
         .select("*")
         .order("created_at", { ascending: false })
         .limit(50);
@@ -84,13 +84,18 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
       } else {
         // Get user emails for each request
         const withdrawsWithEmail = await Promise.all(
-          (withdraws || []).map(async (w) => {
+          (withdraws || []).map(async (w: any) => {
             const { data: profile } = await supabase
               .from("profiles")
               .select("email")
               .eq("id", w.user_id)
               .maybeSingle();
-            return { ...w, user_email: profile?.email || "Unknown" };
+            return { 
+              ...w, 
+              user_email: profile?.email || "Unknown",
+              fee: 0,
+              net_amount: w.amount
+            };
           })
         );
         setWithdrawRequests(withdrawsWithEmail);
@@ -108,50 +113,14 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
   const approveDeposit = async (request: DepositRequest) => {
     setProcessing(request.id);
     try {
-      // Get user's current balance
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("balance")
-        .eq("id", request.user_id)
-        .maybeSingle();
-
-      if (profileError || !profile) {
-        toast.error("User profile not found");
-        setProcessing(null);
-        return;
-      }
-
-      const currentBalance = parseFloat(String(profile.balance || 0));
-      const newBalance = currentBalance + request.amount;
-
-      // Update user balance
-      const { error: balanceError } = await supabase
-        .from("profiles")
-        .update({ balance: newBalance })
-        .eq("id", request.user_id);
-
-      if (balanceError) {
-        toast.error("Failed to update balance");
-        setProcessing(null);
-        return;
-      }
-
-      // Update deposit request status
-      const { error: updateError } = await supabase
+      // Just update status to 'approved' - trigger will handle balance update
+      const { error } = await supabase
         .from("deposit_requests")
-        .update({ 
-          status: "confirmed",
-          confirmed_at: new Date().toISOString()
-        })
+        .update({ status: "approved" })
         .eq("id", request.id);
 
-      if (updateError) {
-        // Rollback balance
-        await supabase
-          .from("profiles")
-          .update({ balance: currentBalance })
-          .eq("id", request.user_id);
-        toast.error("Failed to update request status");
+      if (error) {
+        toast.error("Failed to approve deposit");
         setProcessing(null);
         return;
       }
@@ -187,17 +156,14 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
   const approveWithdraw = async (request: WithdrawRequest) => {
     setProcessing(request.id);
     try {
-      // Update withdraw request status
+      // Just update status to 'approved' - trigger will handle balance deduction
       const { error } = await supabase
-        .from("withdraw_requests")
-        .update({ 
-          status: "approved",
-          processed_at: new Date().toISOString()
-        })
+        .from("withdrawal_requests")
+        .update({ status: "approved" })
         .eq("id", request.id);
 
       if (error) {
-        toast.error("Failed to approve withdrawal");
+        toast.error("Failed to approve withdrawal: " + error.message);
       } else {
         toast.success(`Withdrawal of $${formatNumber(request.amount, 2)} approved!`);
         loadRequests();
@@ -211,34 +177,16 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
   const rejectWithdraw = async (request: WithdrawRequest) => {
     setProcessing(request.id);
     try {
-      // Refund the user's balance
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("balance")
-        .eq("id", request.user_id)
-        .maybeSingle();
-
-      if (profile) {
-        const currentBalance = parseFloat(String(profile.balance || 0));
-        await supabase
-          .from("profiles")
-          .update({ balance: currentBalance + request.amount })
-          .eq("id", request.user_id);
-      }
-
-      // Update withdraw request status
+      // Update withdraw request status to rejected
       const { error } = await supabase
-        .from("withdraw_requests")
-        .update({ 
-          status: "rejected",
-          processed_at: new Date().toISOString()
-        })
+        .from("withdrawal_requests")
+        .update({ status: "rejected" })
         .eq("id", request.id);
 
       if (error) {
         toast.error("Failed to reject withdrawal");
       } else {
-        toast.success(`Withdrawal rejected, $${formatNumber(request.amount, 2)} refunded`);
+        toast.success("Withdrawal rejected");
         loadRequests();
       }
     } catch (error) {
