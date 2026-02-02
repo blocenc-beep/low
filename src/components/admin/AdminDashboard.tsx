@@ -15,14 +15,21 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   History,
-  Zap
+  Zap,
+  PiggyBank,
+  CreditCard,
+  Pickaxe,
+  Loader2
 } from "lucide-react";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-// Lazy load TxID Matcher for code splitting
+// Lazy load tabs for code splitting
 const TxIdMatcherTab = lazy(() => import("./tabs/TxIdMatcherTab").then(m => ({ default: m.TxIdMatcherTab })));
+const SavingsTab = lazy(() => import("./tabs/SavingsTab").then(m => ({ default: m.SavingsTab })));
+const LoansTab = lazy(() => import("./tabs/LoansTab").then(m => ({ default: m.LoansTab })));
+const MiningTab = lazy(() => import("./tabs/MiningTab").then(m => ({ default: m.MiningTab })));
 
 interface DepositRequest {
   id: string;
@@ -50,6 +57,12 @@ interface WithdrawRequest {
   admin_notes: string | null;
   user_email?: string;
 }
+
+const TabLoader = () => (
+  <div className="flex items-center justify-center py-12">
+    <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+  </div>
+);
 
 export const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -239,7 +252,6 @@ export const AdminDashboard = () => {
   }) => {
     const isPending = status === "pending";
     const isApproved = status === "approved" || status === "confirmed";
-    const isRejected = status === "rejected" || status === "cancelled";
 
     return (
       <div className={`p-3 rounded-lg border transition-all ${
@@ -344,7 +356,7 @@ export const AdminDashboard = () => {
           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigate("/")}>
             <ArrowLeft className="w-4 h-4" />
           </Button>
-          <h1 className="font-semibold">Control Panel</h1>
+          <h1 className="font-semibold">Control Center</h1>
         </div>
         <Button 
           variant="ghost" 
@@ -359,36 +371,48 @@ export const AdminDashboard = () => {
 
       {/* Quick Stats */}
       <div className="flex gap-2 p-3">
-        <div className="flex-1 p-3 rounded-lg bg-success/10 border border-success/20">
+        <div className="flex-1 p-2.5 rounded-lg bg-success/10 border border-success/20">
           <div className="flex items-center gap-1.5 text-success">
             <ArrowDownCircle className="w-4 h-4" />
             <span className="text-lg font-bold">{pendingDeposits.length}</span>
           </div>
-          <span className="text-[10px] text-muted-foreground">Pending Deposits</span>
+          <span className="text-[10px] text-muted-foreground">Deposits</span>
         </div>
-        <div className="flex-1 p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+        <div className="flex-1 p-2.5 rounded-lg bg-destructive/10 border border-destructive/20">
           <div className="flex items-center gap-1.5 text-destructive">
             <ArrowUpCircle className="w-4 h-4" />
             <span className="text-lg font-bold">{pendingWithdraws.length}</span>
           </div>
-          <span className="text-[10px] text-muted-foreground">Pending Withdraws</span>
+          <span className="text-[10px] text-muted-foreground">Withdraws</span>
         </div>
       </div>
 
-      {/* Main Tabs */}
+      {/* Main Tabs - 6 Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-        <TabsList className="mx-3 grid grid-cols-3 h-9">
-          <TabsTrigger value="deposits" className="text-xs gap-1">
-            <ArrowDownCircle className="w-3 h-3" />
-            Deposits
+        <TabsList className="mx-3 grid grid-cols-6 h-10">
+          <TabsTrigger value="deposits" className="text-xs p-0 gap-0.5 flex-col h-full">
+            <ArrowDownCircle className="w-4 h-4" />
+            <span className="text-[9px]">Dep</span>
           </TabsTrigger>
-          <TabsTrigger value="withdrawals" className="text-xs gap-1">
-            <ArrowUpCircle className="w-3 h-3" />
-            Withdraws
+          <TabsTrigger value="withdrawals" className="text-xs p-0 gap-0.5 flex-col h-full">
+            <ArrowUpCircle className="w-4 h-4" />
+            <span className="text-[9px]">With</span>
           </TabsTrigger>
-          <TabsTrigger value="matcher" className="text-xs gap-1">
-            <Zap className="w-3 h-3" />
-            Matcher
+          <TabsTrigger value="matcher" className="text-xs p-0 gap-0.5 flex-col h-full">
+            <Zap className="w-4 h-4" />
+            <span className="text-[9px]">Match</span>
+          </TabsTrigger>
+          <TabsTrigger value="savings" className="text-xs p-0 gap-0.5 flex-col h-full">
+            <PiggyBank className="w-4 h-4" />
+            <span className="text-[9px]">Save</span>
+          </TabsTrigger>
+          <TabsTrigger value="loans" className="text-xs p-0 gap-0.5 flex-col h-full">
+            <CreditCard className="w-4 h-4" />
+            <span className="text-[9px]">Loan</span>
+          </TabsTrigger>
+          <TabsTrigger value="mining" className="text-xs p-0 gap-0.5 flex-col h-full">
+            <Pickaxe className="w-4 h-4" />
+            <span className="text-[9px]">Mine</span>
           </TabsTrigger>
         </TabsList>
 
@@ -560,10 +584,31 @@ export const AdminDashboard = () => {
           </ScrollArea>
         </TabsContent>
 
-        {/* TxID Matcher Tab */}
+        {/* Matcher Tab */}
         <TabsContent value="matcher" className="flex-1 overflow-hidden m-0">
-          <Suspense fallback={<div className="p-8 text-center text-muted-foreground text-sm">Loading...</div>}>
+          <Suspense fallback={<TabLoader />}>
             <TxIdMatcherTab />
+          </Suspense>
+        </TabsContent>
+
+        {/* Savings Tab */}
+        <TabsContent value="savings" className="flex-1 overflow-hidden m-0">
+          <Suspense fallback={<TabLoader />}>
+            <SavingsTab />
+          </Suspense>
+        </TabsContent>
+
+        {/* Loans Tab */}
+        <TabsContent value="loans" className="flex-1 overflow-hidden m-0">
+          <Suspense fallback={<TabLoader />}>
+            <LoansTab />
+          </Suspense>
+        </TabsContent>
+
+        {/* Mining Tab */}
+        <TabsContent value="mining" className="flex-1 overflow-hidden m-0">
+          <Suspense fallback={<TabLoader />}>
+            <MiningTab />
           </Suspense>
         </TabsContent>
       </Tabs>
