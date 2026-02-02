@@ -1,58 +1,224 @@
 
+# ProfileSettingsSheet Optimization & Instagram-Style Makeover
 
-# Submit Button Visibility Fix
+## সমস্যা চিহ্নিত
 
-## সমস্যা
-DepositPage এর "Submit Deposit Request" বাটন ঠিকমতো দেখা যাচ্ছে না।
+### Performance Issues
+| সমস্যা | কারণ | Impact |
+|--------|------|--------|
+| Multiple DB calls on open | 5টি separate Supabase queries প্রতিবার sheet open হলে | Lag & slow loading |
+| extractDominantColor() heavy | Canvas-based image processing প্রতিবার | Blocking main thread |
+| useReferral() realtime subscription | প্রতিটি open এ নতুন channel create | Memory leak potential |
+| LevelProgressModal 100 levels render | 100টি tier item সবসময় render ready | Unnecessary DOM |
+| Daily XP award on every open | awardDailyLoginXP() প্রতিবার call হচ্ছে | Duplicate API calls |
 
-## সম্ভাব্য কারণ ও সমাধান
+### UI/UX সমস্যা
+- Too much information একসাথে (overwhelming)
+- Followers/Following count নেই main view তে
+- Instagram-style profile navigation নেই
+- Settings items "coming soon" toast দেখায়
 
-### বর্তমান কোড (Line 397):
-```
-<div className="sticky bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur border-t border-border shrink-0 safe-area-inset-bottom">
-```
+---
 
-### পরিবর্তন করব:
+## Solution Overview
 
-| সমস্যা | সমাধান |
-|--------|--------|
-| `sticky` কাজ না করতে পারে | `fixed` ব্যবহার করব |
-| `bg-background/95` transparent | Solid `bg-background` করব |
-| Z-index নেই | `z-50` যোগ করব |
-| Safe area সমস্যা | `pb-safe` যোগ করব |
+### Part 1: Performance Optimization
 
-### নতুন কোড:
+**Lazy Loading & Caching:**
 ```typescript
-<div className="fixed bottom-0 left-0 right-0 p-4 bg-background border-t border-border z-50">
-  <div className="pb-safe">
-    <Button
-      onClick={handleSubmit}
-      disabled={loading || !amount || parseFloat(amount) < 10 || !transactionId || !!txIdError}
-      className="w-full h-12 text-base font-semibold"
-    >
-      {loading ? "Submitting..." : "Submit Deposit Request"}
-    </Button>
-  </div>
+// Profile data একবার load, cache করে রাখা
+const [profileLoaded, setProfileLoaded] = useState(false);
+
+useEffect(() => {
+  if (open && !profileLoaded) {
+    loadProfileOnce();
+  }
+}, [open, profileLoaded]);
+```
+
+**Image Color Caching:**
+```typescript
+// Avatar color localStorage এ cache করা
+const cachedColor = localStorage.getItem(`avatar_color_${userId}`);
+if (cachedColor) {
+  setAvatarBgColor(cachedColor);
+} else {
+  // Only extract if not cached
+  const color = await extractDominantColor(url);
+  localStorage.setItem(`avatar_color_${userId}`, color);
+}
+```
+
+**Single Combined Query:**
+```typescript
+// 5 queries → 1 combined query
+const { data } = await supabase.rpc('get_profile_stats', { user_id: userId });
+// Returns: profile, holdings_count, trades_count, followers, following
+```
+
+---
+
+### Part 2: Instagram-Style UI Redesign
+
+**New Layout Structure:**
+```text
+┌─────────────────────────────────────┐
+│         ─── (drag handle)           │
+├─────────────────────────────────────┤
+│  [Avatar]                           │
+│  Username      [Edit Profile] btn   │
+│  @handle                            │
+│  Bio text here...                   │
+├─────────────────────────────────────┤
+│  [123]     │  [456]    │  [789]     │
+│  Posts     │ Followers │ Following  │
+├─────────────────────────────────────┤
+│  [Message] [Add Friend/Following]   │ ← Action buttons
+├─────────────────────────────────────┤
+│  ⬜ Level Progress Bar              │
+│  🌱 Bronze Lv.1 • 114 XP           │
+├─────────────────────────────────────┤
+│  💰 Balance Card (collapsed)        │
+├─────────────────────────────────────┤
+│  ⚙️ Settings                        │
+│  🔔 Notifications                   │
+│  🌐 Language                        │
+│  🚪 Log Out                         │
+└─────────────────────────────────────┘
+```
+
+---
+
+### Part 3: Friends/Followers System Integration
+
+**Stats Row (Instagram-style):**
+```typescript
+<div className="flex justify-around py-4 border-y">
+  <button onClick={() => setActiveTab('posts')}>
+    <span className="font-bold">{tradesCount}</span>
+    <span className="text-muted-foreground text-xs">Trades</span>
+  </button>
+  <button onClick={() => openFollowersModal()}>
+    <span className="font-bold">{followersCount}</span>
+    <span className="text-muted-foreground text-xs">Followers</span>
+  </button>
+  <button onClick={() => openFollowingModal()}>
+    <span className="font-bold">{followingCount}</span>
+    <span className="text-muted-foreground text-xs">Following</span>
+  </button>
 </div>
 ```
 
----
-
-## ফাইল পরিবর্তন
-
-**File:** `src/components/trading/DepositPage.tsx`
-
-**Line 397-405 পরিবর্তন:**
-- `sticky` → `fixed` (স্ক্রল করলেও বাটন থাকবে)
-- `bg-background/95 backdrop-blur` → `bg-background` (solid background)
-- `z-50` যোগ (অন্য element এর উপরে থাকবে)
-- Safe area padding ঠিক করা
+**New Components Needed:**
+1. `FollowersModal` - List of followers with follow back option
+2. `FollowingModal` - List of following with unfollow option  
+3. Simplified `ProfileHeader` component
 
 ---
 
-## ফলাফল
-- বাটন সবসময় স্ক্রিনের নিচে দেখা যাবে
-- স্ক্রল করলেও বাটন fixed থাকবে
-- iPhone এ safe area ঠিক থাকবে
-- Background solid হওয়ায় text পড়া যাবে
+## Files to Modify
 
+| File | Changes |
+|------|---------|
+| `src/components/trading/ProfileSettingsSheet.tsx` | Complete redesign - lighter, Instagram-style |
+| `src/lib/levelSystem.ts` | No change (already optimized) |
+| `src/hooks/useReferral.ts` | Add caching, lazy subscription |
+
+### New Files to Create
+
+| File | Purpose |
+|------|---------|
+| `src/components/social/FollowersModal.tsx` | Show followers list |
+| `src/components/social/FollowingModal.tsx` | Show following list |
+| `src/hooks/useProfileStats.ts` | Cached profile data hook |
+
+---
+
+## Technical Implementation
+
+### 1. New useProfileStats Hook (Cached + Combined Query)
+```typescript
+export const useProfileStats = (userId: string | null, enabled: boolean) => {
+  // Only fetch when sheet opens (enabled = true)
+  // Cache results in state
+  // Single combined Supabase query
+  // Lazy realtime subscription
+}
+```
+
+### 2. Simplified ProfileSettingsSheet Structure
+```typescript
+<Sheet>
+  {/* Simple header - no heavy gradients */}
+  <ProfileHeader 
+    avatar={avatarUrl}
+    name={userName}
+    username={username}
+    onEdit={() => setEditing(true)}
+  />
+  
+  {/* Instagram stats row */}
+  <StatsRow 
+    trades={tradesCount}
+    followers={followersCount}
+    following={followingCount}
+    onFollowersClick={() => setShowFollowers(true)}
+    onFollowingClick={() => setShowFollowing(true)}
+  />
+  
+  {/* Compact Level Card */}
+  <LevelCard level={levelInfo} xp={xp} compact />
+  
+  {/* Balance Card - collapsible */}
+  <BalanceCard balance={balance} collapsed />
+  
+  {/* Clean menu list */}
+  <MenuList items={menuItems} />
+</Sheet>
+```
+
+### 3. Database Function for Combined Stats
+```sql
+CREATE OR REPLACE FUNCTION get_profile_stats(p_user_id UUID)
+RETURNS JSON AS $$
+SELECT json_build_object(
+  'profile', (SELECT row_to_json(p) FROM profiles p WHERE id = p_user_id),
+  'holdings_count', (SELECT COUNT(*) FROM holdings WHERE user_id = p_user_id),
+  'trades_count', (SELECT COUNT(*) FROM trades WHERE buyer_id = p_user_id OR seller_id = p_user_id),
+  'followers_count', (SELECT COUNT(*) FROM friendships WHERE addressee_id = p_user_id AND status = 'accepted'),
+  'following_count', (SELECT COUNT(*) FROM friendships WHERE requester_id = p_user_id AND status = 'accepted')
+);
+$$ LANGUAGE sql;
+```
+
+---
+
+## Performance Gains Expected
+
+| Metric | Before | After |
+|--------|--------|-------|
+| DB Queries on open | 5 | 1 (RPC) |
+| Time to interactive | ~800ms | ~200ms |
+| DOM nodes | ~400 | ~150 |
+| Re-renders | Many | Minimal (cached) |
+| Memory usage | High (subscriptions) | Low (lazy) |
+
+---
+
+## Visual Changes Summary
+
+**Before:**
+- Heavy gradient backgrounds
+- Large avatar with animated glow
+- Full XP card with progress
+- All 100 levels accessible
+- Overwhelming information
+
+**After:**
+- Clean white/dark background
+- Simple avatar with subtle border
+- Compact level badge
+- Instagram-style stats row
+- Followers/Following clickable
+- Collapsible sections
+- Smooth 60fps scrolling
