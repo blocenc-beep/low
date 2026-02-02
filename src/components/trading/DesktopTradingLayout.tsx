@@ -5,7 +5,7 @@ import { OrderBook } from "@/components/trading/OrderBook";
 import { TradePanel } from "@/components/trading/TradePanel";
 import { TokenSelector } from "@/components/trading/TokenSelector";
 import { TokenInfo } from "@/components/trading/TokenInfo";
-import { TrendingUp, TrendingDown, Wallet, Send, LogOut, BarChart3, Clock, ListOrdered, History, Home, Gift, X } from "lucide-react";
+import { TrendingUp, TrendingDown, Wallet, Send, LogOut, BarChart3, Clock, ListOrdered, History, Home, Gift, X, Download, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatPrice, formatNumber } from "@/lib/formatNumber";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -29,6 +29,8 @@ interface DesktopTradingLayoutProps {
   onWalletClick?: () => void;
   onEarnClick?: () => void;
   onHomeClick?: () => void;
+  onDepositClick?: () => void;
+  onWithdrawClick?: () => void;
 }
 
 export const DesktopTradingLayout = ({
@@ -48,6 +50,8 @@ export const DesktopTradingLayout = ({
   onBankingClick,
   onWalletClick,
   onEarnClick,
+  onDepositClick,
+  onWithdrawClick,
   onHomeClick,
 }: DesktopTradingLayoutProps) => {
   const [tokens, setTokens] = useState<TokenListItem[]>([]);
@@ -262,6 +266,14 @@ export const DesktopTradingLayout = ({
               Earn
             </Button>
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onBankingClick?.("savings")}>Banking</Button>
+            <Button variant="ghost" size="sm" className="text-muted-foreground gap-1.5" onClick={onDepositClick}>
+              <Download className="h-3.5 w-3.5" />
+              Deposit
+            </Button>
+            <Button variant="ghost" size="sm" className="text-muted-foreground gap-1.5" onClick={onWithdrawClick}>
+              <Upload className="h-3.5 w-3.5" />
+              Withdraw
+            </Button>
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onCreateTokenOpen}>Create Token</Button>
           </nav>
         </div>

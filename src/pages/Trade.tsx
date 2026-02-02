@@ -14,6 +14,8 @@ import { MobileBottomNav } from "@/components/trading/MobileBottomNav";
 import { MobileTradePanel } from "@/components/trading/MobileTradePanel";
 import { MobileMenu } from "@/components/trading/MobileMenu";
 import { EarnPage } from "@/components/trading/EarnPage";
+import { DepositPage } from "@/components/trading/DepositPage";
+import { WithdrawPage } from "@/components/trading/WithdrawPage";
 import { HomePage } from "@/components/trading/HomePage";
 import { RewardsPage } from "@/components/trading/RewardsPage";
 import { MiningPage } from "@/components/trading/MiningPage";
@@ -53,6 +55,8 @@ const Trade = () => {
   const [showMining, setShowMining] = useState(false);
   const [showDesktopHome, setShowDesktopHome] = useState(false);
   const [showDesktopEarn, setShowDesktopEarn] = useState(false);
+  const [showDeposit, setShowDeposit] = useState(false);
+  const [showWithdraw, setShowWithdraw] = useState(false);
   // stats24h removed - now using client-side calculation from chart candles
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
@@ -338,6 +342,20 @@ const Trade = () => {
             />
           </div>
         )}
+
+        {/* Deposit Page Overlay */}
+        {showDeposit && (
+          <div className="fixed inset-0 z-50 bg-background">
+            <DepositPage onClose={() => setShowDeposit(false)} userId={userId} />
+          </div>
+        )}
+
+        {/* Withdraw Page Overlay */}
+        {showWithdraw && (
+          <div className="fixed inset-0 z-50 bg-background">
+            <WithdrawPage onClose={() => setShowWithdraw(false)} userId={userId} balance={balance} />
+          </div>
+        )}
         
         <CreateTokenModal userId={userId} open={createTokenOpen} setOpen={setCreateTokenOpen} />
         <SendMoneyModal userId={userId} open={sendMoneyOpen} setOpen={setSendMoneyOpen} />
@@ -365,6 +383,8 @@ const Trade = () => {
           onWalletClick={() => setProfileOpen(true)}
           onEarnClick={() => setShowDesktopEarn(true)}
           onHomeClick={() => setShowDesktopHome(true)}
+          onDepositClick={() => setShowDeposit(true)}
+          onWithdrawClick={() => setShowWithdraw(true)}
         />
       </>
     );
