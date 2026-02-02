@@ -223,7 +223,7 @@ export const GiftDropSystem = ({ userId, userBalance, onBalanceUpdate }: GiftDro
     
     setClaiming(drop.id);
     try {
-      // Insert claim
+      // Insert claim first
       const { error: claimError } = await supabase.from('gift_claims').insert({
         gift_drop_id: drop.id,
         claimer_id: userId,
@@ -248,14 +248,40 @@ export const GiftDropSystem = ({ userId, userBalance, onBalanceUpdate }: GiftDro
         .update({ claimed_count: newClaimedCount, status: newStatus })
         .eq('id', drop.id);
       
-      // Credit claimer
-      const newBalance = userBalance + drop.amount_per_person;
-      await supabase.from('profiles').update({ balance: newBalance }).eq('id', userId);
+      // Get current balance from database (not from prop - it may be stale)
+      const { data: profileData, error: profileError } = await supabase
+        .from('profiles')
+        .select('balance')
+        .eq('id', userId)
+        .single();
+      
+      if (profileError) {
+        console.error("Failed to fetch current balance:", profileError);
+        throw profileError;
+      }
+      
+      const currentBalance = parseFloat(String(profileData?.balance || 0));
+      const newBalance = currentBalance + drop.amount_per_person;
+      
+      // Update balance in database
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ balance: newBalance })
+        .eq('id', userId);
+      
+      if (updateError) {
+        console.error("Failed to update balance:", updateError);
+        throw updateError;
+      }
+      
+      // Update local state
       onBalanceUpdate(newBalance);
       
       setClaimedDrops(prev => new Set([...prev, drop.id]));
       toast.success(`🎁 Claimed $${formatNumber(drop.amount_per_person, 2)}!`);
+      console.log(`[GiftDrop] Claimed ${drop.amount_per_person}, old balance: ${currentBalance}, new balance: ${newBalance}`);
     } catch (error) {
+      console.error("Failed to claim gift:", error);
       toast.error("Failed to claim gift");
     }
     setClaiming(null);
