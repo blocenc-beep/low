@@ -11,6 +11,7 @@ import { useWakeLock } from "@/hooks/useWakeLock";
 // Lazy load pages for code splitting
 const Trade = lazy(() => import("./pages/Trade"));
 const Auth = lazy(() => import("./pages/Auth"));
+const Admin = lazy(() => import("./pages/Admin"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 // Loading component with skeleton + glass effect
@@ -111,6 +112,7 @@ const App = () => (
             <Routes>
               <Route path="/" element={<Trade />} />
               <Route path="/auth" element={<Auth />} />
+              <Route path="/admin" element={<Admin />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
