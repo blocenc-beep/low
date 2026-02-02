@@ -9,7 +9,6 @@ import { DepositPage } from "./DepositPage";
 import { WithdrawPage } from "./WithdrawPage";
 import { GiftPage } from "./GiftPage";
 import { ConvertPage } from "./ConvertPage";
-import { AdminRequestsPanel } from "./AdminRequestsPanel";
 
 interface WalletPageProps {
   userId: string;
@@ -32,7 +31,7 @@ export const WalletPage = ({
   const [activeTab, setActiveTab] = useState("overview");
   
   // Page visibility states
-  const [activePage, setActivePage] = useState<"none" | "deposit" | "withdraw" | "gift" | "convert" | "admin">("none");
+  const [activePage, setActivePage] = useState<"none" | "deposit" | "withdraw" | "gift" | "convert">("none");
   const loadData = async () => {
     const { data: holdingsData } = await supabase
       .from("holdings")
@@ -346,9 +345,6 @@ export const WalletPage = ({
   }
   if (activePage === "convert") {
     return <ConvertPage userId={userId} balance={balance} onClose={() => setActivePage("none")} onSuccess={handleSuccess} />;
-  }
-  if (activePage === "admin") {
-    return <AdminRequestsPanel onClose={() => setActivePage("none")} />;
   }
 
   return <ScrollArea className="h-full bg-background">
