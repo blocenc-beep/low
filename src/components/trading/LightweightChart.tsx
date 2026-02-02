@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cacheCandles, getCachedCandles } from "@/lib/indexedDB";
 import { debounce } from "@/lib/debounce";
 import { CubeLoader } from "@/components/ui/cube-loader";
-import { Plus, Minus, RotateCcw } from "lucide-react";
+import { Plus, Minus, RotateCcw, Pencil } from "lucide-react";
 import type { TokenListItem, TokenRealtimePayload, CandleRealtimePayload } from "@/types/trading";
 import { ChartDrawingTools, DrawingTool } from "./chart/ChartDrawingTools";
 
@@ -61,6 +61,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const [hoverOHLC, setHoverOHLC] = useState<{ o: number; h: number; l: number; c: number } | null>(null);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const [activeDrawingTool, setActiveDrawingTool] = useState<DrawingTool>('cursor');
+  const [showDrawingTools, setShowDrawingTools] = useState(false);
   const isPausedRef = useRef(false);
   const candlesRef = useRef<CandlestickData[]>([]);
   const currentTimeframeRef = useRef(timeframe);
@@ -536,7 +537,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
         <div className="ml-auto flex items-center gap-1.5">
           {/* Compact OHLC on hover */}
           {hoverOHLC && (
-            <div className="flex items-center gap-1 text-[9px] font-mono tabular-nums">
+            <div className="hidden sm:flex items-center gap-1 text-[9px] font-mono tabular-nums">
               <span className="text-muted-foreground">O</span>
               <span className="text-foreground">{hoverOHLC.o.toFixed(6)}</span>
               <span className="text-muted-foreground">H</span>
@@ -553,6 +554,19 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
           <span className="text-[9px] text-muted-foreground font-mono tabular-nums">
             ⏱{formatCountdown(countdown)}
           </span>
+          
+          {/* Drawing Tools Toggle Button */}
+          <button
+            onClick={() => setShowDrawingTools(!showDrawingTools)}
+            className={`w-6 h-6 rounded flex items-center justify-center transition-all ${
+              showDrawingTools || activeDrawingTool !== 'cursor'
+                ? 'bg-primary text-primary-foreground' 
+                : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
+            }`}
+            title="Drawing Tools"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
       
@@ -560,13 +574,17 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       <div className="flex-1 min-h-0 relative">
         <div ref={containerRef} className="w-full h-full" />
         
-        {/* Drawing Tools */}
-        <ChartDrawingTools
-          chart={chartRef.current}
-          series={seriesRef.current}
-          onToolChange={setActiveDrawingTool}
-          containerRef={containerRef}
-        />
+        {/* Drawing Tools - Controlled visibility */}
+        {showDrawingTools && (
+          <ChartDrawingTools
+            chart={chartRef.current}
+            series={seriesRef.current}
+            onToolChange={setActiveDrawingTool}
+            containerRef={containerRef}
+            isVisible={showDrawingTools}
+            onClose={() => setShowDrawingTools(false)}
+          />
+        )}
         
         {/* Zoom Controls - Left Side */}
         <div className="absolute left-2 top-1/2 -translate-y-1/2 flex flex-col gap-1 z-20">
