@@ -1,11 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
-import { ArrowLeft, Gift, Search, Minus, Plus, Check, Package, Send, Loader2 } from "lucide-react";
+import { ArrowLeft, Gift, Search, Minus, Plus, Check, Package, Send, Loader2, X } from "lucide-react";
 import { formatNumber } from "@/lib/formatNumber";
 
 interface GiftItem {
@@ -56,7 +56,7 @@ export const GiftPage = ({
   onClose,
   onSuccess,
 }: GiftPageProps) => {
-  const [activeTab, setActiveTab] = useState<"collection" | "send">("collection");
+  const [activeTab, setActiveTab] = useState<"collection" | "send">("send");
   const [giftItems, setGiftItems] = useState<GiftItem[]>([]);
   const [userGifts, setUserGifts] = useState<UserGift[]>([]);
   const [selectedGift, setSelectedGift] = useState<GiftItem | null>(null);
@@ -68,6 +68,12 @@ export const GiftPage = ({
   const [selling, setSelling] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchingUser, setSearchingUser] = useState(false);
+  
+  // Search popup state
+  const [showSearchPopup, setShowSearchPopup] = useState(false);
+  const [searchPopupPosition, setSearchPopupPosition] = useState({ top: 0, left: 0 });
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadGiftItems();
@@ -445,8 +451,8 @@ export const GiftPage = ({
         </TabsContent>
 
         {/* Send Tab */}
-        <TabsContent value="send" className="flex-1 m-0 overflow-hidden">
-          <div className="h-full overflow-y-auto">
+        <TabsContent value="send" className="flex-1 m-0 overflow-hidden relative">
+          <div ref={scrollContainerRef} className="h-full overflow-y-auto">
             <div className="p-4 pb-32 space-y-5">
               {/* Balance Display */}
               <div className="flex items-center justify-between p-4 rounded-xl bg-card border border-border">
@@ -454,36 +460,10 @@ export const GiftPage = ({
                 <span className="text-xl font-bold text-primary">${formatNumber(balance, 2)}</span>
               </div>
 
-              {/* Recipient Email */}
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-muted-foreground">
-                  Recipient Email
-                </label>
-                <div className="relative">
-                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-                  <Input
-                    type="email"
-                    placeholder="Enter recipient's email"
-                    value={recipientEmail}
-                    onChange={(e) => setRecipientEmail(e.target.value)}
-                    className="pl-12 pr-12 h-14 text-base"
-                  />
-                  {searchingUser && (
-                    <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 animate-spin text-muted-foreground" />
-                  )}
-                  {recipientFound === true && (
-                    <Check className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-emerald-500" />
-                  )}
-                </div>
-                {recipientFound === false && recipientEmail.length >= 3 && (
-                  <p className="text-sm text-destructive">User not found or cannot send to yourself</p>
-                )}
-              </div>
-
               {/* Gift Selection by Rarity */}
               <div className="space-y-5">
                 <label className="text-sm font-medium text-foreground">
-                  Select Gift
+                  Select a Gift to Send
                 </label>
 
                 {rarityOrder.map((rarity) => {
@@ -492,7 +472,7 @@ export const GiftPage = ({
 
                   return (
                     <div key={rarity} className="space-y-3">
-                      {/* Rarity Badge - Larger & More Visible */}
+                      {/* Rarity Badge */}
                       <div className="flex items-center gap-2">
                         <span className={`text-xs uppercase tracking-wider font-bold px-3 py-1 rounded-lg ${
                           rarity === 'common' ? 'bg-slate-500/20 text-slate-400 border border-slate-500/30' :
@@ -508,12 +488,31 @@ export const GiftPage = ({
                         </span>
                       </div>
                       
-                      {/* Gift Grid - Better visibility with larger cards */}
+                      {/* Gift Grid */}
                       <div className="grid grid-cols-3 gap-2">
                         {gifts.map((gift) => (
                           <button
                             key={gift.id}
-                            onClick={() => setSelectedGift(gift)}
+                            onClick={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const containerRect = scrollContainerRef.current?.getBoundingClientRect();
+                              
+                              if (containerRect) {
+                                // Position popup above the clicked gift
+                                setSearchPopupPosition({
+                                  top: rect.top - containerRect.top + (scrollContainerRef.current?.scrollTop || 0) - 180,
+                                  left: 16,
+                                });
+                              }
+                              
+                              setSelectedGift(gift);
+                              setShowSearchPopup(true);
+                              
+                              // Focus search input after a short delay
+                              setTimeout(() => {
+                                searchInputRef.current?.focus();
+                              }, 100);
+                            }}
                             className={`gift-card relative flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all active:scale-95 ${
                               selectedGift?.id === gift.id
                                 ? `${rarityBorders[gift.rarity]} ${rarityColors[gift.rarity]} gift-selected ring-2 ring-primary shadow-lg`
@@ -541,18 +540,110 @@ export const GiftPage = ({
                 })}
               </div>
 
-              {/* Selected Gift & Quantity */}
-              {selectedGift && (
-                <div className="p-4 rounded-xl bg-card border border-border space-y-4">
-                  <div className="flex items-center gap-3">
-                    <span className="text-3xl">{selectedGift.emoji}</span>
-                    <div>
-                      <p className="font-semibold">{selectedGift.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        ${formatNumber(selectedGift.price, 2)} each
-                      </p>
+              {/* Floating Search Popup - Appears above selected gift */}
+              {showSearchPopup && selectedGift && (
+                <div 
+                  className="absolute z-50 left-4 right-4 animate-in fade-in slide-in-from-bottom-2 duration-200"
+                  style={{ top: Math.max(80, searchPopupPosition.top) }}
+                >
+                  <div className="bg-card border-2 border-primary/50 rounded-2xl shadow-2xl shadow-primary/20 overflow-hidden">
+                    {/* Popup Header */}
+                    <div className="flex items-center justify-between p-3 bg-primary/10 border-b border-border">
+                      <div className="flex items-center gap-2">
+                        <span className="text-2xl">{selectedGift.emoji}</span>
+                        <div>
+                          <p className="font-semibold text-sm">{selectedGift.name}</p>
+                          <p className="text-xs text-muted-foreground">${formatNumber(selectedGift.price, 2)} each</p>
+                        </div>
+                      </div>
+                      <button 
+                        onClick={() => {
+                          setShowSearchPopup(false);
+                        }}
+                        className="p-1.5 rounded-lg hover:bg-muted/50 transition-colors"
+                      >
+                        <X className="w-4 h-4 text-muted-foreground" />
+                      </button>
+                    </div>
+                    
+                    {/* Search Input */}
+                    <div className="p-3 space-y-3">
+                      <div className="relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                        <Input
+                          ref={searchInputRef}
+                          type="email"
+                          placeholder="Search recipient email..."
+                          value={recipientEmail}
+                          onChange={(e) => setRecipientEmail(e.target.value)}
+                          className="pl-10 pr-10 h-12 text-sm bg-background"
+                        />
+                        {searchingUser && (
+                          <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-muted-foreground" />
+                        )}
+                        {recipientFound === true && (
+                          <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-500" />
+                        )}
+                      </div>
+                      
+                      {recipientFound === false && recipientEmail.length >= 3 && (
+                        <p className="text-xs text-destructive">User not found or cannot send to yourself</p>
+                      )}
+                      
+                      {recipientFound === true && (
+                        <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                          <Check className="w-4 h-4 text-emerald-500" />
+                          <span className="text-xs text-emerald-400">User found: {recipientEmail}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* Selected Gift Summary & Send */}
+              {selectedGift && (
+                <div className="p-4 rounded-xl bg-card border border-border space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <span className="text-3xl">{selectedGift.emoji}</span>
+                      <div>
+                        <p className="font-semibold">{selectedGift.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          ${formatNumber(selectedGift.price, 2)} each
+                        </p>
+                      </div>
+                    </div>
+                    {!showSearchPopup && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowSearchPopup(true)}
+                        className="text-xs"
+                      >
+                        <Search className="w-3 h-3 mr-1" />
+                        Find User
+                      </Button>
+                    )}
+                  </div>
+
+                  {/* Recipient Status */}
+                  {recipientFound === true && recipientEmail && (
+                    <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                      <Check className="w-4 h-4 text-emerald-500" />
+                      <span className="text-xs text-emerald-400 flex-1">Sending to: {recipientEmail}</span>
+                      <button 
+                        onClick={() => {
+                          setRecipientEmail("");
+                          setRecipientFound(null);
+                          setRecipientId(null);
+                        }}
+                        className="text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        Change
+                      </button>
+                    </div>
+                  )}
 
                   {/* Quantity Selector */}
                   <div className="flex items-center justify-between">
@@ -582,24 +673,32 @@ export const GiftPage = ({
                       <span className="text-xs text-muted-foreground ml-1">(incl. $0.10 fee)</span>
                     </span>
                   </div>
+
+                  {/* Send Button */}
+                  <Button
+                    onClick={() => {
+                      handleSendGift();
+                      setShowSearchPopup(false);
+                    }}
+                    disabled={sending || !recipientId}
+                    className="w-full h-12 text-base font-semibold bg-amber-500 hover:bg-amber-600 text-black"
+                  >
+                    {sending ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : !recipientId ? (
+                      <>
+                        <Search className="w-4 h-4 mr-2" />
+                        Select Recipient First
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4 mr-2" />
+                        Send {selectedGift.emoji} {selectedGift.name}
+                      </>
+                    )}
+                  </Button>
                 </div>
               )}
-
-              {/* Send Button */}
-              <Button
-                onClick={handleSendGift}
-                disabled={sending || !selectedGift || !recipientId}
-                className="w-full h-14 text-base font-semibold bg-amber-500 hover:bg-amber-600 text-black"
-              >
-                {sending ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <>
-                    <Send className="w-5 h-5 mr-2" />
-                    Send {selectedGift?.emoji} {selectedGift?.name || "Gift"}
-                  </>
-                )}
-              </Button>
             </div>
           </div>
         </TabsContent>
