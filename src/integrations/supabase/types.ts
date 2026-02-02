@@ -605,36 +605,6 @@ export type Database = {
         }
         Relationships: []
       }
-      exchange_rates: {
-        Row: {
-          buy_rate: number
-          currency_pair: string
-          id: string
-          is_active: boolean | null
-          sell_rate: number
-          updated_at: string | null
-          updated_by: string | null
-        }
-        Insert: {
-          buy_rate: number
-          currency_pair: string
-          id?: string
-          is_active?: boolean | null
-          sell_rate: number
-          updated_at?: string | null
-          updated_by?: string | null
-        }
-        Update: {
-          buy_rate?: number
-          currency_pair?: string
-          id?: string
-          is_active?: boolean | null
-          sell_rate?: number
-          updated_at?: string | null
-          updated_by?: string | null
-        }
-        Relationships: []
-      }
       gift_claims: {
         Row: {
           amount_received: number
@@ -1486,48 +1456,6 @@ export type Database = {
           },
         ]
       }
-      payment_gateways: {
-        Row: {
-          account_name: string | null
-          account_number: string | null
-          created_at: string | null
-          daily_limit: number | null
-          daily_used: number | null
-          gateway_type: string
-          id: string
-          is_active: boolean | null
-          name: string
-          sort_order: number | null
-          updated_at: string | null
-        }
-        Insert: {
-          account_name?: string | null
-          account_number?: string | null
-          created_at?: string | null
-          daily_limit?: number | null
-          daily_used?: number | null
-          gateway_type: string
-          id?: string
-          is_active?: boolean | null
-          name: string
-          sort_order?: number | null
-          updated_at?: string | null
-        }
-        Update: {
-          account_name?: string | null
-          account_number?: string | null
-          created_at?: string | null
-          daily_limit?: number | null
-          daily_used?: number | null
-          gateway_type?: string
-          id?: string
-          is_active?: boolean | null
-          name?: string
-          sort_order?: number | null
-          updated_at?: string | null
-        }
-        Relationships: []
-      }
       platform_revenue: {
         Row: {
           amount: number
@@ -2287,15 +2215,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      adjust_user_balance: {
-        Args: {
-          p_admin_id: string
-          p_amount: number
-          p_reason?: string
-          p_user_id: string
-        }
-        Returns: Json
-      }
       atomic_match_order: {
         Args: {
           p_amount: number
@@ -2330,7 +2249,6 @@ export type Database = {
         }[]
       }
       get_next_queue_position: { Args: never; Returns: number }
-      get_user_stats: { Args: { p_user_id: string }; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

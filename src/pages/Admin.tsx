@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAdminRole } from "@/hooks/useAdminRole";
-import { AdminCommandCenter } from "@/components/admin/AdminCommandCenter";
+import { AdminDashboard } from "@/components/admin/AdminDashboard";
 import { CubeLoader } from "@/components/ui/cube-loader";
 import { toast } from "sonner";
 
@@ -18,7 +18,7 @@ const Admin = () => {
 
   if (loading) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[hsl(220,20%,6%)]">
+      <div className="h-screen w-screen flex items-center justify-center bg-background">
         <CubeLoader size={50} />
       </div>
     );
@@ -28,7 +28,7 @@ const Admin = () => {
     return null;
   }
 
-  return <AdminCommandCenter />;
+  return <AdminDashboard />;
 };
 
 export default Admin;
