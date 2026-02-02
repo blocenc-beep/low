@@ -9,6 +9,11 @@ import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { FriendRequestsPanel } from "@/components/social/FriendRequestsPanel";
+import { SecuritySettings } from "@/components/settings/SecuritySettings";
+import { NotificationSettings } from "@/components/settings/NotificationSettings";
+import { LanguageSettings } from "@/components/settings/LanguageSettings";
+import { AppearanceSettings } from "@/components/settings/AppearanceSettings";
+import { HelpCenter } from "@/components/settings/HelpCenter";
 
 interface MobileMenuProps {
   open: boolean;
@@ -52,6 +57,13 @@ export const MobileMenu = ({
     username: string | null;
   } | null>(null);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+  
+  // Settings modals state
+  const [securityOpen, setSecurityOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     if (open && userId) {
@@ -163,35 +175,36 @@ export const MobileMenu = ({
       icon: Shield, 
       label: "Security", 
       description: "Password & 2FA",
-      onClick: () => { onClose(); }
+      onClick: () => { setSecurityOpen(true); }
     },
     { 
       icon: Bell, 
       label: "Notifications", 
       description: "Push & email alerts",
-      onClick: () => { onClose(); }
+      onClick: () => { setNotificationsOpen(true); }
     },
     { 
       icon: Globe, 
       label: "Language", 
       description: "English",
-      onClick: () => { onClose(); }
+      onClick: () => { setLanguageOpen(true); }
     },
     { 
       icon: Palette, 
       label: "Appearance", 
       description: "Theme & display",
-      onClick: () => { onClose(); }
+      onClick: () => { setAppearanceOpen(true); }
     },
     { 
       icon: HelpCircle, 
       label: "Help Center", 
       description: "FAQ & support",
-      onClick: () => { onClose(); }
+      onClick: () => { setHelpOpen(true); }
     },
   ];
 
   return (
+    <>
     <div className="fixed inset-0 z-50 lg:hidden">
       {/* Backdrop */}
       <div 
@@ -396,5 +409,13 @@ export const MobileMenu = ({
         )}
       </div>
     </div>
+    
+    {/* Settings Modals */}
+    <SecuritySettings open={securityOpen} onClose={() => setSecurityOpen(false)} />
+    <NotificationSettings open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
+    <LanguageSettings open={languageOpen} onClose={() => setLanguageOpen(false)} />
+    <AppearanceSettings open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
+    <HelpCenter open={helpOpen} onClose={() => setHelpOpen(false)} />
+    </>
   );
 };
