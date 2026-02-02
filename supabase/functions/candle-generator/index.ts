@@ -31,8 +31,8 @@ const getRoundedTimestamp = (timeframe: string, now: Date): Date => {
   }
 };
 
-// ============== KUCOIN-STYLE REALISTIC WICK GENERATOR ==============
-// Creates natural-looking wicks like real exchanges (KuCoin, Binance)
+// ============== PROFESSIONAL REALISTIC WICK GENERATOR ==============
+// Creates natural-looking wicks that match real exchange charts
 function generateRealisticWicks(
   openPrice: number,
   closePrice: number,
@@ -48,96 +48,67 @@ function generateRealisticWicks(
   // Candle direction
   const isBullish = closePrice >= openPrice;
   
-  // TIMEFRAME-BASED WICK SCALING (KuCoin-style)
-  // Real exchanges show varied wicks based on volatility and timeframe
-  const timeframeConfig: Record<string, { baseWick: number; variance: number; probability: number }> = {
-    '1m': { baseWick: 0.0008, variance: 0.0012, probability: 0.85 },   // 0.08% - 0.2% wicks
-    '5m': { baseWick: 0.0012, variance: 0.0018, probability: 0.80 },   // 0.12% - 0.3% wicks
-    '15m': { baseWick: 0.0015, variance: 0.0025, probability: 0.75 },  // 0.15% - 0.4% wicks
-    '1h': { baseWick: 0.0020, variance: 0.0035, probability: 0.70 },   // 0.2% - 0.55% wicks
-    '4h': { baseWick: 0.0030, variance: 0.0050, probability: 0.65 },   // 0.3% - 0.8% wicks
-    '1D': { baseWick: 0.0050, variance: 0.0080, probability: 0.60 },   // 0.5% - 1.3% wicks
+  // TIMEFRAME-BASED WICK SCALING
+  // Shorter timeframes = smaller wicks, longer = slightly larger
+  const timeframeMultiplier: Record<string, number> = {
+    '1m': 0.5,
+    '5m': 0.7,
+    '15m': 0.9,
+    '1h': 1.0,
+    '4h': 1.1,
+    '1D': 1.2,
   };
-  const config = timeframeConfig[timeframe] || timeframeConfig['1m'];
+  const tfMult = timeframeMultiplier[timeframe] || 1.0;
   
-  // REALISTIC WICK PROBABILITY
-  // Upper wick more likely on bearish candles, lower wick more likely on bullish
-  const upperWickProb = isBullish ? 0.6 : 0.85;
-  const lowerWickProb = isBullish ? 0.85 : 0.6;
+  // BASE WICK SIZE: 0.002% - 0.008% of price (very small but visible)
+  // This is much smaller than before to prevent huge wicks
+  const baseWickPercent = 0.00002 + Math.random() * 0.00006;
+  const wickPercent = baseWickPercent * tfMult;
   
-  const shouldHaveUpperWick = Math.random() < upperWickProb;
-  const shouldHaveLowerWick = Math.random() < lowerWickProb;
+  // PROBABILISTIC WICK GENERATION
+  // Not every candle has visible wicks - this adds realism
+  const upperWickProbability = isBullish ? 0.4 : 0.7; // Bearish candles more likely to have upper wicks
+  const lowerWickProbability = isBullish ? 0.7 : 0.4; // Bullish candles more likely to have lower wicks
   
-  // GAUSSIAN-DISTRIBUTED WICK SIZE for natural variation
-  const gaussianRandom = () => {
-    const u1 = Math.random();
-    const u2 = Math.random();
-    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-  };
+  const shouldHaveUpperWick = Math.random() < upperWickProbability;
+  const shouldHaveLowerWick = Math.random() < lowerWickProbability;
   
-  // Calculate wick sizes with natural variance
-  const upperWickPercent = shouldHaveUpperWick 
-    ? Math.abs(config.baseWick + gaussianRandom() * config.variance * 0.5)
-    : 0;
-  const lowerWickPercent = shouldHaveLowerWick 
-    ? Math.abs(config.baseWick + gaussianRandom() * config.variance * 0.5)
-    : 0;
-  
-  // ASYMMETRIC WICKS (like real markets)
-  // Sometimes one wick is much longer than the other
-  let upperMultiplier = 1;
-  let lowerMultiplier = 1;
-  
-  if (Math.random() < 0.25) {
-    // 25% chance of asymmetric wicks
-    if (Math.random() < 0.5) {
-      upperMultiplier = 1.5 + Math.random() * 1.5; // 1.5x - 3x upper wick
-      lowerMultiplier = 0.3 + Math.random() * 0.4; // 0.3x - 0.7x lower wick
-    } else {
-      lowerMultiplier = 1.5 + Math.random() * 1.5;
-      upperMultiplier = 0.3 + Math.random() * 0.4;
-    }
-  }
-  
-  // Calculate final wick extensions
-  const upperWickExtension = candleHigh * upperWickPercent * upperMultiplier;
-  const lowerWickExtension = candleLow * lowerWickPercent * lowerMultiplier;
-  
-  // SPECIAL PATTERNS (occasional dramatic wicks like rejection candles)
-  let specialUpperExtension = 0;
-  let specialLowerExtension = 0;
-  
-  if (Math.random() < 0.08) {
-    // 8% chance of a long rejection wick (hammer/shooting star)
-    if (isBullish && Math.random() < 0.6) {
-      // Bullish hammer - long lower wick
-      specialLowerExtension = candleLow * (0.002 + Math.random() * 0.003);
-    } else if (!isBullish && Math.random() < 0.6) {
-      // Bearish shooting star - long upper wick
-      specialUpperExtension = candleHigh * (0.002 + Math.random() * 0.003);
-    }
-  }
-  
-  // DOJI CANDLES: Very small body = prominent equal wicks
+  // PROPORTIONAL WICK SIZING
+  // Wicks should be proportional to body size, not just random
   const bodyRatio = bodySize / openPrice;
-  if (bodyRatio < 0.0002) {
-    const dojiWick = openPrice * (0.0005 + Math.random() * 0.001);
-    specialUpperExtension = Math.max(specialUpperExtension, dojiWick);
-    specialLowerExtension = Math.max(specialLowerExtension, dojiWick);
+  const proportionalWick = bodyRatio * 0.3; // Wicks at most 30% of body size
+  
+  // Upper wick calculation
+  let upperWick = candleHigh;
+  if (shouldHaveUpperWick) {
+    // Combine base wick with proportional component
+    const wickAmount = candleHigh * Math.min(wickPercent, proportionalWick);
+    upperWick = candleHigh + wickAmount * Math.random();
   }
   
-  // Calculate new high/low with wicks
-  let newHigh = candleHigh + upperWickExtension + specialUpperExtension;
-  let newLow = candleLow - lowerWickExtension - specialLowerExtension;
+  // Lower wick calculation
+  let lowerWick = candleLow;
+  if (shouldHaveLowerWick) {
+    const wickAmount = candleLow * Math.min(wickPercent, proportionalWick);
+    lowerWick = candleLow - wickAmount * Math.random();
+  }
+  
+  // DOJI CANDLES: Very small body = more pronounced wicks
+  if (bodyRatio < 0.0001) {
+    // It's basically a doji - add small equal wicks
+    const dojiWick = openPrice * 0.00003 * Math.random();
+    upperWick = candleHigh + dojiWick;
+    lowerWick = candleLow - dojiWick;
+  }
   
   // Combine with existing high/low to maintain OHLC integrity
-  const highPrice = Math.max(existingHigh, newHigh, closePrice, openPrice);
-  const lowPrice = Math.min(existingLow, newLow, closePrice, openPrice);
+  const highPrice = Math.max(existingHigh, upperWick, closePrice, openPrice);
+  const lowPrice = Math.min(existingLow, lowerWick, closePrice, openPrice);
   
-  // SAFETY: Cap maximum wick at 0.5% from body (prevent extreme spikes)
-  const maxWickFromBody = openPrice * 0.005;
-  const safeHigh = Math.min(highPrice, candleHigh + maxWickFromBody);
-  const safeLow = Math.max(lowPrice, candleLow - maxWickFromBody);
+  // FINAL SAFETY: Ensure wicks don't exceed 0.02% from body (prevents crazy spikes)
+  const maxWickDeviation = openPrice * 0.0002;
+  const safeHigh = Math.min(highPrice, candleHigh + maxWickDeviation);
+  const safeLow = Math.max(lowPrice, candleLow - maxWickDeviation);
   
   return { 
     highPrice: Math.max(safeHigh, existingHigh, candleHigh), 
