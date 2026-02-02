@@ -21,12 +21,14 @@ const VIRTUAL_BOT_IDS = new Set([
 ]);
 
 // ============== ANTI-MANIPULATION MATCHING ENGINE CONFIG ==============
-// CRITICAL: Keep 2% limit in sync with atomic_match_order RPC function
-const CONFIG = {
-  // HARD price protection - prevents pump/dump
-  MAX_PRICE_IMPACT: 0.02,             // 2% HARD LIMIT - same as RPC function
-  PRICE_BAND_PERCENT: 0.02,           // 2% price band for limit-limit matching
+// CRITICAL: Keep limits in sync with atomic_match_order RPC function
+// These are DEFAULT values - can be overridden by admin_settings
+let CONFIG = {
+  // HARD price protection - prevents pump/dump (default 2%)
+  MAX_PRICE_IMPACT: 0.02,             // Will be updated from admin_settings
+  PRICE_BAND_PERCENT: 0.02,           // Price band for limit-limit matching
   MIN_PRICE: 0.00000001,
+  MIN_SPREAD_PERCENT: 0.003,          // 0.3% default min spread
   
   // Matching algorithm settings
   PRICE_TIME_PRIORITY: true,
@@ -44,7 +46,41 @@ const CONFIG = {
   
   // Real user priority
   REAL_USER_PRIORITY_BOOST: 2.0,
+  
+  // Flash Liquidity settings
+  FLASH_LIQUIDITY_ENABLED: true,
+  PARTIAL_FILL_MODE: true,
 };
+
+// ============== ADMIN SETTINGS LOADER ==============
+interface MarketStabilitySettings {
+  maxPriceImpactPercent: number;
+  minSpreadPercent: number;
+  flashLiquidityEnabled: boolean;
+  partialFillMode: boolean;
+}
+
+async function loadAdminSettings(supabase: any): Promise<void> {
+  try {
+    const { data } = await supabase
+      .from('admin_settings')
+      .select('setting_value')
+      .eq('setting_key', 'market_stability')
+      .single();
+    
+    if (data?.setting_value) {
+      const settings = data.setting_value as MarketStabilitySettings;
+      CONFIG.MAX_PRICE_IMPACT = (settings.maxPriceImpactPercent || 2) / 100;
+      CONFIG.PRICE_BAND_PERCENT = CONFIG.MAX_PRICE_IMPACT;
+      CONFIG.MIN_SPREAD_PERCENT = (settings.minSpreadPercent || 0.3) / 100;
+      CONFIG.FLASH_LIQUIDITY_ENABLED = settings.flashLiquidityEnabled ?? true;
+      CONFIG.PARTIAL_FILL_MODE = settings.partialFillMode ?? true;
+      console.log(`[Trading Engine] Loaded admin settings: maxImpact=${CONFIG.MAX_PRICE_IMPACT * 100}%, minSpread=${CONFIG.MIN_SPREAD_PERCENT * 100}%, flashLiquidity=${CONFIG.FLASH_LIQUIDITY_ENABLED}`);
+    }
+  } catch (error) {
+    console.log('[Trading Engine] Using default config (admin settings not found)');
+  }
+}
 
 // ============== TYPES ==============
 interface OrderData {
@@ -252,6 +288,9 @@ serve(async (req) => {
       body = {};
     }
 
+    // Load admin settings first
+    await loadAdminSettings(supabase);
+
     const targetTokenId = body.tokenId;
     console.log(`[Trading Engine] Starting cycle, target: ${targetTokenId || 'all tokens'}`);
 
@@ -321,6 +360,33 @@ serve(async (req) => {
         if (sellError) {
           console.error(`[Engine] ${token.symbol}: Sell orders fetch error:`, sellError);
           continue;
+        }
+
+        // ============ FLASH LIQUIDITY INJECTION ============
+        // If orderbook is thin, inject liquidity from bot pools
+        if (CONFIG.FLASH_LIQUIDITY_ENABLED) {
+          const buyLiquidity = buyOrders?.reduce((sum, o) => sum + (parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || 0))), 0) || 0;
+          const sellLiquidity = sellOrders?.reduce((sum, o) => sum + (parseFloat(String(o.amount)) - parseFloat(String(o.filled_amount || 0))), 0) || 0;
+          
+          const totalLiquidity = (buyLiquidity + sellLiquidity) * currentPrice;
+          const MIN_LIQUIDITY_USD = 500; // Minimum $500 liquidity required
+          
+          if (totalLiquidity < MIN_LIQUIDITY_USD) {
+            console.log(`[Engine] ${token.symbol}: Thin orderbook ($${totalLiquidity.toFixed(0)}), injecting flash liquidity`);
+            
+            // Call flash liquidity injection
+            try {
+              await supabase.rpc('inject_flash_liquidity', {
+                p_token_id: token.id,
+                p_side: buyLiquidity < sellLiquidity ? 'sell' : 'buy',
+                p_target_price: currentPrice,
+                p_amount: 100 / currentPrice, // Inject ~$100 worth
+                p_max_impact_percent: CONFIG.MAX_PRICE_IMPACT
+              });
+            } catch (injErr) {
+              console.log(`[Engine] Flash liquidity injection skipped: ${injErr}`);
+            }
+          }
         }
 
         if (!buyOrders?.length || !sellOrders?.length) {
