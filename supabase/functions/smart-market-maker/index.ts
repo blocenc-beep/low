@@ -1057,6 +1057,166 @@ class AdvancedChaosEngine {
   }
 }
 
+// ============== ANTI-PREDICTION ENGINE - PATTERN MEMORY & FAKE-OUT SYSTEM ==============
+class AntiPredictionEngine {
+  static patternMemory: Map<string, string[]> = new Map();
+  static readonly MEMORY_LIMIT = 20;
+  static readonly BLOCK_PROBABILITY = 0.8;
+  
+  // Check if pattern should be blocked
+  static shouldBlockPattern(tokenId: string, predictedMove: 'UP' | 'DOWN' | 'FLAT'): boolean {
+    const memory = this.patternMemory.get(tokenId) || [];
+    if (memory.length < 5) return false;
+    
+    // Count how many times this move appeared in recent memory
+    const recentMoves = memory.slice(-10);
+    const matchCount = recentMoves.filter(m => m === predictedMove).length;
+    
+    // Block if pattern is too predictable (appeared > 60% of time)
+    if (matchCount > 6) {
+      const shouldBlock = Math.random() < this.BLOCK_PROBABILITY;
+      if (shouldBlock) {
+        console.log(`[Anti-Predict] Pattern BLOCKED: ${predictedMove} appeared ${matchCount}/10 times`);
+      }
+      return shouldBlock;
+    }
+    
+    return false;
+  }
+  
+  // Update memory with actual move
+  static updateMemory(tokenId: string, actualMove: 'UP' | 'DOWN' | 'FLAT'): void {
+    let memory = this.patternMemory.get(tokenId) || [];
+    memory.push(actualMove);
+    
+    if (memory.length > this.MEMORY_LIMIT) {
+      memory = memory.slice(-this.MEMORY_LIMIT);
+    }
+    
+    this.patternMemory.set(tokenId, memory);
+    console.log(`[Anti-Predict] ${tokenId}: Move=${actualMove}, Memory=${memory.length}`);
+  }
+  
+  // Fake-Out System (15% chance)
+  static shouldApplyFakeOut(): boolean {
+    return Math.random() < 0.15;
+  }
+  
+  static generateFakeOutMove(intendedDirection: number): number {
+    // Go opposite direction first, then return stronger
+    const fakeStrength = 0.3 + Math.random() * 0.4; // 30-70% of intended move
+    return -intendedDirection * fakeStrength;
+  }
+}
+
+// ============== TIME-ZONE TRAP SYSTEM ==============
+class TimeZoneTrapSystem {
+  static trapHours: Map<string, number[]> = new Map();
+  static trapMoves: Map<string, number> = new Map(); // Track trap hour moves for reversal
+  
+  // Generate random trap hours for each token (changes daily)
+  static generateTrapHours(tokenId: string): number[] {
+    const today = new Date().toDateString();
+    const key = `${tokenId}-${today}`;
+    
+    if (!this.trapHours.has(key)) {
+      // Random 2-4 hours of traps
+      const trapCount = 2 + Math.floor(Math.random() * 3);
+      const hours: number[] = [];
+      
+      for (let i = 0; i < trapCount; i++) {
+        hours.push(Math.floor(Math.random() * 24));
+      }
+      
+      this.trapHours.set(key, hours);
+      console.log(`[Trap System] ${tokenId}: Trap hours set to ${hours.join(', ')}`);
+    }
+    
+    return this.trapHours.get(key)!;
+  }
+  
+  static isTrapHour(tokenId: string): boolean {
+    const currentHour = new Date().getHours();
+    const trapHours = this.generateTrapHours(tokenId);
+    return trapHours.includes(currentHour);
+  }
+  
+  static getTrapVolatilityMultiplier(tokenId: string): number {
+    if (this.isTrapHour(tokenId)) {
+      return 2.5 + Math.random() * 1.5; // 2.5x - 4x volatility
+    }
+    return 1;
+  }
+  
+  static shouldReverseTrap(tokenId: string): boolean {
+    const currentHour = new Date().getHours();
+    const trapHours = this.generateTrapHours(tokenId);
+    const prevHour = (currentHour - 1 + 24) % 24;
+    
+    // Reverse if previous hour was a trap hour
+    return trapHours.includes(prevHour);
+  }
+  
+  static recordTrapMove(tokenId: string, move: number): void {
+    const existing = this.trapMoves.get(tokenId) || 0;
+    this.trapMoves.set(tokenId, existing + move);
+  }
+  
+  static getReversalAmount(tokenId: string): number {
+    const accumulated = this.trapMoves.get(tokenId) || 0;
+    // Clear after getting
+    this.trapMoves.set(tokenId, 0);
+    // Reverse 70% of accumulated trap gains
+    return -accumulated * 0.7;
+  }
+}
+
+// ============== DAILY CAP ENFORCER - ±5% MAX DAILY CHANGE ==============
+class DailyCapEnforcer {
+  static dailyOpenPrices: Map<string, { price: number; date: string }> = new Map();
+  static readonly MAX_DAILY_CHANGE = 0.05; // ±5%
+  
+  static getDailyOpenPrice(tokenId: string, currentPrice: number): number {
+    const today = new Date().toDateString();
+    const cached = this.dailyOpenPrices.get(tokenId);
+    
+    if (!cached || cached.date !== today) {
+      this.dailyOpenPrices.set(tokenId, { price: currentPrice, date: today });
+      console.log(`[Daily Cap] ${tokenId}: New day, open price set to $${currentPrice.toFixed(4)}`);
+      return currentPrice;
+    }
+    
+    return cached.price;
+  }
+  
+  static enforceDailyCap(tokenId: string, proposedPrice: number): number {
+    const cached = this.dailyOpenPrices.get(tokenId);
+    if (!cached) return proposedPrice;
+    
+    const openPrice = cached.price;
+    const maxPrice = openPrice * (1 + this.MAX_DAILY_CHANGE);
+    const minPrice = openPrice * (1 - this.MAX_DAILY_CHANGE);
+    
+    if (proposedPrice > maxPrice) {
+      console.log(`[Daily Cap] Capped at +5%: $${proposedPrice.toFixed(4)} -> $${maxPrice.toFixed(4)}`);
+      return maxPrice;
+    }
+    
+    if (proposedPrice < minPrice) {
+      console.log(`[Daily Cap] Capped at -5%: $${proposedPrice.toFixed(4)} -> $${minPrice.toFixed(4)}`);
+      return minPrice;
+    }
+    
+    return proposedPrice;
+  }
+  
+  static getDailyChangePercent(tokenId: string, currentPrice: number): number {
+    const cached = this.dailyOpenPrices.get(tokenId);
+    if (!cached) return 0;
+    return ((currentPrice - cached.price) / cached.price) * 100;
+  }
+}
+
 // ============== ENHANCED MEAN REVERSION GUARD - EXCHANGE PROTECTION ==============
 class MeanReversionGuard {
   // Track cumulative gains to force corrections
@@ -1138,21 +1298,23 @@ class MeanReversionGuard {
     // FORCE CORRECTION CONDITIONS:
     // 1. Cumulative gains > 2% without correction
     // 2. More than 10 consecutive up moves
-    // 3. Random correction (20% chance after 1% gain)
+    // 3. Random correction (25% chance after 1% gain)
     
     if (tracker.gains > 0.02 || tracker.consecutiveUp > 10) {
       // Reset tracker
+      console.log(`[Mean Reversion] ${tokenId}: FORCED correction - gains=${(tracker.gains * 100).toFixed(2)}%, consecutive=${tracker.consecutiveUp}`);
       tracker.gains = 0;
       tracker.consecutiveUp = 0;
       this.cumulativeGainTracker.set(tokenId, tracker);
       return { force: true, direction: 'down', strength: 0.8 + Math.random() * 0.4 }; // 80-120% correction strength
     }
     
-    if (tracker.gains > 0.01 && Math.random() < 0.25) {
-      // 25% chance of correction after 1% gain
+    if (tracker.gains > 0.01 && Math.random() < 0.30) {
+      // 30% chance of correction after 1% gain (increased from 25%)
       const partialStrength = 0.3 + Math.random() * 0.3;
       tracker.gains *= (1 - partialStrength); // Partial reset
       this.cumulativeGainTracker.set(tokenId, tracker);
+      console.log(`[Mean Reversion] ${tokenId}: Partial correction triggered`);
       return { force: true, direction: 'down', strength: partialStrength };
     }
     
@@ -1169,7 +1331,7 @@ class MeanReversionGuard {
   static clampPriceMove(
     currentPrice: number,
     targetPrice: number,
-    maxMovePercent: number = 0.0005 // Increased from 0.0001 to allow bigger moves
+    maxMovePercent: number = 0.001 // 0.1% max per tick (reduced from 0.05%)
   ): number {
     const maxMove = currentPrice * maxMovePercent;
     const actualMove = targetPrice - currentPrice;
@@ -1910,6 +2072,48 @@ serve(async (req) => {
       const noise = gaussianRandom();
       let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise, personality);
       
+      // ============== ANTI-PREDICTION SYSTEM START ==============
+      
+      // 1. Record daily open price for ±5% cap
+      DailyCapEnforcer.getDailyOpenPrice(token.id, anchorPrice);
+      
+      // 2. Check if pattern should be blocked (Anti-Pattern Memory System)
+      const predictedMove: 'UP' | 'DOWN' | 'FLAT' = patternPrice > anchorPrice ? 'UP' : patternPrice < anchorPrice ? 'DOWN' : 'FLAT';
+      if (AntiPredictionEngine.shouldBlockPattern(token.id, predictedMove)) {
+        // Reverse the pattern direction
+        const originalPattern = patternPrice;
+        patternPrice = anchorPrice - (patternPrice - anchorPrice);
+        console.log(`[Anti-Predict] ${token.symbol}: Pattern BLOCKED! ${predictedMove} reversed to ${predictedMove === 'UP' ? 'DOWN' : 'UP'}, $${originalPattern.toFixed(4)} -> $${patternPrice.toFixed(4)}`);
+      }
+      
+      // 3. Apply Fake-Out (15% chance)
+      if (AntiPredictionEngine.shouldApplyFakeOut()) {
+        const direction = patternPrice > anchorPrice ? 1 : -1;
+        const fakeMove = AntiPredictionEngine.generateFakeOutMove(direction);
+        const originalPrice = patternPrice;
+        patternPrice = anchorPrice + (anchorPrice * fakeMove * 0.002); // 0.2% max fake-out
+        console.log(`[Fake-Out] ${token.symbol}: Applied fake-out move! $${originalPrice.toFixed(4)} -> $${patternPrice.toFixed(4)}`);
+      }
+      
+      // 4. Time-Zone Trap System
+      if (TimeZoneTrapSystem.isTrapHour(token.id)) {
+        const trapMultiplier = TimeZoneTrapSystem.getTrapVolatilityMultiplier(token.id);
+        const move = patternPrice - anchorPrice;
+        const originalPrice = patternPrice;
+        patternPrice = anchorPrice + (move * trapMultiplier);
+        TimeZoneTrapSystem.recordTrapMove(token.id, move * (trapMultiplier - 1)); // Record excess for later reversal
+        console.log(`[Trap Hour] ${token.symbol}: Volatility ${trapMultiplier.toFixed(1)}x! $${originalPrice.toFixed(4)} -> $${patternPrice.toFixed(4)}`);
+      } else if (TimeZoneTrapSystem.shouldReverseTrap(token.id)) {
+        // Reverse previous trap hour gains
+        const reversalAmount = TimeZoneTrapSystem.getReversalAmount(token.id);
+        if (Math.abs(reversalAmount) > 0.0001) {
+          patternPrice = anchorPrice + reversalAmount;
+          console.log(`[Trap Reverse] ${token.symbol}: Reversing trap hour gains! Amount: ${reversalAmount.toFixed(4)}`);
+        }
+      }
+      
+      // ============== ANTI-PREDICTION SYSTEM END ==============
+      
       // ADVANCED CHAOS ENGINE
       const orderbookDepth = pendingBuys.length + pendingSells.length;
       const priceHistory = marketState.patternState.priceHistory || [];
@@ -1960,18 +2164,29 @@ serve(async (req) => {
       
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // Increased clamp (0.2% per cycle) to allow corrections to happen
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.002);
+      // ============== DAILY CAP ENFORCEMENT (±5%) ==============
+      patternPrice = DailyCapEnforcer.enforceDailyCap(token.id, patternPrice);
+      const dailyChange = DailyCapEnforcer.getDailyChangePercent(token.id, patternPrice);
+      if (Math.abs(dailyChange) > 3) {
+        console.log(`[Daily Cap] ${token.symbol}: Daily change ${dailyChange.toFixed(2)}%`);
+      }
+
+      // Clamp (0.1% per cycle) - REDUCED for smoother movement
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.001);
       
-      // Wider range (2%) to allow corrections
-      const minAllowed = anchorPrice * 0.98;
-      const maxAllowed = anchorPrice * 1.02;
+      // Wider range (5%) to respect daily cap but allow natural movement
+      const minAllowed = anchorPrice * 0.95;
+      const maxAllowed = anchorPrice * 1.05;
       patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
       
       // Apply order imbalance bias
       if (orderImbalance.suggestedBias !== 0) {
         patternPrice = applyImbalanceBias(patternPrice, orderImbalance, anchorPrice);
       }
+      
+      // Update pattern memory with actual move
+      const actualMove: 'UP' | 'DOWN' | 'FLAT' = patternPrice > anchorPrice ? 'UP' : patternPrice < anchorPrice ? 'DOWN' : 'FLAT';
+      AntiPredictionEngine.updateMemory(token.id, actualMove);
       
       // Update market state
       const priceChange = (patternPrice - anchorPrice) / anchorPrice;
