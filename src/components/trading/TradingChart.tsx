@@ -1842,29 +1842,8 @@ export const TradingChart = memo(({
   }, [candles.length, isMobile]);
 
   // Mouse wheel zoom (cursor-anchored, no auto-scroll/jump)
-  // Also handles Y-axis scroll for price scale adjustment
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
-
-    const canvas = canvasRef.current;
-    const rect = canvas?.getBoundingClientRect();
-    
-    // Check if scroll is on Y-axis area (left side) - adjust price scale
-    if (rect) {
-      const x = e.clientX - rect.left;
-      const layout = getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile);
-      
-      if (x < layout.axisWidth) {
-        // Y-axis scroll: adjust price scale multiplier
-        // Scroll down (positive deltaY) = zoom out on price axis (smaller candles, more price range)
-        // Scroll up (negative deltaY) = zoom in on price axis (larger candles, less price range)
-        const scaleFactor = e.deltaY > 0 ? 0.92 : 1.08;
-        const newMultiplier = clamp(priceScaleMultiplier * scaleFactor, 0.2, 5);
-        setPriceScaleMultiplier(newMultiplier);
-        scheduleDraw();
-        return;
-      }
-    }
 
     // Stop momentum when user zooms
     if (animationFrame.current) {
@@ -1891,7 +1870,7 @@ export const TradingChart = memo(({
     scrollOffsetRef.current = newOffset;
     setZoom(newZoom);
     scheduleDraw();
-  }, [computeAnchoredOffset, scheduleDraw, isMobile, priceScaleMultiplier]);
+  }, [computeAnchoredOffset, scheduleDraw]);
 
   // Mouse drag - TradingView style: content follows drag (RIGHT = older, LEFT = newer)
   const getInteractionPoint = useCallback((clientX: number, clientY: number) => {
