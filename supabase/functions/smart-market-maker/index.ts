@@ -1058,15 +1058,14 @@ class AdvancedChaosEngine {
 }
 
 // ============== ANTI-PREDICTION ENGINE - PATTERN MEMORY & FAKE-OUT SYSTEM ==============
+// Note: Memory is passed from algorithm_config, not stored in static variables
 class AntiPredictionEngine {
-  static patternMemory: Map<string, string[]> = new Map();
   static readonly MEMORY_LIMIT = 20;
   static readonly BLOCK_PROBABILITY = 0.8;
   
-  // Check if pattern should be blocked
-  static shouldBlockPattern(tokenId: string, predictedMove: 'UP' | 'DOWN' | 'FLAT'): boolean {
-    const memory = this.patternMemory.get(tokenId) || [];
-    if (memory.length < 5) return false;
+  // Check if pattern should be blocked - memory passed as parameter
+  static shouldBlockPattern(predictedMove: 'UP' | 'DOWN' | 'FLAT', memory: string[]): boolean {
+    if (!memory || memory.length < 5) return false;
     
     // Count how many times this move appeared in recent memory
     const recentMoves = memory.slice(-10);
@@ -1084,17 +1083,15 @@ class AntiPredictionEngine {
     return false;
   }
   
-  // Update memory with actual move
-  static updateMemory(tokenId: string, actualMove: 'UP' | 'DOWN' | 'FLAT'): void {
-    let memory = this.patternMemory.get(tokenId) || [];
-    memory.push(actualMove);
+  // Update memory with actual move - returns new memory array
+  static updateMemory(memory: string[], actualMove: 'UP' | 'DOWN' | 'FLAT'): string[] {
+    let newMemory = [...(memory || []), actualMove];
     
-    if (memory.length > this.MEMORY_LIMIT) {
-      memory = memory.slice(-this.MEMORY_LIMIT);
+    if (newMemory.length > this.MEMORY_LIMIT) {
+      newMemory = newMemory.slice(-this.MEMORY_LIMIT);
     }
     
-    this.patternMemory.set(tokenId, memory);
-    console.log(`[Anti-Predict] ${tokenId}: Move=${actualMove}, Memory=${memory.length}`);
+    return newMemory;
   }
   
   // Fake-Out System (15% chance)
@@ -1110,90 +1107,74 @@ class AntiPredictionEngine {
 }
 
 // ============== TIME-ZONE TRAP SYSTEM ==============
+// Note: Trap state is passed from algorithm_config, not stored in static variables
 class TimeZoneTrapSystem {
-  static trapHours: Map<string, number[]> = new Map();
-  static trapMoves: Map<string, number> = new Map(); // Track trap hour moves for reversal
-  
-  // Generate random trap hours for each token (changes daily)
-  static generateTrapHours(tokenId: string): number[] {
+  // Generate random trap hours for token - uses date-based seed for consistency
+  static generateTrapHours(tokenId: string, existingTrapHours?: number[], existingTrapDate?: string): { hours: number[]; date: string } {
     const today = new Date().toDateString();
-    const key = `${tokenId}-${today}`;
     
-    if (!this.trapHours.has(key)) {
-      // Random 2-4 hours of traps
-      const trapCount = 2 + Math.floor(Math.random() * 3);
-      const hours: number[] = [];
-      
-      for (let i = 0; i < trapCount; i++) {
-        hours.push(Math.floor(Math.random() * 24));
-      }
-      
-      this.trapHours.set(key, hours);
-      console.log(`[Trap System] ${tokenId}: Trap hours set to ${hours.join(', ')}`);
+    // If we have trap hours from today, use them
+    if (existingTrapHours && existingTrapDate === today) {
+      return { hours: existingTrapHours, date: today };
     }
     
-    return this.trapHours.get(key)!;
+    // Generate new trap hours for new day
+    const trapCount = 2 + Math.floor(Math.random() * 3);
+    const hours: number[] = [];
+    
+    for (let i = 0; i < trapCount; i++) {
+      hours.push(Math.floor(Math.random() * 24));
+    }
+    
+    console.log(`[Trap System] ${tokenId}: Trap hours set to ${hours.join(', ')}`);
+    return { hours, date: today };
   }
   
-  static isTrapHour(tokenId: string): boolean {
+  static isTrapHour(trapHours: number[]): boolean {
     const currentHour = new Date().getHours();
-    const trapHours = this.generateTrapHours(tokenId);
     return trapHours.includes(currentHour);
   }
   
-  static getTrapVolatilityMultiplier(tokenId: string): number {
-    if (this.isTrapHour(tokenId)) {
+  static getTrapVolatilityMultiplier(trapHours: number[]): number {
+    if (this.isTrapHour(trapHours)) {
       return 2.5 + Math.random() * 1.5; // 2.5x - 4x volatility
     }
     return 1;
   }
   
-  static shouldReverseTrap(tokenId: string): boolean {
+  static shouldReverseTrap(trapHours: number[]): boolean {
     const currentHour = new Date().getHours();
-    const trapHours = this.generateTrapHours(tokenId);
     const prevHour = (currentHour - 1 + 24) % 24;
-    
-    // Reverse if previous hour was a trap hour
     return trapHours.includes(prevHour);
-  }
-  
-  static recordTrapMove(tokenId: string, move: number): void {
-    const existing = this.trapMoves.get(tokenId) || 0;
-    this.trapMoves.set(tokenId, existing + move);
-  }
-  
-  static getReversalAmount(tokenId: string): number {
-    const accumulated = this.trapMoves.get(tokenId) || 0;
-    // Clear after getting
-    this.trapMoves.set(tokenId, 0);
-    // Reverse 70% of accumulated trap gains
-    return -accumulated * 0.7;
   }
 }
 
 // ============== DAILY CAP ENFORCER - ±5% MAX DAILY CHANGE ==============
+// Note: Daily open price is passed from algorithm_config, not stored in static variables
 class DailyCapEnforcer {
-  static dailyOpenPrices: Map<string, { price: number; date: string }> = new Map();
   static readonly MAX_DAILY_CHANGE = 0.05; // ±5%
   
-  static getDailyOpenPrice(tokenId: string, currentPrice: number): number {
+  static getDailyOpenPrice(
+    tokenId: string, 
+    currentPrice: number, 
+    existingOpenPrice?: number, 
+    existingDate?: string
+  ): { price: number; date: string } {
     const today = new Date().toDateString();
-    const cached = this.dailyOpenPrices.get(tokenId);
     
-    if (!cached || cached.date !== today) {
-      this.dailyOpenPrices.set(tokenId, { price: currentPrice, date: today });
-      console.log(`[Daily Cap] ${tokenId}: New day, open price set to $${currentPrice.toFixed(4)}`);
-      return currentPrice;
+    // If we have open price from today, use it
+    if (existingOpenPrice && existingOpenPrice > 0 && existingDate === today) {
+      return { price: existingOpenPrice, date: today };
     }
     
-    return cached.price;
+    // New day - set today's open price
+    console.log(`[Daily Cap] ${tokenId}: New day, open price set to $${currentPrice.toFixed(4)}`);
+    return { price: currentPrice, date: today };
   }
   
-  static enforceDailyCap(tokenId: string, proposedPrice: number): number {
-    const cached = this.dailyOpenPrices.get(tokenId);
-    if (!cached) return proposedPrice;
+  static enforceDailyCap(proposedPrice: number, openPrice: number): number {
+    if (!openPrice || openPrice <= 0) return proposedPrice;
     
-    const openPrice = cached.price;
     const maxPrice = openPrice * (1 + this.MAX_DAILY_CHANGE);
     const minPrice = openPrice * (1 - this.MAX_DAILY_CHANGE);
     
@@ -1210,10 +1191,9 @@ class DailyCapEnforcer {
     return proposedPrice;
   }
   
-  static getDailyChangePercent(tokenId: string, currentPrice: number): number {
-    const cached = this.dailyOpenPrices.get(tokenId);
-    if (!cached) return 0;
-    return ((currentPrice - cached.price) / cached.price) * 100;
+  static getDailyChangePercent(currentPrice: number, openPrice: number): number {
+    if (!openPrice || openPrice <= 0) return 0;
+    return ((currentPrice - openPrice) / openPrice) * 100;
   }
 }
 
@@ -1960,6 +1940,13 @@ interface MarketState {
   lastOrderMidPrice: number;
   lastManipulationTime?: number;
   manipulationPhase?: 'offload' | 'accumulate' | 'neutral';
+  // Persisted state for static-less classes
+  patternMemory?: string[];           // For AntiPredictionEngine
+  trapHours?: number[];               // For TimeZoneTrapSystem  
+  trapDate?: string;                  // For TimeZoneTrapSystem
+  trapMoveAccumulated?: number;       // For TimeZoneTrapSystem
+  dailyOpenPrice?: number;            // For DailyCapEnforcer
+  dailyOpenDate?: string;             // For DailyCapEnforcer
 }
 
 // ============== MAIN HANDLER ==============
@@ -2007,6 +1994,13 @@ serve(async (req) => {
         lastOrderMidPrice: savedState.lastOrderMidPrice ?? currentPrice,
         lastManipulationTime: savedState.lastManipulationTime ?? null,
         manipulationPhase: savedState.manipulationPhase ?? 'neutral',
+        // Persisted state
+        patternMemory: savedState.patternMemory ?? [],
+        trapHours: savedState.trapHours ?? [],
+        trapDate: savedState.trapDate ?? '',
+        trapMoveAccumulated: savedState.trapMoveAccumulated ?? 0,
+        dailyOpenPrice: savedState.dailyOpenPrice ?? 0,
+        dailyOpenDate: savedState.dailyOpenDate ?? '',
       };
 
       // Get last traded price
@@ -2081,19 +2075,31 @@ serve(async (req) => {
       
       // ============== ANTI-PREDICTION SYSTEM START ==============
       
-      // 1. Record daily open price for ±5% cap
-      DailyCapEnforcer.getDailyOpenPrice(token.id, anchorPrice);
+      // 1. Record daily open price for ±5% cap (persisted in marketState)
+      const dailyOpenResult = DailyCapEnforcer.getDailyOpenPrice(
+        token.id, 
+        anchorPrice, 
+        marketState.dailyOpenPrice, 
+        marketState.dailyOpenDate
+      );
+      marketState.dailyOpenPrice = dailyOpenResult.price;
+      marketState.dailyOpenDate = dailyOpenResult.date;
       
-      // 2. Check if pattern should be blocked (Anti-Pattern Memory System)
+      // 2. Get/update trap hours (persisted in marketState)
+      const trapResult = TimeZoneTrapSystem.generateTrapHours(token.id, marketState.trapHours, marketState.trapDate);
+      marketState.trapHours = trapResult.hours;
+      marketState.trapDate = trapResult.date;
+      
+      // 3. Check if pattern should be blocked (Anti-Pattern Memory System)
       const predictedMove: 'UP' | 'DOWN' | 'FLAT' = patternPrice > anchorPrice ? 'UP' : patternPrice < anchorPrice ? 'DOWN' : 'FLAT';
-      if (AntiPredictionEngine.shouldBlockPattern(token.id, predictedMove)) {
+      if (AntiPredictionEngine.shouldBlockPattern(predictedMove, marketState.patternMemory || [])) {
         // Reverse the pattern direction
         const originalPattern = patternPrice;
         patternPrice = anchorPrice - (patternPrice - anchorPrice);
         console.log(`[Anti-Predict] ${token.symbol}: Pattern BLOCKED! ${predictedMove} reversed to ${predictedMove === 'UP' ? 'DOWN' : 'UP'}, $${originalPattern.toFixed(4)} -> $${patternPrice.toFixed(4)}`);
       }
       
-      // 3. Apply Fake-Out (15% chance)
+      // 4. Apply Fake-Out (15% chance)
       if (AntiPredictionEngine.shouldApplyFakeOut()) {
         const direction = patternPrice > anchorPrice ? 1 : -1;
         const fakeMove = AntiPredictionEngine.generateFakeOutMove(direction);
@@ -2102,19 +2108,21 @@ serve(async (req) => {
         console.log(`[Fake-Out] ${token.symbol}: Applied fake-out move! $${originalPrice.toFixed(4)} -> $${patternPrice.toFixed(4)}`);
       }
       
-      // 4. Time-Zone Trap System
-      if (TimeZoneTrapSystem.isTrapHour(token.id)) {
-        const trapMultiplier = TimeZoneTrapSystem.getTrapVolatilityMultiplier(token.id);
+      // 5. Time-Zone Trap System
+      if (TimeZoneTrapSystem.isTrapHour(marketState.trapHours || [])) {
+        const trapMultiplier = TimeZoneTrapSystem.getTrapVolatilityMultiplier(marketState.trapHours || []);
         const move = patternPrice - anchorPrice;
         const originalPrice = patternPrice;
         patternPrice = anchorPrice + (move * trapMultiplier);
-        TimeZoneTrapSystem.recordTrapMove(token.id, move * (trapMultiplier - 1)); // Record excess for later reversal
+        // Record trap move for later reversal
+        marketState.trapMoveAccumulated = (marketState.trapMoveAccumulated || 0) + move * (trapMultiplier - 1);
         console.log(`[Trap Hour] ${token.symbol}: Volatility ${trapMultiplier.toFixed(1)}x! $${originalPrice.toFixed(4)} -> $${patternPrice.toFixed(4)}`);
-      } else if (TimeZoneTrapSystem.shouldReverseTrap(token.id)) {
+      } else if (TimeZoneTrapSystem.shouldReverseTrap(marketState.trapHours || [])) {
         // Reverse previous trap hour gains
-        const reversalAmount = TimeZoneTrapSystem.getReversalAmount(token.id);
+        const reversalAmount = -(marketState.trapMoveAccumulated || 0) * 0.7;
         if (Math.abs(reversalAmount) > 0.0001) {
           patternPrice = anchorPrice + reversalAmount;
+          marketState.trapMoveAccumulated = 0; // Reset after reversal
           console.log(`[Trap Reverse] ${token.symbol}: Reversing trap hour gains! Amount: ${reversalAmount.toFixed(4)}`);
         }
       }
@@ -2172,8 +2180,8 @@ serve(async (req) => {
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
       // ============== DAILY CAP ENFORCEMENT (±5%) ==============
-      patternPrice = DailyCapEnforcer.enforceDailyCap(token.id, patternPrice);
-      const dailyChange = DailyCapEnforcer.getDailyChangePercent(token.id, patternPrice);
+      patternPrice = DailyCapEnforcer.enforceDailyCap(patternPrice, marketState.dailyOpenPrice || anchorPrice);
+      const dailyChange = DailyCapEnforcer.getDailyChangePercent(patternPrice, marketState.dailyOpenPrice || anchorPrice);
       if (Math.abs(dailyChange) > 3) {
         console.log(`[Daily Cap] ${token.symbol}: Daily change ${dailyChange.toFixed(2)}%`);
       }
@@ -2191,9 +2199,10 @@ serve(async (req) => {
         patternPrice = applyImbalanceBias(patternPrice, orderImbalance, anchorPrice);
       }
       
-      // Update pattern memory with actual move
+      // Update pattern memory with actual move (persisted in marketState)
       const actualMove: 'UP' | 'DOWN' | 'FLAT' = patternPrice > anchorPrice ? 'UP' : patternPrice < anchorPrice ? 'DOWN' : 'FLAT';
-      AntiPredictionEngine.updateMemory(token.id, actualMove);
+      marketState.patternMemory = AntiPredictionEngine.updateMemory(marketState.patternMemory || [], actualMove);
+      console.log(`[Anti-Predict] ${token.id}: Move=${actualMove}, Memory=${marketState.patternMemory.length}`);
       
       // Update market state
       const priceChange = (patternPrice - anchorPrice) / anchorPrice;
