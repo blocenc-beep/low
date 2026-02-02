@@ -21,7 +21,9 @@ import {
   Pickaxe,
   Loader2,
   Download,
-  Coins
+  Coins,
+  Upload,
+  FileSpreadsheet
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
@@ -393,6 +395,69 @@ export const AdminDashboard = () => {
     toast.success("Withdrawals exported!");
   };
 
+  // Handle Excel upload for auto-matching withdrawals
+  const handleWithdrawExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const data = await file.arrayBuffer();
+      const workbook = XLSX.read(data);
+      const sheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[sheetName];
+      const jsonData = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet);
+
+      // Extract wallet addresses from Excel (look for common column names)
+      const walletAddresses: string[] = [];
+      for (const row of jsonData) {
+        const wallet = row["Wallet"] || row["wallet"] || row["wallet_address"] || 
+                       row["Wallet Address"] || row["address"] || row["Address"] ||
+                       Object.values(row).find(v => 
+                         typeof v === "string" && v.length >= 20 && /^[A-Za-z0-9]+$/.test(v)
+                       );
+        if (wallet && typeof wallet === "string") {
+          walletAddresses.push(wallet.trim().toLowerCase());
+        }
+      }
+
+      if (walletAddresses.length === 0) {
+        toast.error("No wallet addresses found in Excel");
+        return;
+      }
+
+      // Match with pending withdrawals
+      let matchedCount = 0;
+      for (const req of pendingWithdraws) {
+        const reqWallet = req.wallet_address?.toLowerCase().trim();
+        if (reqWallet && walletAddresses.includes(reqWallet)) {
+          // Auto-approve this withdrawal
+          const { error } = await supabase
+            .from("withdraw_requests")
+            .update({ status: "approved", admin_notes: "Auto-matched from Excel" })
+            .eq("id", req.id)
+            .eq("status", "pending");
+          
+          if (!error) {
+            matchedCount++;
+          }
+        }
+      }
+
+      if (matchedCount > 0) {
+        toast.success(`✓ ${matchedCount} withdrawal(s) auto-confirmed!`);
+        loadWithdrawRequests();
+      } else {
+        toast.info("No matching pending withdrawals found");
+      }
+
+      // Reset file input
+      e.target.value = "";
+    } catch (error) {
+      console.error("Excel parse error:", error);
+      toast.error("Failed to parse Excel file");
+    }
+  };
+
   // Separate pending from history
   const pendingDeposits = depositRequests.filter(r => r.status === "pending");
   const historyDeposits = depositRequests.filter(r => r.status !== "pending");
@@ -726,6 +791,37 @@ export const AdminDashboard = () => {
         <TabsContent value="withdrawals" className="flex-1 overflow-hidden m-0 flex flex-col">
           <ScrollArea className="flex-1">
             <div className="p-3 space-y-4">
+              {/* Excel Upload for Auto-Match */}
+              <div className="p-3 rounded-lg bg-gradient-to-br from-primary/10 to-primary/5 border border-primary/20">
+                <div className="flex items-center gap-2 mb-2">
+                  <Upload className="w-4 h-4 text-primary" />
+                  <span className="text-sm font-medium">Auto-Match from Excel</span>
+                </div>
+                <p className="text-xs text-muted-foreground mb-2">
+                  Upload Excel with wallet addresses to auto-confirm matching pending withdrawals
+                </p>
+                <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  onChange={handleWithdrawExcelUpload}
+                  className="hidden"
+                  id="withdraw-excel-upload"
+                />
+                <label htmlFor="withdraw-excel-upload">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1 text-xs cursor-pointer"
+                    asChild
+                  >
+                    <span>
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      Upload Excel
+                    </span>
+                  </Button>
+                </label>
+              </div>
+
               {/* Pending Section */}
               {pendingWithdraws.length > 0 && (
                 <div>
