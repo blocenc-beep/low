@@ -1842,24 +1842,85 @@ export const TradingChart = memo(({
     }
     
     if (e.touches.length === 1) {
+      const touchX = e.touches[0].clientX;
+      const touchY = e.touches[0].clientY;
+      
+      // Handle drawing tools on mobile
+      if (drawingTool !== 'cursor') {
+        e.preventDefault();
+        const p = getInteractionPoint(touchX, touchY);
+        if (p && p.x >= p.layout.candlePlotLeft && p.x <= p.layout.plotRight && p.y >= 0 && p.y <= p.layout.chartHeight) {
+          if (drawingTool === 'horizontal') {
+            const id = `drawing-${Date.now()}`;
+            setDrawings(prev => ([
+              ...prev,
+              {
+                id,
+                type: 'horizontal',
+                color: drawingColor,
+                points: [{ candleIndex: p.candleIndex, price: p.price }],
+              },
+            ]));
+            setDrawingTool('cursor');
+            scheduleDraw();
+            return;
+          }
+
+          if (drawingTool === 'text') {
+            const text = window.prompt('Text:', 'Note');
+            if (text) {
+              const id = `drawing-${Date.now()}`;
+              setDrawings(prev => ([
+                ...prev,
+                {
+                  id,
+                  type: 'text',
+                  color: drawingColor,
+                  text,
+                  points: [{ candleIndex: p.candleIndex, price: p.price }],
+                },
+              ]));
+            }
+            setDrawingTool('cursor');
+            scheduleDraw();
+            return;
+          }
+
+          // Start multi-point drawing (trendline, ray, fib)
+          isDrawingRef.current = true;
+          const id = `drawing-${Date.now()}`;
+          draftDrawingRef.current = {
+            id,
+            type: drawingTool,
+            color: drawingColor,
+            points: [
+              { candleIndex: p.candleIndex, price: p.price },
+              { candleIndex: p.candleIndex, price: p.price },
+            ],
+          };
+          scheduleDraw();
+          return;
+        }
+      }
+      
       isDragging.current = true;
       isPinching.current = false;
-      lastX.current = e.touches[0].clientX;
-      lastY.current = e.touches[0].clientY;
+      lastX.current = touchX;
+      lastY.current = touchY;
       lastMoveTime.current = Date.now();
       velocityX.current = 0;
       hasMoved.current = false;
       
-      // Store touch start position for tap detection
+      // Store touch start position for double-tap detection only
       touchStartPos.current = {
-        x: e.touches[0].clientX,
-        y: e.touches[0].clientY,
+        x: touchX,
+        y: touchY,
         time: Date.now()
       };
       
-      // Double tap to reset zoom (not measurement)
+      // Double tap to reset zoom only
       const now = Date.now();
-      if (now - lastTapTime.current < 300 && !lockedCrosshair) {
+      if (now - lastTapTime.current < 300) {
         zoomRef.current = 1;
         scrollOffsetRef.current = 0;
         setZoom(1);
@@ -1872,10 +1933,25 @@ export const TradingChart = memo(({
       lastTouchDistance.current = getTouchDistance(e.touches);
       touchStartPos.current = null;
     }
-  }, [scheduleDraw, lockedCrosshair]);
+  }, [scheduleDraw, drawingTool, drawingColor, getInteractionPoint]);
   
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     e.preventDefault();
+    
+    // Handle drawing move on mobile
+    if (isDrawingRef.current && e.touches.length === 1) {
+      const p = getInteractionPoint(e.touches[0].clientX, e.touches[0].clientY);
+      if (p && draftDrawingRef.current) {
+        if (p.x >= p.layout.candlePlotLeft && p.x <= p.layout.plotRight && p.y >= 0 && p.y <= p.layout.chartHeight) {
+          draftDrawingRef.current = {
+            ...draftDrawingRef.current,
+            points: [draftDrawingRef.current.points[0], { candleIndex: p.candleIndex, price: p.price }],
+          };
+          scheduleDraw();
+        }
+      }
+      return;
+    }
     
     // Mark that we've moved (not a tap)
     if (touchStartPos.current) {
@@ -1942,73 +2018,32 @@ export const TradingChart = memo(({
       }
       lastTouchDistance.current = distance;
     }
-  }, [candles.length, isLoading, loadMoreCandles, isMobile, computeAnchoredOffset, scheduleDraw]);
+  }, [candles.length, isLoading, loadMoreCandles, isMobile, computeAnchoredOffset, getInteractionPoint, scheduleDraw]);
   
-  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
+  const handleTouchEnd = useCallback((_e: React.TouchEvent) => {
+    // Handle drawing end on mobile
+    if (isDrawingRef.current && draftDrawingRef.current) {
+      const completed = draftDrawingRef.current;
+      isDrawingRef.current = false;
+      draftDrawingRef.current = null;
+
+      // Save the drawing if it has two points
+      if (completed.points.length >= 2) {
+        setDrawings(prev => [...prev, completed]);
+      }
+      setDrawingTool('cursor');
+      scheduleDraw();
+      
+      touchStartPos.current = null;
+      hasMoved.current = false;
+      return;
+    }
+    
     isDragging.current = false;
     isPinching.current = false;
     lastTouchDistance.current = 0;
     
-    // Check if this was a tap (short duration, no movement)
-    if (touchStartPos.current && !hasMoved.current) {
-      const tapDuration = Date.now() - touchStartPos.current.time;
-      if (tapDuration < 300) {
-        // This was a tap - trigger measurement
-        const canvas = canvasRef.current;
-        const rect = canvas?.getBoundingClientRect();
-        if (rect && candles.length > 0) {
-          const x = touchStartPos.current.x - rect.left;
-          const y = touchStartPos.current.y - rect.top;
-          
-          const layout = getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile);
-          
-          // Only handle taps in chart area
-          if (x >= layout.candlePlotLeft && x <= layout.plotRight && y >= 0 && y <= layout.chartHeight) {
-            // Calculate price and candle index from tap position
-            const priceRange = Math.max(...candles.map(c => c.high_price)) - Math.min(...candles.map(c => c.low_price)) || 1;
-            const maxPrice = Math.max(...candles.map(c => c.high_price));
-            const minPrice = Math.min(...candles.map(c => c.low_price));
-            const padding = priceRange * 0.03;
-            
-            const price = maxPrice + padding - (y / layout.chartHeight) * (priceRange + padding * 2);
-            
-            // Calculate candle index
-            const visibleSlots = layout.candleSlots - layout.rightPadSlots;
-            const maxOffset = Math.max(0, candles.length - visibleSlots);
-            const clampedOffset = clamp(scrollOffsetRef.current, 0, maxOffset);
-            const rightSlotIndex = layout.candleSlots - layout.rightPadSlots - 1;
-            const rightCandleIndex = candles.length - 1 - clampedOffset;
-            const leftCandleIndexFloat = rightCandleIndex - rightSlotIndex;
-            
-            const slotPos = (x - layout.candlePlotLeft) / layout.step;
-            const candleIndex = Math.floor(leftCandleIndexFloat + slotPos);
-            
-            if (candleIndex >= 0 && candleIndex < candles.length) {
-              // Simple toggle: tap to lock, tap again to unlock
-              if (lockedCrosshair) {
-                // Already locked - unlock it
-                setLockedCrosshair(null);
-                setSecondCrosshair(null);
-                setMeasurementMode(false);
-              } else {
-                // Not locked - lock the crosshair
-                setLockedCrosshair({ x, y, price, candleIndex });
-                setSecondCrosshair(null);
-                setMeasurementMode(false);
-              }
-              scheduleDraw();
-            }
-          } else {
-            // Tap outside chart area - clear measurement
-            setLockedCrosshair(null);
-            setSecondCrosshair(null);
-            setMeasurementMode(false);
-            scheduleDraw();
-          }
-        }
-      }
-    }
-    
+    // No crosshair/measurement on tap - just reset touch tracking
     touchStartPos.current = null;
     hasMoved.current = false;
     
@@ -2016,7 +2051,7 @@ export const TradingChart = memo(({
     if (Math.abs(velocityX.current) > 0.5) {
       animateMomentum();
     }
-  }, [animateMomentum, candles, isMobile, lockedCrosshair, measurementMode, scheduleDraw]);
+  }, [animateMomentum, scheduleDraw]);
 
   const resetZoom = useCallback(() => {
     zoomRef.current = 1;
