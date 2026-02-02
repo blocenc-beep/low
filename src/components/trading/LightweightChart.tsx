@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cacheCandles, getCachedCandles } from "@/lib/indexedDB";
 import { debounce } from "@/lib/debounce";
 import { CubeLoader } from "@/components/ui/cube-loader";
+import { Plus, Minus, RotateCcw } from "lucide-react";
 import type { TokenListItem, TokenRealtimePayload, CandleRealtimePayload } from "@/types/trading";
 
 const POLLING_INTERVAL_CONNECTED = 30000; // 30s when realtime connected
@@ -554,7 +555,52 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       </div>
       
       {/* Chart container */}
-      <div ref={containerRef} className="flex-1 min-h-0" />
+      <div className="flex-1 min-h-0 relative">
+        <div ref={containerRef} className="w-full h-full" />
+        
+        {/* Zoom Controls - Left Side */}
+        <div className="absolute left-2 top-1/2 -translate-y-1/2 flex flex-col gap-1 z-20">
+          <button
+            onClick={() => {
+              const timeScale = chartRef.current?.timeScale();
+              if (timeScale) {
+                const currentSpacing = timeScale.options().barSpacing;
+                timeScale.applyOptions({ barSpacing: Math.min(currentSpacing + 2, 24) });
+              }
+            }}
+            className="w-7 h-7 rounded-lg bg-card/90 border border-border/50 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors shadow-sm backdrop-blur-sm"
+            title="Zoom In"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => {
+              const timeScale = chartRef.current?.timeScale();
+              if (timeScale) {
+                const currentSpacing = timeScale.options().barSpacing;
+                timeScale.applyOptions({ barSpacing: Math.max(currentSpacing - 2, 3) });
+              }
+            }}
+            className="w-7 h-7 rounded-lg bg-card/90 border border-border/50 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors shadow-sm backdrop-blur-sm"
+            title="Zoom Out"
+          >
+            <Minus className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => {
+              const timeScale = chartRef.current?.timeScale();
+              if (timeScale) {
+                timeScale.applyOptions({ barSpacing: 8 });
+                timeScale.fitContent();
+              }
+            }}
+            className="w-7 h-7 rounded-lg bg-card/90 border border-border/50 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors shadow-sm backdrop-blur-sm"
+            title="Reset View"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
 
       {/* Cube Loader Overlay - only on initial load, no dark background */}
       {isLoading && isInitialLoad && (
