@@ -392,16 +392,18 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
         </div>
       </div>
 
-      {/* Sticky Submit Button */}
+      {/* Fixed Submit Button */}
       {step === "details" && selectedNetwork && (
-        <div className="sticky bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur border-t border-border shrink-0 safe-area-inset-bottom">
-          <Button
-            onClick={handleSubmit}
-            disabled={loading || !amount || parseFloat(amount) < 10 || !transactionId || !!txIdError}
-            className="w-full h-12 text-base font-semibold"
-          >
-            {loading ? "Submitting..." : "Submit Deposit Request"}
-          </Button>
+        <div className="fixed bottom-0 left-0 right-0 p-4 bg-background border-t border-border z-50">
+          <div className="pb-safe">
+            <Button
+              onClick={handleSubmit}
+              disabled={loading || !amount || parseFloat(amount) < 10 || !transactionId || !!txIdError}
+              className="w-full h-12 text-base font-semibold"
+            >
+              {loading ? "Submitting..." : "Submit Deposit Request"}
+            </Button>
+          </div>
         </div>
       )}
     </div>
