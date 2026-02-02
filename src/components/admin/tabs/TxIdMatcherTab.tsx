@@ -2,9 +2,11 @@ import { useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatNumber } from "@/lib/formatNumber";
+import { FileUploader, ParsedTransaction } from "../components/FileUploader";
 import { 
   Search, 
   CheckCircle2, 
@@ -13,7 +15,8 @@ import {
   Copy, 
   Loader2,
   ShieldAlert,
-  CheckCheck
+  CheckCheck,
+  History,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -59,6 +62,9 @@ export const TxIdMatcherTab = () => {
   const [isScanning, setIsScanning] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
+  const [matchHistory, setMatchHistory] = useState<DepositRequest[]>([]);
 
   // Parse bank SMS data: supports "TxID, Amount" or "TxID Amount" format
   const parseBankData = (text: string): BankTransaction[] => {
@@ -118,6 +124,39 @@ export const TxIdMatcherTab = () => {
 
     return depositsWithEmail;
   };
+
+  // Load match history
+  const loadMatchHistory = async () => {
+    const { data, error } = await supabase
+      .from("deposit_requests")
+      .select("*")
+      .neq("status", "pending")
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (!error && data) {
+      const historyWithEmail = await Promise.all(
+        data.map(async (d) => {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("email")
+            .eq("id", d.user_id)
+            .maybeSingle();
+          return { ...d, user_email: profile?.email || "Unknown" };
+        })
+      );
+      setMatchHistory(historyWithEmail);
+    }
+  };
+
+  // Handle file upload
+  const handleFileUpload = useCallback((transactions: ParsedTransaction[]) => {
+    const formattedData = transactions
+      .map(t => `${t.txId}, ${t.amount}`)
+      .join('\n');
+    setBankData(formattedData);
+    toast.success(`${transactions.length} transactions loaded from file`);
+  }, []);
 
   // Check for duplicate TxID usage
   const checkDuplicateTxId = async (txId: string): Promise<boolean> => {
@@ -340,52 +379,148 @@ export const TxIdMatcherTab = () => {
   const mismatchedResults = matchResults.filter(r => r.status === 'amount_mismatch');
   const notFoundResults = matchResults.filter(r => r.status === 'not_found' || r.status === 'no_txid');
 
+  const filteredHistory = matchHistory.filter(
+    (d) =>
+      !historySearch ||
+      d.transaction_id?.toLowerCase().includes(historySearch.toLowerCase()) ||
+      d.user_email?.toLowerCase().includes(historySearch.toLowerCase()) ||
+      d.amount.toString().includes(historySearch)
+  );
+
   return (
-    <div className="p-4 space-y-4">
-      {/* Input Section */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Search className="w-5 h-5" />
-            TxID + Amount Matcher
-          </CardTitle>
-          <CardDescription>
-            Paste bank SMS data (TxID, Amount per line) to auto-match with pending deposits
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
+    <div className="p-3 space-y-3">
+      {/* Toggle Header */}
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold">TxID Matcher</h2>
+        <Button
+          variant={showHistory ? "default" : "outline"}
+          size="sm"
+          className="h-8 text-xs gap-1"
+          onClick={() => {
+            setShowHistory(!showHistory);
+            if (!showHistory) loadMatchHistory();
+          }}
+        >
+          <History className="w-3.5 h-3.5" />
+          {showHistory ? "Back" : "History"}
+        </Button>
+      </div>
+
+      {showHistory ? (
+        /* History View */
+        <div className="space-y-3">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              placeholder="Search TxID, email, amount..."
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              className="h-9 pl-9 text-sm"
+            />
+          </div>
+          <ScrollArea className="h-[calc(100vh-240px)]">
+            <div className="space-y-2">
+              {filteredHistory.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground text-sm">
+                  No history found
+                </div>
+              ) : (
+                filteredHistory.map((req) => (
+                  <div
+                    key={req.id}
+                    className={`p-3 rounded-lg border ${
+                      req.status === "approved"
+                        ? "bg-success/5 border-success/20"
+                        : "bg-destructive/5 border-destructive/20"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-bold text-success">
+                        ৳{formatNumber(req.amount, 0)}
+                      </span>
+                      <span
+                        className={`text-xs px-2 py-0.5 rounded-full ${
+                          req.status === "approved"
+                            ? "bg-success/20 text-success"
+                            : "bg-destructive/20 text-destructive"
+                        }`}
+                      >
+                        {req.status === "approved" ? "Matched" : "Rejected"}
+                      </span>
+                    </div>
+                    <div className="text-xs text-muted-foreground truncate">
+                      {req.user_email}
+                    </div>
+                    {req.transaction_id && (
+                      <div className="flex items-center gap-1 mt-1">
+                        <span className="font-mono text-xs truncate max-w-[150px]">
+                          {req.transaction_id}
+                        </span>
+                        <button
+                          onClick={() => copyToClipboard(req.transaction_id!, "TxID")}
+                          className="p-0.5 hover:bg-muted rounded"
+                        >
+                          <Copy className="w-3 h-3 text-muted-foreground" />
+                        </button>
+                      </div>
+                    )}
+                    <div className="text-xs text-muted-foreground mt-1">
+                      {new Date(req.created_at).toLocaleString()}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </ScrollArea>
+        </div>
+      ) : (
+        /* Main Matcher View */
+        <>
+          {/* File Upload */}
+          <FileUploader onDataParsed={handleFileUpload} />
+
+          {/* Manual Input */}
+          <div className="relative">
+            <div className="absolute left-0 right-0 top-0 flex items-center justify-center">
+              <span className="bg-background px-2 text-xs text-muted-foreground -translate-y-1/2">
+                OR paste manually
+              </span>
+            </div>
+          </div>
+
           <Textarea
-            placeholder="TXN12345ABC, 5000
-TXN67890XYZ, 10000
-TXN11111QWE, 2500"
+            placeholder="TXN12345, 5000&#10;TXN67890, 10000"
             value={bankData}
             onChange={(e) => setBankData(e.target.value)}
-            className="min-h-[120px] font-mono text-sm"
+            className="min-h-[80px] font-mono text-xs"
           />
-          <Button 
-            onClick={scanAndMatch} 
+
+          <Button
+            onClick={scanAndMatch}
             disabled={isScanning || !bankData.trim()}
-            className="w-full"
+            className="w-full h-10"
           >
             {isScanning ? (
-              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Scanning...</>
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Scanning...
+              </>
             ) : (
-              <><Search className="w-4 h-4 mr-2" /> Scan & Match</>
+              <>
+                <Search className="w-4 h-4 mr-2" /> Scan & Match
+              </>
             )}
           </Button>
-        </CardContent>
-      </Card>
 
-      {/* Results Section */}
-      {matchResults.length > 0 && (
-        <ScrollArea className="h-[calc(100vh-400px)]">
-          <div className="space-y-4">
-            {/* Matched Section */}
-            {matchedResults.length > 0 && (
+          {/* Results Section */}
+          {matchResults.length > 0 && (
+            <ScrollArea className="h-[calc(100vh-450px)]">
+              <div className="space-y-3">
+                {/* Matched Section */}
+                {matchedResults.length > 0 && (
               <Card className="border-success/30 bg-success/5">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base flex items-center gap-2 text-success">
-                    <CheckCircle2 className="w-5 h-5" />
+                  <CardTitle className="text-sm flex items-center gap-2 text-success">
+                    <CheckCircle2 className="w-4 h-4" />
                     Matched ({matchedResults.length})
                   </CardTitle>
                 </CardHeader>
@@ -393,33 +528,31 @@ TXN11111QWE, 2500"
                   {matchedResults.map((result) => (
                     <div 
                       key={result.depositRequest.id} 
-                      className="flex items-center justify-between p-3 bg-background rounded-lg border"
+                      className="flex items-center justify-between p-2 bg-background rounded-lg border"
                     >
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 text-sm">
-                          <span className="font-mono truncate max-w-[120px]">
+                        <div className="flex items-center gap-1 text-xs">
+                          <span className="font-mono truncate max-w-[100px]">
                             {result.depositRequest.transaction_id}
                           </span>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-6 w-6"
+                          <button
                             onClick={() => copyToClipboard(result.depositRequest.transaction_id!, "TxID")}
+                            className="p-0.5 hover:bg-muted rounded"
                           >
-                            <Copy className="w-3 h-3" />
-                          </Button>
+                            <Copy className="w-3 h-3 text-muted-foreground" />
+                          </button>
                         </div>
-                        <div className="text-xs text-muted-foreground truncate">
+                        <div className="text-[10px] text-muted-foreground truncate">
                           {result.depositRequest.user_email}
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="font-bold text-success">
+                        <div className="font-bold text-success text-sm">
                           ৳{formatNumber(result.bankAmount!, 0)}
                         </div>
                         {result.isDuplicate && (
                           <Badge variant="destructive" className="text-[10px]">
-                            Duplicate TxID
+                            Dup
                           </Badge>
                         )}
                       </div>
@@ -428,7 +561,7 @@ TXN11111QWE, 2500"
                   <Button 
                     onClick={confirmAllMatched} 
                     disabled={isConfirming || matchedResults.every(r => r.isDuplicate)}
-                    className="w-full bg-success hover:bg-success/90"
+                    className="w-full h-9 bg-success hover:bg-success/90"
                   >
                     {isConfirming ? (
                       <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Processing...</>
@@ -578,8 +711,10 @@ TXN11111QWE, 2500"
                 </CardContent>
               </Card>
             )}
-          </div>
-        </ScrollArea>
+              </div>
+            </ScrollArea>
+          )}
+        </>
       )}
     </div>
   );
