@@ -49,9 +49,9 @@ serve(async (req) => {
       });
     }
 
-    const { requestId } = await req.json();
+    const { requestId, action = 'approve', adminNotes = '' } = await req.json();
 
-    console.log(`[Approve Token] Admin ${user.id} approving request ${requestId}`);
+    console.log(`[Token Request] Admin ${user.id} ${action}ing request ${requestId}`);
 
     // Get the pending request
     const { data: request, error: reqError } = await supabase
@@ -68,6 +68,72 @@ serve(async (req) => {
       });
     }
 
+    // REJECT: Refund and update status
+    if (action === 'reject') {
+      console.log(`[Token Request] Rejecting request, refunding $${request.total_cost} to user ${request.user_id}`);
+
+      // Get user's current balance
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('balance')
+        .eq('id', request.user_id)
+        .single();
+
+      if (profile) {
+        // Refund the total cost
+        const currentBalance = parseFloat(String(profile.balance)) || 0;
+        const { error: refundError } = await supabase
+          .from('profiles')
+          .update({ balance: currentBalance + request.total_cost })
+          .eq('id', request.user_id);
+
+        if (refundError) {
+          console.error('[Token Request] Refund error:', refundError);
+          throw new Error('Failed to refund user');
+        }
+        console.log(`[Token Request] Refunded $${request.total_cost}, new balance: $${currentBalance + request.total_cost}`);
+      }
+
+      // Update request status to rejected
+      await supabase
+        .from('token_requests')
+        .update({ 
+          status: 'rejected',
+          reviewed_by: user.id,
+          reviewed_at: new Date().toISOString(),
+          admin_notes: adminNotes || 'Rejected by admin'
+        })
+        .eq('id', requestId);
+
+      // Send notification to user
+      await supabase.from('notifications').insert({
+        user_id: request.user_id,
+        title: 'Token Request Rejected',
+        message: `Your token "${request.name}" (${request.symbol}) was rejected. $${request.total_cost.toFixed(2)} has been refunded to your balance.${adminNotes ? ` Reason: ${adminNotes}` : ''}`,
+        type: 'token_rejected',
+        data: { request_id: requestId, refunded: request.total_cost }
+      });
+
+      // Log audit
+      await supabase.from('admin_audit_logs').insert({
+        admin_id: user.id,
+        action_type: 'token_rejection',
+        target_table: 'token_requests',
+        target_id: requestId,
+        old_value: { status: 'pending', total_cost: request.total_cost },
+        new_value: { status: 'rejected', refunded: request.total_cost }
+      });
+
+      return new Response(JSON.stringify({ 
+        success: true, 
+        action: 'rejected',
+        refunded: request.total_cost
+      }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    // APPROVE: Create token and bot pool
     // Calculate token values
     const totalSupply = request.total_supply;
     const marketCapValue = request.market_cap;
@@ -84,10 +150,10 @@ serve(async (req) => {
     const defaultAlgorithmConfig = {
       ...(request.algorithm_config || {}),
       default_personality: 'trending_growth',
-      volatility_factor: 1.2,  // trending_growth volatility
+      volatility_factor: 1.2,
       algorithm_version: 'v2-growth',
       market_state: {
-        sentiment: 0.1,  // Slight bullish start
+        sentiment: 0.1,
         trend: 0.1,
         volatility: 0.02,
         cumulativeGains: 0,
@@ -119,11 +185,11 @@ serve(async (req) => {
       .single();
 
     if (tokenError) {
-      console.error('[Approve Token] Error creating token:', tokenError);
+      console.error('[Token Request] Error creating token:', tokenError);
       throw tokenError;
     }
 
-    console.log(`[Approve Token] Token ${newToken.symbol} created with ID ${newToken.id}`);
+    console.log(`[Token Request] Token ${newToken.symbol} created with ID ${newToken.id}`);
 
     // Create holding for owner if they have reserve
     if (ownerTokens > 0) {
@@ -135,13 +201,13 @@ serve(async (req) => {
           amount: ownerTokens,
           buy_price: marketPrice,
         });
-      console.log(`[Approve Token] Created holding of ${ownerTokens} tokens for owner`);
+      console.log(`[Token Request] Created holding of ${ownerTokens} tokens for owner`);
     }
 
     // Initialize bot pool and market maker bots if bot % is set
     if (botPercentValue > 0) {
       try {
-        const botCount = 8; // Standard 8 bots per token
+        const botCount = 8;
         const tokenPerBot = botTokens / botCount;
         const usdtPerBot = botUsdt / botCount;
 
@@ -161,7 +227,7 @@ serve(async (req) => {
           .single();
 
         if (poolError) throw poolError;
-        console.log(`[Approve Token] Created pool with $${botUsdt} USDT + ${botTokens} tokens`);
+        console.log(`[Token Request] Created pool with $${botUsdt} USDT + ${botTokens} tokens`);
 
         // 2. Create market_maker_bots entries
         const botInserts = [];
@@ -185,27 +251,32 @@ serve(async (req) => {
           .insert(botInserts);
         
         if (botsError) throw botsError;
-        console.log(`[Approve Token] Created ${botCount} market maker bots linked to pool ${pool.id}`);
+        console.log(`[Token Request] Created ${botCount} market maker bots linked to pool ${pool.id}`);
         
       } catch (botError) {
-        console.error('[Approve Token] Error creating bot pool:', botError);
-        // Continue anyway - can be set up later via Token Admin
+        console.error('[Token Request] Error creating bot pool:', botError);
       }
     }
 
     // Update request status to approved
-    const { error: updateError } = await supabase
+    await supabase
       .from('token_requests')
       .update({ 
         status: 'approved',
         reviewed_by: user.id,
-        admin_notes: 'Approved by admin'
+        reviewed_at: new Date().toISOString(),
+        admin_notes: adminNotes || 'Approved by admin'
       })
       .eq('id', requestId);
 
-    if (updateError) {
-      console.error('[Approve Token] Error updating request status:', updateError);
-    }
+    // Send notification to user
+    await supabase.from('notifications').insert({
+      user_id: request.user_id,
+      title: 'Token Listed Successfully! 🎉',
+      message: `Your token "${request.name}" (${request.symbol}) has been approved and is now live on the exchange!`,
+      type: 'token_approved',
+      data: { request_id: requestId, token_id: newToken.id, symbol: newToken.symbol }
+    });
 
     // Log audit
     await supabase.from('admin_audit_logs').insert({
@@ -220,10 +291,11 @@ serve(async (req) => {
       }
     });
 
-    console.log(`[Approve Token] Successfully approved ${newToken.symbol}`);
+    console.log(`[Token Request] Successfully approved ${newToken.symbol}`);
 
     return new Response(JSON.stringify({ 
       success: true, 
+      action: 'approved',
       token_id: newToken.id,
       symbol: newToken.symbol
     }), {
@@ -231,7 +303,7 @@ serve(async (req) => {
     });
 
   } catch (error: unknown) {
-    console.error('[Approve Token] Error:', error);
+    console.error('[Token Request] Error:', error);
     const message = error instanceof Error ? error.message : 'Unknown error';
     return new Response(JSON.stringify({ error: message }), {
       status: 500,
