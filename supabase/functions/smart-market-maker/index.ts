@@ -1149,27 +1149,29 @@ class TimeZoneTrapSystem {
   }
 }
 
-// ============== DAILY CAP ENFORCER - ±5% MAX DAILY CHANGE ==============
-// Note: Daily open price is passed from algorithm_config, not stored in static variables
+// ============== DAILY CAP ENFORCER - ±3% MAX DAILY CHANGE (STRICTER) ==============
+// Note: Daily open price is fetched from database (first trade of day), not passed as anchor price
 class DailyCapEnforcer {
-  static readonly MAX_DAILY_CHANGE = 0.05; // ±5%
+  static readonly MAX_DAILY_CHANGE = 0.03; // ±3% (reduced from ±5% for anti-pump)
   
   static getDailyOpenPrice(
     tokenId: string, 
     currentPrice: number, 
     existingOpenPrice?: number, 
     existingDate?: string
-  ): { price: number; date: string } {
+  ): { price: number; date: string; isNewDay: boolean } {
     const today = new Date().toDateString();
     
-    // If we have open price from today, use it
+    // KEY FIX: ONLY use existing open if it's valid and from today
+    // NEVER override with anchor price - that was causing the fake pump!
     if (existingOpenPrice && existingOpenPrice > 0 && existingDate === today) {
-      return { price: existingOpenPrice, date: today };
+      // Return existing - do NOT override with currentPrice!
+      return { price: existingOpenPrice, date: today, isNewDay: false };
     }
     
-    // New day - set today's open price
-    console.log(`[Daily Cap] ${tokenId}: New day, open price set to $${currentPrice.toFixed(4)}`);
-    return { price: currentPrice, date: today };
+    // New day - this is the ONLY time we set a new open price
+    console.log(`[Daily Cap] ${tokenId}: NEW DAY - setting open to $${currentPrice.toFixed(4)}`);
+    return { price: currentPrice, date: today, isNewDay: true };
   }
   
   static enforceDailyCap(proposedPrice: number, openPrice: number): number {
@@ -1179,12 +1181,12 @@ class DailyCapEnforcer {
     const minPrice = openPrice * (1 - this.MAX_DAILY_CHANGE);
     
     if (proposedPrice > maxPrice) {
-      console.log(`[Daily Cap] Capped at +5%: $${proposedPrice.toFixed(4)} -> $${maxPrice.toFixed(4)}`);
+      console.log(`[Daily Cap] HARD CAP at +${(this.MAX_DAILY_CHANGE * 100).toFixed(0)}%: $${proposedPrice.toFixed(4)} -> $${maxPrice.toFixed(4)}`);
       return maxPrice;
     }
     
     if (proposedPrice < minPrice) {
-      console.log(`[Daily Cap] Capped at -5%: $${proposedPrice.toFixed(4)} -> $${minPrice.toFixed(4)}`);
+      console.log(`[Daily Cap] HARD CAP at -${(this.MAX_DAILY_CHANGE * 100).toFixed(0)}%: $${proposedPrice.toFixed(4)} -> $${minPrice.toFixed(4)}`);
       return minPrice;
     }
     
@@ -1198,9 +1200,9 @@ class DailyCapEnforcer {
 }
 
 // ============== ENHANCED MEAN REVERSION GUARD - ULTRA STRICT EXCHANGE PROTECTION ==============
+// Note: State is now persisted in marketState instead of static Map (Edge Functions are stateless!)
 class MeanReversionGuard {
-  // Track cumulative gains to force corrections - MUCH STRICTER
-  static cumulativeGainTracker: Map<string, { gains: number; consecutiveUp: number; consecutiveDown: number; lastPrice: number }> = new Map();
+  // NOTE: Static Map removed - state now passed via marketState for persistence
   
   static calculateMeanReversionPressure(
     currentPrice: number,
@@ -1213,11 +1215,11 @@ class MeanReversionGuard {
     
     const deviation = (currentPrice - recentAvgPrice) / recentAvgPrice;
     
-    // ULTRA STRICT MEAN REVERSION - kick in at 0.3% deviation (was 0.5%)
-    if (deviation > 0.003) {
+    // ULTRA STRICT MEAN REVERSION - kick in at 0.2% deviation (was 0.3%)
+    if (deviation > 0.002) {
       // Price is above average - VERY STRONG SELL PRESSURE
-      const pressure = Math.min(8.0, 1 + (deviation - 0.003) * 150); // Much stronger pressure
-      const forceCorrection = deviation > 0.01; // Force correction above 1% (was 1.5%)
+      const pressure = Math.min(10.0, 1 + (deviation - 0.002) * 200); // Even stronger pressure
+      const forceCorrection = deviation > 0.008; // Force correction above 0.8% (was 1%)
       console.log(`[Mean Reversion] Above avg by ${(deviation * 100).toFixed(3)}%, sell pressure: ${pressure.toFixed(2)}`);
       return { 
         buyPressure: 1 / pressure, 
@@ -1227,10 +1229,10 @@ class MeanReversionGuard {
       };
     }
     
-    if (deviation < -0.003) {
+    if (deviation < -0.002) {
       // Price is below average - STRONG BUY PRESSURE
-      const pressure = Math.min(8.0, 1 + (Math.abs(deviation) - 0.003) * 150);
-      const forceCorrection = deviation < -0.01;
+      const pressure = Math.min(10.0, 1 + (Math.abs(deviation) - 0.002) * 200);
+      const forceCorrection = deviation < -0.008;
       console.log(`[Mean Reversion] Below avg by ${(deviation * 100).toFixed(3)}%, buy pressure: ${pressure.toFixed(2)}`);
       return { 
         buyPressure: pressure, 
@@ -1240,9 +1242,9 @@ class MeanReversionGuard {
       };
     }
     
-    // Light pressure for small deviations (0.1% - 0.3%)
-    if (Math.abs(deviation) > 0.001) {
-      const lightPressure = 1 + Math.abs(deviation) * 50;
+    // Light pressure for small deviations (0.05% - 0.2%)
+    if (Math.abs(deviation) > 0.0005) {
+      const lightPressure = 1 + Math.abs(deviation) * 80;
       if (deviation > 0) {
         return { buyPressure: 1, sellPressure: lightPressure, shouldCounter: false, forceCorrection: false };
       } else {
@@ -1253,72 +1255,104 @@ class MeanReversionGuard {
     return { buyPressure: 1, sellPressure: 1, shouldCounter: false, forceCorrection: false };
   }
   
-  // EXCHANGE PROTECTION: Track cumulative gains and force corrections - ULTRA STRICT
-  static shouldForceCorrection(tokenId: string, currentPrice: number, previousPrice: number): { force: boolean; direction: 'down' | 'up' | null; strength: number } {
-    let tracker = this.cumulativeGainTracker.get(tokenId);
+  // EXCHANGE PROTECTION: Track cumulative gains and force corrections - NOW USES PERSISTED STATE
+  static shouldForceCorrection(
+    tokenId: string, 
+    currentPrice: number, 
+    previousPrice: number,
+    state?: { cumulativeGains?: number; consecutiveUp?: number; consecutiveDown?: number; lastTrackedPrice?: number }
+  ): { force: boolean; direction: 'down' | 'up' | null; strength: number; updatedState: { cumulativeGains: number; consecutiveUp: number; consecutiveDown: number; lastTrackedPrice: number } } {
+    // Initialize from persisted state or defaults
+    const gains = state?.cumulativeGains ?? 0;
+    const consecutiveUp = state?.consecutiveUp ?? 0;
+    const consecutiveDown = state?.consecutiveDown ?? 0;
+    const lastPrice = state?.lastTrackedPrice ?? currentPrice;
     
-    if (!tracker) {
-      tracker = { gains: 0, consecutiveUp: 0, consecutiveDown: 0, lastPrice: currentPrice };
-      this.cumulativeGainTracker.set(tokenId, tracker);
-      return { force: false, direction: null, strength: 0 };
-    }
+    const priceChange = lastPrice > 0 ? (currentPrice - lastPrice) / lastPrice : 0;
     
-    const priceChange = (currentPrice - tracker.lastPrice) / tracker.lastPrice;
+    let newGains = gains;
+    let newConsecUp = consecutiveUp;
+    let newConsecDown = consecutiveDown;
     
     // Track cumulative gains and consecutive moves
-    if (priceChange > 0.00005) { // Price went up (even tiny bit)
-      tracker.gains += priceChange;
-      tracker.consecutiveUp++;
-      tracker.consecutiveDown = 0;
-    } else if (priceChange < -0.00005) { // Price went down
-      tracker.gains = Math.max(-0.02, tracker.gains + priceChange); // Allow some negative but cap
-      tracker.consecutiveUp = 0;
-      tracker.consecutiveDown++;
+    if (priceChange > 0.00003) { // Price went up (even tiny bit - reduced threshold)
+      newGains += priceChange;
+      newConsecUp++;
+      newConsecDown = 0;
+    } else if (priceChange < -0.00003) { // Price went down
+      newGains = Math.max(-0.015, newGains + priceChange); // Tighter negative cap
+      newConsecUp = 0;
+      newConsecDown++;
     }
     
-    tracker.lastPrice = currentPrice;
-    this.cumulativeGainTracker.set(tokenId, tracker);
+    const updatedState = {
+      cumulativeGains: newGains,
+      consecutiveUp: newConsecUp,
+      consecutiveDown: newConsecDown,
+      lastTrackedPrice: currentPrice
+    };
     
     // ULTRA STRICT FORCE CORRECTION CONDITIONS:
-    // 1. Cumulative gains > 1% without correction (was 2%)
-    // 2. More than 5 consecutive up moves (was 10)
-    // 3. Random correction (30% chance after 0.5% gain)
+    // 1. Cumulative gains > 0.5% without correction (was 1%)
+    // 2. More than 3 consecutive up moves (was 5)
+    // 3. Random correction (40% chance after 0.3% gain)
     
-    if (tracker.gains > 0.01 || tracker.consecutiveUp > 5) {
-      // Reset tracker
-      console.log(`[Mean Reversion] ${tokenId}: HARD FORCED correction - gains=${(tracker.gains * 100).toFixed(3)}%, consecutive=${tracker.consecutiveUp}`);
+    if (newGains > 0.005 || newConsecUp > 3) {
+      console.log(`[Mean Reversion] ${tokenId}: HARD FORCED correction - gains=${(newGains * 100).toFixed(3)}%, consecutive=${newConsecUp}`);
       const strength = 0.9 + Math.random() * 0.3; // 90-120% correction strength
-      tracker.gains = -0.002; // Start slightly negative to ensure downward pressure
-      tracker.consecutiveUp = 0;
-      this.cumulativeGainTracker.set(tokenId, tracker);
-      return { force: true, direction: 'down', strength };
+      return { 
+        force: true, 
+        direction: 'down', 
+        strength,
+        updatedState: { 
+          cumulativeGains: -0.002, // Start slightly negative
+          consecutiveUp: 0, 
+          consecutiveDown: 0,
+          lastTrackedPrice: currentPrice
+        }
+      };
     }
     
-    if (tracker.gains > 0.005 && Math.random() < 0.35) {
-      // 35% chance of correction after 0.5% gain (was 30% at 1%)
-      const partialStrength = 0.4 + Math.random() * 0.3;
-      tracker.gains *= (1 - partialStrength); // Partial reset
-      this.cumulativeGainTracker.set(tokenId, tracker);
+    if (newGains > 0.003 && Math.random() < 0.4) {
+      // 40% chance of correction after 0.3% gain (was 35% at 0.5%)
+      const partialStrength = 0.5 + Math.random() * 0.3;
       console.log(`[Mean Reversion] ${tokenId}: Partial correction triggered, strength: ${(partialStrength * 100).toFixed(0)}%`);
-      return { force: true, direction: 'down', strength: partialStrength };
+      return { 
+        force: true, 
+        direction: 'down', 
+        strength: partialStrength,
+        updatedState: {
+          cumulativeGains: newGains * (1 - partialStrength), // Partial reset
+          consecutiveUp: 0,
+          consecutiveDown: newConsecDown,
+          lastTrackedPrice: currentPrice
+        }
+      };
     }
     
     // Also force UP corrections if price has been dropping too much
-    if (tracker.gains < -0.01 || tracker.consecutiveDown > 5) {
-      tracker.gains = 0.002;
-      tracker.consecutiveDown = 0;
-      this.cumulativeGainTracker.set(tokenId, tracker);
+    if (newGains < -0.005 || newConsecDown > 3) {
       console.log(`[Mean Reversion] ${tokenId}: Forced UP correction`);
-      return { force: true, direction: 'up', strength: 0.5 + Math.random() * 0.3 };
+      return { 
+        force: true, 
+        direction: 'up', 
+        strength: 0.5 + Math.random() * 0.3,
+        updatedState: {
+          cumulativeGains: 0.002,
+          consecutiveUp: 0,
+          consecutiveDown: 0,
+          lastTrackedPrice: currentPrice
+        }
+      };
     }
     
-    return { force: false, direction: null, strength: 0 };
+    return { force: false, direction: null, strength: 0, updatedState };
   }
   
   static clampPriceMove(
     currentPrice: number,
     targetPrice: number,
-    maxMovePercent: number = 0.0005 // 0.05% max per tick (was 0.1%) - HALF
+    maxMovePercent: number = 0.0002 // 0.02% max per tick (was 0.05%) - MUCH STRICTER
   ): number {
     const maxMove = currentPrice * maxMovePercent;
     const actualMove = targetPrice - currentPrice;
@@ -1330,7 +1364,7 @@ class MeanReversionGuard {
     return targetPrice;
   }
   
-  static getRecentAvgPrice(priceHistory: number[], lookback: number = 100): number { // Increased lookback to 100
+  static getRecentAvgPrice(priceHistory: number[], lookback: number = 100): number {
     if (!priceHistory || priceHistory.length === 0) return 0;
     
     const recent = priceHistory.slice(-lookback);
@@ -1947,6 +1981,11 @@ interface MarketState {
   trapMoveAccumulated?: number;       // For TimeZoneTrapSystem
   dailyOpenPrice?: number;            // For DailyCapEnforcer
   dailyOpenDate?: string;             // For DailyCapEnforcer
+  // NEW: Mean reversion state persistence (anti-pump fix)
+  cumulativeGains?: number;           // For MeanReversionGuard
+  consecutiveUp?: number;             // For MeanReversionGuard
+  consecutiveDown?: number;           // For MeanReversionGuard
+  lastTrackedPrice?: number;          // For MeanReversionGuard
 }
 
 // ============== MAIN HANDLER ==============
@@ -2001,6 +2040,11 @@ serve(async (req) => {
         trapMoveAccumulated: savedState.trapMoveAccumulated ?? 0,
         dailyOpenPrice: savedState.dailyOpenPrice ?? 0,
         dailyOpenDate: savedState.dailyOpenDate ?? '',
+        // NEW: Mean reversion state persistence (anti-pump fix)
+        cumulativeGains: savedState.cumulativeGains ?? 0,
+        consecutiveUp: savedState.consecutiveUp ?? 0,
+        consecutiveDown: savedState.consecutiveDown ?? 0,
+        lastTrackedPrice: savedState.lastTrackedPrice ?? currentPrice,
       };
 
       // Get last traded price
@@ -2075,15 +2119,40 @@ serve(async (req) => {
       
       // ============== ANTI-PREDICTION SYSTEM START ==============
       
-      // 1. Record daily open price for ±5% cap (persisted in marketState)
-      const dailyOpenResult = DailyCapEnforcer.getDailyOpenPrice(
-        token.id, 
-        anchorPrice, 
-        marketState.dailyOpenPrice, 
-        marketState.dailyOpenDate
-      );
-      marketState.dailyOpenPrice = dailyOpenResult.price;
-      marketState.dailyOpenDate = dailyOpenResult.date;
+      // 1. CRITICAL FIX: Fetch TRUE daily open from first trade of today
+      // This prevents the fake pump bug where daily open kept resetting to current anchor
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      
+      const { data: firstTradeToday } = await supabase
+        .from('trades')
+        .select('price')
+        .eq('token_id', token.id)
+        .gte('created_at', startOfToday.toISOString())
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      
+      // Determine true daily open - database first trade takes priority
+      let trueDailyOpen: number;
+      const today = new Date().toDateString();
+      
+      if (firstTradeToday && firstTradeToday.price) {
+        // USE DATABASE FIRST TRADE AS GROUND TRUTH
+        trueDailyOpen = parseFloat(String(firstTradeToday.price));
+        console.log(`[Daily Cap] ${token.symbol}: TRUE daily open from DB = $${trueDailyOpen.toFixed(4)}`);
+      } else if (marketState.dailyOpenPrice && marketState.dailyOpenPrice > 0 && marketState.dailyOpenDate === today) {
+        // Fallback to saved state if no trades yet today
+        trueDailyOpen = marketState.dailyOpenPrice;
+      } else {
+        // New day with no trades - use current price
+        trueDailyOpen = currentPrice;
+        console.log(`[Daily Cap] ${token.symbol}: NEW DAY - setting open to $${trueDailyOpen.toFixed(4)}`);
+      }
+      
+      // OVERRIDE daily open with true value - never let it drift!
+      marketState.dailyOpenPrice = trueDailyOpen;
+      marketState.dailyOpenDate = today;
       
       // 2. Get/update trap hours (persisted in marketState)
       const trapResult = TimeZoneTrapSystem.generateTrapHours(token.id, marketState.trapHours, marketState.trapDate);
@@ -2152,7 +2221,25 @@ serve(async (req) => {
       }
       
       // EXCHANGE PROTECTION: Force correction if price has been pumping too much
-      const forceCorrection = MeanReversionGuard.shouldForceCorrection(token.id, patternPrice, anchorPrice);
+      // NOW USES PERSISTED STATE instead of static Map
+      const forceCorrection = MeanReversionGuard.shouldForceCorrection(
+        token.id, 
+        patternPrice, 
+        anchorPrice,
+        {
+          cumulativeGains: marketState.cumulativeGains,
+          consecutiveUp: marketState.consecutiveUp,
+          consecutiveDown: marketState.consecutiveDown,
+          lastTrackedPrice: marketState.lastTrackedPrice
+        }
+      );
+      
+      // Update persisted state from mean reversion guard
+      marketState.cumulativeGains = forceCorrection.updatedState.cumulativeGains;
+      marketState.consecutiveUp = forceCorrection.updatedState.consecutiveUp;
+      marketState.consecutiveDown = forceCorrection.updatedState.consecutiveDown;
+      marketState.lastTrackedPrice = forceCorrection.updatedState.lastTrackedPrice;
+      
       if (forceCorrection.force && forceCorrection.direction) {
         const correctionAmount = (patternPrice - anchorPrice) * forceCorrection.strength;
         if (forceCorrection.direction === 'down') {
@@ -2186,12 +2273,12 @@ serve(async (req) => {
         console.log(`[Daily Cap] ${token.symbol}: Daily change ${dailyChange.toFixed(2)}%`);
       }
 
-      // Clamp (0.05% per cycle) - ULTRA REDUCED for smoother movement
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0005);
+      // ULTRA-STRICT Clamp (0.02% per cycle) - Anti-pump protection
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0002);
       
-      // Tighter range (3%) to prevent excessive pumps
-      const minAllowed = anchorPrice * 0.97;
-      const maxAllowed = anchorPrice * 1.03;
+      // TIGHTER range (±1.5%) to prevent any excessive pumps
+      const minAllowed = anchorPrice * 0.985;
+      const maxAllowed = anchorPrice * 1.015;
       patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
       
       // Apply order imbalance bias
