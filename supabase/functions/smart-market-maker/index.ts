@@ -410,10 +410,15 @@ class SmartOrderBook {
     currentPrice: number,
     sentiment: number,
     volatility: number,
-    activeBots: BotPersonality[]
+    activeBots: BotPersonality[],
+    tokenMultipliers?: TokenAlgorithmMultipliers
   ): { buyOrders: any[]; sellOrders: any[] } {
     const tickSize = SPREAD_CONFIG.TICK_SIZE;
-    const spread = currentPrice * SPREAD_CONFIG.TOTAL_SPREAD_PERCENT;
+    
+    // Apply token-specific spread multiplier from algorithm_config
+    const spreadMultiplier = tokenMultipliers?.spreadMultiplier ?? 1.0;
+    const baseSpread = currentPrice * SPREAD_CONFIG.TOTAL_SPREAD_PERCENT;
+    const spread = baseSpread * spreadMultiplier;
     
     const bestBid = roundToTick(currentPrice - spread / 2, tickSize);
     const bestAsk = roundToTick(currentPrice + spread / 2, tickSize);
@@ -1401,6 +1406,26 @@ type TokenPersonality =
   | 'volatile_meme' | 'stable_blue_chip' | 'trending_growth' 
   | 'range_trader' | 'momentum_chaser' | 'mean_reverter'
   | 'news_reactive' | 'slow_and_steady';
+
+// Token-specific algorithm multipliers from database config
+interface TokenAlgorithmMultipliers {
+  spreadMultiplier: number;
+  volatilityFactor: number;
+  tradeFrequency: number;
+  whaleActivity: number;
+  botAggression: number;
+}
+
+// Extract token-specific multipliers from algorithm_config
+function getTokenMultipliers(tokenConfig: any): TokenAlgorithmMultipliers {
+  return {
+    spreadMultiplier: tokenConfig?.spread_multiplier ?? 1.0,
+    volatilityFactor: tokenConfig?.volatility_factor ?? 1.0,
+    tradeFrequency: tokenConfig?.trade_frequency ?? 1.0,
+    whaleActivity: tokenConfig?.whale_activity ?? 1.0,
+    botAggression: tokenConfig?.bot_aggression ?? 1.0,
+  };
+}
 
 // Get token personality with TIME-BASED MUTATION
 function getTokenPersonality(symbol: string, tokenConfig: any, timestamp: number = Date.now()): TokenPersonality {
