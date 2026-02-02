@@ -1057,6 +1057,110 @@ class AdvancedChaosEngine {
   }
 }
 
+// ============== ULTRA-HARD PREDICTION BLOCKER ==============
+// Anti-pattern memory + fake-out system + time-zone traps
+class UltraHardPredictionBlocker {
+  // Token -> last 20 patterns for anti-repetition
+  static patternHistory: Map<string, string[]> = new Map();
+  
+  // 80% chance to block patterns that appeared 2+ times in last 20
+  static getFilteredPatterns(tokenId: string, available: TAPattern[]): TAPattern[] {
+    const history = this.patternHistory.get(tokenId) || [];
+    if (history.length < 5) return available; // Not enough history yet
+    
+    const filtered = available.filter(p => {
+      const recentCount = history.slice(-20).filter(h => h === p).length;
+      // If pattern appeared 2+ times recently, 80% chance to block it
+      if (recentCount >= 2) {
+        const shouldBlock = Math.random() >= 0.2; // 80% block rate
+        if (shouldBlock) {
+          console.log(`[Ultra-Hard] Blocked repeated pattern: ${p} (appeared ${recentCount}x)`);
+        }
+        return !shouldBlock;
+      }
+      return true;
+    });
+    
+    // If all patterns were blocked, return at least 2 random ones
+    if (filtered.length === 0) {
+      const shuffled = [...available].sort(() => Math.random() - 0.5);
+      return shuffled.slice(0, Math.max(2, Math.floor(available.length / 3)));
+    }
+    
+    return filtered;
+  }
+  
+  // Record used pattern in history
+  static recordPattern(tokenId: string, pattern: string): void {
+    const history = this.patternHistory.get(tokenId) || [];
+    history.push(pattern);
+    // Keep only last 20 patterns
+    this.patternHistory.set(tokenId, history.slice(-20));
+    console.log(`[Ultra-Hard] ${tokenId}: Recorded pattern ${pattern}, history size: ${history.length}`);
+  }
+  
+  // 15% chance fake-out (max as requested)
+  static shouldFakeOut(): { fake: boolean; reverseMultiplier: number } {
+    if (Math.random() < 0.15) {
+      const reverseMultiplier = -1.5 - Math.random() * 0.5; // -1.5 to -2.0x
+      console.log(`[Ultra-Hard] FAKE-OUT triggered! Reverse multiplier: ${reverseMultiplier.toFixed(2)}`);
+      return { fake: true, reverseMultiplier };
+    }
+    return { fake: false, reverseMultiplier: 1 };
+  }
+  
+  // Time-zone trap: specific hours have boosted volatility, next hour reverses
+  static getTrapMultiplier(hour: number, tokenSymbol: string, day: number): number {
+    // Calculate trap hour based on token symbol + day (unique per token per day)
+    const symbolCode = tokenSymbol.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+    const trapHour = (symbolCode + day) % 24;
+    
+    if (hour === trapHour) {
+      const boost = 2.5 + Math.random() * 1.5; // 2.5x-4x volatility
+      console.log(`[Ultra-Hard] ${tokenSymbol}: TRAP HOUR ${hour}! Volatility boosted ${boost.toFixed(1)}x`);
+      return boost;
+    }
+    
+    // Post-trap reversal hour
+    if (hour === (trapHour + 1) % 24) {
+      console.log(`[Ultra-Hard] ${tokenSymbol}: Post-trap reversal hour ${hour}`);
+      return -1.2; // Negative = reverse direction
+    }
+    
+    return 1; // Normal hour
+  }
+  
+  // Combined anti-prediction check
+  static applyAntiPrediction(
+    anchorPrice: number,
+    patternPrice: number,
+    tokenSymbol: string
+  ): number {
+    const hour = new Date().getHours();
+    const day = new Date().getDate();
+    
+    // Check for fake-out
+    const fakeOut = this.shouldFakeOut();
+    if (fakeOut.fake) {
+      const originalDiff = patternPrice - anchorPrice;
+      patternPrice = anchorPrice + originalDiff * fakeOut.reverseMultiplier;
+      console.log(`[Ultra-Hard] ${tokenSymbol}: FAKE-OUT applied! Price reversed from $${(anchorPrice + originalDiff).toFixed(4)} to $${patternPrice.toFixed(4)}`);
+    }
+    
+    // Check for trap hour
+    const trapMult = this.getTrapMultiplier(hour, tokenSymbol, day);
+    if (trapMult !== 1) {
+      const volatilityBoost = Math.abs(trapMult);
+      const direction = trapMult > 0 ? 1 : -1;
+      const diff = patternPrice - anchorPrice;
+      patternPrice = anchorPrice + diff * volatilityBoost * direction;
+      console.log(`[Ultra-Hard] ${tokenSymbol}: Trap multiplier ${trapMult.toFixed(2)} applied, new price: $${patternPrice.toFixed(4)}`);
+    }
+    
+    return patternPrice;
+  }
+}
+
 // ============== ENHANCED MEAN REVERSION GUARD - EXCHANGE PROTECTION ==============
 class MeanReversionGuard {
   // Track cumulative gains to force corrections
@@ -1371,14 +1475,17 @@ class TAPatternEngine {
     const pickBearish = randomSeed >= 0.30 && randomSeed < 0.65; // 35% bearish (was 25%)
     // Remaining 35% is neutral/sideways (was 30%)
     
-    let finalPool = tokenSpecificPool;
+    // ULTRA-HARD: Apply anti-pattern memory to filter repeated patterns
+    let filteredPool = UltraHardPredictionBlocker.getFilteredPatterns(tokenSymbol, tokenSpecificPool);
+    
+    let finalPool = filteredPool;
     if (pickBullish) {
-      const bullishInPool = tokenSpecificPool.filter(p => this.bullishPatterns.includes(p));
+      const bullishInPool = filteredPool.filter(p => this.bullishPatterns.includes(p));
       if (bullishInPool.length > 0) {
         finalPool = bullishInPool;
       }
     } else if (pickBearish) {
-      const bearishInPool = tokenSpecificPool.filter(p => !this.bullishPatterns.includes(p) && 
+      const bearishInPool = filteredPool.filter(p => !this.bullishPatterns.includes(p) && 
         ['descending_triangle', 'double_top', 'triple_top', 'head_and_shoulders', 
          'bear_flag', 'bear_pennant', 'breakout_down', 'distribution', 'rising_wedge', 
          'rounding_top', 'stair_step_down'].includes(p));
@@ -1387,7 +1494,7 @@ class TAPatternEngine {
       }
     } else {
       // Neutral/sideways patterns
-      const neutralPatterns = tokenSpecificPool.filter(p => 
+      const neutralPatterns = filteredPool.filter(p => 
         ['channel', 'consolidation', 'range_bound', 'symmetrical_triangle', 'corrective_wave', 'zigzag'].includes(p));
       if (neutralPatterns.length > 0 && Math.random() < 0.7) {
         finalPool = neutralPatterns;
@@ -1397,6 +1504,10 @@ class TAPatternEngine {
     if (finalPool.length === 0) finalPool = this.allPatterns;
     
     const pattern = finalPool[Math.floor(Math.random() * finalPool.length)];
+    
+    // ULTRA-HARD: Record the selected pattern in history
+    UltraHardPredictionBlocker.recordPattern(tokenSymbol, pattern);
+    console.log(`[Ultra-Hard] ${tokenSymbol}: Selected pattern ${pattern} from pool of ${finalPool.length}`);
     
     // Duration based on personality + TOKEN-SPECIFIC VARIATION
     const { min, max } = PERSONALITY_DURATIONS[personality];
@@ -1960,6 +2071,13 @@ serve(async (req) => {
       
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
+      // ULTRA-HARD: Apply fake-out and trap hour systems
+      patternPrice = UltraHardPredictionBlocker.applyAntiPrediction(
+        anchorPrice,
+        patternPrice,
+        token.symbol
+      );
+      
       // REDUCED clamp (0.08% per cycle) to prevent pump (was 0.2%)
       patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0008);
       
@@ -1968,7 +2086,7 @@ serve(async (req) => {
       const maxAllowed = anchorPrice * 1.005;
       patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
       
-      // DAILY PRICE CAP: Max ±5% from 24h open
+      // DAILY PRICE CAP: Max ±5% from 24h open (as requested - unchanged)
       const open24h = parseFloat(String(token.open_24h || anchorPrice));
       const maxDailyMove = 0.05; // 5% max daily move
       const dailyMin = open24h * (1 - maxDailyMove);
