@@ -1,190 +1,205 @@
 
+# Buy/Sell Trade Markers on Chart
 
-# Auto-Pause Bots When No Real Users Online - Implementation Plan
+চার্টে ইউজারের নিজের Buy/Sell ট্রেড মার্কার দেখানো হবে - ঠিক Binance এর মতো 'B' এবং 'S' লেবেল সহ।
 
-## সমস্যা বিশ্লেষণ
+---
 
-বর্তমানে বটগুলো সবসময় চলছে - রিয়েল ইউজার থাকুক বা না থাকুক। এতে:
-- অপ্রয়োজনীয় সার্ভার কস্ট
-- ডাটাবেসে অপ্রয়োজনীয় ট্রেড ডাটা জমা হচ্ছে
-- এনার্জি ওয়েস্ট হচ্ছে
+## ফিচার ওভারভিউ
 
-## প্রস্তাবিত সমাধান
+- **Buy Marker**: সবুজ 'B' লেবেল ক্যান্ডেলের নিচে (belowBar)
+- **Sell Marker**: লাল 'S' লেবেল ক্যান্ডেলের উপরে (aboveBar)
+- **Client-side Storage**: IndexedDB তে সেভ থাকবে, reload করলেও থাকবে
+- **No Server Cost**: সার্ভারে কোনো extra call হবে না
 
-### 1. User Activity Tracking System
+---
 
-**নতুন `admin_settings` এ এন্ট্রি:**
-```typescript
-setting_key: 'auto_pause_settings'
-setting_value: {
-  enabled: true,                    // অটো-পজ ফিচার চালু/বন্ধ
-  inactivity_threshold_minutes: 5,  // কত মিনিট পর inactive ধরা হবে
-  min_active_users_for_bots: 1      // ন্যূনতম কতজন ইউজার থাকলে বট চলবে
-}
-```
+## Technical Approach
 
-### 2. User Last Active Tracking
+### 1. IndexedDB Schema Extension
 
-**`profiles` টেবিলে নতুন কলাম:**
-```sql
-ALTER TABLE profiles ADD COLUMN last_active_at TIMESTAMP WITH TIME ZONE DEFAULT now();
-```
+`src/lib/indexedDB.ts` ফাইলে নতুন store যোগ:
 
-**Frontend থেকে প্রতি ৩০ সেকেন্ডে হার্টবিট:**
-```typescript
-// App.tsx বা AuthContext এ
-useEffect(() => {
-  if (!user) return;
-  
-  const heartbeat = async () => {
-    await supabase.from('profiles')
-      .update({ last_active_at: new Date().toISOString() })
-      .eq('id', user.id);
-  };
-  
-  heartbeat(); // Immediate
-  const interval = setInterval(heartbeat, 30000); // Every 30s
-  
-  return () => clearInterval(interval);
-}, [user]);
-```
-
-### 3. Edge Functions এ Active User Check
-
-**smart-market-maker এবং ai-traders এ চেক:**
-```typescript
-// Check auto-pause settings
-const { data: autoPauseSettings } = await supabase
-  .from('admin_settings')
-  .select('setting_value')
-  .eq('setting_key', 'auto_pause_settings')
-  .maybeSingle();
-
-const settings = autoPauseSettings?.setting_value || { enabled: false };
-
-if (settings.enabled) {
-  // Count active real users (last active within threshold)
-  const thresholdMinutes = settings.inactivity_threshold_minutes || 5;
-  const cutoffTime = new Date(Date.now() - thresholdMinutes * 60 * 1000).toISOString();
-  
-  // Exclude bot IDs
-  const { count: activeUsers } = await supabase
-    .from('profiles')
-    .select('id', { count: 'exact', head: true })
-    .gte('last_active_at', cutoffTime)
-    .not('id', 'in', `(${VIRTUAL_BOT_IDS.join(',')})`);
-  
-  const minUsers = settings.min_active_users_for_bots || 1;
-  
-  if ((activeUsers || 0) < minUsers) {
-    console.log(`[Bot Pause] Only ${activeUsers} active users, minimum ${minUsers} required. Skipping.`);
-    return new Response(JSON.stringify({ 
-      paused: true, 
-      reason: 'No active users',
-      activeUsers 
-    }), { headers: corsHeaders });
+```text
+tradeMarkers: {
+  key: string (userId_tokenId)
+  value: {
+    user_id: string
+    token_id: string
+    markers: TradeMarker[]
+    updated_at: number
   }
 }
+
+interface TradeMarker {
+  id: number           // trade id
+  time: number         // timestamp in seconds
+  type: 'buy' | 'sell'
+  price: number
+  amount: number
+}
 ```
 
-### 4. Admin Control Panel UI
+### 2. Trade Marker Hook
 
-**BotControlTab এ নতুন সেকশন:**
+নতুন hook তৈরি: `src/hooks/useTradeMarkers.ts`
+
+```text
+ফাংশনালিটি:
+├── loadMarkers(tokenId, userId) → IndexedDB থেকে মার্কার লোড
+├── saveMarker(marker) → নতুন ট্রেড হলে মার্কার সেভ
+├── syncFromDB() → প্রথমবার ইউজারের ট্রেড DB থেকে নিয়ে আসা
+└── getMarkersForChart() → lightweight-charts format এ মার্কার রিটার্ন
 ```
-┌──────────────────────────────────────────────────┐
-│  ⏸️ Auto-Pause Settings                          │
-├──────────────────────────────────────────────────┤
-│  [✓] Enable Auto-Pause when no users online     │
-│                                                  │
-│  Inactivity Threshold:  [5] minutes             │
-│  Min Users for Bots:    [1] user(s)             │
-│                                                  │
-│  📊 Current Status:                             │
-│     Active Users: 3                             │
-│     Bot Status: RUNNING ✅                      │
-│                                                  │
-│  [Save Settings]                                │
-└──────────────────────────────────────────────────┘
+
+**Data Flow:**
+
+```text
+1. User logs in
+   ↓
+2. Check IndexedDB for cached markers
+   ↓
+3. If empty → Fetch user trades from Supabase (one-time)
+   ↓
+4. Convert trades to markers & save to IndexedDB
+   ↓
+5. Listen for new trades (realtime)
+   ↓
+6. Add new markers to IndexedDB + Chart
+```
+
+### 3. LightweightChart.tsx Updates
+
+lightweight-charts v5 এ `createSeriesMarkers` API ব্যবহার করে মার্কার দেখানো:
+
+```text
+import { createSeriesMarkers } from 'lightweight-charts';
+
+// Marker format
+const markers = [
+  {
+    time: 1704067200,        // Unix timestamp
+    position: 'belowBar',    // Buy marker নিচে
+    color: '#00C853',        // সবুজ
+    shape: 'circle',
+    text: 'B',
+    size: 1.5
+  },
+  {
+    time: 1704153600,
+    position: 'aboveBar',    // Sell marker উপরে
+    color: '#FF1744',        // লাল
+    shape: 'circle',
+    text: 'S',
+    size: 1.5
+  }
+];
+
+createSeriesMarkers(seriesRef.current, markers);
+```
+
+### 4. Realtime Trade Listener
+
+ইউজার যখন নতুন ট্রেড করে, সাথে সাথে মার্কার যোগ হবে:
+
+```text
+// TradePanel.tsx এ trade success এর পরে
+window.dispatchEvent(new CustomEvent('user-trade-completed', {
+  detail: { 
+    tokenId, 
+    type: side, // 'buy' or 'sell'
+    price, 
+    amount,
+    timestamp: Date.now() / 1000
+  }
+}));
+
+// LightweightChart.tsx এ listener
+window.addEventListener('user-trade-completed', (e) => {
+  addNewMarker(e.detail);
+});
 ```
 
 ---
 
-## Technical Implementation
+## Files to Create/Modify
 
-### Database Migration
-
-```sql
--- Add last_active_at column to profiles
-ALTER TABLE profiles 
-ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMP WITH TIME ZONE DEFAULT now();
-
--- Create index for performance
-CREATE INDEX IF NOT EXISTS idx_profiles_last_active 
-ON profiles(last_active_at) WHERE last_active_at IS NOT NULL;
-
--- Insert default auto-pause settings
-INSERT INTO admin_settings (setting_key, setting_value, description)
-VALUES (
-  'auto_pause_settings',
-  '{"enabled": false, "inactivity_threshold_minutes": 5, "min_active_users_for_bots": 1}',
-  'Auto-pause bots when no real users are online'
-) ON CONFLICT (setting_key) DO NOTHING;
-```
-
-### Files to Edit
-
-| File | Change |
-|------|--------|
-| `src/App.tsx` or `src/pages/Index.tsx` | Add heartbeat system for logged-in users |
-| `supabase/functions/smart-market-maker/index.ts` | Add active user check at start |
-| `supabase/functions/ai-traders/index.ts` | Add active user check at start |
-| `src/components/admin/tabs/BotControlTab.tsx` | Add Auto-Pause settings UI |
+| File | Action | Description |
+|------|--------|-------------|
+| `src/lib/indexedDB.ts` | Modify | Add `tradeMarkers` store and helper functions |
+| `src/hooks/useTradeMarkers.ts` | Create | Hook for managing trade markers |
+| `src/components/trading/LightweightChart.tsx` | Modify | Integrate markers with chart |
+| `src/components/trading/TradePanel.tsx` | Modify | Emit event on trade completion |
+| `src/types/trading.ts` | Modify | Add TradeMarker interface |
 
 ---
 
-## Flow Diagram
+## IndexedDB Helper Functions
 
-```
-User Activity Flow:
-┌─────────────────────────────────────────────────────────────┐
-│  User logs in → Heartbeat starts (every 30s)                │
-│       ↓                                                      │
-│  profiles.last_active_at = now()                            │
-│       ↓                                                      │
-│  User closes app → Heartbeat stops                          │
-│       ↓                                                      │
-│  5 minutes later → last_active_at becomes stale             │
-└─────────────────────────────────────────────────────────────┘
+```text
+// নতুন functions যোগ হবে:
 
-Bot Decision Flow:
-┌─────────────────────────────────────────────────────────────┐
-│  Edge Function called                                        │
-│       ↓                                                      │
-│  Check auto_pause_settings.enabled                          │
-│       ↓                                                      │
-│  Count profiles WHERE last_active_at > (now - 5min)         │
-│       ↓                                                      │
-│  Active users >= min_users? ─── YES ──→ RUN BOTS            │
-│       ↓ NO                                                   │
-│  Return { paused: true }                                    │
-└─────────────────────────────────────────────────────────────┘
+saveTradeMarkers(userId: string, tokenId: string, markers: TradeMarker[])
+getTradeMarkers(userId: string, tokenId: string): TradeMarker[]
+addTradeMarker(userId: string, tokenId: string, marker: TradeMarker)
+clearTradeMarkers(userId: string, tokenId: string)
 ```
 
 ---
 
-## Expected Behavior
+## Marker Styling (Binance Style)
 
-এই changes এর পরে:
+```text
+Buy Marker:
+├── Position: belowBar (ক্যান্ডেলের নিচে)
+├── Color: #00C853 (সবুজ)
+├── Shape: circle
+├── Text: 'B'
+└── Size: 1.5
 
-| Scenario | Bot Behavior |
-|----------|--------------|
-| 3 users online, threshold = 1 | ✅ Bots RUN |
-| 1 user online, threshold = 1 | ✅ Bots RUN |
-| 0 users online, threshold = 1 | ⏸️ Bots PAUSED |
-| Feature disabled | ✅ Bots always RUN |
+Sell Marker:
+├── Position: aboveBar (ক্যান্ডেলের উপরে)
+├── Color: #FF1744 (লাল)
+├── Shape: circle
+├── Text: 'S'
+└── Size: 1.5
+```
 
-**Benefits:**
-- 🔋 সার্ভার কস্ট কমবে (ইউজার না থাকলে কোনো প্রসেসিং নেই)
-- 💾 ডাটাবেস স্পেস বাঁচবে
-- 📊 Admin real-time দেখতে পারবে কতজন অনলাইন
+---
 
+## Performance Considerations
+
+1. **Initial Load**: শুধু প্রথমবার DB call হবে, তারপর IndexedDB থেকে
+2. **Marker Limit**: সর্বোচ্চ 100টি মার্কার দেখাবে (performance এর জন্য)
+3. **Timeframe Filtering**: শুধু visible candles এর মার্কারগুলোই রেন্ডার হবে
+4. **No Duplicate Fetch**: একবার sync হলে আবার fetch করবে না
+
+---
+
+## User Experience
+
+```text
+প্রথমবার লোড:
+1. User visits chart
+2. If logged in → Load markers from IndexedDB
+3. If IndexedDB empty → Fetch from DB (loading spinner)
+4. Show markers on chart
+
+পরবর্তী visits:
+1. Instant load from IndexedDB
+2. No loading spinner
+3. New trades automatically added
+
+After reload:
+1. Markers persist (IndexedDB এ সেভ আছে)
+2. No server call needed
+```
+
+---
+
+## Optional Future Enhancements
+
+- Toggle button to show/hide markers
+- Filter by date range
+- Different marker styles for limit vs market orders
+- Profit/Loss color coding based on trade outcome
