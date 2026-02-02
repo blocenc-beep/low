@@ -1,221 +1,334 @@
 
-# TxID + Amount Matcher - Enhanced Security
+# Admin Dashboard UI/UX Overhaul + Complete Control Center
 
-## সমস্যা যেটা আপনি ধরেছেন
-
-```text
-❌ শুধু TxID Match (Unsafe):
-   Scammer submits: TxID "ABC123" + ৳10,000 claim
-   Bank SMS has:    TxID "ABC123" + ৳100 actual
-   Result: Scammer gets ৳10,000 credited! 💀
-
-✅ TxID + Amount Match (Secure):
-   User submits:    TxID "ABC123" + ৳5,000 claim
-   Bank SMS has:    TxID "ABC123" + ৳5,000 actual
-   Result: Match! ✓ Auto-approve
-```
+## Overview
+পুরো Admin Dashboard এর UI/UX completely redesign করা হবে professional, minimal এবং powerful interface দিয়ে। সাথে Mining, Savings, Loans সব features এর full admin control add করা হবে এবং TxID Matcher এ File Upload (Text/Excel) support add হবে।
 
 ---
 
-## নতুন Input Format
+## Phase 1: Enhanced TxID Matcher with File Upload
 
-Admin যখন Bank SMS থেকে data paste করবে:
+### 1.1 নতুন Features
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  📋 Paste Transaction Data (TxID, Amount per line)               │
+│  🔍 TxID Matcher                                     [History]  │
 ├─────────────────────────────────────────────────────────────────┤
-│  Format: TxID,Amount (comma বা space separated)                  │
 │                                                                  │
-│  ┌───────────────────────────────────────────────────────────┐  │
-│  │ TXN12345ABC, 5000                                         │  │
-│  │ TXN67890XYZ, 10000                                        │  │
-│  │ TXN11111QWE, 2500                                         │  │
-│  │ 9HK4F2MPLS, 15000                                         │  │
-│  └───────────────────────────────────────────────────────────┘  │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ Search TxID or Amount...                            🔍  │   │
+│  └──────────────────────────────────────────────────────────┘   │
+│                                                                  │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │         Drop TXT/Excel file here or click to upload      │    │
+│  │                   📄 .txt  📊 .xlsx  📑 .csv            │    │
+│  └─────────────────────────────────────────────────────────┘    │
+│                                                                  │
+│  ── OR paste manually ──                                        │
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ TXN12345, 5000                                           │   │
+│  │ TXN67890, 10000                                          │   │
+│  └──────────────────────────────────────────────────────────┘   │
 │                                                                  │
 │  [🔍 Scan & Match]                                               │
+│                                                                  │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
----
+### 1.2 File Upload Logic
 
-## Matching Logic (3-Way Verification)
+**Supported Formats:**
+- `.txt` - Line by line parsing (TxID, Amount)
+- `.csv` - Comma separated values
+- `.xlsx` - Excel file (using SheetJS library)
 
+**Excel Parsing:**
 ```typescript
-interface BankTransaction {
-  txId: string;
-  amount: number;
-}
-
-interface MatchResult {
-  status: 'matched' | 'txid_only' | 'amount_mismatch' | 'not_found';
-  depositRequest?: DepositRequest;
-  bankAmount?: number;
-  userClaimedAmount?: number;
-  difference?: number;
-}
-
-const matchTransactions = (
-  bankData: BankTransaction[], 
-  pendingDeposits: DepositRequest[]
-): MatchResult[] => {
+// Read Excel columns: TxID (A), Amount (B)
+const parseExcelFile = async (file: File) => {
+  const XLSX = await import('xlsx');
+  const data = await file.arrayBuffer();
+  const workbook = XLSX.read(data);
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
   
-  return pendingDeposits.map(deposit => {
-    const bankMatch = bankData.find(
-      b => b.txId.toLowerCase() === deposit.transaction_id?.toLowerCase()
-    );
-    
-    if (!bankMatch) {
-      return { status: 'not_found', depositRequest: deposit };
-    }
-    
-    // Amount tolerance: ±1% for small fee variations
-    const tolerance = bankMatch.amount * 0.01;
-    const amountDiff = Math.abs(bankMatch.amount - deposit.amount);
-    
-    if (amountDiff <= tolerance) {
-      return { 
-        status: 'matched', 
-        depositRequest: deposit,
-        bankAmount: bankMatch.amount,
-        userClaimedAmount: deposit.amount
-      };
-    }
-    
-    // TxID matched but amount different = SUSPICIOUS
-    return { 
-      status: 'amount_mismatch', 
-      depositRequest: deposit,
-      bankAmount: bankMatch.amount,
-      userClaimedAmount: deposit.amount,
-      difference: deposit.amount - bankMatch.amount
-    };
-  });
+  return rows.map(row => ({
+    txId: String(row[0]).trim(),
+    amount: parseFloat(String(row[1]).replace(/[৳$,]/g, ''))
+  })).filter(r => r.txId && r.amount > 0);
 };
 ```
 
+### 1.3 Match History Section
+
+- সব matched/rejected deposits এর history
+- Search by TxID, user email, amount
+- Date filter
+- Export to CSV option
+
 ---
 
-## UI Results Preview
+## Phase 2: Complete Admin Dashboard Redesign
 
-```text
+### 2.1 নতুন Navigation Structure
+
+```
 ┌─────────────────────────────────────────────────────────────────┐
-│  📊 Match Results                                                │
+│  ← Control Center                                    [Refresh]  │
 ├─────────────────────────────────────────────────────────────────┤
-│                                                                  │
-│  ✅ MATCHED (Auto-Approve Ready) - 2 items                      │
+│  ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐              │
+│  │ 💰  │ │ 📤  │ │ ⚡  │ │ 🏦  │ │ 💳  │ │ ⛏️  │              │
+│  │Deps │ │With │ │Match│ │Save │ │Loan │ │Mine │              │
+│  └─────┘ └─────┘ └─────┘ └─────┘ └─────┘ └─────┘              │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**6 Tabs:**
+1. **Deposits** - Deposit requests management
+2. **Withdrawals** - Withdrawal requests management  
+3. **Matcher** - TxID auto-matching with file upload
+4. **Savings** - All savings deposits control
+5. **Loans** - All active loans control
+6. **Mining** - Mining/Investment queue control
+
+### 2.2 Premium UI Design
+
+**Design Elements:**
+- Dark glassmorphism cards
+- Subtle gradients
+- Smooth animations
+- Compact information density
+- One-click actions
+- Real-time stats
+
+---
+
+## Phase 3: Savings Admin Tab
+
+### 3.1 Features
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  SAVINGS OVERVIEW                                               │
+├─────────────────────────────────────────────────────────────────┤
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐          │
+│  │ Total Locked │  │  Active      │  │  Total       │          │
+│  │   $45,000    │  │   12         │  │  Earned      │          │
+│  │              │  │   Deposits   │  │   $1,250     │          │
+│  └──────────────┘  └──────────────┘  └──────────────┘          │
+├─────────────────────────────────────────────────────────────────┤
+│  🔍 Search user or ID...                                        │
+├─────────────────────────────────────────────────────────────────┤
+│  Active Deposits                                                │
 │  ┌───────────────────────────────────────────────────────────┐  │
-│  │ TXN12345ABC │ john@email.com │ ৳5,000 = ৳5,000  │ ✓     │  │
-│  │ TXN67890XYZ │ jane@email.com │ ৳10,000 = ৳10,000│ ✓     │  │
+│  │ user@email.com │ $5,000 │ 90 Days │ 6% APY │ Ends: Mar 1  │  │
+│  │                          [Force Unlock] [Adjust Rate]     │  │
 │  └───────────────────────────────────────────────────────────┘  │
-│                                                                  │
-│  ⚠️ AMOUNT MISMATCH (Manual Review Required) - 1 item           │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 3.2 Admin Actions
+- **View all savings deposits** with user info
+- **Force unlock** - Early release without penalty
+- **Adjust APY** - Change interest rate for specific deposit
+- **Cancel deposit** - Return amount to user
+- **Edit end date** - Extend or shorten lock period
+
+---
+
+## Phase 4: Loans Admin Tab
+
+### 4.1 Features
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  LOANS OVERVIEW                                                 │
+├─────────────────────────────────────────────────────────────────┤
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐          │
+│  │ Total Lent   │  │  Active      │  │  Interest    │          │
+│  │   $25,000    │  │   8          │  │  Earned      │          │
+│  │              │  │   Loans      │  │   $850       │          │
+│  └──────────────┘  └──────────────┘  └──────────────┘          │
+├─────────────────────────────────────────────────────────────────┤
+│  Active Loans                                                   │
 │  ┌───────────────────────────────────────────────────────────┐  │
-│  │ TXN11111QWE │ scammer@x.com │                             │  │
-│  │   Bank: ৳100  vs  Claimed: ৳10,000                       │  │
-│  │   ⚠️ DIFFERENCE: +৳9,900 (Possible Fraud!)               │  │
-│  │   [Approve Actual ৳100] [Reject] [Review]                │  │
+│  │ user@email.com │ $1,000 Loan │ Health: 85%                │  │
+│  │ Collateral: $1,333 │ Due: Feb 15 │ 12% APR                │  │
+│  │                [Mark Repaid] [Force Liquidate] [Extend]   │  │
 │  └───────────────────────────────────────────────────────────┘  │
-│                                                                  │
-│  ❌ NOT FOUND (TxID doesn't exist in pending) - 1 item          │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 4.2 Admin Actions
+- **View all active loans** with health status
+- **Mark as repaid** - Manually mark loan as paid
+- **Force liquidate** - Seize collateral immediately
+- **Extend due date** - Give more time to user
+- **Adjust rate** - Change APR for specific loan
+- **Cancel loan** - Forgive loan and return collateral
+
+---
+
+## Phase 5: Mining/Investment Queue Admin Tab
+
+### 5.1 Features
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  MINING POOL OVERVIEW                                           │
+├─────────────────────────────────────────────────────────────────┤
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐          │
+│  │ Pool Balance │  │  Active      │  │  Total       │          │
+│  │   $12,500    │  │   15         │  │  Hashrate    │          │
+│  │              │  │   Miners     │  │   850 TH/s   │          │
+│  └──────────────┘  └──────────────┘  └──────────────┘          │
+├─────────────────────────────────────────────────────────────────┤
+│  Investment Queue                                               │
 │  ┌───────────────────────────────────────────────────────────┐  │
-│  │ 9HK4F2MPLS, ৳15,000 - No matching pending deposit        │  │
+│  │ #1 │ user@email.com │ $1,000 │ Target: $1,700            │  │
+│  │     Paid: $500 (29%) │ Status: Active                     │  │
+│  │                     [Force Complete] [Cancel] [Edit]      │  │
 │  └───────────────────────────────────────────────────────────┘  │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │ #2 │ jane@email.com │ $500 │ Target: $750                │  │
+│  │     Paid: $0 (0%) │ Status: Pending                       │  │
+│  └───────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 5.2 Admin Actions
+- **View investment queue** - All pending investments
+- **Force complete** - Mark as fully paid immediately
+- **Add payout** - Manually add earnings
+- **Cancel investment** - Refund user
+- **Reorder queue** - Change queue positions
+- **Adjust target** - Change payout target
+
+---
+
+## Phase 6: UI/UX Improvements
+
+### 6.1 Design System
+
+**Colors:**
+- Primary: Blue gradient
+- Success: Green gradient  
+- Warning: Yellow/Amber
+- Danger: Red gradient
+- Background: Dark with glassmorphism
+
+**Components:**
+- Compact stat cards with icons
+- Inline action buttons
+- Smooth hover states
+- Search with real-time filter
+- Collapsible sections
+
+### 6.2 History Section Enhancement
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  HISTORY                                     [Search] [Export]  │
+├─────────────────────────────────────────────────────────────────┤
+│  ┌──────────────────────────────────────────────────────────┐   │
+│  │ 🔍 Search TxID, email, amount...                         │   │
+│  └──────────────────────────────────────────────────────────┘   │
 │                                                                  │
-│  [✓ Confirm 2 Matched Deposits]                                  │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │ ✓ +$5,000 │ john@email.com │ TXN123... │ 5 min ago       │  │
+│  │   Done via Matcher                                        │  │
+│  └───────────────────────────────────────────────────────────┘  │
+│  ┌───────────────────────────────────────────────────────────┐  │
+│  │ ✗ -$1,000 │ jane@email.com │ Withdrawal │ 2 hours ago    │  │
+│  │   Cancelled - Amount mismatch                             │  │
+│  └───────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Admin Actions for Mismatches
+## Technical Implementation
 
-যখন Amount mismatch হবে, admin এর কাছে ৩টা option থাকবে:
+### New Files to Create
 
-| Action | Description |
-|--------|-------------|
-| **Approve Actual** | Bank এ যতটুকু এসেছে (৳100) সেটাই credit করো |
-| **Reject** | Deposit request reject করো, user কে notify করো |
-| **Manual Review** | Flag করে রাখো, পরে investigate করো |
+| File | Purpose |
+|------|---------|
+| `src/components/admin/tabs/SavingsTab.tsx` | Savings deposits management |
+| `src/components/admin/tabs/LoansTab.tsx` | Loans management |
+| `src/components/admin/tabs/MiningTab.tsx` | Mining queue management |
+| `src/components/admin/components/FileUploader.tsx` | Drag & drop file upload |
+| `src/components/admin/components/DataTable.tsx` | Reusable admin table |
+| `src/components/admin/components/StatCard.tsx` | Compact stat card |
 
----
+### Dependencies to Install
 
-## Auto-Fraud Detection Flags
+```json
+{
+  "xlsx": "^0.18.5"
+}
+```
+(For Excel file parsing)
+
+### Enhanced TxIdMatcherTab
 
 ```typescript
-// Automatic flags for suspicious activity
-const fraudIndicators = {
-  // Amount mismatch > 50% = High risk
-  highRisk: (bankAmount, claimedAmount) => 
-    claimedAmount > bankAmount * 1.5,
+// File upload handler
+const handleFileUpload = async (file: File) => {
+  const extension = file.name.split('.').pop()?.toLowerCase();
   
-  // Same TxID used multiple times
-  duplicateTxId: async (txId) => {
-    const { count } = await supabase
-      .from('deposit_requests')
-      .select('id', { count: 'exact' })
-      .eq('transaction_id', txId);
-    return count > 1;
-  },
-  
-  // User has previous fraud flags
-  repeatOffender: async (userId) => {
-    const { count } = await supabase
-      .from('user_restrictions')
-      .select('id', { count: 'exact' })
-      .eq('user_id', userId)
-      .eq('restriction_type', 'fraud_attempt');
-    return count > 0;
+  if (extension === 'xlsx' || extension === 'xls') {
+    const XLSX = await import('xlsx');
+    const data = await file.arrayBuffer();
+    const workbook = XLSX.read(data);
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+    // Parse rows to BankTransaction[]
+  } else if (extension === 'txt' || extension === 'csv') {
+    const text = await file.text();
+    // Parse text using existing parseBankData()
   }
 };
 ```
 
----
+### Admin Dashboard Layout
 
-## Database: Audit Trail for Fraud Attempts
-
-```sql
--- When amount mismatch detected, log it
-INSERT INTO admin_audit_logs (
-  admin_id,
-  action_type,
-  target_table,
-  target_id,
-  old_value,
-  new_value
-) VALUES (
-  auth.uid(),
-  'fraud_detection',
-  'deposit_requests',
-  deposit_id,
-  jsonb_build_object('claimed_amount', 10000),
-  jsonb_build_object('actual_amount', 100, 'difference', 9900)
-);
+```typescript
+// 6 tabs with icons
+<TabsList className="grid grid-cols-6 h-10">
+  <TabsTrigger value="deposits">
+    <ArrowDownCircle className="w-4 h-4" />
+  </TabsTrigger>
+  <TabsTrigger value="withdrawals">
+    <ArrowUpCircle className="w-4 h-4" />
+  </TabsTrigger>
+  <TabsTrigger value="matcher">
+    <Zap className="w-4 h-4" />
+  </TabsTrigger>
+  <TabsTrigger value="savings">
+    <PiggyBank className="w-4 h-4" />
+  </TabsTrigger>
+  <TabsTrigger value="loans">
+    <CreditCard className="w-4 h-4" />
+  </TabsTrigger>
+  <TabsTrigger value="mining">
+    <Pickaxe className="w-4 h-4" />
+  </TabsTrigger>
+</TabsList>
 ```
 
 ---
 
-## Summary: Security Layers
+## Summary
 
-| Layer | Protection |
-|-------|------------|
-| **1. TxID Match** | Transaction exists in bank |
-| **2. Amount Match** | Amount matches (±1% tolerance) |
-| **3. Duplicate Check** | Same TxID not used twice |
-| **4. Fraud Flagging** | Auto-flag suspicious patterns |
-| **5. Audit Trail** | All attempts logged permanently |
+| Feature | Description |
+|---------|-------------|
+| **File Upload** | TXT, CSV, Excel support with drag-drop |
+| **Search** | Real-time search across all tabs |
+| **Savings Control** | Force unlock, adjust APY, cancel |
+| **Loans Control** | Mark repaid, liquidate, extend |
+| **Mining Control** | Force complete, add payout, cancel |
+| **History** | Unified history with matcher logs |
+| **UI/UX** | Premium glassmorphism dark theme |
+| **Icons** | Compact icon-only tab navigation |
 
----
-
-## Implementation Changes
-
-আগের plan এর `TxIdMatcherTab.tsx` এ এই enhanced logic add করা হবে:
-
-1. Input parser যা `TxID, Amount` format parse করবে
-2. 3-way matching algorithm
-3. Results grouped by status (Matched / Mismatch / Not Found)
-4. Fraud indicator warnings
-5. Flexible admin actions for each case
-
-এটা implement করলে কোন scammer শুধু TxID দিয়ে বড় amount claim করতে পারবে না!
+এই plan implement করলে Admin সব কিছু এক জায়গা থেকে control করতে পারবে এবং TxID Matcher এ Excel/Text file upload করে auto-match করতে পারবে!
