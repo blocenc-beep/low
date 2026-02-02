@@ -1970,17 +1970,22 @@ serve(async (req) => {
         
         const lastTradePrice = allTrades[allTrades.length - 1].price;
         
-        // Calculate 24h high/low from trades
+        // Calculate 24h stats from trades (high, low, open, change%)
         const now24hAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
         const { data: recentTrades } = await supabase
           .from('trades')
-          .select('price')
+          .select('price, created_at')
           .eq('token_id', token.id)
-          .gte('created_at', now24hAgo);
+          .gte('created_at', now24hAgo)
+          .order('created_at', { ascending: true });
         
         const prices = recentTrades?.map(t => parseFloat(String(t.price))) || [lastTradePrice];
         const high24h = Math.max(...prices);
         const low24h = Math.min(...prices);
+        
+        // Get open_24h (first trade price from 24h ago) and calculate change%
+        const open24h = prices.length > 0 ? prices[0] : lastTradePrice;
+        const priceChange24h = open24h > 0 ? ((lastTradePrice - open24h) / open24h) * 100 : 0;
         
         await supabase
           .from('tokens')
@@ -1989,6 +1994,8 @@ serve(async (req) => {
             market_price: lastTradePrice,
             high_24h: high24h,
             low_24h: low24h,
+            open_24h: open24h,
+            price_change_24h: priceChange24h,
             algorithm_config: {
               ...tokenConfig,
               market_state: marketState,
