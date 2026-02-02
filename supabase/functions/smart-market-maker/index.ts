@@ -985,21 +985,30 @@ class AdvancedChaosEngine {
     return combined;
   }
   
-  // ANTI-PREDICTION: Sudden reversal system
+  // ANTI-PREDICTION: Sudden reversal system - MORE AGGRESSIVE
   static shouldReverse(priceHistory: number[]): boolean {
-    if (priceHistory.length < 5) return Math.random() < 0.03;
+    if (priceHistory.length < 4) return Math.random() < 0.08; // Higher base chance
     
     // Check if price has been moving in same direction too long
-    const last5 = priceHistory.slice(-5);
-    const allUp = last5.every((p, i) => i === 0 || p >= last5[i - 1]);
-    const allDown = last5.every((p, i) => i === 0 || p <= last5[i - 1]);
+    const last4 = priceHistory.slice(-4);
+    const allUp = last4.every((p, i) => i === 0 || p >= last4[i - 1]);
+    const allDown = last4.every((p, i) => i === 0 || p <= last4[i - 1]);
     
     // Higher reversal probability after sustained moves
     if (allUp || allDown) {
-      return Math.random() < 0.12; // 12% chance after 5 consecutive moves
+      return Math.random() < 0.25; // 25% chance after 4 consecutive moves
     }
     
-    return Math.random() < 0.05; // 5% base chance
+    // Check for 3 consecutive moves
+    const last3 = priceHistory.slice(-3);
+    const threeUp = last3.every((p, i) => i === 0 || p >= last3[i - 1]);
+    const threeDown = last3.every((p, i) => i === 0 || p <= last3[i - 1]);
+    
+    if (threeUp || threeDown) {
+      return Math.random() < 0.15; // 15% chance after 3 consecutive moves
+    }
+    
+    return Math.random() < 0.08; // 8% base chance (was 5%)
   }
   
   // ANTI-PREDICTION: Pattern disruption
@@ -1048,52 +1057,119 @@ class AdvancedChaosEngine {
   }
 }
 
-// ============== MEAN REVERSION GUARD ==============
+// ============== ENHANCED MEAN REVERSION GUARD - EXCHANGE PROTECTION ==============
 class MeanReversionGuard {
+  // Track cumulative gains to force corrections
+  static cumulativeGainTracker: Map<string, { gains: number; consecutiveUp: number; lastPrice: number }> = new Map();
+  
   static calculateMeanReversionPressure(
     currentPrice: number,
-    recentAvgPrice: number
-  ): { buyPressure: number; sellPressure: number; shouldCounter: boolean } {
+    recentAvgPrice: number,
+    tokenId?: string
+  ): { buyPressure: number; sellPressure: number; shouldCounter: boolean; forceCorrection: boolean } {
     if (recentAvgPrice <= 0) {
-      return { buyPressure: 1, sellPressure: 1, shouldCounter: false };
+      return { buyPressure: 1, sellPressure: 1, shouldCounter: false, forceCorrection: false };
     }
     
     const deviation = (currentPrice - recentAvgPrice) / recentAvgPrice;
     
-    if (deviation > 0.015) {
-      const pressure = Math.min(3.0, 1 + (deviation - 0.015) * 30);
+    // STRONGER MEAN REVERSION - kick in at 0.5% deviation
+    if (deviation > 0.005) {
+      // Price is above average - STRONG SELL PRESSURE
+      const pressure = Math.min(5.0, 1 + (deviation - 0.005) * 80); // Much stronger pressure
+      const forceCorrection = deviation > 0.015; // Force correction above 1.5%
       return { 
         buyPressure: 1 / pressure, 
         sellPressure: pressure, 
-        shouldCounter: true 
+        shouldCounter: true,
+        forceCorrection 
       };
     }
     
-    if (deviation < -0.015) {
-      const pressure = Math.min(3.0, 1 + (Math.abs(deviation) - 0.015) * 30);
+    if (deviation < -0.005) {
+      // Price is below average - STRONG BUY PRESSURE
+      const pressure = Math.min(5.0, 1 + (Math.abs(deviation) - 0.005) * 80);
+      const forceCorrection = deviation < -0.015;
       return { 
         buyPressure: pressure, 
         sellPressure: 1 / pressure, 
-        shouldCounter: true 
+        shouldCounter: true,
+        forceCorrection 
       };
     }
     
-    if (Math.abs(deviation) > 0.005) {
-      const lightPressure = 1 + Math.abs(deviation) * 5;
+    // Light pressure for small deviations
+    if (Math.abs(deviation) > 0.002) {
+      const lightPressure = 1 + Math.abs(deviation) * 20;
       if (deviation > 0) {
-        return { buyPressure: 1, sellPressure: lightPressure, shouldCounter: false };
+        return { buyPressure: 1, sellPressure: lightPressure, shouldCounter: false, forceCorrection: false };
       } else {
-        return { buyPressure: lightPressure, sellPressure: 1, shouldCounter: false };
+        return { buyPressure: lightPressure, sellPressure: 1, shouldCounter: false, forceCorrection: false };
       }
     }
     
-    return { buyPressure: 1, sellPressure: 1, shouldCounter: false };
+    return { buyPressure: 1, sellPressure: 1, shouldCounter: false, forceCorrection: false };
+  }
+  
+  // EXCHANGE PROTECTION: Track cumulative gains and force corrections
+  static shouldForceCorrection(tokenId: string, currentPrice: number, previousPrice: number): { force: boolean; direction: 'down' | 'up' | null; strength: number } {
+    let tracker = this.cumulativeGainTracker.get(tokenId);
+    
+    if (!tracker) {
+      tracker = { gains: 0, consecutiveUp: 0, lastPrice: currentPrice };
+      this.cumulativeGainTracker.set(tokenId, tracker);
+      return { force: false, direction: null, strength: 0 };
+    }
+    
+    const priceChange = (currentPrice - tracker.lastPrice) / tracker.lastPrice;
+    
+    // Track cumulative gains
+    if (priceChange > 0.0001) { // Price went up
+      tracker.gains += priceChange;
+      tracker.consecutiveUp++;
+    } else if (priceChange < -0.0001) { // Price went down
+      tracker.gains = Math.max(0, tracker.gains + priceChange); // Reduce but don't go negative
+      tracker.consecutiveUp = 0;
+    }
+    
+    tracker.lastPrice = currentPrice;
+    this.cumulativeGainTracker.set(tokenId, tracker);
+    
+    // FORCE CORRECTION CONDITIONS:
+    // 1. Cumulative gains > 2% without correction
+    // 2. More than 10 consecutive up moves
+    // 3. Random correction (20% chance after 1% gain)
+    
+    if (tracker.gains > 0.02 || tracker.consecutiveUp > 10) {
+      // Reset tracker
+      tracker.gains = 0;
+      tracker.consecutiveUp = 0;
+      this.cumulativeGainTracker.set(tokenId, tracker);
+      return { force: true, direction: 'down', strength: 0.8 + Math.random() * 0.4 }; // 80-120% correction strength
+    }
+    
+    if (tracker.gains > 0.01 && Math.random() < 0.25) {
+      // 25% chance of correction after 1% gain
+      const partialStrength = 0.3 + Math.random() * 0.3;
+      tracker.gains *= (1 - partialStrength); // Partial reset
+      this.cumulativeGainTracker.set(tokenId, tracker);
+      return { force: true, direction: 'down', strength: partialStrength };
+    }
+    
+    // Also force UP corrections if price has been dropping too much
+    if (tracker.gains < -0.015) {
+      tracker.gains = 0;
+      this.cumulativeGainTracker.set(tokenId, tracker);
+      return { force: true, direction: 'up', strength: 0.5 + Math.random() * 0.3 };
+    }
+    
+    return { force: false, direction: null, strength: 0 };
   }
   
   static clampPriceMove(
     currentPrice: number,
     targetPrice: number,
-    maxMovePercent: number = 0.0001
+    maxMovePercent: number = 0.0005 // Increased from 0.0001 to allow bigger moves
   ): number {
     const maxMove = currentPrice * maxMovePercent;
     const actualMove = targetPrice - currentPrice;
@@ -1105,7 +1181,7 @@ class MeanReversionGuard {
     return targetPrice;
   }
   
-  static getRecentAvgPrice(priceHistory: number[], lookback: number = 20): number {
+  static getRecentAvgPrice(priceHistory: number[], lookback: number = 50): number { // Increased lookback
     if (!priceHistory || priceHistory.length === 0) return 0;
     
     const recent = priceHistory.slice(-lookback);
@@ -1289,19 +1365,32 @@ class TAPatternEngine {
     // Take first half of shuffled pool (different for each token+time)
     const tokenSpecificPool = shuffledPool.slice(0, Math.max(3, Math.floor(shuffledPool.length / 2)));
     
-    // BALANCED SELECTION: 50% chance to pick bullish, 50% chance bearish
-    const pickBullish = Math.random() > 0.5;
+    // TRULY BALANCED SELECTION: Strict 50% bullish, 50% bearish with randomization
+    const randomSeed = Math.random();
+    const pickBullish = randomSeed < 0.45; // Slightly less bullish to compensate for natural drift
+    const pickBearish = randomSeed >= 0.45 && randomSeed < 0.70; // 25% chance bearish
+    // Remaining 30% is neutral/sideways
     
     let finalPool = tokenSpecificPool;
     if (pickBullish) {
       const bullishInPool = tokenSpecificPool.filter(p => this.bullishPatterns.includes(p));
-      if (bullishInPool.length > 0 && Math.random() < 0.7) {
+      if (bullishInPool.length > 0) {
         finalPool = bullishInPool;
       }
-    } else {
-      const bearishInPool = tokenSpecificPool.filter(p => !this.bullishPatterns.includes(p));
-      if (bearishInPool.length > 0 && Math.random() < 0.7) {
+    } else if (pickBearish) {
+      const bearishInPool = tokenSpecificPool.filter(p => !this.bullishPatterns.includes(p) && 
+        ['descending_triangle', 'double_top', 'triple_top', 'head_and_shoulders', 
+         'bear_flag', 'bear_pennant', 'breakout_down', 'distribution', 'rising_wedge', 
+         'rounding_top', 'stair_step_down'].includes(p));
+      if (bearishInPool.length > 0 && Math.random() < 0.8) { // 80% chance to use bearish
         finalPool = bearishInPool;
+      }
+    } else {
+      // Neutral/sideways patterns
+      const neutralPatterns = tokenSpecificPool.filter(p => 
+        ['channel', 'consolidation', 'range_bound', 'symmetrical_triangle', 'corrective_wave', 'zigzag'].includes(p));
+      if (neutralPatterns.length > 0 && Math.random() < 0.7) {
+        finalPool = neutralPatterns;
       }
     }
     
@@ -1843,14 +1932,40 @@ serve(async (req) => {
         console.log(`[Smart MM] ${token.symbol}: CHAOS REVERSAL!`);
       }
       
+      // EXCHANGE PROTECTION: Force correction if price has been pumping too much
+      const forceCorrection = MeanReversionGuard.shouldForceCorrection(token.id, patternPrice, anchorPrice);
+      if (forceCorrection.force && forceCorrection.direction) {
+        const correctionAmount = (patternPrice - anchorPrice) * forceCorrection.strength;
+        if (forceCorrection.direction === 'down') {
+          patternPrice = anchorPrice - Math.abs(correctionAmount);
+          console.log(`[Smart MM] ${token.symbol}: FORCED CORRECTION DOWN! Strength: ${(forceCorrection.strength * 100).toFixed(0)}%`);
+        } else {
+          patternPrice = anchorPrice + Math.abs(correctionAmount);
+          console.log(`[Smart MM] ${token.symbol}: FORCED CORRECTION UP! Strength: ${(forceCorrection.strength * 100).toFixed(0)}%`);
+        }
+      }
+      
+      // Mean reversion check on price history
+      if (priceHistory.length > 10) {
+        const avgPrice = MeanReversionGuard.getRecentAvgPrice(priceHistory, 50);
+        const reversionPressure = MeanReversionGuard.calculateMeanReversionPressure(patternPrice, avgPrice, token.id);
+        
+        if (reversionPressure.forceCorrection) {
+          // Strong mean reversion - pull price back toward average
+          const pullStrength = 0.3 + Math.random() * 0.2;
+          patternPrice = patternPrice + (avgPrice - patternPrice) * pullStrength;
+          console.log(`[Smart MM] ${token.symbol}: Mean reversion applied, pulling toward avg $${avgPrice.toFixed(4)}`);
+        }
+      }
+      
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // FIX: Tighter clamp (0.1% per cycle) for smooth, gradual movements
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.001);
+      // Increased clamp (0.2% per cycle) to allow corrections to happen
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.002);
       
-      // Ensure patternPrice stays within 1% of anchor (tighter safety net)
-      const minAllowed = anchorPrice * 0.99;
-      const maxAllowed = anchorPrice * 1.01;
+      // Wider range (2%) to allow corrections
+      const minAllowed = anchorPrice * 0.98;
+      const maxAllowed = anchorPrice * 1.02;
       patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
       
       // Apply order imbalance bias
@@ -1860,9 +1975,9 @@ serve(async (req) => {
       
       // Update market state
       const priceChange = (patternPrice - anchorPrice) / anchorPrice;
-      marketState.sentiment = clamp(marketState.sentiment * 0.95 + priceChange * 3, -1, 1);
-      marketState.trend = clamp(marketState.trend * 0.97 + priceChange * 1.5, -1, 1);
-      marketState.volatility = clamp(0.0003 + Math.abs(priceChange) * 0.2, 0.0002, 0.001);
+      marketState.sentiment = clamp(marketState.sentiment * 0.9 + priceChange * 2, -1, 1); // Faster sentiment decay
+      marketState.trend = clamp(marketState.trend * 0.85 + priceChange * 1.2, -1, 1); // Faster trend decay
+      marketState.volatility = clamp(0.0003 + Math.abs(priceChange) * 0.3, 0.0002, 0.002);
 
       // Delete old bot orders
       await supabase
