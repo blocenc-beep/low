@@ -368,18 +368,6 @@ export const WalletPage = ({
               {showBalance ? `$${formatNumber(balance, 2)}` : "****"}
             </div>
           </div>
-          <div className="bg-card rounded-xl p-4 border border-border">
-            <div className="flex items-center gap-1 text-xs text-muted-foreground mb-2">
-              <RefreshCw className="w-3 h-3" />
-              <span>24h P/L</span>
-            </div>
-            <div className={`text-xl font-bold ${totalUnrealizedPnL >= 0 ? "text-success" : "text-danger"}`}>
-              {showBalance ? `${totalUnrealizedPnL >= 0 ? "+" : ""}$${formatNumber(Math.abs(totalUnrealizedPnL), 2)}` : "****"}
-            </div>
-            <div className="text-[10px] text-muted-foreground mt-1">
-              Resets daily at 00:00 UTC
-            </div>
-          </div>
         </div>
 
         {/* Action Buttons */}
