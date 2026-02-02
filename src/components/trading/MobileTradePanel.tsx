@@ -469,16 +469,8 @@ export const MobileTradePanel = ({
         Select a token to start trading
       </div>;
   }
-  if (!userId) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center p-4 gap-4">
-        <div className="text-center">
-          <p className="text-muted-foreground mb-4">Login to start trading</p>
-          <LoginPromptBanner variant="full" className="mx-0" />
-        </div>
-      </div>
-    );
-  }
+  // Removed login prompt - show trading UI to all users
+  // Non-logged-in users will see "Login to Trade" button at the bottom
   const canSell = side === "sell" && (!holding || holding.amount === 0);
   const minBtc = 0.000001;
   const maxBtc = 1000000;
