@@ -26,9 +26,9 @@ const VIRTUAL_BOT_IDS_SET = new Set(VIRTUAL_BOT_IDS);
 // CRITICAL: Keep limits in sync with atomic_match_order RPC function
 // These are DEFAULT values - can be overridden by admin_settings
 let CONFIG = {
-  // HARD price protection - prevents pump/dump (default 2%)
-  MAX_PRICE_IMPACT: 0.02,             // Will be updated from admin_settings
-  PRICE_BAND_PERCENT: 0.02,           // Price band for limit-limit matching
+  // HARD price protection - prevents pump/dump (default 3% - widened for better matching)
+  MAX_PRICE_IMPACT: 0.03,             // Will be updated from admin_settings
+  PRICE_BAND_PERCENT: 0.03,           // Price band for limit-limit matching (widened from 2%)
   MIN_PRICE: 0.00000001,
   MIN_SPREAD_PERCENT: 0.003,          // 0.3% default min spread
   
@@ -127,23 +127,45 @@ class SimpleMatchingEngine {
   }
 
   /**
+   * Calculate orderbook mid-price for better matching accuracy
+   */
+  private calculateOrderbookMid(): number {
+    const bestBid = this.buyOrders.length > 0 
+      ? Math.max(...this.buyOrders.map(o => o.price)) 
+      : 0;
+    const bestAsk = this.sellOrders.length > 0 
+      ? Math.min(...this.sellOrders.map(o => o.price)) 
+      : 0;
+    
+    if (bestBid > 0 && bestAsk > 0) {
+      return (bestBid + bestAsk) / 2;
+    }
+    return bestAsk > 0 ? bestAsk : (bestBid > 0 ? bestBid : this.currentPrice);
+  }
+
+  /**
    * PROTECTED MATCHING: Buy price >= Sell price = MATCH
-   * WITH 2% PRICE BAND PROTECTION to prevent pump/dump manipulation
+   * WITH 3% PRICE BAND PROTECTION to prevent pump/dump manipulation
+   * Uses orderbook-derived mid price for more accurate matching
    */
   findMatches(): MatchResult[] {
     const matches: MatchResult[] = [];
     
-    // Calculate 2% price protection bounds
-    const maxAllowedPrice = this.currentPrice * (1 + CONFIG.MAX_PRICE_IMPACT);
-    const minAllowedPrice = this.currentPrice * (1 - CONFIG.MAX_PRICE_IMPACT);
+    // Use orderbook mid-price for better matching (not stale current_price)
+    const orderbookMid = this.calculateOrderbookMid();
+    const matchingPrice = orderbookMid > 0 ? orderbookMid : this.currentPrice;
     
-    console.log(`[Engine] ${this.tokenSymbol}: 2% Price band: $${minAllowedPrice.toFixed(8)} - $${maxAllowedPrice.toFixed(8)} (current: $${this.currentPrice.toFixed(8)})`);
+    // Calculate 3% price protection bounds (widened from 2%)
+    const maxAllowedPrice = matchingPrice * (1 + CONFIG.MAX_PRICE_IMPACT);
+    const minAllowedPrice = matchingPrice * (1 - CONFIG.MAX_PRICE_IMPACT);
+    
+    console.log(`[Engine] ${this.tokenSymbol}: 3% Price band: $${minAllowedPrice.toFixed(8)} - $${maxAllowedPrice.toFixed(8)} (orderbookMid: $${matchingPrice.toFixed(8)}, tokenPrice: $${this.currentPrice.toFixed(8)})`);
     
     // Sort: Buy orders by price DESC (highest first), Sell orders by price ASC (lowest first)
     const sortedBuys = [...this.buyOrders]
       .filter(o => {
         const remaining = this.getRemainingAmount(o);
-        // ANTI-MANIPULATION: Only include buy orders within 2% of current price
+        // ANTI-MANIPULATION: Only include buy orders within 3% of orderbook mid
         const withinBand = o.price <= maxAllowedPrice && o.price >= minAllowedPrice;
         return remaining > CONFIG.MIN_MATCH_AMOUNT && withinBand;
       })
@@ -158,7 +180,7 @@ class SimpleMatchingEngine {
     const sortedSells = [...this.sellOrders]
       .filter(o => {
         const remaining = this.getRemainingAmount(o);
-        // ANTI-MANIPULATION: Only include sell orders within 2% of current price
+        // ANTI-MANIPULATION: Only include sell orders within 3% of orderbook mid
         const withinBand = o.price <= maxAllowedPrice && o.price >= minAllowedPrice;
         return remaining > CONFIG.MIN_MATCH_AMOUNT && withinBand;
       })
@@ -170,11 +192,11 @@ class SimpleMatchingEngine {
       });
 
     if (sortedBuys.length === 0 || sortedSells.length === 0) {
-      console.log(`[Engine] ${this.tokenSymbol}: No orders within 2% band to match`);
+      console.log(`[Engine] ${this.tokenSymbol}: No orders within 3% band to match`);
       return matches;
     }
 
-    console.log(`[Engine] ${this.tokenSymbol}: ${sortedBuys.length} buys, ${sortedSells.length} sells within 2% band`);
+    console.log(`[Engine] ${this.tokenSymbol}: ${sortedBuys.length} buys, ${sortedSells.length} sells within 3% band`);
     console.log(`[Engine] ${this.tokenSymbol}: Best bid: $${sortedBuys[0]?.price.toFixed(8)}, Best ask: $${sortedSells[0]?.price.toFixed(8)}`);
 
     // Track cumulative price movement to prevent exceeding 2% in a single cycle
@@ -202,9 +224,9 @@ class SimpleMatchingEngine {
           const matchPrice = sellOrder.price;
           
           // Check cumulative price impact
-          const priceMove = Math.abs(matchPrice - this.lastMatchPrice) / this.currentPrice;
+          const priceMove = Math.abs(matchPrice - this.lastMatchPrice) / matchingPrice;
           if (cumulativePriceMove + priceMove > CONFIG.MAX_PRICE_IMPACT) {
-            console.log(`[Engine] ${this.tokenSymbol}: Stopping - would exceed 2% cumulative impact`);
+            console.log(`[Engine] ${this.tokenSymbol}: Stopping - would exceed 3% cumulative impact`);
             break;
           }
           
@@ -242,7 +264,7 @@ class SimpleMatchingEngine {
       }
     }
 
-    console.log(`[Engine] ${this.tokenSymbol}: Found ${matches.length} matches within 2% band`);
+    console.log(`[Engine] ${this.tokenSymbol}: Found ${matches.length} matches within 3% band`);
     return matches;
   }
 

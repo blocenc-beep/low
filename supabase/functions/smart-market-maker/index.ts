@@ -2729,17 +2729,30 @@ serve(async (req) => {
       
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // ============== DAILY CAP ENFORCEMENT (±5%) ==============
+      // ============== DAILY CAP ENFORCEMENT (±3%) ==============
       patternPrice = DailyCapEnforcer.enforceDailyCap(patternPrice, marketState.dailyOpenPrice || anchorPrice);
-      const dailyChange = DailyCapEnforcer.getDailyChangePercent(patternPrice, marketState.dailyOpenPrice || anchorPrice);
-      if (Math.abs(dailyChange) > 3) {
-        console.log(`[Daily Cap] ${token.symbol}: Daily change ${dailyChange.toFixed(2)}%`);
-      }
-
-      // VISIBLE CHART MOVEMENT: 0.08% per cycle (4x increase for visible candles)
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0008);
       
-      // EXPANDED range (±3%) to allow patterns to complete
+      // SMOOTHER CHART MOVEMENT: 0.03% per tick (reduced from 0.08% for realistic price action)
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0003);
+      
+      // ENFORCE 3% DAILY CAP relative to daily open (not just anchor)
+      const dailyOpenForCap = marketState.dailyOpenPrice || anchorPrice;
+      const dailyChangeRatio = Math.abs(patternPrice - dailyOpenForCap) / dailyOpenForCap;
+      
+      if (dailyChangeRatio > 0.03) {
+        // Force pullback toward daily open
+        const pullbackStrength = (dailyChangeRatio - 0.03) * 10;
+        const pullbackAmount = (dailyOpenForCap - patternPrice) * Math.min(0.5, pullbackStrength);
+        patternPrice = patternPrice + pullbackAmount;
+        console.log(`[Daily Cap] ${token.symbol}: Daily change ${(dailyChangeRatio * 100).toFixed(2)}%, forced pullback`);
+      }
+      
+      const dailyChangePct = DailyCapEnforcer.getDailyChangePercent(patternPrice, marketState.dailyOpenPrice || anchorPrice);
+      if (Math.abs(dailyChangePct) > 3) {
+        console.log(`[Daily Cap] ${token.symbol}: Daily change ${dailyChangePct.toFixed(2)}%`);
+      }
+      
+      // Range (±3%) from anchor for pattern completion
       const minAllowed = anchorPrice * 0.97;
       const maxAllowed = anchorPrice * 1.03;
       patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));

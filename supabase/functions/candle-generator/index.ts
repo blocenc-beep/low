@@ -32,7 +32,7 @@ const getRoundedTimestamp = (timeframe: string, now: Date): Date => {
 };
 
 // ============== PROFESSIONAL REALISTIC WICK GENERATOR ==============
-// Creates natural-looking wicks that match real exchange charts
+// Creates natural-looking wicks that match real exchange charts (10-50% of body size)
 function generateRealisticWicks(
   openPrice: number,
   closePrice: number,
@@ -51,69 +51,55 @@ function generateRealisticWicks(
   // TIMEFRAME-BASED WICK SCALING
   // Shorter timeframes = smaller wicks, longer = slightly larger
   const timeframeMultiplier: Record<string, number> = {
-    '1m': 0.5,
-    '5m': 0.7,
-    '15m': 0.9,
+    '1m': 0.3,
+    '5m': 0.5,
+    '15m': 0.7,
     '1h': 1.0,
-    '4h': 1.1,
-    '1D': 1.2,
+    '4h': 1.2,
+    '1D': 1.5,
   };
   const tfMult = timeframeMultiplier[timeframe] || 1.0;
   
-  // BASE WICK SIZE: 0.002% - 0.008% of price (very small but visible)
-  // This is much smaller than before to prevent huge wicks
-  const baseWickPercent = 0.00002 + Math.random() * 0.00006;
-  const wickPercent = baseWickPercent * tfMult;
+  // REALISTIC WICK: 10% - 50% of body size (visible on charts)
+  const wickRatio = 0.1 + Math.random() * 0.4;
+  const wickSize = bodySize * wickRatio * tfMult;
   
-  // PROBABILISTIC WICK GENERATION
-  // Not every candle has visible wicks - this adds realism
-  const upperWickProbability = isBullish ? 0.4 : 0.7; // Bearish candles more likely to have upper wicks
-  const lowerWickProbability = isBullish ? 0.7 : 0.4; // Bullish candles more likely to have lower wicks
+  // PROBABILISTIC WICK GENERATION (direction-aware)
+  // Bullish: more lower wicks (buying pressure), less upper wicks
+  // Bearish: more upper wicks (selling pressure), less lower wicks
+  const upperWickProbability = isBullish ? 0.3 : 0.6;
+  const lowerWickProbability = isBullish ? 0.6 : 0.3;
   
-  const shouldHaveUpperWick = Math.random() < upperWickProbability;
-  const shouldHaveLowerWick = Math.random() < lowerWickProbability;
-  
-  // PROPORTIONAL WICK SIZING
-  // Wicks should be proportional to body size, not just random
-  const bodyRatio = bodySize / openPrice;
-  const proportionalWick = bodyRatio * 0.3; // Wicks at most 30% of body size
+  let upperWick = candleHigh;
+  let lowerWick = candleLow;
   
   // Upper wick calculation
-  let upperWick = candleHigh;
-  if (shouldHaveUpperWick) {
-    // Combine base wick with proportional component
-    const wickAmount = candleHigh * Math.min(wickPercent, proportionalWick);
-    upperWick = candleHigh + wickAmount * Math.random();
+  if (Math.random() < upperWickProbability) {
+    upperWick = candleHigh + wickSize * Math.random();
   }
   
   // Lower wick calculation
-  let lowerWick = candleLow;
-  if (shouldHaveLowerWick) {
-    const wickAmount = candleLow * Math.min(wickPercent, proportionalWick);
-    lowerWick = candleLow - wickAmount * Math.random();
+  if (Math.random() < lowerWickProbability) {
+    lowerWick = candleLow - wickSize * Math.random();
   }
   
-  // DOJI CANDLES: Very small body = more pronounced wicks
-  if (bodyRatio < 0.0001) {
-    // It's basically a doji - add small equal wicks
-    const dojiWick = openPrice * 0.00003 * Math.random();
-    upperWick = candleHigh + dojiWick;
-    lowerWick = candleLow - dojiWick;
+  // DOJI CANDLES: Very small body = more pronounced wicks (indecision)
+  if (bodySize < openPrice * 0.0001) {
+    const dojiWickBase = openPrice * 0.001 * tfMult; // 0.1% wicks for doji
+    upperWick = candleHigh + dojiWickBase * (0.5 + Math.random() * 0.5);
+    lowerWick = candleLow - dojiWickBase * (0.5 + Math.random() * 0.5);
   }
+  
+  // Cap wicks at 1% of candle price (prevents extreme spikes)
+  const maxWick = openPrice * 0.01;
+  upperWick = Math.min(upperWick, candleHigh + maxWick);
+  lowerWick = Math.max(lowerWick, candleLow - maxWick);
   
   // Combine with existing high/low to maintain OHLC integrity
-  const highPrice = Math.max(existingHigh, upperWick, closePrice, openPrice);
-  const lowPrice = Math.min(existingLow, lowerWick, closePrice, openPrice);
+  const highPrice = Math.max(existingHigh, upperWick, candleHigh);
+  const lowPrice = Math.min(existingLow, lowerWick, candleLow);
   
-  // FINAL SAFETY: Ensure wicks don't exceed 0.02% from body (prevents crazy spikes)
-  const maxWickDeviation = openPrice * 0.0002;
-  const safeHigh = Math.min(highPrice, candleHigh + maxWickDeviation);
-  const safeLow = Math.max(lowPrice, candleLow - maxWickDeviation);
-  
-  return { 
-    highPrice: Math.max(safeHigh, existingHigh, candleHigh), 
-    lowPrice: Math.min(safeLow, existingLow, candleLow) 
-  };
+  return { highPrice, lowPrice };
 }
 
 // ============== REAL VOLUME CALCULATOR ==============
