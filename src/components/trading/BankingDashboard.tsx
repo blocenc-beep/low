@@ -454,18 +454,18 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
   }, [isMobile]);
 
   return (
-    <div className="min-h-screen phantom-bg">
+    <div className="h-full flex flex-col phantom-bg overflow-hidden">
       {/* Phantom-style Header - Hide on scroll down (mobile only) */}
       <div className={cn(
-        "sticky top-0 z-20 transition-all duration-300 ease-out",
+        "shrink-0 transition-all duration-300 ease-out",
         isMobile && !headerVisible && "-translate-y-full opacity-0 pointer-events-none"
       )}>
         {/* Gradient overlay */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[hsl(260,60%,8%)] via-[hsl(260,50%,6%)] to-transparent pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[hsl(260,60%,10%)] via-[hsl(260,50%,8%)] to-transparent pointer-events-none" />
         
-        <div className="relative px-4 pt-4 pb-6">
+        <div className="relative px-4 pt-4 pb-4 md:pb-6">
           {/* Top Row - Back & Balance */}
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center justify-between mb-4 md:mb-6">
             <button 
               onClick={onBack} 
               className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-all active:scale-95"
@@ -479,19 +479,19 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
             </div>
           </div>
 
-          {/* Hero Balance Display */}
-          <div className="text-center mb-8">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 mb-3">
+          {/* Hero Balance Display - Compact on desktop */}
+          <div className="text-center mb-4 md:mb-6">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 mb-2">
               <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span className="text-xs font-medium text-white/60">
                 {activeTab === "savings" ? "Vault Balance" : "Credit Available"}
               </span>
             </div>
-            <h1 className="text-5xl font-bold text-white tabular-nums tracking-tight phantom-glow-text">
+            <h1 className="text-4xl md:text-5xl font-bold text-white tabular-nums tracking-tight phantom-glow-text">
               ${formatNumber(activeTab === "savings" ? totalSaved : userBalance * LTV_RATIO)}
             </h1>
             {activeTab === "savings" && totalEarned > 0 && (
-              <p className="text-emerald-400 text-sm font-medium mt-2 tabular-nums">
+              <p className="text-emerald-400 text-sm font-medium mt-1.5 tabular-nums">
                 +${formatNumber(totalEarned)} earned
               </p>
             )}
@@ -500,11 +500,11 @@ export const BankingDashboard = ({ onBack, userId, section = "savings" }: Bankin
         </div>
       </div>
 
-      {/* Content */}
-      <div className="px-4 pb-24 -mt-2">
+      {/* Scrollable Content */}
+      <div className="flex-1 overflow-y-auto px-4 pb-20">
         <div 
           key={activeTab}
-          className="animate-in fade-in slide-in-from-bottom-4 duration-500"
+          className="animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-lg mx-auto"
         >
           {activeTab === "savings" ? (
             <SavingsVault
