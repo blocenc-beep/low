@@ -98,13 +98,35 @@ export const WalletPage = ({
     }
   }, [userId]);
 
-  useEffect(() => {
-    let holdingsValue = 0;
+  // Calculate total P&L
+  const { totalPnL, totalPnLPercent, calcHoldingsValue } = (() => {
+    let holdingsVal = 0;
+    let totalCost = 0;
+    let totalCurrentValue = 0;
+    
     holdings.forEach(h => {
-      holdingsValue += h.amount * parseFloat(h.tokens?.current_price || 0);
+      const currentPrice = parseFloat(h.tokens?.current_price || 0);
+      const buyPrice = parseFloat(h.buy_price || currentPrice);
+      const amount = h.amount;
+      
+      holdingsVal += amount * currentPrice;
+      totalCost += amount * buyPrice;
+      totalCurrentValue += amount * currentPrice;
     });
-    setTotalAssetsUSD(balance + holdingsValue);
-  }, [balance, holdings]);
+    
+    const pnl = totalCurrentValue - totalCost;
+    const pnlPercent = totalCost > 0 ? (pnl / totalCost) * 100 : 0;
+    
+    return {
+      totalPnL: pnl,
+      totalPnLPercent: pnlPercent,
+      calcHoldingsValue: holdingsVal
+    };
+  })();
+
+  useEffect(() => {
+    setTotalAssetsUSD(balance + calcHoldingsValue);
+  }, [balance, calcHoldingsValue]);
   const cancelOrder = async (orderId: number) => {
     // Find the order we're cancelling to calculate refund
     const orderToCancel = orders.find(o => o.id === orderId);
@@ -366,6 +388,15 @@ export const WalletPage = ({
             <div className="text-xs text-muted-foreground mb-2">Cash Balance</div>
             <div className="text-xl font-bold text-primary">
               {showBalance ? `$${formatNumber(balance, 2)}` : "****"}
+            </div>
+          </div>
+          <div className="bg-card rounded-xl p-4 border border-border">
+            <div className="text-xs text-muted-foreground mb-2">Unrealized P&L</div>
+            <div className={`text-xl font-bold ${totalPnL >= 0 ? 'text-success' : 'text-danger'}`}>
+              {showBalance ? `${totalPnL >= 0 ? '+' : ''}$${formatNumber(Math.abs(totalPnL), 2)}` : "****"}
+            </div>
+            <div className={`text-xs ${totalPnLPercent >= 0 ? 'text-success' : 'text-danger'}`}>
+              {showBalance ? `${totalPnLPercent >= 0 ? '+' : ''}${formatNumber(totalPnLPercent, 2)}%` : "****"}
             </div>
           </div>
         </div>
