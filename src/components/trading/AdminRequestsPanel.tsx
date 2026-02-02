@@ -6,7 +6,12 @@ import { CheckCircle2, XCircle, Clock, RefreshCw, Download, Upload } from "lucid
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 interface AdminRequestsPanelProps {
   onClose: () => void;
 }
@@ -195,13 +200,41 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
     setProcessing(null);
   };
 
-  const getStatusBadge = (status: string) => {
+  const getStatusBadge = (
+    status: string, 
+    onApprove?: () => void, 
+    onReject?: () => void,
+    isProcessing?: boolean
+  ) => {
     switch (status) {
       case "pending":
         return (
-          <span className="flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-yellow-500/20 text-yellow-500 border border-yellow-500/30">
-            <Clock className="w-3 h-3" /> Pending
-          </span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button 
+                className="flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-yellow-500/20 text-yellow-500 border border-yellow-500/30 hover:bg-yellow-500/30 cursor-pointer transition-colors"
+                disabled={isProcessing}
+              >
+                <Clock className="w-3 h-3" /> {isProcessing ? "Processing..." : "Pending ▼"}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-32">
+              <DropdownMenuItem 
+                onClick={onApprove}
+                className="text-success cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4 mr-2" />
+                Approve
+              </DropdownMenuItem>
+              <DropdownMenuItem 
+                onClick={onReject}
+                className="text-danger cursor-pointer"
+              >
+                <XCircle className="w-4 h-4 mr-2" />
+                Reject
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         );
       case "confirmed":
       case "approved":
@@ -289,10 +322,15 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
                           {request.user_email}
                         </div>
                       </div>
-                      {getStatusBadge(request.status)}
+                      {getStatusBadge(
+                        request.status,
+                        () => approveDeposit(request),
+                        () => rejectDeposit(request),
+                        processing === request.id
+                      )}
                     </div>
 
-                    <div className="space-y-1 text-sm mb-3">
+                    <div className="space-y-1 text-sm">
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Network:</span>
                         <span className="font-medium">{request.network}</span>
@@ -308,28 +346,6 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
                         <span>{new Date(request.created_at).toLocaleString()}</span>
                       </div>
                     </div>
-
-                    {request.status === "pending" && (
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => approveDeposit(request)}
-                          disabled={processing === request.id}
-                        >
-                          {processing === request.id ? "Processing..." : "Approve"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          className="flex-1"
-                          onClick={() => rejectDeposit(request)}
-                          disabled={processing === request.id}
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    )}
                   </div>
                 ))
               )}
@@ -357,10 +373,15 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
                           {request.user_email}
                         </div>
                       </div>
-                      {getStatusBadge(request.status)}
+                      {getStatusBadge(
+                        request.status,
+                        () => approveWithdraw(request),
+                        () => rejectWithdraw(request),
+                        processing === request.id
+                      )}
                     </div>
 
-                    <div className="space-y-1 text-sm mb-3">
+                    <div className="space-y-1 text-sm">
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Net Amount:</span>
                         <span className="font-medium text-success">${formatNumber(request.net_amount, 2)}</span>
@@ -384,28 +405,6 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
                         <span>{new Date(request.created_at).toLocaleString()}</span>
                       </div>
                     </div>
-
-                    {request.status === "pending" && (
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => approveWithdraw(request)}
-                          disabled={processing === request.id}
-                        >
-                          {processing === request.id ? "Processing..." : "Approve"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          className="flex-1"
-                          onClick={() => rejectWithdraw(request)}
-                          disabled={processing === request.id}
-                        >
-                          Reject (Refund)
-                        </Button>
-                      </div>
-                    )}
                   </div>
                 ))
               )}
