@@ -7,6 +7,7 @@ import { CubeLoader } from "@/components/ui/cube-loader";
 import { CoinInfoPanel } from "./CoinInfoPanel";
 import type { TokenListItem, TradeCompletedEventDetail } from "@/types/trading";
 import { saveSetting, getSetting } from "@/lib/indexedDB";
+import { useTradeMarkers } from "@/hooks/useTradeMarkers";
 
 // Helper to calculate max scroll offset based on visible slots (accounts for virtual right padding)
 // FIX: Always keep the latest candle visible - max scroll to RIGHT is 0 (latest candle can't go off screen)
@@ -382,10 +383,12 @@ const CANDLES_PER_LOAD = 500;
 
 export const TradingChart = memo(({
   token,
-  showCountdown
+  showCountdown,
+  userId
 }: {
   token: TokenListItem | null;
   showCountdown?: boolean;
+  userId?: string;
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -409,6 +412,9 @@ export const TradingChart = memo(({
   const [dragMode, setDragMode] = useState<DragMode>('none');
   const dragStartRef = useRef<{ candleIndex: number; price: number; originalPoints: CanvasDrawingPoint[] } | null>(null);
   const prevTokenIdRef = useRef<string | null>(null);
+  
+  // Trade markers hook for Buy/Sell indicators
+  const { markers: tradeMarkers } = useTradeMarkers(token?.id, userId);
   
   // Crosshair state - dual crosshair measurement system
   const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
@@ -1070,6 +1076,72 @@ export const TradingChart = memo(({
             ctx.textAlign = "left";
           }
         }
+      }
+    }
+    
+    // ------------------------------------------------------------
+    // Trade Markers (Buy/Sell indicators - Binance style)
+    // ------------------------------------------------------------
+    if (tradeMarkers.length > 0 && windowCandles.length > 0) {
+      const firstVisibleTime = new Date(windowCandles[0].timestamp).getTime() / 1000;
+      const lastVisibleTime = new Date(windowCandles[windowCandles.length - 1].timestamp).getTime() / 1000;
+      const timeStep = windowCandles.length > 1 
+        ? (lastVisibleTime - firstVisibleTime) / (windowCandles.length - 1) 
+        : 60;
+      
+      for (const marker of tradeMarkers) {
+        // Find which candle this marker belongs to
+        const markerTime = marker.time;
+        
+        // Skip if outside visible range
+        if (markerTime < firstVisibleTime - timeStep || markerTime > lastVisibleTime + timeStep) continue;
+        
+        // Find the closest candle index
+        let closestCandleIdx = -1;
+        let closestDiff = Infinity;
+        
+        for (let i = 0; i < windowCandles.length; i++) {
+          const candleTime = new Date(windowCandles[i].timestamp).getTime() / 1000;
+          const diff = Math.abs(candleTime - markerTime);
+          if (diff < closestDiff) {
+            closestDiff = diff;
+            closestCandleIdx = i;
+          }
+        }
+        
+        if (closestCandleIdx < 0) continue;
+        
+        const candle = windowCandles[closestCandleIdx];
+        const candleIndex = sliceStart + closestCandleIdx;
+        const slotPos = candleIndex - leftCandleIndexFloat;
+        
+        if (slotPos < -1 || slotPos > layout.candleSlots + 1) continue;
+        
+        const x = layout.candlePlotLeft + slotPos * step + (step - candleWidth) / 2;
+        
+        const isBuy = marker.position === 'belowBar';
+        const highY = layout.chartHeight - ((candle.high_price - scaledMinPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
+        const lowY = layout.chartHeight - ((candle.low_price - scaledMinPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
+        
+        // Position: Buy below candle, Sell above candle
+        const markerY = isBuy ? lowY + 15 : highY - 15;
+        const markerColor = isBuy ? '#00C853' : '#FF1744';
+        const markerText = isBuy ? 'B' : 'S';
+        
+        // Draw circle marker
+        ctx.beginPath();
+        ctx.arc(x + candleWidth / 2, markerY, 7, 0, Math.PI * 2);
+        ctx.fillStyle = markerColor;
+        ctx.fill();
+        
+        // Draw text label
+        ctx.font = "bold 9px sans-serif";
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(markerText, x + candleWidth / 2, markerY);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
       }
     }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback, memo } from "react";
-import { createChart, IChartApi, ISeriesApi, CandlestickData, Time, CandlestickSeries, MouseEventParams } from 'lightweight-charts';
+import { createChart, IChartApi, ISeriesApi, CandlestickData, Time, CandlestickSeries, MouseEventParams, createSeriesMarkers } from 'lightweight-charts';
 import { supabase } from "@/integrations/supabase/client";
 import { cacheCandles, getCachedCandles } from "@/lib/indexedDB";
 import { debounce } from "@/lib/debounce";
@@ -7,12 +7,14 @@ import { CubeLoader } from "@/components/ui/cube-loader";
 import { Plus, Minus, RotateCcw, Pencil } from "lucide-react";
 import type { TokenListItem, TokenRealtimePayload, CandleRealtimePayload } from "@/types/trading";
 import { ChartDrawingTools, DrawingTool } from "./chart/ChartDrawingTools";
+import { useTradeMarkers } from "@/hooks/useTradeMarkers";
 
 const POLLING_INTERVAL_CONNECTED = 30000; // 30s when realtime connected
 const POLLING_INTERVAL_DISCONNECTED = 10000; // 10s fallback
 
 interface LightweightChartProps {
   token: TokenListItem | null;
+  userId?: string;
 }
 
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1D'];
@@ -48,7 +50,7 @@ const getTimeUntilNextCandle = (tf: string): number => {
   return Math.floor((nextCandleStart - now) / 1000);
 };
 
-export const LightweightChart = memo(({ token }: LightweightChartProps) => {
+export const LightweightChart = memo(({ token, userId }: LightweightChartProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -66,6 +68,10 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const candlesRef = useRef<CandlestickData[]>([]);
   const currentTimeframeRef = useRef(timeframe);
   const realtimeConnectedRef = useRef(false);
+  const markersAppliedRef = useRef(false);
+
+  // Trade markers hook
+  const { markers: tradeMarkers } = useTradeMarkers(token?.id, userId);
 
   // Keep ref in sync
   useEffect(() => {
@@ -423,6 +429,28 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       window.removeEventListener('resume-subscriptions', handleResume);
     };
   }, [loadCandles]);
+
+  // Apply trade markers to chart when markers or series change
+  useEffect(() => {
+    if (!seriesRef.current || tradeMarkers.length === 0) return;
+    
+    try {
+      // Convert to lightweight-charts marker format with proper Time type
+      const chartMarkers = tradeMarkers.map(m => ({
+        time: m.time as Time,
+        position: m.position,
+        color: m.color,
+        shape: m.shape,
+        text: m.text,
+        size: m.size,
+      }));
+      
+      createSeriesMarkers(seriesRef.current, chartMarkers);
+      markersAppliedRef.current = true;
+    } catch (err) {
+      console.error('Failed to apply trade markers:', err);
+    }
+  }, [tradeMarkers]);
 
   // Reload on timeframe change - keep old candles visible for smooth transition
   const handleTimeframeChange = useCallback((newTf: string) => {

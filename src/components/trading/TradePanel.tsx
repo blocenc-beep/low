@@ -380,6 +380,19 @@ export const TradePanel = ({
             detail: { userId, tokenId: token.id, price: execPrice, amount: matched },
           })
         );
+        
+        // Emit user-trade-completed for chart markers
+        window.dispatchEvent(
+          new CustomEvent("user-trade-completed", {
+            detail: { 
+              tokenId: token.id, 
+              type: side, 
+              price: execPrice, 
+              amount: matched,
+              timestamp: Date.now() / 1000
+            },
+          })
+        );
 
         setAmount("");
         setSliderValue([0]);
