@@ -24,7 +24,8 @@ import {
   Coins,
   Upload,
   FileSpreadsheet,
-  Users
+  Users,
+  AlertTriangle
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
@@ -80,6 +81,7 @@ export const AdminDashboard = () => {
   const [processing, setProcessing] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("deposits");
   const [historySearch, setHistorySearch] = useState("");
+  const [restrictedDepositIds, setRestrictedDepositIds] = useState<Set<string>>(new Set());
   
   // Double-click protection ref
   const actionInProgressRef = useRef<Set<string>>(new Set());
@@ -460,11 +462,102 @@ export const AdminDashboard = () => {
     }
   };
 
+  // Handle Excel upload for auto-matching deposits (TxID + Amount)
+  const handleDepositExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const data = await file.arrayBuffer();
+      const workbook = XLSX.read(data);
+      const sheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[sheetName];
+      const jsonData = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet);
+
+      // Extract TxID and Amount pairs from Excel
+      const excelEntries: { txId: string; amount: number }[] = [];
+      for (const row of jsonData) {
+        const txId = row["TxID"] || row["txid"] || row["Transaction ID"] || row["transaction_id"] || 
+                     row["TransactionID"] || row["Trx ID"] || row["trx_id"] ||
+                     Object.values(row).find(v => 
+                       typeof v === "string" && v.length >= 8 && /^[A-Za-z0-9]+$/.test(v)
+                     );
+        const amount = row["Amount"] || row["amount"] || row["AMOUNT"] || row["টাকা"] ||
+                       Object.values(row).find(v => typeof v === "number" && v > 0);
+        
+        if (txId && typeof txId === "string" && amount) {
+          excelEntries.push({ 
+            txId: txId.trim().toUpperCase(), 
+            amount: typeof amount === "number" ? amount : parseFloat(String(amount)) || 0
+          });
+        }
+      }
+
+      if (excelEntries.length === 0) {
+        toast.error("No valid TxID + Amount pairs found in Excel");
+        return;
+      }
+
+      // Match with pending deposits
+      let matchedCount = 0;
+      const newRestrictedIds = new Set<string>();
+      
+      for (const req of pendingDeposits) {
+        const reqTxId = req.transaction_id?.trim().toUpperCase();
+        const reqAmount = req.amount;
+        
+        // Check if this deposit matches any Excel entry (both TxID AND Amount must match)
+        const match = excelEntries.find(entry => 
+          entry.txId === reqTxId && Math.abs(entry.amount - reqAmount) < 1 // Allow 1 BDT tolerance
+        );
+        
+        if (match) {
+          // Auto-approve this deposit
+          const { error } = await supabase
+            .from("deposit_requests")
+            .update({ status: "approved", admin_notes: "Auto-matched from Excel (TxID + Amount)" })
+            .eq("id", req.id)
+            .eq("status", "pending");
+          
+          if (!error) {
+            matchedCount++;
+          }
+        } else {
+          // Mark as restricted (unmatched)
+          newRestrictedIds.add(req.id);
+        }
+      }
+
+      // Update restricted IDs
+      setRestrictedDepositIds(prev => new Set([...prev, ...newRestrictedIds]));
+
+      if (matchedCount > 0) {
+        toast.success(`✓ ${matchedCount} deposit(s) auto-confirmed!`);
+      }
+      
+      if (newRestrictedIds.size > 0) {
+        toast.warning(`⚠ ${newRestrictedIds.size} deposit(s) moved to Restricted (no match)`);
+      }
+      
+      loadDepositRequests();
+
+      // Reset file input
+      e.target.value = "";
+    } catch (error) {
+      console.error("Excel parse error:", error);
+      toast.error("Failed to parse Excel file");
+    }
+  };
+
   // Separate pending from history
   const pendingDeposits = depositRequests.filter(r => r.status === "pending");
   const historyDeposits = depositRequests.filter(r => r.status !== "pending");
   const pendingWithdraws = withdrawRequests.filter(r => r.status === "pending");
   const historyWithdraws = withdrawRequests.filter(r => r.status !== "pending");
+
+  // Separate restricted from regular pending
+  const restrictedDeposits = pendingDeposits.filter(d => restrictedDepositIds.has(d.id));
+  const normalPendingDeposits = pendingDeposits.filter(d => !restrictedDepositIds.has(d.id));
 
   // Filter history by search
   const filteredDepositHistory = historyDeposits.filter(d => 
@@ -778,17 +871,129 @@ export const AdminDashboard = () => {
         <TabsContent value="deposits" className="flex-1 overflow-hidden m-0 flex flex-col">
           <ScrollArea className="flex-1">
             <div className="p-3 space-y-4">
-              {/* Pending Section */}
-              {pendingDeposits.length > 0 && (
+              {/* Excel Upload for Auto-Match */}
+              <div className="p-3 rounded-lg bg-gradient-to-br from-success/10 to-success/5 border border-success/20">
+                <div className="flex items-center gap-2 mb-2">
+                  <Upload className="w-4 h-4 text-success" />
+                  <span className="text-sm font-medium">Auto-Match from Excel</span>
+                </div>
+                <p className="text-xs text-muted-foreground mb-2">
+                  Upload Excel with TxID + Amount to auto-confirm matching deposits
+                </p>
+                <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  onChange={handleDepositExcelUpload}
+                  className="hidden"
+                  id="deposit-excel-upload"
+                />
+                <label htmlFor="deposit-excel-upload">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1 text-xs cursor-pointer border-success/30 hover:bg-success/10"
+                    asChild
+                  >
+                    <span>
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      Upload Excel
+                    </span>
+                  </Button>
+                </label>
+              </div>
+
+              {/* Restricted Section (Red - Unmatched after Excel scan) */}
+              {restrictedDeposits.length > 0 && (
+                <div className="p-3 rounded-lg bg-destructive/5 border border-destructive/30">
+                  <div className="flex items-center gap-2 mb-3">
+                    <AlertTriangle className="w-4 h-4 text-destructive" />
+                    <span className="text-sm font-medium text-destructive">
+                      RESTRICTED ({restrictedDeposits.length})
+                    </span>
+                    <span className="text-[10px] text-destructive/70 ml-auto">
+                      No Excel match found
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {restrictedDeposits.map((req) => (
+                      <div key={req.id} className="p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+                        <div className="flex items-center justify-between mb-2 gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <ArrowDownCircle className="w-4 h-4 text-destructive shrink-0" />
+                            <span className="font-bold text-base text-destructive">
+                              +৳{formatNumber(req.amount, 0)}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              size="sm"
+                              variant="default"
+                              className="h-8 px-3 bg-success hover:bg-success/90 text-white touch-manipulation"
+                              onClick={() => {
+                                setRestrictedDepositIds(prev => {
+                                  const next = new Set(prev);
+                                  next.delete(req.id);
+                                  return next;
+                                });
+                                approveDeposit(req);
+                              }}
+                              disabled={processing === req.id}
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              className="h-8 px-3 touch-manipulation"
+                              onClick={() => {
+                                setRestrictedDepositIds(prev => {
+                                  const next = new Set(prev);
+                                  next.delete(req.id);
+                                  return next;
+                                });
+                                rejectDeposit(req, true);
+                              }}
+                              disabled={processing === req.id}
+                            >
+                              <XCircle className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                          <div className="text-muted-foreground truncate">{req.user_email}</div>
+                          <div className="text-right text-muted-foreground">
+                            {new Date(req.created_at).toLocaleDateString()}
+                          </div>
+                          <div className="text-muted-foreground">{req.network}</div>
+                          {req.transaction_id && (
+                            <div className="flex items-center justify-end gap-1">
+                              <span className="font-mono truncate max-w-[80px] text-destructive">{req.transaction_id}</span>
+                              <button 
+                                onClick={() => copyToClipboard(req.transaction_id!, "TxID")}
+                                className="p-0.5 hover:bg-muted rounded"
+                              >
+                                <Copy className="w-3 h-3 text-muted-foreground" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Normal Pending Section */}
+              {normalPendingDeposits.length > 0 && (
                 <div>
                   <div className="flex items-center gap-2 mb-2">
                     <Clock className="w-3.5 h-3.5 text-yellow-500" />
                     <span className="text-xs font-medium text-muted-foreground">
-                      PENDING ({pendingDeposits.length})
+                      PENDING ({normalPendingDeposits.length})
                     </span>
                   </div>
                   <div className="space-y-2">
-                    {pendingDeposits.map((req) => (
+                    {normalPendingDeposits.map((req) => (
                       <OrderCard
                         key={req.id}
                         type="deposit"
