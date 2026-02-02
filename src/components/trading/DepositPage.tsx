@@ -3,9 +3,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/formatNumber";
-import { ArrowLeft, Copy, Check, Clock, CheckCircle2, XCircle, Wallet, QrCode, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Copy, Check, Clock, CheckCircle2, XCircle, Wallet, QrCode, AlertTriangle, ShieldX } from "lucide-react";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { validateTxId, getTxIdFormatHint } from "@/lib/txidValidation";
 
 interface DepositPageProps {
   userId: string;
@@ -34,13 +35,31 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
   const [selectedNetwork, setSelectedNetwork] = useState<typeof NETWORKS[0] | null>(null);
   const [amount, setAmount] = useState("");
   const [transactionId, setTransactionId] = useState("");
+  const [txIdError, setTxIdError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [requests, setRequests] = useState<DepositRequest[]>([]);
+  const [isRestricted, setIsRestricted] = useState(false);
+  const [restrictionReason, setRestrictionReason] = useState<string | null>(null);
 
   useEffect(() => {
     loadRequests();
+    checkRestriction();
   }, [userId]);
+
+  // Check if user is restricted from deposits
+  const checkRestriction = async () => {
+    const { data, error } = await supabase.rpc('check_user_deposit_restriction', {
+      p_user_id: userId
+    });
+    if (!error && data) {
+      const result = data as { is_restricted: boolean; reason?: string };
+      if (result.is_restricted) {
+        setIsRestricted(true);
+        setRestrictionReason(result.reason || "Account restricted");
+      }
+    }
+  };
 
   const loadRequests = async () => {
     const { data } = await supabase
@@ -64,6 +83,21 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
     }
   };
 
+  // Validate TxID on change
+  const handleTxIdChange = (value: string) => {
+    setTransactionId(value);
+    if (value.length >= 3) {
+      const validation = validateTxId(value, selectedNetwork?.id);
+      if (!validation.isValid) {
+        setTxIdError(validation.error || null);
+      } else {
+        setTxIdError(null);
+      }
+    } else {
+      setTxIdError(null);
+    }
+  };
+
   const handleSubmit = async () => {
     const depositAmount = parseFloat(amount);
     if (!depositAmount || depositAmount < 10) {
@@ -71,8 +105,10 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
       return;
     }
 
-    if (!transactionId || transactionId.length < 10) {
-      toast.error("Enter a valid transaction ID/hash");
+    // Validate TxID with our validator
+    const txValidation = validateTxId(transactionId, selectedNetwork?.id);
+    if (!txValidation.isValid) {
+      toast.error(txValidation.error || "Invalid Transaction ID");
       return;
     }
 
@@ -155,6 +191,36 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
         return "text-muted-foreground bg-muted border-border";
     }
   };
+
+  // Show restriction banner if user is flagged
+  if (isRestricted) {
+    return (
+      <div className="fixed inset-0 bg-background z-50 flex flex-col">
+        {/* Header */}
+        <div className="flex items-center gap-3 p-4 border-b border-border">
+          <button onClick={onClose} className="p-2 rounded-lg hover:bg-muted/50">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <h1 className="text-xl font-bold">Deposit</h1>
+        </div>
+
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="text-center max-w-sm">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-destructive/20 flex items-center justify-center">
+              <ShieldX className="w-8 h-8 text-destructive" />
+            </div>
+            <h2 className="text-xl font-bold text-destructive mb-2">Account Restricted</h2>
+            <p className="text-muted-foreground text-sm mb-4">
+              {restrictionReason || "Your deposit feature has been disabled due to suspicious activity."}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Contact support if you believe this is an error.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 bg-background z-50 flex flex-col">
@@ -258,19 +324,28 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
                 <p className="text-xs text-muted-foreground mt-1">Minimum: $10</p>
               </div>
 
-              {/* Transaction ID */}
+              {/* Transaction ID with validation */}
               <div>
                 <label className="text-sm text-muted-foreground mb-2 block">Transaction ID / Hash</label>
                 <Input
                   type="text"
                   placeholder="Enter your transaction hash..."
                   value={transactionId}
-                  onChange={(e) => setTransactionId(e.target.value)}
-                  className="h-12 bg-card border-border font-mono text-sm"
+                  onChange={(e) => handleTxIdChange(e.target.value)}
+                  className={`h-12 bg-card font-mono text-sm ${
+                    txIdError ? "border-destructive focus:ring-destructive" : "border-border"
+                  }`}
                 />
-                <p className="text-xs text-muted-foreground mt-1">
-                  Copy the transaction hash from your wallet after sending
-                </p>
+                {txIdError ? (
+                  <p className="text-xs text-destructive mt-1 flex items-center gap-1">
+                    <XCircle className="w-3 h-3" />
+                    {txIdError}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {selectedNetwork ? getTxIdFormatHint(selectedNetwork.id) : "Copy the transaction hash from your wallet after sending"}
+                  </p>
+                )}
               </div>
 
               {/* Warning */}
@@ -289,7 +364,7 @@ export const DepositPage = ({ userId, onClose, onSuccess }: DepositPageProps) =>
               {/* Submit Button */}
               <Button
                 onClick={handleSubmit}
-                disabled={loading || !amount || parseFloat(amount) < 10 || !transactionId}
+                disabled={loading || !amount || parseFloat(amount) < 10 || !transactionId || !!txIdError}
                 className="w-full h-12 text-base font-semibold"
               >
                 {loading ? "Submitting..." : "Submit Deposit Request"}

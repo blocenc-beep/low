@@ -2160,6 +2160,7 @@ export type Database = {
         Row: {
           created_at: string | null
           expires_at: string | null
+          fake_txid_count: number | null
           id: string
           is_active: boolean | null
           reason: string | null
@@ -2171,6 +2172,7 @@ export type Database = {
         Insert: {
           created_at?: string | null
           expires_at?: string | null
+          fake_txid_count?: number | null
           id?: string
           is_active?: boolean | null
           reason?: string | null
@@ -2182,6 +2184,7 @@ export type Database = {
         Update: {
           created_at?: string | null
           expires_at?: string | null
+          fake_txid_count?: number | null
           id?: string
           is_active?: boolean | null
           reason?: string | null
@@ -2376,6 +2379,10 @@ export type Database = {
         }
         Returns: Json
       }
+      check_user_deposit_restriction: {
+        Args: { p_user_id: string }
+        Returns: Json
+      }
       claim_staking_earnings: {
         Args: { p_investment_id: string; p_user_id: string }
         Returns: Json
@@ -2397,6 +2404,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      increment_fake_txid_count: {
+        Args: { p_admin_id: string; p_reason: string; p_user_id: string }
+        Returns: Json
       }
       initialize_market_makers: {
         Args: {
