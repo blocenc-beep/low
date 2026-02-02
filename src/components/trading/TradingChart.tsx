@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, useCallback, memo, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/formatNumber";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { Maximize2, Minimize2, Info } from "lucide-react";
 import { clamp, getLayout, getVisibleCandleCount } from "@/components/trading/chart/layout";
 import { CubeLoader } from "@/components/ui/cube-loader";
+import { CoinInfoPanel } from "./CoinInfoPanel";
 import type { TokenListItem, TradeCompletedEventDetail } from "@/types/trading";
 
 // Helper to calculate max scroll offset based on visible slots (accounts for virtual right padding)
@@ -20,13 +21,17 @@ const getMaxOffset = (candleCount: number, layout: { candleSlots: number; rightP
 // Memoized Timeframe Selector to prevent blinking on chart updates
 const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1D"] as const;
 
+type ChartView = 'chart' | 'coinInfo';
+
 const TimeframeSelector = memo(({ 
   timeframe, 
   isLoading, 
   onTimeframeChange,
   onResetZoom,
   isFullscreen,
-  onToggleFullscreen
+  onToggleFullscreen,
+  activeView,
+  onViewChange
 }: { 
   timeframe: string; 
   isLoading: boolean;
@@ -34,6 +39,8 @@ const TimeframeSelector = memo(({
   onResetZoom: () => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  activeView: ChartView;
+  onViewChange: (view: ChartView) => void;
 }) => {
   const lastClickTime = useRef(0);
   
@@ -58,20 +65,51 @@ const TimeframeSelector = memo(({
   
   return (
     <div className="flex items-center gap-0.5 px-1 py-0.5 border-b border-border bg-background shrink-0">
-      {TIMEFRAMES.map(tf => (
+      {/* View Tabs - Chart / Coin Info */}
+      <div className="flex items-center gap-0.5 mr-2 pr-2 border-r border-border">
         <button
-          key={tf}
-          onClick={() => onTimeframeChange(tf)}
-          disabled={isLoading}
+          onClick={() => onViewChange('chart')}
           className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors ${
-            timeframe === tf
+            activeView === 'chart'
               ? "bg-primary text-primary-foreground"
               : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-          } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+          }`}
         >
-          {tf}
+          Chart
         </button>
-      ))}
+        <button
+          onClick={() => onViewChange('coinInfo')}
+          className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors flex items-center gap-1 ${
+            activeView === 'coinInfo'
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+          }`}
+        >
+          <Info className="w-2.5 h-2.5" />
+          Coin Info
+        </button>
+      </div>
+      
+      {/* Timeframes - only show when on chart view */}
+      {activeView === 'chart' && (
+        <>
+          {TIMEFRAMES.map(tf => (
+            <button
+              key={tf}
+              onClick={() => onTimeframeChange(tf)}
+              disabled={isLoading}
+              className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors ${
+                timeframe === tf
+                  ? "bg-secondary text-foreground"
+                  : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+              } ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
+            >
+              {tf}
+            </button>
+          ))}
+        </>
+      )}
+      
       <button
         onClick={handleFullscreenButtonClick}
         className={`ml-auto px-1.5 py-0.5 text-[10px] rounded transition-colors ${
@@ -129,6 +167,7 @@ export const TradingChart = memo(({
   const [candleOffset, setCandleOffset] = useState(0);
   const [isTokenChanging, setIsTokenChanging] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [activeView, setActiveView] = useState<ChartView>('chart');
   const prevTokenIdRef = useRef<string | null>(null);
   
   // Crosshair state - dual crosshair measurement system
@@ -1498,37 +1537,43 @@ export const TradingChart = memo(({
         onResetZoom={resetZoom}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
+        activeView={activeView}
+        onViewChange={setActiveView}
       />
 
-      <div className="flex-1 min-h-0 relative">
-        {/* Minimal loading indicator - small spinner instead of full overlay */}
-        {isLoading && !isTokenChanging && candles.length > 0 && (
-          <div className="absolute top-2 right-2 z-10">
-            <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          </div>
-        )}
-        {/* Full CubeLoader on initial load, timeframe change, OR token change */}
-        {(candles.length === 0 || isTokenChanging) && isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">
-            <CubeLoader size={40} />
-          </div>
-        )}
-        <canvas
-          ref={canvasRef}
-          className="absolute inset-0 w-full h-full touch-none"
-          style={{ cursor: 'default' }}
-          onWheel={handleWheel}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseLeave}
-          onClick={handleChartClick}
-          onDoubleClick={resetZoom}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-        />
-      </div>
+      {activeView === 'coinInfo' ? (
+        <CoinInfoPanel token={token} />
+      ) : (
+        <div className="flex-1 min-h-0 relative">
+          {/* Minimal loading indicator - small spinner instead of full overlay */}
+          {isLoading && !isTokenChanging && candles.length > 0 && (
+            <div className="absolute top-2 right-2 z-10">
+              <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            </div>
+          )}
+          {/* Full CubeLoader on initial load, timeframe change, OR token change */}
+          {(candles.length === 0 || isTokenChanging) && isLoading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">
+              <CubeLoader size={40} />
+            </div>
+          )}
+          <canvas
+            ref={canvasRef}
+            className="absolute inset-0 w-full h-full touch-none"
+            style={{ cursor: 'default' }}
+            onWheel={handleWheel}
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUp}
+            onMouseLeave={handleMouseLeave}
+            onClick={handleChartClick}
+            onDoubleClick={resetZoom}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+          />
+        </div>
+      )}
     </div>
   );
 });
