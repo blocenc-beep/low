@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from "react";
+import { useState, useEffect, useCallback, lazy, Suspense, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -72,6 +72,9 @@ export const AdminDashboard = () => {
   const [processing, setProcessing] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("deposits");
   const [historySearch, setHistorySearch] = useState("");
+  
+  // Double-click protection ref
+  const actionInProgressRef = useRef<Set<string>>(new Set());
 
   const loadDepositRequests = useCallback(async () => {
     const { data, error } = await supabase
@@ -141,61 +144,156 @@ export const AdminDashboard = () => {
   }, [loadAllData]);
 
   const approveDeposit = async (request: DepositRequest) => {
+    // Double-click guard
+    if (actionInProgressRef.current.has(request.id)) {
+      return;
+    }
+    actionInProgressRef.current.add(request.id);
     setProcessing(request.id);
-    const { error } = await supabase
-      .from("deposit_requests")
-      .update({ status: "approved" })
-      .eq("id", request.id);
+    
+    try {
+      // Database-level protection: only update if still pending
+      const { data, error } = await supabase
+        .from("deposit_requests")
+        .update({ status: "approved" })
+        .eq("id", request.id)
+        .eq("status", "pending")
+        .select()
+        .single();
 
-    if (error) {
-      toast.error("Failed to approve");
-    } else {
+      if (error) {
+        toast.error("Failed to approve");
+        return;
+      }
+      
+      if (!data) {
+        toast.warning("Already processed - refreshing...");
+        loadDepositRequests();
+        return;
+      }
+      
+      // Optimistic UI update
+      setDepositRequests(prev => 
+        prev.map(r => r.id === request.id ? { ...r, status: 'approved' } : r)
+      );
+      
       toast.success(`৳${formatNumber(request.amount, 0)} approved!`);
       loadDepositRequests();
+    } finally {
+      actionInProgressRef.current.delete(request.id);
+      setProcessing(null);
     }
-    setProcessing(null);
   };
 
   const rejectDeposit = async (request: DepositRequest) => {
-    setProcessing(request.id);
-    const { error } = await supabase
-      .from("deposit_requests")
-      .update({ status: "rejected" })
-      .eq("id", request.id);
-
-    if (!error) {
-      toast.success("Rejected");
-      loadDepositRequests();
+    // Double-click guard
+    if (actionInProgressRef.current.has(request.id)) {
+      return;
     }
-    setProcessing(null);
+    actionInProgressRef.current.add(request.id);
+    setProcessing(request.id);
+    
+    try {
+      // Database-level protection: only update if still pending
+      const { data, error } = await supabase
+        .from("deposit_requests")
+        .update({ status: "rejected" })
+        .eq("id", request.id)
+        .eq("status", "pending")
+        .select()
+        .single();
+
+      if (!data) {
+        toast.warning("Already processed - refreshing...");
+        loadDepositRequests();
+        return;
+      }
+
+      if (!error) {
+        setDepositRequests(prev => 
+          prev.map(r => r.id === request.id ? { ...r, status: 'rejected' } : r)
+        );
+        toast.success("Rejected");
+        loadDepositRequests();
+      }
+    } finally {
+      actionInProgressRef.current.delete(request.id);
+      setProcessing(null);
+    }
   };
 
   const approveWithdraw = async (request: WithdrawRequest) => {
-    setProcessing(request.id);
-    const { error } = await supabase
-      .from("withdrawal_requests")
-      .update({ status: "approved" })
-      .eq("id", request.id);
-
-    if (!error) {
-      toast.success(`৳${formatNumber(request.amount, 0)} approved!`);
-      loadWithdrawRequests();
+    // Double-click guard
+    if (actionInProgressRef.current.has(request.id)) {
+      return;
     }
-    setProcessing(null);
+    actionInProgressRef.current.add(request.id);
+    setProcessing(request.id);
+    
+    try {
+      // Database-level protection: only update if still pending
+      const { data, error } = await supabase
+        .from("withdrawal_requests")
+        .update({ status: "approved" })
+        .eq("id", request.id)
+        .eq("status", "pending")
+        .select()
+        .single();
+
+      if (!data) {
+        toast.warning("Already processed - refreshing...");
+        loadWithdrawRequests();
+        return;
+      }
+
+      if (!error) {
+        setWithdrawRequests(prev => 
+          prev.map(r => r.id === request.id ? { ...r, status: 'approved' } : r)
+        );
+        toast.success(`৳${formatNumber(request.amount, 0)} approved!`);
+        loadWithdrawRequests();
+      }
+    } finally {
+      actionInProgressRef.current.delete(request.id);
+      setProcessing(null);
+    }
   };
 
   const rejectWithdraw = async (request: WithdrawRequest) => {
-    setProcessing(request.id);
-    const { error } = await supabase
-      .from("withdrawal_requests")
-      .update({ status: "rejected" })
-      .eq("id", request.id);
-
-    if (!error) {
-      toast.success("Rejected");
-      loadWithdrawRequests();
+    // Double-click guard
+    if (actionInProgressRef.current.has(request.id)) {
+      return;
     }
-    setProcessing(null);
+    actionInProgressRef.current.add(request.id);
+    setProcessing(request.id);
+    
+    try {
+      // Database-level protection: only update if still pending
+      const { data, error } = await supabase
+        .from("withdrawal_requests")
+        .update({ status: "rejected" })
+        .eq("id", request.id)
+        .eq("status", "pending")
+        .select()
+        .single();
+
+      if (!data) {
+        toast.warning("Already processed - refreshing...");
+        loadWithdrawRequests();
+        return;
+      }
+
+      if (!error) {
+        setWithdrawRequests(prev => 
+          prev.map(r => r.id === request.id ? { ...r, status: 'rejected' } : r)
+        );
+        toast.success("Rejected");
+        loadWithdrawRequests();
+      }
+    } finally {
+      actionInProgressRef.current.delete(request.id);
+      setProcessing(null);
+    }
   };
 
   const copyToClipboard = (text: string, label: string) => {
