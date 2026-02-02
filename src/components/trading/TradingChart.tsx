@@ -13,8 +13,9 @@ import { saveSetting, getSetting } from "@/lib/indexedDB";
 // This ensures the newest candle is always visible no matter how much user scrolls right
 const getMaxOffset = (candleCount: number, layout: { candleSlots: number; rightPadSlots: number }) => {
   // Only allow scrolling LEFT into history, not RIGHT past the latest candle
-  // visibleSlots = slots actually showing candles (excluding right pad area)
-  const visibleSlots = Math.max(1, layout.candleSlots - layout.rightPadSlots);
+  // Use effective right pad (limited to 60% of slots) to match drawing logic
+  const effectiveRightPad = Math.min(layout.rightPadSlots, Math.floor(layout.candleSlots * 0.6));
+  const visibleSlots = Math.max(1, layout.candleSlots - effectiveRightPad);
   // Max offset = how far left we can scroll (into history)
   return Math.max(0, candleCount - visibleSlots);
 };
@@ -1797,11 +1798,25 @@ export const TradingChart = memo(({
         ? 0
         : clamp(Math.floor((x - newLayout.candlePlotLeft) / newLayout.step), 0, newLayout.candleSlots - 1);
 
-    const oldRightIndex = Math.max(0, (candles.length - 1) - params.oldOffset);
+    // Clamp old offset first to ensure valid anchor calculation
+    const oldMaxOffset = getMaxOffset(candles.length, oldLayout);
+    const clampedOldOffset = clamp(params.oldOffset, 0, oldMaxOffset);
+    
+    const oldRightIndex = Math.max(0, (candles.length - 1) - clampedOldOffset);
     const anchorIndex = oldRightIndex - (oldLayout.candleSlots - 1 - oldAnchorSlot);
 
-    const newOffset = (candles.length - 1 - anchorIndex) - (newLayout.candleSlots - 1 - newAnchorSlot);
-    return clamp(newOffset, 0, getMaxOffset(candles.length, newLayout));
+    const newMaxOffset = getMaxOffset(candles.length, newLayout);
+    let newOffset = (candles.length - 1 - anchorIndex) - (newLayout.candleSlots - 1 - newAnchorSlot);
+    
+    // CRITICAL: Ensure we never go negative (would push latest candle off-screen right)
+    newOffset = clamp(newOffset, 0, newMaxOffset);
+    
+    // Extra safety: if zooming out and we're near the latest candles, keep them visible
+    if (params.newZoom < params.oldZoom && clampedOldOffset < 5) {
+      newOffset = Math.min(newOffset, 3);
+    }
+    
+    return newOffset;
   }, [candles.length, isMobile]);
 
   // Mouse wheel zoom (cursor-anchored, no auto-scroll/jump)
