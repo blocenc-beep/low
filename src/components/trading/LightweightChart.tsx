@@ -6,6 +6,7 @@ import { debounce } from "@/lib/debounce";
 import { CubeLoader } from "@/components/ui/cube-loader";
 import { Plus, Minus, RotateCcw } from "lucide-react";
 import type { TokenListItem, TokenRealtimePayload, CandleRealtimePayload } from "@/types/trading";
+import { ChartDrawingTools, DrawingTool } from "./chart/ChartDrawingTools";
 
 const POLLING_INTERVAL_CONNECTED = 30000; // 30s when realtime connected
 const POLLING_INTERVAL_DISCONNECTED = 10000; // 10s fallback
@@ -59,6 +60,7 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
   const [isCrosshairLocked, setIsCrosshairLocked] = useState(false);
   const [hoverOHLC, setHoverOHLC] = useState<{ o: number; h: number; l: number; c: number } | null>(null);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const [activeDrawingTool, setActiveDrawingTool] = useState<DrawingTool>('cursor');
   const isPausedRef = useRef(false);
   const candlesRef = useRef<CandlestickData[]>([]);
   const currentTimeframeRef = useRef(timeframe);
@@ -557,6 +559,14 @@ export const LightweightChart = memo(({ token }: LightweightChartProps) => {
       {/* Chart container */}
       <div className="flex-1 min-h-0 relative">
         <div ref={containerRef} className="w-full h-full" />
+        
+        {/* Drawing Tools */}
+        <ChartDrawingTools
+          chart={chartRef.current}
+          series={seriesRef.current}
+          onToolChange={setActiveDrawingTool}
+          containerRef={containerRef}
+        />
         
         {/* Zoom Controls - Left Side */}
         <div className="absolute left-2 top-1/2 -translate-y-1/2 flex flex-col gap-1 z-20">
