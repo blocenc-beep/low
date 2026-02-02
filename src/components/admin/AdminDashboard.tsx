@@ -19,8 +19,10 @@ import {
   PiggyBank,
   CreditCard,
   Pickaxe,
-  Loader2
+  Loader2,
+  Download
 } from "lucide-react";
+import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -301,6 +303,73 @@ export const AdminDashboard = () => {
     toast.success(`${label} copied`);
   };
 
+  // Excel Export Functions
+  const exportDepositsToExcel = () => {
+    const data = depositRequests.map(req => ({
+      "Date": new Date(req.created_at).toLocaleString(),
+      "Email": req.user_email || "",
+      "Amount": req.amount,
+      "Network": req.network,
+      "TxID": req.transaction_id || "",
+      "Status": req.status,
+      "Notes": req.admin_notes || ""
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Deposits");
+    
+    // Auto-size columns
+    const colWidths = [
+      { wch: 20 }, // Date
+      { wch: 25 }, // Email
+      { wch: 12 }, // Amount
+      { wch: 10 }, // Network
+      { wch: 30 }, // TxID
+      { wch: 10 }, // Status
+      { wch: 30 }, // Notes
+    ];
+    worksheet["!cols"] = colWidths;
+
+    XLSX.writeFile(workbook, `deposits_${new Date().toISOString().split('T')[0]}.xlsx`);
+    toast.success("Deposits exported!");
+  };
+
+  const exportWithdrawalsToExcel = () => {
+    const data = withdrawRequests.map(req => ({
+      "Date": new Date(req.created_at).toLocaleString(),
+      "Email": req.user_email || "",
+      "Amount": req.amount,
+      "Fee": req.fee,
+      "Net Amount": req.net_amount,
+      "Network": req.network,
+      "Wallet": req.wallet_address,
+      "Status": req.status,
+      "Notes": req.admin_notes || ""
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Withdrawals");
+    
+    // Auto-size columns
+    const colWidths = [
+      { wch: 20 }, // Date
+      { wch: 25 }, // Email
+      { wch: 12 }, // Amount
+      { wch: 10 }, // Fee
+      { wch: 12 }, // Net Amount
+      { wch: 10 }, // Network
+      { wch: 40 }, // Wallet
+      { wch: 10 }, // Status
+      { wch: 30 }, // Notes
+    ];
+    worksheet["!cols"] = colWidths;
+
+    XLSX.writeFile(workbook, `withdrawals_${new Date().toISOString().split('T')[0]}.xlsx`);
+    toast.success("Withdrawals exported!");
+  };
+
   // Separate pending from history
   const pendingDeposits = depositRequests.filter(r => r.status === "pending");
   const historyDeposits = depositRequests.filter(r => r.status !== "pending");
@@ -549,11 +618,23 @@ export const AdminDashboard = () => {
 
               {/* History Section */}
               <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <History className="w-3.5 h-3.5 text-muted-foreground" />
-                  <span className="text-xs font-medium text-muted-foreground">
-                    HISTORY ({historyDeposits.length})
-                  </span>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <History className="w-3.5 h-3.5 text-muted-foreground" />
+                    <span className="text-xs font-medium text-muted-foreground">
+                      HISTORY ({historyDeposits.length})
+                    </span>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 gap-1 text-xs"
+                    onClick={exportDepositsToExcel}
+                    disabled={depositRequests.length === 0}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Excel
+                  </Button>
                 </div>
                 
                 {/* Search */}
@@ -633,11 +714,23 @@ export const AdminDashboard = () => {
 
               {/* History Section */}
               <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <History className="w-3.5 h-3.5 text-muted-foreground" />
-                  <span className="text-xs font-medium text-muted-foreground">
-                    HISTORY ({historyWithdraws.length})
-                  </span>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <History className="w-3.5 h-3.5 text-muted-foreground" />
+                    <span className="text-xs font-medium text-muted-foreground">
+                      HISTORY ({historyWithdraws.length})
+                    </span>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 gap-1 text-xs"
+                    onClick={exportWithdrawalsToExcel}
+                    disabled={withdrawRequests.length === 0}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Excel
+                  </Button>
                 </div>
                 
                 {/* Search */}
