@@ -1,268 +1,190 @@
 
 
-# GHF Token Anti-Pump Fix - Implementation Plan
+# Auto-Pause Bots When No Real Users Online - Implementation Plan
 
-## সমস্যা সনাক্তকরণ
+## সমস্যা বিশ্লেষণ
 
-GHF টোকেন বিশ্লেষণ করে দেখা গেছে:
-- **দিনের শুরুর প্রাইস**: $1.01 (05:03:56)
-- **বর্তমান প্রাইস**: $1.75+ (19:44:xx)  
-- **দৈনিক বৃদ্ধি**: +73% 😱 (যেখানে ±5% হওয়ার কথা!)
+বর্তমানে বটগুলো সবসময় চলছে - রিয়েল ইউজার থাকুক বা না থাকুক। এতে:
+- অপ্রয়োজনীয় সার্ভার কস্ট
+- ডাটাবেসে অপ্রয়োজনীয় ট্রেড ডাটা জমা হচ্ছে
+- এনার্জি ওয়েস্ট হচ্ছে
 
-### মূল সমস্যাগুলো:
+## প্রস্তাবিত সমাধান
 
-1. **Daily Open Price বাগ**: `DailyCapEnforcer` এ daily open সঠিকভাবে persist হচ্ছে না
-   - `dailyOpenPrice: 1.73707894` দেখাচ্ছে (ভুল!)
-   - আসল daily open ছিল `$1.01`
-   - কারণ: প্রতি cycle-এ anchor price থেকে নতুন daily open সেট হচ্ছে যদি date মিলে যায়
+### 1. User Activity Tracking System
 
-2. **MeanReversionGuard Static Map সমস্যা**:
-   - `cumulativeGainTracker` static Map Edge Function প্রতি কলে রিসেট হয়
-   - Cumulative gain tracking কাজ করছে না
-
-3. **Daily Cap Enforcement Logic বাগ**:
-   - Cap enforce হচ্ছে কিন্তু ভুল base price থেকে
-
----
-
-## সমাধান পরিকল্পনা
-
-### 1. Daily Open Price সঠিকভাবে Persist করা
-
+**নতুন `admin_settings` এ এন্ট্রি:**
 ```typescript
-// বর্তমান সমস্যা (line 2079-2086):
-const dailyOpenResult = DailyCapEnforcer.getDailyOpenPrice(
-  token.id, 
-  anchorPrice,  // ❌ এটা ভুল! প্রতিবার নতুন anchor থেকে set হচ্ছে
-  marketState.dailyOpenPrice, 
-  marketState.dailyOpenDate
-);
-
-// সমাধান:
-// শুধুমাত্র দিনের প্রথমবার daily open সেট করা উচিত
-// বাকি সময় existing open price ব্যবহার করতে হবে
-```
-
-**Fix করতে হবে `DailyCapEnforcer.getDailyOpenPrice()` মেথড:**
-- যদি `existingOpenPrice > 0` এবং `existingDate === today` থাকে, সেটাই ব্যবহার করতে হবে
-- নতুন দিনে প্রথম ট্রেডের প্রাইস থেকে daily open সেট করতে হবে
-
-### 2. Database থেকে True Daily Open ফেচ করা
-
-প্রতিদিনের প্রথম ট্রেড প্রাইস ডাটাবেস থেকে fetch করে daily open হিসেবে ব্যবহার করতে হবে:
-
-```typescript
-// দিনের শুরুর ট্রেড প্রাইস ফেচ
-const startOfToday = new Date();
-startOfToday.setHours(0, 0, 0, 0);
-
-const { data: firstTradeToday } = await supabase
-  .from('trades')
-  .select('price')
-  .eq('token_id', token.id)
-  .gte('created_at', startOfToday.toISOString())
-  .order('created_at', { ascending: true })
-  .limit(1)
-  .maybeSingle();
-
-// এটাই হবে true daily open price
-const trueDailyOpen = firstTradeToday?.price || currentPrice;
-```
-
-### 3. MeanReversionGuard এর Cumulative Tracker Persist করা
-
-Static Map এর পরিবর্তে marketState এ cumulative tracker সংরক্ষণ করতে হবে:
-
-```typescript
-interface MarketState {
-  // ... existing fields ...
-  cumulativeGains?: number;        // নতুন: Cumulative gain tracker
-  consecutiveUp?: number;          // নতুন: Consecutive up counter
-  consecutiveDown?: number;        // নতুন: Consecutive down counter
+setting_key: 'auto_pause_settings'
+setting_value: {
+  enabled: true,                    // অটো-পজ ফিচার চালু/বন্ধ
+  inactivity_threshold_minutes: 5,  // কত মিনিট পর inactive ধরা হবে
+  min_active_users_for_bots: 1      // ন্যূনতম কতজন ইউজার থাকলে বট চলবে
 }
 ```
 
-### 4. Daily Cap Enforcement শক্তিশালী করা
+### 2. User Last Active Tracking
 
-```typescript
-// প্রতি tick-এ সর্বোচ্চ 0.02% movement
-// দৈনিক সর্বোচ্চ ±3% (আরো strict)
-static readonly MAX_DAILY_CHANGE = 0.03; // ±3% (was ±5%)
+**`profiles` টেবিলে নতুন কলাম:**
+```sql
+ALTER TABLE profiles ADD COLUMN last_active_at TIMESTAMP WITH TIME ZONE DEFAULT now();
 ```
 
----
-
-## ফাইল পরিবর্তন
-
-### `supabase/functions/smart-market-maker/index.ts`
-
-| অবস্থান | পরিবর্তন |
-|---------|----------|
-| Line 1155-1173 | `DailyCapEnforcer.getDailyOpenPrice()` ফিক্স - existing open preserve করা |
-| Line 1200-1316 | `MeanReversionGuard` - static Map সরিয়ে marketState এ persist করা |
-| Line 2017-2030 | Database থেকে true daily open ফেচ করা |
-| Line 2079-2086 | Daily open logic ফিক্স |
-| Line 2189-2195 | Per-tick clamp আরো strict করা (0.02%) |
-
----
-
-## Technical Changes
-
-### Change 1: DailyCapEnforcer Fix
-
+**Frontend থেকে প্রতি ৩০ সেকেন্ডে হার্টবিট:**
 ```typescript
-class DailyCapEnforcer {
-  static readonly MAX_DAILY_CHANGE = 0.03; // ±3% (reduced from ±5%)
+// App.tsx বা AuthContext এ
+useEffect(() => {
+  if (!user) return;
   
-  static getDailyOpenPrice(
-    tokenId: string, 
-    currentPrice: number, 
-    existingOpenPrice?: number, 
-    existingDate?: string
-  ): { price: number; date: string; isNewDay: boolean } {
-    const today = new Date().toDateString();
-    
-    // KEY FIX: ONLY use existing open if it's valid and from today
-    if (existingOpenPrice && existingOpenPrice > 0 && existingDate === today) {
-      // Return existing - do NOT override!
-      return { price: existingOpenPrice, date: today, isNewDay: false };
-    }
-    
-    // New day - this is the ONLY time we set a new open price
-    console.log(`[Daily Cap] ${tokenId}: NEW DAY - setting open to $${currentPrice.toFixed(4)}`);
-    return { price: currentPrice, date: today, isNewDay: true };
-  }
-}
-```
-
-### Change 2: True Daily Open from Database
-
-```typescript
-// Main handler এ যোগ করতে হবে (before pattern processing):
-
-// Fetch true daily open from first trade of today
-const startOfToday = new Date();
-startOfToday.setHours(0, 0, 0, 0);
-
-const { data: firstTradeToday } = await supabase
-  .from('trades')
-  .select('price')
-  .eq('token_id', token.id)
-  .gte('created_at', startOfToday.toISOString())
-  .order('created_at', { ascending: true })
-  .limit(1)
-  .maybeSingle();
-
-// Use first trade as true daily open, fallback to saved state
-let trueDailyOpen: number;
-if (firstTradeToday) {
-  trueDailyOpen = parseFloat(String(firstTradeToday.price));
-} else if (marketState.dailyOpenPrice && marketState.dailyOpenPrice > 0) {
-  trueDailyOpen = marketState.dailyOpenPrice;
-} else {
-  trueDailyOpen = currentPrice;
-}
-
-// Override daily open with true value
-marketState.dailyOpenPrice = trueDailyOpen;
-marketState.dailyOpenDate = new Date().toDateString();
-
-console.log(`[Daily Cap] ${token.symbol}: True daily open = $${trueDailyOpen.toFixed(4)}`);
-```
-
-### Change 3: MeanReversionGuard Persistence
-
-```typescript
-// MarketState interface এ যোগ:
-interface MarketState {
-  // ... existing fields ...
-  cumulativeGains?: number;
-  consecutiveUp?: number;
-  consecutiveDown?: number;
-  lastTrackedPrice?: number;
-}
-
-// MeanReversionGuard method update:
-static shouldForceCorrection(
-  tokenId: string, 
-  currentPrice: number, 
-  previousPrice: number,
-  state: MarketState  // Pass state instead of using static Map
-): { force: boolean; direction: 'down' | 'up' | null; strength: number; updatedState: Partial<MarketState> } {
-  
-  const gains = state.cumulativeGains || 0;
-  const consecutiveUp = state.consecutiveUp || 0;
-  const consecutiveDown = state.consecutiveDown || 0;
-  const lastPrice = state.lastTrackedPrice || currentPrice;
-  
-  const priceChange = (currentPrice - lastPrice) / lastPrice;
-  
-  let newGains = gains;
-  let newConsecUp = consecutiveUp;
-  let newConsecDown = consecutiveDown;
-  
-  if (priceChange > 0.00005) {
-    newGains += priceChange;
-    newConsecUp++;
-    newConsecDown = 0;
-  } else if (priceChange < -0.00005) {
-    newGains = Math.max(-0.02, newGains + priceChange);
-    newConsecUp = 0;
-    newConsecDown++;
-  }
-  
-  const updatedState = {
-    cumulativeGains: newGains,
-    consecutiveUp: newConsecUp,
-    consecutiveDown: newConsecDown,
-    lastTrackedPrice: currentPrice
+  const heartbeat = async () => {
+    await supabase.from('profiles')
+      .update({ last_active_at: new Date().toISOString() })
+      .eq('id', user.id);
   };
   
-  // Force correction logic (same as before)
-  if (newGains > 0.005 || newConsecUp > 3) {
-    console.log(`[Mean Reversion] ${tokenId}: FORCED correction - gains=${(newGains * 100).toFixed(3)}%`);
-    return { 
-      force: true, 
-      direction: 'down', 
-      strength: 0.9 + Math.random() * 0.3,
-      updatedState: { ...updatedState, cumulativeGains: -0.002, consecutiveUp: 0 }
-    };
-  }
+  heartbeat(); // Immediate
+  const interval = setInterval(heartbeat, 30000); // Every 30s
   
-  return { force: false, direction: null, strength: 0, updatedState };
+  return () => clearInterval(interval);
+}, [user]);
+```
+
+### 3. Edge Functions এ Active User Check
+
+**smart-market-maker এবং ai-traders এ চেক:**
+```typescript
+// Check auto-pause settings
+const { data: autoPauseSettings } = await supabase
+  .from('admin_settings')
+  .select('setting_value')
+  .eq('setting_key', 'auto_pause_settings')
+  .maybeSingle();
+
+const settings = autoPauseSettings?.setting_value || { enabled: false };
+
+if (settings.enabled) {
+  // Count active real users (last active within threshold)
+  const thresholdMinutes = settings.inactivity_threshold_minutes || 5;
+  const cutoffTime = new Date(Date.now() - thresholdMinutes * 60 * 1000).toISOString();
+  
+  // Exclude bot IDs
+  const { count: activeUsers } = await supabase
+    .from('profiles')
+    .select('id', { count: 'exact', head: true })
+    .gte('last_active_at', cutoffTime)
+    .not('id', 'in', `(${VIRTUAL_BOT_IDS.join(',')})`);
+  
+  const minUsers = settings.min_active_users_for_bots || 1;
+  
+  if ((activeUsers || 0) < minUsers) {
+    console.log(`[Bot Pause] Only ${activeUsers} active users, minimum ${minUsers} required. Skipping.`);
+    return new Response(JSON.stringify({ 
+      paused: true, 
+      reason: 'No active users',
+      activeUsers 
+    }), { headers: corsHeaders });
+  }
 }
 ```
 
-### Change 4: Ultra-Strict Per-Tick Clamp
+### 4. Admin Control Panel UI
 
-```typescript
-// Line 2189-2195: আরো strict করা
-// Clamp to 0.02% per cycle (was 0.05%)
-patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0002);
-
-// Tighter range: ±1.5% (was ±3%)
-const minAllowed = anchorPrice * 0.985;
-const maxAllowed = anchorPrice * 1.015;
-patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
+**BotControlTab এ নতুন সেকশন:**
+```
+┌──────────────────────────────────────────────────┐
+│  ⏸️ Auto-Pause Settings                          │
+├──────────────────────────────────────────────────┤
+│  [✓] Enable Auto-Pause when no users online     │
+│                                                  │
+│  Inactivity Threshold:  [5] minutes             │
+│  Min Users for Bots:    [1] user(s)             │
+│                                                  │
+│  📊 Current Status:                             │
+│     Active Users: 3                             │
+│     Bot Status: RUNNING ✅                      │
+│                                                  │
+│  [Save Settings]                                │
+└──────────────────────────────────────────────────┘
 ```
 
 ---
 
-## প্রত্যাশিত ফলাফল
+## Technical Implementation
 
-এই পরিবর্তনের পরে:
+### Database Migration
 
-| আগে | পরে |
-|-----|-----|
-| GHF +73% daily pump | সর্বোচ্চ ±3% daily change |
-| Daily open ভুলভাবে রিসেট | True daily open persist |
-| Cumulative gain tracking fail | Proper persistence in marketState |
-| 0.05% per-tick move | 0.02% per-tick move |
-| ±3% tick range | ±1.5% tick range |
+```sql
+-- Add last_active_at column to profiles
+ALTER TABLE profiles 
+ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMP WITH TIME ZONE DEFAULT now();
 
-**চার্ট আচরণ:**
-- ধীর, স্মুথ প্রাইস মুভমেন্ট
-- দৈনিক সর্বোচ্চ ±3% চেঞ্জ
-- Fake pump আর সম্ভব নয়
-- রিয়েলিস্টিক oscillation
+-- Create index for performance
+CREATE INDEX IF NOT EXISTS idx_profiles_last_active 
+ON profiles(last_active_at) WHERE last_active_at IS NOT NULL;
+
+-- Insert default auto-pause settings
+INSERT INTO admin_settings (setting_key, setting_value, description)
+VALUES (
+  'auto_pause_settings',
+  '{"enabled": false, "inactivity_threshold_minutes": 5, "min_active_users_for_bots": 1}',
+  'Auto-pause bots when no real users are online'
+) ON CONFLICT (setting_key) DO NOTHING;
+```
+
+### Files to Edit
+
+| File | Change |
+|------|--------|
+| `src/App.tsx` or `src/pages/Index.tsx` | Add heartbeat system for logged-in users |
+| `supabase/functions/smart-market-maker/index.ts` | Add active user check at start |
+| `supabase/functions/ai-traders/index.ts` | Add active user check at start |
+| `src/components/admin/tabs/BotControlTab.tsx` | Add Auto-Pause settings UI |
+
+---
+
+## Flow Diagram
+
+```
+User Activity Flow:
+┌─────────────────────────────────────────────────────────────┐
+│  User logs in → Heartbeat starts (every 30s)                │
+│       ↓                                                      │
+│  profiles.last_active_at = now()                            │
+│       ↓                                                      │
+│  User closes app → Heartbeat stops                          │
+│       ↓                                                      │
+│  5 minutes later → last_active_at becomes stale             │
+└─────────────────────────────────────────────────────────────┘
+
+Bot Decision Flow:
+┌─────────────────────────────────────────────────────────────┐
+│  Edge Function called                                        │
+│       ↓                                                      │
+│  Check auto_pause_settings.enabled                          │
+│       ↓                                                      │
+│  Count profiles WHERE last_active_at > (now - 5min)         │
+│       ↓                                                      │
+│  Active users >= min_users? ─── YES ──→ RUN BOTS            │
+│       ↓ NO                                                   │
+│  Return { paused: true }                                    │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Expected Behavior
+
+এই changes এর পরে:
+
+| Scenario | Bot Behavior |
+|----------|--------------|
+| 3 users online, threshold = 1 | ✅ Bots RUN |
+| 1 user online, threshold = 1 | ✅ Bots RUN |
+| 0 users online, threshold = 1 | ⏸️ Bots PAUSED |
+| Feature disabled | ✅ Bots always RUN |
+
+**Benefits:**
+- 🔋 সার্ভার কস্ট কমবে (ইউজার না থাকলে কোনো প্রসেসিং নেই)
+- 💾 ডাটাবেস স্পেস বাঁচবে
+- 📊 Admin real-time দেখতে পারবে কতজন অনলাইন
 
