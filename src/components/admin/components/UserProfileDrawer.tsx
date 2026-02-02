@@ -96,7 +96,7 @@ export const UserProfileDrawer = ({
       // Load all data in parallel
       const [profileResult, depositsResult, withdrawsResult, tradesResult, restrictionResult] =
         await Promise.all([
-          supabase.from("profiles").select("*").eq("id", id).single(),
+          supabase.from("profiles").select("*").eq("id", id).maybeSingle(),
           supabase
             .from("deposit_requests")
             .select("amount, status")
