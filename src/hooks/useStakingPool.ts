@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import type { 
@@ -21,10 +21,16 @@ export const useStakingPool = (userId: string | null) => {
   const [stakerCount, setStakerCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isStaking, setIsStaking] = useState(false);
+  
+  // Track if secondary data loaded
+  const secondaryLoaded = useRef(false);
 
   // Load user's stakes
   const loadMyStakes = useCallback(async () => {
-    if (!userId) return;
+    if (!userId) {
+      setMyStakes([]);
+      return;
+    }
 
     const { data, error } = await supabase
       .from('investment_queue')
@@ -50,7 +56,7 @@ export const useStakingPool = (userId: string | null) => {
     }
   }, []);
 
-  // Load recent payouts
+  // Load recent payouts - LAZY LOADED
   const loadRecentPayouts = useCallback(async () => {
     const { data, error } = await supabase
       .from('investment_payouts')
@@ -63,7 +69,7 @@ export const useStakingPool = (userId: string | null) => {
     }
   }, []);
 
-  // Load recent platform revenue (for transparency)
+  // Load recent platform revenue - LAZY LOADED
   const loadRecentRevenue = useCallback(async () => {
     const { data, error } = await supabase
       .from('platform_revenue')
@@ -88,41 +94,49 @@ export const useStakingPool = (userId: string | null) => {
     }
   }, []);
 
-  // Initial load
+  // FAST INITIAL LOAD - Only critical data (pool stats + user stakes)
   useEffect(() => {
-    const loadAll = async () => {
+    const loadCritical = async () => {
       setIsLoading(true);
+      
+      // Load only essential data first (fast)
       await Promise.all([
-        loadMyStakes(),
         loadPoolStats(),
-        loadRecentPayouts(),
-        loadRecentRevenue(),
+        loadMyStakes(),
         loadStakerCount(),
       ]);
+      
       setIsLoading(false);
+      
+      // Lazy load secondary data AFTER page renders
+      if (!secondaryLoaded.current) {
+        secondaryLoaded.current = true;
+        // Use setTimeout to defer non-critical loads
+        setTimeout(() => {
+          Promise.all([
+            loadRecentPayouts(),
+            loadRecentRevenue(),
+          ]);
+        }, 100);
+      }
     };
 
-    loadAll();
-  }, [loadMyStakes, loadPoolStats, loadRecentPayouts, loadRecentRevenue, loadStakerCount]);
+    loadCritical();
+  }, [loadMyStakes, loadPoolStats, loadStakerCount, loadRecentPayouts, loadRecentRevenue]);
 
-  // Real-time subscriptions
+  // SINGLE consolidated realtime subscription (more efficient)
   useEffect(() => {
-    const poolChannel = supabase
-      .channel('staking_pool_changes')
+    // Only subscribe to critical changes, not all tables
+    const channel = supabase
+      .channel('staking_updates')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'investment_pool' },
-        () => {
-          loadPoolStats();
-        }
+        () => loadPoolStats()
       )
-      .subscribe();
-
-    const stakesChannel = supabase
-      .channel('staking_queue_changes')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'investment_queue' },
+        { event: '*', schema: 'public', table: 'investment_queue', filter: userId ? `user_id=eq.${userId}` : undefined },
         () => {
           loadMyStakes();
           loadStakerCount();
@@ -130,37 +144,10 @@ export const useStakingPool = (userId: string | null) => {
       )
       .subscribe();
 
-    const payoutsChannel = supabase
-      .channel('staking_payouts_changes')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'investment_payouts' },
-        () => {
-          loadRecentPayouts();
-          loadMyStakes(); // Refresh to show new earnings
-        }
-      )
-      .subscribe();
-
-    const revenueChannel = supabase
-      .channel('platform_revenue_changes')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'platform_revenue' },
-        () => {
-          loadRecentRevenue();
-          loadPoolStats();
-        }
-      )
-      .subscribe();
-
     return () => {
-      supabase.removeChannel(poolChannel);
-      supabase.removeChannel(stakesChannel);
-      supabase.removeChannel(payoutsChannel);
-      supabase.removeChannel(revenueChannel);
+      supabase.removeChannel(channel);
     };
-  }, [loadPoolStats, loadMyStakes, loadRecentPayouts, loadRecentRevenue, loadStakerCount]);
+  }, [loadPoolStats, loadMyStakes, loadStakerCount, userId]);
 
   // Stake investment (new sustainable model)
   const stake = useCallback(async (
