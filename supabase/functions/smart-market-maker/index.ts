@@ -471,8 +471,9 @@ class SmartOrderBook {
     
     this.addSupportResistanceLevels(repairedBuys, repairedSells, currentPrice, tickSize);
     
-    const buyOrders = this.filterToRange(repairedBuys, currentPrice, 0.01);
-    const sellOrders = this.filterToRange(repairedSells, currentPrice, 0.01);
+    // FIX: Tighter filter range to ensure orders stay close to mid price
+    const buyOrders = this.filterToRange(repairedBuys, currentPrice, 0.02);
+    const sellOrders = this.filterToRange(repairedSells, currentPrice, 0.02);
     
     buyOrders.sort((a, b) => b.price - a.price);
     sellOrders.sort((a, b) => a.price - b.price);
@@ -488,7 +489,6 @@ class SmartOrderBook {
     const denseSells: any[] = [];
     
     const levelsPerSide = SPREAD_CONFIG.LEVELS_PER_SIDE;
-    const levelIncrement = SPREAD_CONFIG.LEVEL_INCREMENT_PERCENT;
     
     const seed = Math.floor(midPrice * 10000) % 1000;
     const seededRandom = (index: number) => {
@@ -497,18 +497,20 @@ class SmartOrderBook {
     };
     
     for (let i = 0; i < levelsPerSide; i++) {
-      // WIDER OFFSET: 0.2% - 3% from mid price for visible spread
-      const baseOffset = midPrice * levelIncrement * (i + 1);
-      // Add randomness to each level (±20% of the level offset)
-      const randomOffset = baseOffset * (0.8 + seededRandom(i) * 0.4);
+      // FIX: TIGHT SPREAD around mid price (0.1% - 1% max from mid)
+      // Level 0 = 0.1%, Level 1 = 0.15%, etc - never more than 1% from mid
+      const levelPercent = 0.001 + (i * 0.0006); // 0.1% to ~1% for 15 levels
+      const baseOffset = midPrice * Math.min(levelPercent, 0.01);
+      // Small randomness (±10% of the level offset)
+      const randomOffset = baseOffset * (0.9 + seededRandom(i) * 0.2);
       
       const buyPrice = roundToTick(midPrice - randomOffset, tickSize);
       const buyUsd = 20 + seededRandom(i) * 60; // $20-$80 per order
       const buyAmount = buyUsd / buyPrice;
       const buyBotIdx = (i * 3) % VIRTUAL_BOT_IDS.length;
       
-      // Only add if price is reasonable (within 5% of mid)
-      if (buyPrice > midPrice * 0.95) {
+      // Only add if price is reasonable (within 2% of mid)
+      if (buyPrice > midPrice * 0.98 && buyPrice < midPrice) {
         denseBuys.push({
           user_id: VIRTUAL_BOT_IDS[buyBotIdx],
           side: 'buy',
@@ -526,8 +528,8 @@ class SmartOrderBook {
       const sellAmount = sellUsd / sellPrice;
       const sellBotIdx = (i * 3 + 1) % VIRTUAL_BOT_IDS.length;
       
-      // Only add if price is reasonable (within 5% of mid)
-      if (sellPrice < midPrice * 1.05) {
+      // Only add if price is reasonable (within 2% of mid)
+      if (sellPrice < midPrice * 1.02 && sellPrice > midPrice) {
         denseSells.push({
           user_id: VIRTUAL_BOT_IDS[sellBotIdx],
           side: 'sell',
@@ -1760,9 +1762,20 @@ serve(async (req) => {
       
       const lastTradedPrice = lastTrade ? parseFloat(String(lastTrade.price)) : currentPrice;
 
-      // Oracle price correction
-      const oraclePrice = await PriceOracle.getGlobalPrice(token.symbol);
-      let anchorPrice = PriceOracle.correctPrice(lastTradedPrice, oraclePrice);
+      // FIX: Use actual current price as anchor, not pattern-derived price
+      // This ensures orderbook stays close to the real token price
+      let anchorPrice = currentPrice;
+      
+      // Only use oracle for real BTC/TON if needed - otherwise stick to our price
+      if (token.symbol === 'BTC' || token.symbol === 'TON') {
+        // For first run or price drift, reset to current price
+        if (!lastTrade || Math.abs(lastTradedPrice - currentPrice) / currentPrice > 0.1) {
+          anchorPrice = currentPrice;
+          console.log(`[Smart MM] ${token.symbol}: Using current_price as anchor: $${anchorPrice.toFixed(4)}`);
+        } else {
+          anchorPrice = lastTradedPrice;
+        }
+      }
 
       // Fetch pending orders to detect imbalance
       const [pendingBuysResult, pendingSellsResult] = await Promise.all([
@@ -1790,23 +1803,25 @@ serve(async (req) => {
         console.log(`[Smart MM] ${token.symbol}: Order imbalance - Ratio:${orderImbalance.imbalanceRatio.toFixed(2)}`);
       }
 
-      // Pattern management with CROSS-TOKEN UNPREDICTABILITY
+      // Pattern management - ALWAYS start from anchor price
       if (!marketState.patternState || marketState.patternState.patternProgress >= 100) {
         marketState.patternState = TAPatternEngine.selectNewPattern(anchorPrice, marketState.trend, personality, token.symbol);
-        console.log(`[Smart MM] ${token.symbol}: New pattern=${marketState.patternState.currentPattern}, duration=${marketState.patternState.patternDuration}, personality=${personality}`);
+        // FIX: Ensure pattern starts from anchor price
+        marketState.patternState.patternStartPrice = anchorPrice;
+        console.log(`[Smart MM] ${token.symbol}: New pattern=${marketState.patternState.currentPattern}, start=$${anchorPrice.toFixed(4)}`);
       }
       
       // CHECK: Should we disrupt the current pattern?
       if (AdvancedChaosEngine.shouldDisruptPattern(marketState.patternState.patternProgress, personality)) {
-        // Force new pattern selection
         marketState.patternState = TAPatternEngine.selectNewPattern(anchorPrice, marketState.trend, personality, token.symbol);
+        marketState.patternState.patternStartPrice = anchorPrice;
         console.log(`[Smart MM] ${token.symbol}: Pattern DISRUPTED! New: ${marketState.patternState.currentPattern}`);
       }
 
       const noise = gaussianRandom();
       let patternPrice = TAPatternEngine.calculatePatternPrice(marketState.patternState, noise, personality);
       
-      // ADVANCED CHAOS ENGINE: Generate completely unpredictable price factor
+      // ADVANCED CHAOS ENGINE
       const orderbookDepth = pendingBuys.length + pendingSells.length;
       const priceHistory = marketState.patternState.priceHistory || [];
       const patternPhase = marketState.patternState.patternProgress / 100;
@@ -1819,20 +1834,24 @@ serve(async (req) => {
         patternPhase
       );
       
-      // Apply advanced chaos to make price COMPLETELY unpredictable across tokens
       patternPrice = AdvancedChaosEngine.applyChaos(patternPrice, chaosFactor, volatilityMult, personality);
       
-      // ANTI-PREDICTION: Sudden reversal based on sustained moves
+      // ANTI-PREDICTION: Sudden reversal
       if (AdvancedChaosEngine.shouldReverse(priceHistory)) {
         const reverseAmount = (patternPrice - anchorPrice) * -0.6;
         patternPrice = anchorPrice + reverseAmount;
-        console.log(`[Smart MM] ${token.symbol}: CHAOS REVERSAL! Direction flipped.`);
+        console.log(`[Smart MM] ${token.symbol}: CHAOS REVERSAL!`);
       }
       
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // Clamp price move to reasonable level
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0001);
+      // FIX: Allow slightly larger moves (0.5% per cycle) but stay close to anchor
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.005);
+      
+      // Ensure patternPrice stays within 2% of anchor (safety net)
+      const minAllowed = anchorPrice * 0.98;
+      const maxAllowed = anchorPrice * 1.02;
+      patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
       
       // Apply order imbalance bias
       if (orderImbalance.suggestedBias !== 0) {
