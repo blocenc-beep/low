@@ -6,7 +6,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { ChatBubble } from "@/components/ChatBubble";
 import { CubeLoader } from "@/components/ui/cube-loader";
-import { ProtectedRoute } from "@/components/ProtectedRoute";
 
 // Lazy load pages for code splitting
 const Trade = lazy(() => import("./pages/Trade"));
@@ -102,7 +101,7 @@ const App = () => (
       <BrowserRouter>
         <Suspense fallback={<PageLoader />}>
           <Routes>
-            <Route path="/" element={<ProtectedRoute><Trade /></ProtectedRoute>} />
+            <Route path="/" element={<Trade />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
