@@ -118,11 +118,12 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
   const approveDeposit = async (request: DepositRequest) => {
     setProcessing(request.id);
     try {
-      // Just update status to 'approved' - trigger will handle balance update
+      // Update status to 'approved' - trigger will handle balance update
       const { error } = await supabase
         .from("deposit_requests")
         .update({ status: "approved" })
-        .eq("id", request.id);
+        .eq("id", request.id)
+        .eq("status", "pending");
 
       if (error) {
         toast.error("Failed to approve deposit");
@@ -130,7 +131,14 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
         return;
       }
 
-      toast.success(`Deposit of $${formatNumber(request.amount, 2)} approved!`);
+      // Verify balance was updated
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("balance")
+        .eq("id", request.user_id)
+        .single();
+
+      toast.success(`Deposit of $${formatNumber(request.amount, 2)} approved! New balance: $${formatNumber(profile?.balance || 0, 2)}`);
       loadRequests();
     } catch (error) {
       toast.error("Failed to approve deposit");

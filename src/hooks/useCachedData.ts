@@ -1,9 +1,39 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import type { HoldingsMap } from '@/types/trading';
+import { useEffect } from 'react';
 
 // Cache user profile and holdings - stale for 30 seconds
 export const useCachedUserData = (userId: string | null) => {
+  const queryClient = useQueryClient();
+
+  // Subscribe to profile balance changes for real-time updates
+  useEffect(() => {
+    if (!userId) return;
+
+    const channel = supabase
+      .channel(`profile-balance-${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'profiles',
+          filter: `id=eq.${userId}`
+        },
+        (payload) => {
+          // Invalidate cached user data when profile is updated (e.g., balance changed)
+          console.log('[Cache] Profile updated, invalidating cache:', payload.new);
+          queryClient.invalidateQueries({ queryKey: ['user-data', userId] });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId, queryClient]);
+
   return useQuery({
     queryKey: ['user-data', userId],
     queryFn: async () => {
