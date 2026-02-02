@@ -429,11 +429,13 @@ export const TradingChart = memo(({
   } | null>(null);
   const [measurementMode, setMeasurementMode] = useState(false);
 
-  // Y-axis drag state for price scale adjustment
+  // Y-axis drag state for price scale adjustment - use ref for smooth dragging
   const [priceScaleMultiplier, setPriceScaleMultiplier] = useState(1);
+  const priceScaleMultiplierRef = useRef(1);
   const isYAxisDragging = useRef(false);
   const yAxisDragStartY = useRef(0);
   const yAxisDragStartMultiplier = useRef(1);
+  const yAxisDragRaf = useRef<number | null>(null);
 
   // Interaction refs
   const isDragging = useRef(false);
@@ -464,6 +466,11 @@ export const TradingChart = memo(({
   useEffect(() => {
     zoomRef.current = zoom;
   }, [zoom]);
+
+  // Sync priceScaleMultiplier state to ref
+  useEffect(() => {
+    priceScaleMultiplierRef.current = priceScaleMultiplier;
+  }, [priceScaleMultiplier]);
 
   const patternsByIndex = useMemo(() => {
     const map = new Map<number, CandlePattern>();
@@ -763,6 +770,7 @@ export const TradingChart = memo(({
     scrollOffsetRef.current = 0;
     setZoom(1);
     setPriceScaleMultiplier(1); // Reset price scale on timeframe change
+    priceScaleMultiplierRef.current = 1;
     setPatterns([]);
     setCandleOffset(0);
     timeframeRef.current = newTimeframe;
@@ -786,6 +794,7 @@ export const TradingChart = memo(({
       setIsTokenChanging(true);
       setCandles([]); // Clear immediately to prevent showing old data
       setPriceScaleMultiplier(1); // Reset price scale on token change
+      priceScaleMultiplierRef.current = 1;
     }
     prevTokenIdRef.current = token.id;
     
@@ -919,8 +928,9 @@ export const TradingChart = memo(({
     const rawPriceRange = maxPrice - minPrice || 1;
     
     // Apply price scale multiplier from Y-axis drag
+    // Use ref for smooth dragging, state for persistence
     // multiplier > 1 = zoomed in (less price range), < 1 = zoomed out (more price range)
-    const priceRange = rawPriceRange / priceScaleMultiplier;
+    const priceRange = rawPriceRange / priceScaleMultiplierRef.current;
     const midPrice = (maxPrice + minPrice) / 2;
     // Recalculate max/min based on scaled range
     const scaledMaxPrice = midPrice + priceRange / 2;
@@ -1759,11 +1769,12 @@ export const TradingChart = memo(({
 
   useEffect(() => {
     scheduleDraw();
-  }, [candles, patternsByIndex, candleCountdown, isMobile, zoom, drawings, scheduleDraw, priceScaleMultiplier]);
+  }, [candles, patternsByIndex, candleCountdown, isMobile, zoom, drawings, scheduleDraw]);
 
   useEffect(() => {
     return () => {
       if (drawRaf.current) cancelAnimationFrame(drawRaf.current);
+      if (yAxisDragRaf.current) cancelAnimationFrame(yAxisDragRaf.current);
     };
   }, []);
 
@@ -1907,8 +1918,8 @@ export const TradingChart = memo(({
       if (c.low_price < minPrice) minPrice = c.low_price;
     }
     const rawPriceRange = maxPrice - minPrice || 1;
-    // Apply price scale multiplier for consistency with chart rendering
-    const priceRange = rawPriceRange / priceScaleMultiplier;
+    // Apply price scale multiplier for consistency with chart rendering (use ref for smooth dragging)
+    const priceRange = rawPriceRange / priceScaleMultiplierRef.current;
     const midPrice = (maxPrice + minPrice) / 2;
     const scaledMaxPrice = midPrice + priceRange / 2;
     const scaledMinPrice = midPrice - priceRange / 2;
@@ -1919,7 +1930,7 @@ export const TradingChart = memo(({
     const candleIndex = Math.floor(leftCandleIndexFloat + slotPos);
 
     return { x, y, price, candleIndex, layout };
-  }, [candles, isMobile, priceScaleMultiplier]);
+  }, [candles, isMobile]);
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     const canvas = canvasRef.current;
@@ -1935,7 +1946,7 @@ export const TradingChart = memo(({
         e.preventDefault();
         isYAxisDragging.current = true;
         yAxisDragStartY.current = e.clientY;
-        yAxisDragStartMultiplier.current = priceScaleMultiplier;
+        yAxisDragStartMultiplier.current = priceScaleMultiplierRef.current;
         scheduleDraw();
         return;
       }
@@ -2043,20 +2054,31 @@ export const TradingChart = memo(({
       cancelAnimationFrame(animationFrame.current);
       animationFrame.current = null;
     }
-  }, [drawingTool, drawingColor, getInteractionPoint, scheduleDraw, hitTestDrawing, selectedDrawingId, drawings, isMobile, priceScaleMultiplier]);
+  }, [drawingTool, drawingColor, getInteractionPoint, scheduleDraw, hitTestDrawing, selectedDrawingId, drawings, isMobile]);
   
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     const canvas = canvasRef.current;
     const rect = canvas?.getBoundingClientRect();
     
-    // Handle Y-axis drag for price scale adjustment
+    // Handle Y-axis drag for price scale adjustment - SMOOTH: use ref, not state
     if (isYAxisDragging.current && rect) {
+      e.preventDefault();
       const dy = e.clientY - yAxisDragStartY.current;
       // Drag up = zoom in (multiplier increases), drag down = zoom out
-      const sensitivity = 0.005;
+      // Reduced sensitivity for smoother feel
+      const sensitivity = 0.004;
       const newMultiplier = clamp(yAxisDragStartMultiplier.current * (1 - dy * sensitivity), 0.2, 5);
-      setPriceScaleMultiplier(newMultiplier);
-      scheduleDraw();
+      
+      // Update ref immediately for smooth rendering (no re-render)
+      priceScaleMultiplierRef.current = newMultiplier;
+      
+      // Use RAF for smooth drawing instead of immediate scheduleDraw
+      if (!yAxisDragRaf.current) {
+        yAxisDragRaf.current = requestAnimationFrame(() => {
+          yAxisDragRaf.current = null;
+          drawChart();
+        });
+      }
       return;
     }
     
@@ -2182,9 +2204,14 @@ export const TradingChart = memo(({
   const handleMouseLeave = useCallback(() => {
     crosshairRef.current = null;
     
-    // Stop Y-axis drag
+    // Stop Y-axis drag - sync ref to state
     if (isYAxisDragging.current) {
       isYAxisDragging.current = false;
+      if (yAxisDragRaf.current) {
+        cancelAnimationFrame(yAxisDragRaf.current);
+        yAxisDragRaf.current = null;
+      }
+      setPriceScaleMultiplier(priceScaleMultiplierRef.current);
       scheduleDraw();
       return;
     }
@@ -2208,9 +2235,16 @@ export const TradingChart = memo(({
   }, [animateMomentum, scheduleDraw, selectedDrawingId]);
   
   const handleMouseUp = useCallback(() => {
-    // Stop Y-axis drag
+    // Stop Y-axis drag - sync ref to state on release
     if (isYAxisDragging.current) {
       isYAxisDragging.current = false;
+      // Cancel any pending RAF
+      if (yAxisDragRaf.current) {
+        cancelAnimationFrame(yAxisDragRaf.current);
+        yAxisDragRaf.current = null;
+      }
+      // Sync ref value to state on release
+      setPriceScaleMultiplier(priceScaleMultiplierRef.current);
       scheduleDraw();
       return;
     }
@@ -2593,6 +2627,7 @@ export const TradingChart = memo(({
     scrollOffsetRef.current = 0;
     setZoom(1);
     setPriceScaleMultiplier(1);
+    priceScaleMultiplierRef.current = 1;
     scheduleDraw();
   }, [scheduleDraw]);
   
