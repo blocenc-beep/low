@@ -10,7 +10,6 @@ const corsHeaders = {
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1D'];
 
 // Timestamp rounding per timeframe (UTC-based for global consistency)
-// All users see exact same candle boundaries regardless of timezone
 const getRoundedTimestamp = (timeframe: string, now: Date): Date => {
   const utcMs = now.getTime();
   
@@ -26,51 +25,98 @@ const getRoundedTimestamp = (timeframe: string, now: Date): Date => {
     case '4h':
       return new Date(Math.floor(utcMs / 14400000) * 14400000);
     case '1D':
-      // UTC midnight - 86400000ms = 24 hours
       return new Date(Math.floor(utcMs / 86400000) * 86400000);
     default:
       return new Date(Math.floor(utcMs / 60000) * 60000);
   }
 };
 
-// ============== SUBTLE WICK GENERATOR ==============
-// Creates minimal, natural-looking upper/lower shadows
+// ============== PROFESSIONAL REALISTIC WICK GENERATOR ==============
+// Creates natural-looking wicks that match real exchange charts
 function generateRealisticWicks(
   openPrice: number,
   closePrice: number,
   existingHigh: number,
-  existingLow: number
+  existingLow: number,
+  timeframe: string
 ): { highPrice: number; lowPrice: number } {
-  // Much smaller wick range: 0.002% - 0.01% of price (reduced from 0.01%-0.05%)
-  const wickPercent = 0.00002 + Math.random() * 0.00008;
-  
-  // Only generate wicks sometimes (60% chance) for more variation
-  const shouldHaveUpperWick = Math.random() < 0.6;
-  const shouldHaveLowerWick = Math.random() < 0.6;
-  
-  // Determine candle direction
+  // Candle body
   const candleHigh = Math.max(openPrice, closePrice);
   const candleLow = Math.min(openPrice, closePrice);
+  const bodySize = Math.abs(closePrice - openPrice);
   
-  // Upper wick - very subtle
-  const upperWick = shouldHaveUpperWick 
-    ? candleHigh * (1 + wickPercent * Math.random())
-    : candleHigh;
+  // Candle direction
+  const isBullish = closePrice >= openPrice;
   
-  // Lower wick - very subtle
-  const lowerWick = shouldHaveLowerWick
-    ? candleLow * (1 - wickPercent * Math.random())
-    : candleLow;
+  // TIMEFRAME-BASED WICK SCALING
+  // Shorter timeframes = smaller wicks, longer = slightly larger
+  const timeframeMultiplier: Record<string, number> = {
+    '1m': 0.5,
+    '5m': 0.7,
+    '15m': 0.9,
+    '1h': 1.0,
+    '4h': 1.1,
+    '1D': 1.2,
+  };
+  const tfMult = timeframeMultiplier[timeframe] || 1.0;
+  
+  // BASE WICK SIZE: 0.002% - 0.008% of price (very small but visible)
+  // This is much smaller than before to prevent huge wicks
+  const baseWickPercent = 0.00002 + Math.random() * 0.00006;
+  const wickPercent = baseWickPercent * tfMult;
+  
+  // PROBABILISTIC WICK GENERATION
+  // Not every candle has visible wicks - this adds realism
+  const upperWickProbability = isBullish ? 0.4 : 0.7; // Bearish candles more likely to have upper wicks
+  const lowerWickProbability = isBullish ? 0.7 : 0.4; // Bullish candles more likely to have lower wicks
+  
+  const shouldHaveUpperWick = Math.random() < upperWickProbability;
+  const shouldHaveLowerWick = Math.random() < lowerWickProbability;
+  
+  // PROPORTIONAL WICK SIZING
+  // Wicks should be proportional to body size, not just random
+  const bodyRatio = bodySize / openPrice;
+  const proportionalWick = bodyRatio * 0.3; // Wicks at most 30% of body size
+  
+  // Upper wick calculation
+  let upperWick = candleHigh;
+  if (shouldHaveUpperWick) {
+    // Combine base wick with proportional component
+    const wickAmount = candleHigh * Math.min(wickPercent, proportionalWick);
+    upperWick = candleHigh + wickAmount * Math.random();
+  }
+  
+  // Lower wick calculation
+  let lowerWick = candleLow;
+  if (shouldHaveLowerWick) {
+    const wickAmount = candleLow * Math.min(wickPercent, proportionalWick);
+    lowerWick = candleLow - wickAmount * Math.random();
+  }
+  
+  // DOJI CANDLES: Very small body = more pronounced wicks
+  if (bodyRatio < 0.0001) {
+    // It's basically a doji - add small equal wicks
+    const dojiWick = openPrice * 0.00003 * Math.random();
+    upperWick = candleHigh + dojiWick;
+    lowerWick = candleLow - dojiWick;
+  }
   
   // Combine with existing high/low to maintain OHLC integrity
   const highPrice = Math.max(existingHigh, upperWick, closePrice, openPrice);
   const lowPrice = Math.min(existingLow, lowerWick, closePrice, openPrice);
   
-  return { highPrice, lowPrice };
+  // FINAL SAFETY: Ensure wicks don't exceed 0.02% from body (prevents crazy spikes)
+  const maxWickDeviation = openPrice * 0.0002;
+  const safeHigh = Math.min(highPrice, candleHigh + maxWickDeviation);
+  const safeLow = Math.max(lowPrice, candleLow - maxWickDeviation);
+  
+  return { 
+    highPrice: Math.max(safeHigh, existingHigh, candleHigh), 
+    lowPrice: Math.min(safeLow, existingLow, candleLow) 
+  };
 }
 
 // ============== REAL VOLUME CALCULATOR ==============
-// Fetches actual trade volume from trades table
 async function calculateRealVolume(
   supabase: any,
   tokenId: string,
@@ -87,7 +133,6 @@ async function calculateRealVolume(
       return 0;
     }
     
-    // Volume = sum of (amount × price) for all trades
     const volume = trades.reduce((sum: number, trade: any) => {
       const amount = parseFloat(String(trade.amount || 0));
       const price = parseFloat(String(trade.price || 0));
@@ -115,11 +160,11 @@ serve(async (req) => {
     const now = new Date();
     console.log(`[Candle Generator] Starting at ${now.toISOString()}`);
 
-    // Get all active tokens
+    // Get all active tokens (both 'listed' and 'active' status)
     const { data: tokens, error: tokensError } = await supabaseClient
       .from('tokens')
       .select('id, symbol, current_price')
-      .eq('status', 'listed');
+      .in('status', ['listed', 'active']);
     
     if (tokensError) throw tokensError;
     
@@ -140,10 +185,7 @@ serve(async (req) => {
         continue;
       }
 
-      // Candle close price = current token price
       const newPrice = currentPrice;
-
-      // Process ALL timeframes together
       const candleResults: any[] = [];
 
       for (const timeframe of TIMEFRAMES) {
@@ -157,7 +199,7 @@ serve(async (req) => {
             roundedTimestamp.toISOString()
           );
           
-          // Check for existing candle at this timestamp
+          // Check for existing candle
           const { data: existingCandle } = await supabaseClient
             .from('candles')
             .select('*')
@@ -167,27 +209,28 @@ serve(async (req) => {
             .maybeSingle();
 
           if (existingCandle) {
-            // UPDATE existing candle - OHLCV logic with realistic wicks
+            // UPDATE existing candle with realistic wicks
             const existingHigh = parseFloat(String(existingCandle.high_price));
             const existingLow = parseFloat(String(existingCandle.low_price));
             const existingVolume = parseFloat(String(existingCandle.volume));
             const openPrice = parseFloat(String(existingCandle.open_price));
             
-            // Generate realistic wicks
+            // Generate realistic wicks based on timeframe
             const { highPrice, lowPrice } = generateRealisticWicks(
               openPrice,
               newPrice,
               existingHigh,
-              existingLow
+              existingLow,
+              timeframe
             );
             
             const { error } = await supabaseClient
               .from('candles')
               .update({
-                close_price: newPrice,           // Always update close
-                high_price: highPrice,           // Update with wick
-                low_price: lowPrice,             // Update with wick
-                volume: existingVolume + realVolume, // Add real volume
+                close_price: newPrice,
+                high_price: highPrice,
+                low_price: lowPrice,
+                volume: existingVolume + realVolume,
               })
               .eq('id', existingCandle.id);
             
@@ -202,7 +245,6 @@ serve(async (req) => {
             }
           } else {
             // CREATE new candle
-            // Get previous candle's close price for continuity
             const { data: previousCandle } = await supabaseClient
               .from('candles')
               .select('close_price')
@@ -212,7 +254,6 @@ serve(async (req) => {
               .limit(1)
               .maybeSingle();
             
-            // Previous close = new open (continuity)
             const openPrice = previousCandle 
               ? parseFloat(String(previousCandle.close_price)) 
               : currentPrice;
@@ -222,7 +263,8 @@ serve(async (req) => {
               openPrice,
               newPrice,
               Math.max(openPrice, newPrice),
-              Math.min(openPrice, newPrice)
+              Math.min(openPrice, newPrice),
+              timeframe
             );
             
             const { error } = await supabaseClient.from('candles').insert({
