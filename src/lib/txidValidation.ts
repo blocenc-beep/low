@@ -60,8 +60,8 @@ const GATEWAY_PATTERNS: Record<string, { pattern: RegExp; description: string; e
   },
   TRC20: {
     pattern: /^[a-f0-9]{64}$/i,
-    description: "64 hex characters",
-    examples: ["a1b2c3d4e5f6..."]
+    description: "64 hex characters (copy full transaction hash)",
+    examples: ["a1b2c3d4e5f6...64 chars total"]
   },
   ERC20: {
     pattern: /^0x[a-f0-9]{64}$/i,
