@@ -684,9 +684,9 @@ class HumanTradeGenerator {
     const priceDiff = targetPrice - lastPrice;
     const direction = priceDiff >= 0 ? 1 : -1;
     
-    // Each trade moves price 0.05% - 0.15%
-    const minStepPercent = 0.0005; // 0.05%
-    const maxStepPercent = 0.0015; // 0.15%
+    // REDUCED: Each trade moves price 0.01% - 0.03% (was 0.05%-0.15%)
+    const minStepPercent = 0.0001; // 0.01%
+    const maxStepPercent = 0.0003; // 0.03%
     
     for (let i = 0; i < tradeCount; i++) {
       const buyerCandidates = activeBots.filter(b => b.preferredSide !== 'sell');
@@ -710,15 +710,15 @@ class HumanTradeGenerator {
       const stepPercent = minStepPercent + Math.random() * (maxStepPercent - minStepPercent);
       const priceStep = currentPrice * stepPercent * direction;
       
-      // Add human-like noise (sometimes price goes against trend)
+      // Add human-like noise - MORE counter-trend to prevent pumps
       const noiseChance = Math.random();
       let finalStep = priceStep;
-      if (noiseChance < 0.2) {
-        // 20% chance: counter-trend move
-        finalStep = -priceStep * (0.3 + Math.random() * 0.5);
-      } else if (noiseChance < 0.4) {
-        // 20% chance: exaggerated move
-        finalStep = priceStep * (1.2 + Math.random() * 0.5);
+      if (noiseChance < 0.35) {
+        // 35% chance: counter-trend move (was 20%)
+        finalStep = -priceStep * (0.5 + Math.random() * 0.5);
+      } else if (noiseChance < 0.45) {
+        // 10% chance: exaggerated move (was 20%)
+        finalStep = priceStep * (1.1 + Math.random() * 0.3);
       }
       
       currentPrice += finalStep;
@@ -1135,22 +1135,22 @@ class MeanReversionGuard {
     tracker.lastPrice = currentPrice;
     this.cumulativeGainTracker.set(tokenId, tracker);
     
-    // FORCE CORRECTION CONDITIONS:
-    // 1. Cumulative gains > 2% without correction
-    // 2. More than 10 consecutive up moves
-    // 3. Random correction (20% chance after 1% gain)
+    // FORCE CORRECTION CONDITIONS - TIGHTER THRESHOLDS:
+    // 1. Cumulative gains > 0.8% without correction (was 2%)
+    // 2. More than 5 consecutive up moves (was 10)
+    // 3. Random correction (40% chance after 0.5% gain)
     
-    if (tracker.gains > 0.02 || tracker.consecutiveUp > 10) {
+    if (tracker.gains > 0.008 || tracker.consecutiveUp > 5) {
       // Reset tracker
       tracker.gains = 0;
       tracker.consecutiveUp = 0;
       this.cumulativeGainTracker.set(tokenId, tracker);
-      return { force: true, direction: 'down', strength: 0.8 + Math.random() * 0.4 }; // 80-120% correction strength
+      return { force: true, direction: 'down', strength: 0.9 + Math.random() * 0.3 }; // 90-120% correction strength
     }
     
-    if (tracker.gains > 0.01 && Math.random() < 0.25) {
-      // 25% chance of correction after 1% gain
-      const partialStrength = 0.3 + Math.random() * 0.3;
+    if (tracker.gains > 0.005 && Math.random() < 0.40) {
+      // 40% chance of correction after 0.5% gain (was 25% at 1%)
+      const partialStrength = 0.4 + Math.random() * 0.3;
       tracker.gains *= (1 - partialStrength); // Partial reset
       this.cumulativeGainTracker.set(tokenId, tracker);
       return { force: true, direction: 'down', strength: partialStrength };
@@ -1307,16 +1307,16 @@ const PERSONALITY_DURATIONS: Record<TokenPersonality, { min: number; max: number
   slow_and_steady: { min: 120, max: 250 }
 };
 
-// Volatility multipliers per personality
+// Volatility multipliers per personality - REDUCED to prevent pump
 const PERSONALITY_VOLATILITY: Record<TokenPersonality, number> = {
-  volatile_meme: 3.0,
-  stable_blue_chip: 0.8,
-  trending_growth: 1.2,
-  range_trader: 0.9,
-  momentum_chaser: 2.0,
-  mean_reverter: 0.8,
-  news_reactive: 2.5,
-  slow_and_steady: 0.6
+  volatile_meme: 1.5,      // was 3.0 - reduced by 50%
+  stable_blue_chip: 0.5,   // was 0.8 - reduced
+  trending_growth: 0.8,    // was 1.2 - reduced
+  range_trader: 0.6,       // was 0.9 - reduced
+  momentum_chaser: 1.2,    // was 2.0 - reduced
+  mean_reverter: 0.5,      // was 0.8 - reduced
+  news_reactive: 1.5,      // was 2.5 - reduced
+  slow_and_steady: 0.4     // was 0.6 - reduced
 };
 
 class TAPatternEngine {
@@ -1365,11 +1365,11 @@ class TAPatternEngine {
     // Take first half of shuffled pool (different for each token+time)
     const tokenSpecificPool = shuffledPool.slice(0, Math.max(3, Math.floor(shuffledPool.length / 2)));
     
-    // TRULY BALANCED SELECTION: Strict 50% bullish, 50% bearish with randomization
+    // BALANCED SELECTION: More bearish to prevent pump bias
     const randomSeed = Math.random();
-    const pickBullish = randomSeed < 0.45; // Slightly less bullish to compensate for natural drift
-    const pickBearish = randomSeed >= 0.45 && randomSeed < 0.70; // 25% chance bearish
-    // Remaining 30% is neutral/sideways
+    const pickBullish = randomSeed < 0.30;  // 30% bullish (was 45%)
+    const pickBearish = randomSeed >= 0.30 && randomSeed < 0.65; // 35% bearish (was 25%)
+    // Remaining 35% is neutral/sideways (was 30%)
     
     let finalPool = tokenSpecificPool;
     if (pickBullish) {
@@ -1960,13 +1960,20 @@ serve(async (req) => {
       
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // Increased clamp (0.2% per cycle) to allow corrections to happen
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.002);
+      // REDUCED clamp (0.08% per cycle) to prevent pump (was 0.2%)
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0008);
       
-      // Wider range (2%) to allow corrections
-      const minAllowed = anchorPrice * 0.98;
-      const maxAllowed = anchorPrice * 1.02;
+      // TIGHTER range (0.5%) to limit daily movement (was 2%)
+      const minAllowed = anchorPrice * 0.995;
+      const maxAllowed = anchorPrice * 1.005;
       patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
+      
+      // DAILY PRICE CAP: Max ±5% from 24h open
+      const open24h = parseFloat(String(token.open_24h || anchorPrice));
+      const maxDailyMove = 0.05; // 5% max daily move
+      const dailyMin = open24h * (1 - maxDailyMove);
+      const dailyMax = open24h * (1 + maxDailyMove);
+      patternPrice = Math.max(dailyMin, Math.min(dailyMax, patternPrice));
       
       // Apply order imbalance bias
       if (orderImbalance.suggestedBias !== 0) {
