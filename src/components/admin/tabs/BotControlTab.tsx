@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/formatNumber";
 import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { 
   Bot,
   RefreshCw,
@@ -15,7 +16,9 @@ import {
   TrendingUp,
   DollarSign,
   Droplets,
-  Loader2
+  Loader2,
+  Users,
+  PauseCircle
 } from "lucide-react";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -33,6 +36,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+
+interface AutoPauseSettings {
+  enabled: boolean;
+  inactivity_threshold_minutes: number;
+  min_active_users_for_bots: number;
+}
 
 interface MarketMakerBot {
   id: string;
@@ -79,6 +88,15 @@ export const BotControlTab = () => {
   const [selectedBot, setSelectedBot] = useState<MarketMakerBot | null>(null);
   const [saving, setSaving] = useState(false);
   
+  // Auto-pause state
+  const [autoPauseSettings, setAutoPauseSettings] = useState<AutoPauseSettings>({
+    enabled: false,
+    inactivity_threshold_minutes: 5,
+    min_active_users_for_bots: 1,
+  });
+  const [activeUsersCount, setActiveUsersCount] = useState<number>(0);
+  const [savingAutoPause, setSavingAutoPause] = useState(false);
+  
   // Liquidity injection state
   const [selectedTokenId, setSelectedTokenId] = useState<string>("");
   const [injectUsdtAmount, setInjectUsdtAmount] = useState<string>("");
@@ -96,7 +114,68 @@ export const BotControlTab = () => {
   useEffect(() => {
     loadData();
     loadTokens();
+    loadAutoPauseSettings();
   }, []);
+
+  const loadAutoPauseSettings = async () => {
+    try {
+      // Load settings
+      const { data: settings } = await supabase
+        .from('admin_settings')
+        .select('setting_value')
+        .eq('setting_key', 'auto_pause_settings')
+        .maybeSingle();
+      
+      if (settings?.setting_value) {
+        const parsed = settings.setting_value as any;
+        setAutoPauseSettings({
+          enabled: parsed.enabled || false,
+          inactivity_threshold_minutes: parsed.inactivity_threshold_minutes || 5,
+          min_active_users_for_bots: parsed.min_active_users_for_bots || 1,
+        });
+      }
+      
+      // Count active users
+      const thresholdMinutes = (settings?.setting_value as any)?.inactivity_threshold_minutes || 5;
+      const cutoffTime = new Date(Date.now() - thresholdMinutes * 60 * 1000).toISOString();
+      
+      const { count } = await supabase
+        .from('profiles')
+        .select('id', { count: 'exact', head: true })
+        .gte('last_active_at', cutoffTime);
+      
+      setActiveUsersCount(count || 0);
+    } catch (error) {
+      console.error("Error loading auto-pause settings:", error);
+    }
+  };
+
+  const saveAutoPauseSettings = async () => {
+    setSavingAutoPause(true);
+    try {
+      const settingsJson = {
+        enabled: autoPauseSettings.enabled,
+        inactivity_threshold_minutes: autoPauseSettings.inactivity_threshold_minutes,
+        min_active_users_for_bots: autoPauseSettings.min_active_users_for_bots,
+      };
+      
+      const { error } = await supabase
+        .from('admin_settings')
+        .update({ 
+          setting_value: settingsJson,
+          updated_at: new Date().toISOString()
+        })
+        .eq('setting_key', 'auto_pause_settings');
+      
+      if (error) throw error;
+      toast.success("Auto-pause settings saved!");
+    } catch (error) {
+      console.error("Error saving auto-pause settings:", error);
+      toast.error("Failed to save settings");
+    } finally {
+      setSavingAutoPause(false);
+    }
+  };
 
   const loadTokens = async () => {
     try {
@@ -314,6 +393,110 @@ export const BotControlTab = () => {
           >
             <PowerOff className="w-3.5 h-3.5" />
             All OFF
+          </Button>
+        </div>
+      </div>
+
+      {/* Auto-Pause Section */}
+      <div className="p-3 border-b border-border bg-amber-500/5">
+        <div className="flex items-center gap-2 mb-3">
+          <PauseCircle className="w-4 h-4 text-amber-500" />
+          <span className="font-medium text-sm">Auto-Pause Settings</span>
+          <div className="ml-auto flex items-center gap-2">
+            <Users className="w-3.5 h-3.5 text-muted-foreground" />
+            <span className="text-xs">
+              <span className={activeUsersCount > 0 ? "text-success font-medium" : "text-destructive font-medium"}>
+                {activeUsersCount}
+              </span>
+              <span className="text-muted-foreground"> online</span>
+            </span>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          {/* Enable Toggle */}
+          <div className="flex items-center justify-between p-2 rounded-lg bg-background/50">
+            <Label htmlFor="auto-pause-toggle" className="text-sm cursor-pointer">
+              ইউজার না থাকলে বট বন্ধ করুন
+            </Label>
+            <Switch
+              id="auto-pause-toggle"
+              checked={autoPauseSettings.enabled}
+              onCheckedChange={(checked) => setAutoPauseSettings({
+                ...autoPauseSettings,
+                enabled: checked
+              })}
+            />
+          </div>
+
+          {autoPauseSettings.enabled && (
+            <div className="space-y-3 p-3 rounded-lg bg-background/30">
+              {/* Inactivity Threshold */}
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">
+                  Inactivity Threshold (minutes)
+                </label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={autoPauseSettings.inactivity_threshold_minutes}
+                  onChange={(e) => setAutoPauseSettings({
+                    ...autoPauseSettings,
+                    inactivity_threshold_minutes: parseInt(e.target.value) || 5
+                  })}
+                  className="h-8"
+                />
+                <p className="text-[10px] text-muted-foreground mt-1">
+                  ইউজার কত মিনিট inactive থাকলে offline ধরা হবে
+                </p>
+              </div>
+
+              {/* Min Users */}
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">
+                  Min Active Users for Bots
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={autoPauseSettings.min_active_users_for_bots}
+                  onChange={(e) => setAutoPauseSettings({
+                    ...autoPauseSettings,
+                    min_active_users_for_bots: parseInt(e.target.value) || 1
+                  })}
+                  className="h-8"
+                />
+                <p className="text-[10px] text-muted-foreground mt-1">
+                  ন্যূনতম কতজন ইউজার থাকলে বট চলবে (0 = always run)
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Current Status */}
+          <div className="flex items-center gap-2 p-2 rounded-lg bg-background/50">
+            <span className="text-xs text-muted-foreground">Bot Status:</span>
+            {autoPauseSettings.enabled && activeUsersCount < autoPauseSettings.min_active_users_for_bots ? (
+              <span className="text-xs text-amber-500 font-medium flex items-center gap-1">
+                <PauseCircle className="w-3 h-3" /> PAUSED
+              </span>
+            ) : (
+              <span className="text-xs text-success font-medium flex items-center gap-1">
+                <Power className="w-3 h-3" /> RUNNING
+              </span>
+            )}
+          </div>
+
+          {/* Save Button */}
+          <Button
+            onClick={saveAutoPauseSettings}
+            disabled={savingAutoPause}
+            size="sm"
+            className="w-full h-8"
+          >
+            {savingAutoPause ? "Saving..." : "Save Settings"}
           </Button>
         </div>
       </div>

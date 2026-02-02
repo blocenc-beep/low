@@ -7,6 +7,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { ChatBubble } from "@/components/ChatBubble";
 import { CubeLoader } from "@/components/ui/cube-loader";
 import { useWakeLock } from "@/hooks/useWakeLock";
+import { useUserHeartbeat } from "@/hooks/useUserHeartbeat";
 
 // Lazy load pages for code splitting
 const Trade = lazy(() => import("./pages/Trade"));
@@ -95,16 +96,17 @@ const queryClient = new QueryClient({
   },
 });
 
-// Wake Lock wrapper component
-const WakeLockProvider = ({ children }: { children: React.ReactNode }) => {
+// Wake Lock and User Activity wrapper component
+const AppProviders = ({ children }: { children: React.ReactNode }) => {
   useWakeLock();
+  useUserHeartbeat(); // Track user activity for auto-pause bots
   return <>{children}</>;
 };
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
-      <WakeLockProvider>
+      <AppProviders>
         <Toaster />
         <Sonner />
         <BrowserRouter>
@@ -123,7 +125,7 @@ const App = () => (
           </Suspense>
           <ChatBubble />
         </BrowserRouter>
-      </WakeLockProvider>
+      </AppProviders>
     </TooltipProvider>
   </QueryClientProvider>
 );

@@ -2000,6 +2000,44 @@ serve(async (req) => {
   );
 
   try {
+    // ============== AUTO-PAUSE CHECK ==============
+    // Check if bots should be paused when no real users are online
+    const { data: autoPauseSettings } = await supabase
+      .from('admin_settings')
+      .select('setting_value')
+      .eq('setting_key', 'auto_pause_settings')
+      .maybeSingle();
+
+    const pauseSettings = (autoPauseSettings?.setting_value as any) || { enabled: false };
+    
+    if (pauseSettings.enabled) {
+      const thresholdMinutes = pauseSettings.inactivity_threshold_minutes || 5;
+      const minUsers = pauseSettings.min_active_users_for_bots || 1;
+      const cutoffTime = new Date(Date.now() - thresholdMinutes * 60 * 1000).toISOString();
+      
+      // Count active real users (exclude bot IDs)
+      const { count: activeUsers } = await supabase
+        .from('profiles')
+        .select('id', { count: 'exact', head: true })
+        .gte('last_active_at', cutoffTime)
+        .not('id', 'in', `(${VIRTUAL_BOT_IDS.join(',')})`);
+      
+      if ((activeUsers || 0) < minUsers) {
+        console.log(`[Auto-Pause] Only ${activeUsers || 0} active users (min: ${minUsers}). Skipping market maker.`);
+        return new Response(JSON.stringify({ 
+          paused: true, 
+          reason: 'No active users',
+          activeUsers: activeUsers || 0,
+          minRequired: minUsers
+        }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      
+      console.log(`[Auto-Pause] ${activeUsers} active users detected. Proceeding.`);
+    }
+    // ============== END AUTO-PAUSE CHECK ==============
+
     const { data: tokens } = await supabase.from('tokens').select('*').in('status', ['listed', 'active']);
     
     if (!tokens || tokens.length === 0) {
