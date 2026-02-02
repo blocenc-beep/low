@@ -393,3 +393,12 @@ All colors MUST be HSL.
 .animate-blink { animation: blink 1s step-end infinite; }
 .animate-float { animation: float 3s ease-in-out infinite; }
 .animate-gradient { animation: gradient 4s ease infinite; }
+
+/* Scrollbar hide utility */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
