@@ -1,6 +1,16 @@
 // IndexedDB Cache for Client-Side Data Persistence
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 
+// Drawing types for chart
+export interface ChartDrawing {
+  id: string;
+  type: 'cursor' | 'trendline' | 'horizontal' | 'ray' | 'fib' | 'text';
+  points: { time: number | string; price: number }[];
+  color: string;
+  lineStyle?: number;
+  text?: string;
+}
+
 interface TradingDBSchema extends DBSchema {
   candles: {
     key: string; // token_id + timeframe + timestamp
@@ -48,6 +58,14 @@ interface TradingDBSchema extends DBSchema {
       cached_at: number;
     };
   };
+  chartDrawings: {
+    key: string; // token_id
+    value: {
+      token_id: string;
+      drawings: ChartDrawing[];
+      updated_at: number;
+    };
+  };
 }
 
 let dbInstance: IDBPDatabase<TradingDBSchema> | null = null;
@@ -58,8 +76,8 @@ const DB_VERSION = 1;
 export const getDB = async (): Promise<IDBPDatabase<TradingDBSchema>> => {
   if (dbInstance) return dbInstance;
   
-  dbInstance = await openDB<TradingDBSchema>(DB_NAME, DB_VERSION, {
-    upgrade(db) {
+  dbInstance = await openDB<TradingDBSchema>(DB_NAME, DB_VERSION + 1, {
+    upgrade(db, oldVersion) {
       // Candles store
       if (!db.objectStoreNames.contains('candles')) {
         const candleStore = db.createObjectStore('candles', { keyPath: 'timestamp' });
@@ -79,6 +97,11 @@ export const getDB = async (): Promise<IDBPDatabase<TradingDBSchema>> => {
       // Tokens store
       if (!db.objectStoreNames.contains('tokens')) {
         db.createObjectStore('tokens', { keyPath: 'id' });
+      }
+      
+      // Chart drawings store (added in version 2)
+      if (!db.objectStoreNames.contains('chartDrawings')) {
+        db.createObjectStore('chartDrawings', { keyPath: 'token_id' });
       }
     },
   });
@@ -232,6 +255,27 @@ export const getCachedTokens = async () => {
   const validTokens = tokens.filter(t => Date.now() - t.cached_at < 60000);
   
   return validTokens.map(({ cached_at, ...rest }) => rest);
+};
+
+// ========== CHART DRAWINGS ==========
+export const saveChartDrawings = async (tokenId: string, drawings: ChartDrawing[]) => {
+  const db = await getDB();
+  await db.put('chartDrawings', {
+    token_id: tokenId,
+    drawings,
+    updated_at: Date.now(),
+  });
+};
+
+export const getChartDrawings = async (tokenId: string): Promise<ChartDrawing[]> => {
+  const db = await getDB();
+  const data = await db.get('chartDrawings', tokenId);
+  return data?.drawings || [];
+};
+
+export const clearChartDrawings = async (tokenId: string) => {
+  const db = await getDB();
+  await db.delete('chartDrawings', tokenId);
 };
 
 // ========== CLEANUP ==========
