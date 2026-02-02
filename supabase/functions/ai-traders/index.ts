@@ -491,21 +491,24 @@ function calculateOrderPrice(
   }
   
   const baseSpread = personality.spreadTolerance;
-  const volatilityAdjust = sentiment.volatility * 0.005; // Reduced from 0.01
-  const patienceFactor = personality.patience * 0.5 + 0.5;
+  const volatilityAdjust = sentiment.volatility * 0.003; // Tighter volatility adjust
+  const patienceFactor = personality.patience * 0.3 + 0.7; // Less patience impact
   const spread = (baseSpread + volatilityAdjust) * patienceFactor;
-  const variance = (Math.random() - 0.5) * spread * 0.3; // Reduced variance
+  const variance = (Math.random() - 0.5) * spread * 0.2; // Even less variance
   
   let price = side === 'buy'
     ? currentPrice * (1 - spread + variance)
     : currentPrice * (1 + spread + variance);
   
-  // FIX: TIGHT CLAMP - max 1% from anchor price for limit orders
-  const maxLimitSpread = anchorPrice * 0.01; // 1% max
+  // ULTRA-TIGHT CLAMP: max 0.5% from anchor price for all limit orders
+  // This ensures orders appear in the orderbook (which shows ±3% range)
+  const maxLimitSpread = anchorPrice * 0.005; // 0.5% max (was 1%)
   if (Math.abs(price - anchorPrice) > maxLimitSpread) {
+    // Place order at 0.1% to 0.5% from anchor (always visible in orderbook)
+    const tightSpread = 0.001 + Math.random() * 0.004; // 0.1% to 0.5%
     price = side === 'buy' 
-      ? anchorPrice - maxLimitSpread * (0.5 + Math.random() * 0.5)
-      : anchorPrice + maxLimitSpread * (0.5 + Math.random() * 0.5);
+      ? anchorPrice * (1 - tightSpread)
+      : anchorPrice * (1 + tightSpread);
   }
   
   return { price, orderType: 'limit' };
@@ -675,19 +678,79 @@ serve(async (req) => {
       
       console.log(`[AI Traders] ${token.symbol}: FGI=${sentiment.fearGreedIndex.toFixed(0)}, Trend=${sentiment.trend}, Mom=${sentiment.momentum.toFixed(2)}`);
 
-      // Clear old stale orders
+      // ============== SMART ORDER MANAGEMENT ==============
+      // Keep orders for 10 minutes instead of 3 (prevents disappearing orderbook)
       await supabaseClient
         .from('orders')
         .delete()
         .eq('token_id', token.id)
         .eq('is_bot', true)
         .eq('status', 'open')
-        .lt('created_at', new Date(Date.now() - 3 * 60 * 1000).toISOString());
+        .lt('created_at', new Date(Date.now() - 10 * 60 * 1000).toISOString());
+
+      // Count existing bot orders to prevent overcrowding
+      const { count: existingBotOrders } = await supabaseClient
+        .from('orders')
+        .select('*', { count: 'exact', head: true })
+        .eq('token_id', token.id)
+        .eq('is_bot', true)
+        .eq('status', 'open');
+
+      const maxBotOrdersPerToken = 40; // Keep orderbook populated but not overcrowded
+      const needMoreOrders = (existingBotOrders || 0) < maxBotOrdersPerToken;
+
+      console.log(`[AI Traders] ${token.symbol}: ${existingBotOrders || 0} existing bot orders, needMore=${needMoreOrders}`);
 
       const newOrders: any[] = [];
       const newTrades: any[] = [];
       let lastTradePrice = currentPrice;
       const anchorPrice = currentPrice; // Use current price as anchor for clamping
+
+      // ============== SMART LIQUIDITY PROVIDER ==============
+      // Always ensure there are orders near the current price (even if bots don't "decide" to trade)
+      if (needMoreOrders) {
+        const liquiditySpread = 0.003; // 0.3% spread for liquidity orders
+        const numLiquidityLevels = 5; // 5 levels each side
+        
+        for (let i = 1; i <= numLiquidityLevels; i++) {
+          const spread = liquiditySpread * i * (0.8 + Math.random() * 0.4); // 0.3% to 1.5%
+          const buyPrice = currentPrice * (1 - spread);
+          const sellPrice = currentPrice * (1 + spread);
+          const amount = 10 + Math.random() * 40; // 10-50 tokens
+          
+          // Pick random bots for liquidity
+          const buyBot = botUsers[Math.floor(Math.random() * botUsers.length)];
+          const sellBot = botUsers[Math.floor(Math.random() * botUsers.length)];
+          
+          // Buy order below current price
+          newOrders.push({
+            user_id: buyBot.id,
+            token_id: token.id,
+            order_type: 'limit',
+            side: 'buy',
+            price: buyPrice,
+            amount: amount,
+            filled_amount: 0,
+            is_bot: true,
+            status: 'open',
+          });
+          
+          // Sell order above current price
+          newOrders.push({
+            user_id: sellBot.id,
+            token_id: token.id,
+            order_type: 'limit',
+            side: 'sell',
+            price: sellPrice,
+            amount: amount * (0.8 + Math.random() * 0.4),
+            filled_amount: 0,
+            is_bot: true,
+            status: 'open',
+          });
+        }
+        
+        console.log(`[AI Traders] ${token.symbol}: Added ${numLiquidityLevels * 2} liquidity orders`);
+      }
 
       // Each bot decides whether to trade - now with LEARNING
       const hour = new Date().getHours();
