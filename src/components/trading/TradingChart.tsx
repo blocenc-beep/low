@@ -203,7 +203,8 @@ const TimeframeSelector = memo(({
   activeView,
   onViewChange,
   showDrawingTools,
-  onToggleDrawingTools
+  onToggleDrawingTools,
+  isMobile
 }: { 
   timeframe: string; 
   isLoading: boolean;
@@ -215,6 +216,7 @@ const TimeframeSelector = memo(({
   onViewChange: (view: ChartView) => void;
   showDrawingTools: boolean;
   onToggleDrawingTools: () => void;
+  isMobile: boolean;
 }) => {
   const lastClickTime = useRef(0);
   
@@ -237,30 +239,44 @@ const TimeframeSelector = memo(({
   
   return (
     <div className="flex items-center gap-0.5 px-1 py-0.5 border-b border-border bg-background shrink-0">
-      {/* View Tabs */}
-      <div className="flex items-center gap-0.5 mr-2 pr-2 border-r border-border">
+      {/* View Toggle - Mobile: just info icon, Desktop: full tabs */}
+      {isMobile ? (
         <button
-          onClick={() => onViewChange('chart')}
-          className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors ${
-            activeView === 'chart'
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-          }`}
-        >
-          Chart
-        </button>
-        <button
-          onClick={() => onViewChange('coinInfo')}
-          className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors flex items-center gap-1 ${
+          onClick={() => onViewChange(activeView === 'chart' ? 'coinInfo' : 'chart')}
+          className={`p-1 rounded transition-colors mr-1 ${
             activeView === 'coinInfo'
               ? "bg-primary text-primary-foreground"
               : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
           }`}
+          title={activeView === 'chart' ? 'Show Coin Info' : 'Show Chart'}
         >
-          <Info className="w-2.5 h-2.5" />
-          Coin Info
+          <Info className="w-3.5 h-3.5" />
         </button>
-      </div>
+      ) : (
+        <div className="flex items-center gap-0.5 mr-2 pr-2 border-r border-border">
+          <button
+            onClick={() => onViewChange('chart')}
+            className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors ${
+              activeView === 'chart'
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+            }`}
+          >
+            Chart
+          </button>
+          <button
+            onClick={() => onViewChange('coinInfo')}
+            className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors flex items-center gap-1 ${
+              activeView === 'coinInfo'
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+            }`}
+          >
+            <Info className="w-2.5 h-2.5" />
+            Coin Info
+          </button>
+        </div>
+      )}
       
       {/* Timeframes */}
       {activeView === 'chart' && (
@@ -1990,6 +2006,7 @@ export const TradingChart = memo(({
         onViewChange={setActiveView}
         showDrawingTools={showDrawingTools}
         onToggleDrawingTools={() => setShowDrawingTools(!showDrawingTools)}
+        isMobile={isMobile}
       />
 
       {activeView === 'coinInfo' ? (
