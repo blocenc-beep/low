@@ -112,7 +112,12 @@ const App = () => (
             <Routes>
               <Route path="/" element={<Trade />} />
               <Route path="/auth" element={<Auth />} />
-              <Route path="/admin" element={<Admin />} />
+              {/* Hidden admin portal - security through obscurity */}
+              <Route path="/nexus-vault-786-ctrl" element={<Admin />} />
+              {/* Decoy routes - all redirect to 404 */}
+              <Route path="/admin" element={<NotFound />} />
+              <Route path="/dashboard" element={<NotFound />} />
+              <Route path="/login" element={<NotFound />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
