@@ -240,107 +240,163 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="w-[95vw] max-w-4xl h-[90vh] max-h-[90vh] bg-card/95 backdrop-blur-xl border-border p-0 overflow-hidden flex flex-col">
+      <DialogContent className="w-[95vw] max-w-4xl h-[90vh] max-h-[90vh] bg-gradient-to-b from-card via-card to-card/95 border-border/50 p-0 overflow-hidden flex flex-col gap-0">
         <DialogTitle className="sr-only">My Portfolio</DialogTitle>
-        {/* Close button */}
-        <button 
-          onClick={() => setOpen(false)}
-          className="absolute right-4 top-4 z-50 p-2 rounded-full bg-secondary/80 hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        {/* Header - Premium Gradient with Glow */}
-        <div className="relative p-6 pb-4 overflow-hidden">
-          {/* Gradient Background */}
-          <div className="absolute inset-0 bg-gradient-to-br from-primary/15 via-primary/5 to-transparent" />
-          {/* Radial Glow Effect */}
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,hsl(var(--primary)/0.2),transparent_70%)]" />
+        
+        {/* Premium Header */}
+        <div className="relative">
+          {/* Background Effects */}
+          <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,hsl(var(--primary)/0.15),transparent_60%)]" />
           
-          <div className="relative flex items-center gap-4 mb-5">
-            {/* Avatar with Glow Ring */}
-            <div className="relative">
-              <div className="absolute inset-0 rounded-full bg-primary/20 blur-xl scale-150" />
-              <div className="relative w-16 h-16 rounded-full bg-gradient-to-br from-primary/30 to-primary/50 border-2 border-primary/50 flex items-center justify-center shadow-lg shadow-primary/20">
-                <Wallet className="w-7 h-7 text-primary" />
-              </div>
-            </div>
-            
-            {/* Info */}
-            <div>
-              <h2 className="text-2xl font-bold">My Portfolio</h2>
-              <p className="text-sm text-muted-foreground">Real-time updates</p>
-            </div>
-          </div>
+          {/* Close Button */}
+          <button 
+            onClick={() => setOpen(false)}
+            className="absolute right-4 top-4 z-50 w-8 h-8 rounded-full bg-muted/80 hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-all hover:scale-105"
+          >
+            <X className="w-4 h-4" />
+          </button>
 
-          {/* Summary Cards - Glass Effect */}
-          <div className="relative grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 p-4 shadow-lg shadow-black/5">
-              <div className="text-xs text-muted-foreground mb-1">Cash Balance</div>
-              <div className="text-xl font-bold text-primary tabular-nums">${formatNumber(balance)}</div>
-            </div>
-            <div className="rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 p-4 shadow-lg shadow-black/5">
-              <div className="text-xs text-muted-foreground mb-1">Portfolio Value</div>
-              <div className="text-xl font-bold tabular-nums">${formatNumber(portfolioValue)}</div>
-            </div>
-            <div className="rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 p-4 shadow-lg shadow-black/5">
-              <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
-                <PieChart className="w-3 h-3" />
-                Unrealized P/L
+          <div className="relative px-6 pt-6 pb-5">
+            {/* Title Section */}
+            <div className="flex items-center gap-4 mb-6">
+              <div className="relative">
+                <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-primary/30 to-primary/10 blur-xl scale-150" />
+                <div className="relative w-14 h-14 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/40 border border-primary/30 flex items-center justify-center shadow-xl shadow-primary/10">
+                  <Wallet className="w-6 h-6 text-primary" />
+                </div>
               </div>
-              <div className={`text-xl font-bold tabular-nums ${totalUnrealizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
-                {totalUnrealizedPnL >= 0 ? '+' : ''}${formatNumber(totalUnrealizedPnL)}
+              <div>
+                <h2 className="text-xl font-bold">Portfolio</h2>
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <div className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
+                  Live
+                </div>
               </div>
             </div>
-            <div className="rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 p-4 shadow-lg shadow-black/5">
-              <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
-                <BarChart3 className="w-3 h-3" />
-                Total Trades
+
+            {/* Stats Grid - Premium Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {/* Cash Balance */}
+              <div className="group relative overflow-hidden rounded-xl bg-card/60 backdrop-blur border border-border/50 p-4 transition-all hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5">
+                <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                <div className="relative">
+                  <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-medium uppercase tracking-wider mb-2">
+                    <div className="w-1 h-1 rounded-full bg-primary" />
+                    Cash
+                  </div>
+                  <div className="text-xl font-bold text-primary tabular-nums">${formatNumber(balance)}</div>
+                </div>
               </div>
-              <div className="text-xl font-bold tabular-nums">{stats.totalTrades}</div>
+
+              {/* Portfolio Value */}
+              <div className="group relative overflow-hidden rounded-xl bg-card/60 backdrop-blur border border-border/50 p-4 transition-all hover:border-border hover:shadow-lg">
+                <div className="relative">
+                  <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-medium uppercase tracking-wider mb-2">
+                    <div className="w-1 h-1 rounded-full bg-foreground/50" />
+                    Portfolio
+                  </div>
+                  <div className="text-xl font-bold tabular-nums">${formatNumber(portfolioValue)}</div>
+                </div>
+              </div>
+
+              {/* Unrealized P/L */}
+              <div className={`group relative overflow-hidden rounded-xl backdrop-blur border p-4 transition-all hover:shadow-lg ${
+                totalUnrealizedPnL >= 0 
+                  ? 'bg-success/5 border-success/20 hover:border-success/40 hover:shadow-success/5' 
+                  : 'bg-danger/5 border-danger/20 hover:border-danger/40 hover:shadow-danger/5'
+              }`}>
+                <div className="relative">
+                  <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-medium uppercase tracking-wider mb-2">
+                    {totalUnrealizedPnL >= 0 ? (
+                      <TrendingUp className="w-3 h-3 text-success" />
+                    ) : (
+                      <TrendingDown className="w-3 h-3 text-danger" />
+                    )}
+                    P/L
+                  </div>
+                  <div className={`text-xl font-bold tabular-nums ${totalUnrealizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
+                    {totalUnrealizedPnL >= 0 ? '+' : ''}${formatNumber(Math.abs(totalUnrealizedPnL))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Total Trades */}
+              <div className="group relative overflow-hidden rounded-xl bg-card/60 backdrop-blur border border-border/50 p-4 transition-all hover:border-border hover:shadow-lg">
+                <div className="relative">
+                  <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-medium uppercase tracking-wider mb-2">
+                    <BarChart3 className="w-3 h-3" />
+                    Trades
+                  </div>
+                  <div className="text-xl font-bold tabular-nums">{stats.totalTrades}</div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Tabs - Pill Style */}
-        <div className="flex gap-1 px-6 py-3 overflow-x-auto">
-          <div className="flex bg-secondary/50 rounded-lg p-1">
+        {/* Tab Navigation - Premium Pills */}
+        <div className="px-6 py-2 border-b border-border/30">
+          <div className="flex gap-1 p-1 bg-muted/30 rounded-xl w-fit">
             {tabs.map(tab => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-4 py-2 text-sm font-medium rounded-md transition-all whitespace-nowrap ${
+                className={`relative px-4 py-2 text-xs font-bold rounded-lg transition-all duration-200 ${
                   activeTab === tab 
-                    ? 'bg-primary text-primary-foreground shadow-sm' 
-                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+                    ? 'text-primary-foreground' 
+                    : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                {tab === 'pnl' ? 'P&L' : tab.charAt(0).toUpperCase() + tab.slice(1)}
+                {activeTab === tab && (
+                  <div className="absolute inset-0 bg-gradient-to-r from-primary to-primary/80 rounded-lg shadow-lg shadow-primary/25" />
+                )}
+                <span className="relative capitalize">
+                  {tab === 'pnl' ? 'P&L' : tab}
+                </span>
               </button>
             ))}
           </div>
         </div>
 
-        {/* Content */}
+        {/* Content Area */}
         <div className="flex-1 overflow-y-auto p-6">
           {activeTab === 'overview' && (
             <div className="space-y-6">
+              {/* Quick Actions */}
               <div className="grid grid-cols-2 gap-3">
-                <Button variant="outline" className="h-14 flex items-center gap-3">
-                  <Send className="w-5 h-5" />
-                  <span>Send USD</span>
+                <Button variant="outline" className="h-14 rounded-xl border-border/50 hover:border-primary/50 hover:bg-primary/5 transition-all group">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-primary/10 group-hover:bg-primary/20 flex items-center justify-center transition-colors">
+                      <Send className="w-4 h-4 text-primary" />
+                    </div>
+                    <span className="font-semibold">Send</span>
+                  </div>
                 </Button>
-                <Button variant="outline" className="h-14 flex items-center gap-3">
-                  <QrCode className="w-5 h-5" />
-                  <span>Receive</span>
+                <Button variant="outline" className="h-14 rounded-xl border-border/50 hover:border-primary/50 hover:bg-primary/5 transition-all group">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-primary/10 group-hover:bg-primary/20 flex items-center justify-center transition-colors">
+                      <QrCode className="w-4 h-4 text-primary" />
+                    </div>
+                    <span className="font-semibold">Receive</span>
+                  </div>
                 </Button>
               </div>
               
+              {/* Top Holdings */}
               {holdings.length > 0 && (
                 <div>
-                  <h3 className="text-lg font-semibold mb-4">Top Holdings</h3>
-                  <div className="space-y-3">
-                    {holdings.slice(0, 5).map(h => {
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Top Holdings</h3>
+                    <button 
+                      onClick={() => setActiveTab('holdings')}
+                      className="text-xs text-primary hover:text-primary/80 font-semibold"
+                    >
+                      View All →
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {holdings.slice(0, 4).map(h => {
                       const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
                       const buyPrice = parseFloat(String(h.buy_price || 0));
                       const amount = parseFloat(String(h.amount));
@@ -349,16 +405,21 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
                       const pnlUsd = (currentPrice - buyPrice) * amount;
                       
                       return (
-                        <div key={h.id} className="flex items-center justify-between p-4 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 shadow-md hover:shadow-lg hover:border-primary/30 transition-all">
-                          <div>
-                            <div className="font-semibold text-lg">{h.tokens?.symbol}</div>
-                            <div className="text-sm text-muted-foreground">{formatNumber(amount)} tokens</div>
+                        <div key={h.id} className="group flex items-center justify-between p-4 rounded-xl bg-muted/20 border border-border/30 hover:border-border/60 hover:bg-muted/30 transition-all">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/20 flex items-center justify-center font-bold text-sm text-primary">
+                              {h.tokens?.symbol?.slice(0, 2)}
+                            </div>
+                            <div>
+                              <div className="font-bold">{h.tokens?.symbol}</div>
+                              <div className="text-xs text-muted-foreground">{formatNumber(amount)} tokens</div>
+                            </div>
                           </div>
                           <div className="text-right">
-                            <div className="font-semibold">${formatNumber(value)}</div>
-                            <div className={`text-sm flex items-center gap-1 justify-end ${pnl >= 0 ? 'text-success' : 'text-danger'}`}>
+                            <div className="font-bold tabular-nums">${formatNumber(value)}</div>
+                            <div className={`text-xs font-semibold flex items-center gap-1 justify-end ${pnl >= 0 ? 'text-success' : 'text-danger'}`}>
                               {pnl >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                              {pnl >= 0 ? '+' : ''}{pnl.toFixed(2)}% ({pnlUsd >= 0 ? '+' : ''}${pnlUsd.toFixed(2)})
+                              {pnl >= 0 ? '+' : ''}{pnl.toFixed(2)}%
                             </div>
                           </div>
                         </div>
@@ -371,54 +432,74 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
               {/* Portfolio Distribution */}
               {holdings.length > 0 && holdingsTotal > 0 && (
                 <div>
-                  <h3 className="text-lg font-semibold mb-4">Portfolio Distribution</h3>
-                  <div className="h-4 rounded-full overflow-hidden flex bg-secondary/30">
-                    {holdings.map((h, i) => {
-                      const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
-                      const value = parseFloat(String(h.amount)) * currentPrice;
-                      const percent = (value / (holdingsTotal + balance)) * 100;
-                      const colors = ['bg-primary', 'bg-success', 'bg-amber-500', 'bg-purple-500', 'bg-pink-500'];
-                      return (
-                        <div 
-                          key={h.id} 
-                          className={`${colors[i % colors.length]} transition-all`}
-                          style={{ width: `${percent}%` }}
-                          title={`${h.tokens?.symbol}: ${percent.toFixed(1)}%`}
-                        />
-                      );
-                    })}
-                    <div 
-                      className="bg-muted-foreground/30"
-                      style={{ width: `${(balance / (holdingsTotal + balance)) * 100}%` }}
-                      title={`Cash: ${((balance / (holdingsTotal + balance)) * 100).toFixed(1)}%`}
-                    />
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-4">Distribution</h3>
+                  <div className="bg-muted/20 rounded-xl border border-border/30 p-4">
+                    <div className="h-3 rounded-full overflow-hidden flex bg-muted/50 mb-4">
+                      {holdings.map((h, i) => {
+                        const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
+                        const value = parseFloat(String(h.amount)) * currentPrice;
+                        const percent = (value / (holdingsTotal + balance)) * 100;
+                        const colors = ['bg-primary', 'bg-success', 'bg-amber-500', 'bg-purple-500', 'bg-pink-500'];
+                        return (
+                          <div 
+                            key={h.id} 
+                            className={`${colors[i % colors.length]} first:rounded-l-full last:rounded-r-full transition-all`}
+                            style={{ width: `${percent}%` }}
+                            title={`${h.tokens?.symbol}: ${percent.toFixed(1)}%`}
+                          />
+                        );
+                      })}
+                      <div 
+                        className="bg-muted-foreground/20"
+                        style={{ width: `${(balance / (holdingsTotal + balance)) * 100}%` }}
+                        title={`Cash: ${((balance / (holdingsTotal + balance)) * 100).toFixed(1)}%`}
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
+                      {holdings.slice(0, 4).map((h, i) => {
+                        const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
+                        const value = parseFloat(String(h.amount)) * currentPrice;
+                        const percent = (value / (holdingsTotal + balance)) * 100;
+                        const colors = ['text-primary', 'text-success', 'text-amber-500', 'text-purple-500', 'text-pink-500'];
+                        const bgColors = ['bg-primary', 'bg-success', 'bg-amber-500', 'bg-purple-500', 'bg-pink-500'];
+                        return (
+                          <span key={h.id} className="flex items-center gap-2">
+                            <span className={`w-2 h-2 rounded-full ${bgColors[i % bgColors.length]}`} />
+                            <span className="font-semibold">{h.tokens?.symbol}</span>
+                            <span className="text-muted-foreground">{percent.toFixed(1)}%</span>
+                          </span>
+                        );
+                      })}
+                      <span className="flex items-center gap-2 text-muted-foreground">
+                        <span className="w-2 h-2 rounded-full bg-muted-foreground/30" />
+                        <span className="font-semibold">Cash</span>
+                        <span>{((balance / (holdingsTotal + balance)) * 100).toFixed(1)}%</span>
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-3 mt-3 text-xs">
-                    {holdings.slice(0, 5).map((h, i) => {
-                      const colors = ['text-primary', 'text-success', 'text-amber-500', 'text-purple-500', 'text-pink-500'];
-                      return (
-                        <span key={h.id} className={`${colors[i % colors.length]} flex items-center gap-1`}>
-                          <span className={`w-2 h-2 rounded-full ${colors[i % colors.length].replace('text-', 'bg-')}`} />
-                          {h.tokens?.symbol}
-                        </span>
-                      );
-                    })}
-                    <span className="text-muted-foreground flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-muted-foreground/30" />
-                      Cash
-                    </span>
+                </div>
+              )}
+
+              {holdings.length === 0 && (
+                <div className="text-center py-12 bg-muted/10 rounded-2xl border border-dashed border-border/50">
+                  <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-muted/30 flex items-center justify-center">
+                    <PieChart className="w-8 h-8 text-muted-foreground/50" />
                   </div>
+                  <p className="text-muted-foreground font-medium">No holdings yet</p>
+                  <p className="text-xs text-muted-foreground/70 mt-1">Start trading to build your portfolio</p>
                 </div>
               )}
             </div>
           )}
 
           {activeTab === 'holdings' && (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {holdings.length === 0 ? (
-                <div className="text-center text-muted-foreground py-12">
-                  <div className="text-4xl mb-4">📊</div>
-                  <p>No holdings yet</p>
+                <div className="text-center py-16 bg-muted/10 rounded-2xl border border-dashed border-border/50">
+                  <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-muted/30 flex items-center justify-center">
+                    <PieChart className="w-8 h-8 text-muted-foreground/50" />
+                  </div>
+                  <p className="text-muted-foreground font-medium">No holdings yet</p>
                 </div>
               ) : (
                 holdings.map(h => {
@@ -430,18 +511,23 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
                   const pnlUsd = (currentPrice - buyPrice) * amount;
                   
                   return (
-                    <div key={h.id} className="flex items-center justify-between p-4 rounded-xl bg-card/80 backdrop-blur-sm border border-border/60 shadow-md hover:shadow-lg hover:border-primary/30 transition-all">
-                      <div>
-                        <div className="font-semibold">{h.tokens?.symbol}</div>
-                        <div className="text-sm text-muted-foreground">
-                          {formatNumber(amount)} @ ${formatPrice(buyPrice)}
+                    <div key={h.id} className="group flex items-center justify-between p-4 rounded-xl bg-muted/20 border border-border/30 hover:border-border/60 hover:bg-muted/30 transition-all">
+                      <div className="flex items-center gap-3">
+                        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/20 flex items-center justify-center font-bold text-sm text-primary">
+                          {h.tokens?.symbol?.slice(0, 2)}
+                        </div>
+                        <div>
+                          <div className="font-bold">{h.tokens?.symbol}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {formatNumber(amount)} @ ${formatPrice(buyPrice)}
+                          </div>
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="font-semibold">${formatNumber(value)}</div>
-                        <div className={`text-sm flex items-center gap-1 justify-end ${pnl >= 0 ? 'text-success' : 'text-danger'}`}>
+                        <div className="font-bold tabular-nums">${formatNumber(value)}</div>
+                        <div className={`text-xs font-semibold flex items-center gap-1 justify-end ${pnl >= 0 ? 'text-success' : 'text-danger'}`}>
                           {pnl >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                          {pnl >= 0 ? '+' : ''}{pnl.toFixed(2)}% ({pnlUsd >= 0 ? '+' : ''}${pnlUsd.toFixed(2)})
+                          {pnl >= 0 ? '+' : ''}{pnl.toFixed(2)}% (${pnlUsd >= 0 ? '+' : ''}{pnlUsd.toFixed(2)})
                         </div>
                       </div>
                     </div>
@@ -452,11 +538,13 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
           )}
 
           {activeTab === 'orders' && (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {orders.length === 0 ? (
-                <div className="text-center text-muted-foreground py-12">
-                  <div className="text-4xl mb-4">📭</div>
-                  <p>No open orders</p>
+                <div className="text-center py-16 bg-muted/10 rounded-2xl border border-dashed border-border/50">
+                  <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-muted/30 flex items-center justify-center">
+                    <Clock className="w-8 h-8 text-muted-foreground/50" />
+                  </div>
+                  <p className="text-muted-foreground font-medium">No open orders</p>
                 </div>
               ) : (
                 orders.map(o => {
@@ -467,37 +555,48 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
                   const isCancelling = cancelling === o.id;
                   
                   return (
-                    <div key={o.id} className="flex items-center justify-between p-4 bg-secondary/30 rounded-xl">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className={`text-xs px-2 py-0.5 rounded ${o.side === 'buy' ? 'bg-success/20 text-success' : 'bg-danger/20 text-danger'}`}>
-                            {o.side.toUpperCase()}
-                          </span>
-                          <span className="font-semibold">{o.tokens?.symbol}</span>
+                    <div key={o.id} className="group flex items-center justify-between p-4 rounded-xl bg-muted/20 border border-border/30 hover:border-border/60 transition-all">
+                      <div className="flex items-center gap-3 flex-1">
+                        <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-xs ${
+                          o.side === 'buy' 
+                            ? 'bg-success/10 border border-success/20 text-success' 
+                            : 'bg-danger/10 border border-danger/20 text-danger'
+                        }`}>
+                          {o.side === 'buy' ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
                         </div>
-                        <div className="text-sm text-muted-foreground">
-                          {formatNumber(remaining)} @ ${formatPrice(parseFloat(String(o.price)))}
-                        </div>
-                        {filled > 0 && (
-                          <div className="mt-2">
-                            <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
-                              <div 
-                                className="h-full bg-primary rounded-full" 
-                                style={{ width: `${fillPercent}%` }}
-                              />
-                            </div>
-                            <div className="text-xs text-muted-foreground mt-1">
-                              {fillPercent.toFixed(1)}% filled
-                            </div>
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="font-bold">{o.tokens?.symbol}</span>
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold uppercase ${
+                              o.side === 'buy' ? 'bg-success/15 text-success' : 'bg-danger/15 text-danger'
+                            }`}>
+                              {o.side}
+                            </span>
                           </div>
-                        )}
+                          <div className="text-xs text-muted-foreground">
+                            {formatNumber(remaining)} @ ${formatPrice(parseFloat(String(o.price)))}
+                          </div>
+                          {filled > 0 && (
+                            <div className="mt-2">
+                              <div className="h-1 bg-muted rounded-full overflow-hidden">
+                                <div 
+                                  className={`h-full rounded-full ${o.side === 'buy' ? 'bg-success' : 'bg-danger'}`}
+                                  style={{ width: `${fillPercent}%` }}
+                                />
+                              </div>
+                              <div className="text-[10px] text-muted-foreground mt-1">
+                                {fillPercent.toFixed(0)}% filled
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </div>
                       <Button
                         variant="ghost"
                         size="icon"
                         onClick={() => cancelOrder(o.id)}
                         disabled={isCancelling}
-                        className="text-danger hover:text-danger hover:bg-danger/10"
+                        className="w-9 h-9 rounded-lg text-muted-foreground hover:text-danger hover:bg-danger/10"
                       >
                         {isCancelling ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -513,23 +612,27 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
           )}
 
           {activeTab === 'history' && (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {trades.length === 0 ? (
-                <div className="text-center text-muted-foreground py-12">
-                  <div className="text-4xl mb-4">📈</div>
-                  <p>No trade history yet</p>
+                <div className="text-center py-16 bg-muted/10 rounded-2xl border border-dashed border-border/50">
+                  <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-muted/30 flex items-center justify-center">
+                    <BarChart3 className="w-8 h-8 text-muted-foreground/50" />
+                  </div>
+                  <p className="text-muted-foreground font-medium">No trade history</p>
                 </div>
               ) : (
                 trades.map(t => {
                   const isBuy = t.buyer_id === userId;
                   return (
-                    <div key={t.id} className="flex items-center justify-between p-4 bg-secondary/30 rounded-xl">
+                    <div key={t.id} className="group flex items-center justify-between p-4 rounded-xl bg-muted/20 border border-border/30 hover:border-border/60 transition-all">
                       <div className="flex items-center gap-3">
-                        <div className={`p-2 rounded-full ${isBuy ? 'bg-success/20' : 'bg-danger/20'}`}>
-                          {isBuy ? <TrendingUp className="w-4 h-4 text-success" /> : <TrendingDown className="w-4 h-4 text-danger" />}
+                        <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${
+                          isBuy ? 'bg-success/10 border border-success/20' : 'bg-danger/10 border border-danger/20'
+                        }`}>
+                          {isBuy ? <TrendingUp className="w-5 h-5 text-success" /> : <TrendingDown className="w-5 h-5 text-danger" />}
                         </div>
                         <div>
-                          <div className="font-semibold">{isBuy ? 'Bought' : 'Sold'} {t.tokens?.symbol}</div>
+                          <div className="font-bold">{isBuy ? 'Bought' : 'Sold'} {t.tokens?.symbol}</div>
                           <div className="text-xs text-muted-foreground flex items-center gap-1">
                             <Clock className="w-3 h-3" />
                             {new Date(t.created_at).toLocaleString()}
@@ -537,7 +640,7 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className={`font-semibold ${isBuy ? 'text-success' : 'text-danger'}`}>
+                        <div className={`font-bold tabular-nums ${isBuy ? 'text-danger' : 'text-success'}`}>
                           {isBuy ? '-' : '+'}${formatNumber(parseFloat(String(t.total)))}
                         </div>
                         <div className="text-xs text-muted-foreground">
@@ -553,57 +656,77 @@ export const UserProfileModal = ({ open, setOpen, userId, balance }: UserProfile
 
           {activeTab === 'pnl' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-success/10 rounded-xl p-6 text-center">
-                  <div className="text-sm text-muted-foreground mb-2">Realized Gains</div>
-                  <div className="text-3xl font-bold text-success">
-                    +${formatNumber(Math.max(0, stats.totalPnL))}
-                  </div>
-                </div>
-                <div className="bg-danger/10 rounded-xl p-6 text-center">
-                  <div className="text-sm text-muted-foreground mb-2">Realized Losses</div>
-                  <div className="text-3xl font-bold text-danger">
-                    -${formatNumber(Math.abs(Math.min(0, stats.totalPnL)))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-secondary/30 rounded-xl p-6">
-                <div className="text-center">
-                  <div className="text-sm text-muted-foreground mb-2">Unrealized P/L</div>
-                  <div className={`text-4xl font-bold ${totalUnrealizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
-                    {totalUnrealizedPnL >= 0 ? '+' : ''}{formatNumber(totalUnrealizedPnL)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <h3 className="font-semibold">P/L by Token</h3>
-                {holdings.map(h => {
-                  const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
-                  const buyPrice = parseFloat(String(h.buy_price || 0));
-                  const amount = parseFloat(String(h.amount));
-                  const pnlUsd = (currentPrice - buyPrice) * amount;
-                  const pnlPercent = buyPrice > 0 ? ((currentPrice - buyPrice) / buyPrice) * 100 : 0;
-                  
-                  return (
-                    <div key={h.id} className="flex items-center justify-between p-4 bg-secondary/30 rounded-xl">
-                      <div>
-                        <div className="font-semibold">{h.tokens?.symbol}</div>
-                        <div className="text-sm text-muted-foreground">
-                          Entry: ${formatPrice(buyPrice)} → Current: ${formatPrice(currentPrice)}
-                        </div>
-                      </div>
-                      <div className={`text-right font-bold ${pnlUsd >= 0 ? 'text-success' : 'text-danger'}`}>
-                        {pnlUsd >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%
-                        <div className="text-sm">
-                          {pnlUsd >= 0 ? '+' : ''}${formatNumber(pnlUsd)}
-                        </div>
-                      </div>
+              {/* P/L Summary Cards */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-success/10 to-success/5 border border-success/20 p-5">
+                  <div className="absolute top-0 right-0 w-24 h-24 bg-success/10 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2" />
+                  <div className="relative">
+                    <div className="text-xs text-muted-foreground font-medium uppercase tracking-wider mb-2">Realized Gains</div>
+                    <div className="text-2xl md:text-3xl font-bold text-success tabular-nums">
+                      +${formatNumber(Math.max(0, stats.totalPnL))}
                     </div>
-                  );
-                })}
+                  </div>
+                </div>
+                <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-danger/10 to-danger/5 border border-danger/20 p-5">
+                  <div className="absolute top-0 right-0 w-24 h-24 bg-danger/10 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2" />
+                  <div className="relative">
+                    <div className="text-xs text-muted-foreground font-medium uppercase tracking-wider mb-2">Realized Losses</div>
+                    <div className="text-2xl md:text-3xl font-bold text-danger tabular-nums">
+                      -${formatNumber(Math.abs(Math.min(0, stats.totalPnL)))}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* Unrealized P/L */}
+              <div className={`relative overflow-hidden rounded-xl p-6 text-center ${
+                totalUnrealizedPnL >= 0 
+                  ? 'bg-gradient-to-br from-success/10 via-success/5 to-transparent border border-success/20' 
+                  : 'bg-gradient-to-br from-danger/10 via-danger/5 to-transparent border border-danger/20'
+              }`}>
+                <div className="text-xs text-muted-foreground font-medium uppercase tracking-wider mb-2">Unrealized P/L</div>
+                <div className={`text-3xl md:text-4xl font-bold tabular-nums ${totalUnrealizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
+                  {totalUnrealizedPnL >= 0 ? '+' : ''}${formatNumber(Math.abs(totalUnrealizedPnL))}
+                </div>
+              </div>
+
+              {/* P/L by Token */}
+              {holdings.length > 0 && (
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-3">By Token</h3>
+                  <div className="space-y-2">
+                    {holdings.map(h => {
+                      const currentPrice = parseFloat(String(h.tokens?.current_price || 0));
+                      const buyPrice = parseFloat(String(h.buy_price || 0));
+                      const amount = parseFloat(String(h.amount));
+                      const pnlUsd = (currentPrice - buyPrice) * amount;
+                      const pnlPercent = buyPrice > 0 ? ((currentPrice - buyPrice) / buyPrice) * 100 : 0;
+                      
+                      return (
+                        <div key={h.id} className="flex items-center justify-between p-4 rounded-xl bg-muted/20 border border-border/30">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/20 flex items-center justify-center font-bold text-sm text-primary">
+                              {h.tokens?.symbol?.slice(0, 2)}
+                            </div>
+                            <div>
+                              <div className="font-bold">{h.tokens?.symbol}</div>
+                              <div className="text-xs text-muted-foreground">
+                                ${formatPrice(buyPrice)} → ${formatPrice(currentPrice)}
+                              </div>
+                            </div>
+                          </div>
+                          <div className={`text-right ${pnlUsd >= 0 ? 'text-success' : 'text-danger'}`}>
+                            <div className="font-bold tabular-nums">{pnlUsd >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%</div>
+                            <div className="text-xs font-semibold">
+                              {pnlUsd >= 0 ? '+' : ''}${formatNumber(Math.abs(pnlUsd))}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
