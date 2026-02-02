@@ -7,7 +7,7 @@ const corsHeaders = {
 };
 
 // Virtual bot IDs
-const VIRTUAL_BOT_IDS = new Set([
+const VIRTUAL_BOT_IDS = [
   '00000000-0001-0000-0000-000000000001',
   '00000000-0001-0000-0000-000000000002',
   '00000000-0001-0000-0000-000000000003',
@@ -18,7 +18,9 @@ const VIRTUAL_BOT_IDS = new Set([
   '00000000-0001-0000-0000-000000000008',
   '00000000-0001-0000-0000-000000000009',
   '00000000-0001-0000-0000-000000000010',
-]);
+];
+
+const VIRTUAL_BOT_IDS_SET = new Set(VIRTUAL_BOT_IDS);
 
 // ============== ANTI-MANIPULATION MATCHING ENGINE CONFIG ==============
 // CRITICAL: Keep limits in sync with atomic_match_order RPC function
@@ -147,8 +149,8 @@ class SimpleMatchingEngine {
       })
       .sort((a, b) => {
         // Real users first, then by price
-        const aIsReal = !VIRTUAL_BOT_IDS.has(a.user_id);
-        const bIsReal = !VIRTUAL_BOT_IDS.has(b.user_id);
+        const aIsReal = !VIRTUAL_BOT_IDS_SET.has(a.user_id);
+        const bIsReal = !VIRTUAL_BOT_IDS_SET.has(b.user_id);
         if (aIsReal !== bIsReal) return aIsReal ? -1 : 1;
         return b.price - a.price; // Highest price first
       });
@@ -161,8 +163,8 @@ class SimpleMatchingEngine {
         return remaining > CONFIG.MIN_MATCH_AMOUNT && withinBand;
       })
       .sort((a, b) => {
-        const aIsReal = !VIRTUAL_BOT_IDS.has(a.user_id);
-        const bIsReal = !VIRTUAL_BOT_IDS.has(b.user_id);
+        const aIsReal = !VIRTUAL_BOT_IDS_SET.has(a.user_id);
+        const bIsReal = !VIRTUAL_BOT_IDS_SET.has(b.user_id);
         if (aIsReal !== bIsReal) return aIsReal ? -1 : 1;
         return a.price - b.price; // Lowest price first
       });
@@ -192,7 +194,7 @@ class SimpleMatchingEngine {
         // CORE MATCHING CONDITION: Buyer willing to pay >= Seller asking
         if (buyOrder.price >= sellOrder.price) {
           // No self-trading (except for bots)
-          if (buyOrder.user_id === sellOrder.user_id && !VIRTUAL_BOT_IDS.has(buyOrder.user_id)) {
+          if (buyOrder.user_id === sellOrder.user_id && !VIRTUAL_BOT_IDS_SET.has(buyOrder.user_id)) {
             continue;
           }
 
@@ -210,8 +212,8 @@ class SimpleMatchingEngine {
 
           if (fillAmount < CONFIG.PARTIAL_FILL_MIN) continue;
 
-          const buyerIsBot = VIRTUAL_BOT_IDS.has(buyOrder.user_id);
-          const sellerIsBot = VIRTUAL_BOT_IDS.has(sellOrder.user_id);
+          const buyerIsBot = VIRTUAL_BOT_IDS_SET.has(buyOrder.user_id);
+          const sellerIsBot = VIRTUAL_BOT_IDS_SET.has(sellOrder.user_id);
 
           matches.push({
             trade: {
@@ -265,6 +267,79 @@ class SimpleMatchingEngine {
   getFillState(): Map<number, number> {
     return this.fillState;
   }
+}
+
+// ============== INSTANT LIQUIDITY REFILL GENERATOR ==============
+// Injects immediate bot orders after real user trades to keep orderbook liquid
+function generateInstantRefillOrders(
+  tokenId: string,
+  lastPrice: number,
+  count: number
+): Array<{
+  token_id: string;
+  user_id: string;
+  side: string;
+  order_type: string;
+  price: number;
+  amount: number;
+  filled_amount: number;
+  is_bot: boolean;
+  status: string;
+}> {
+  const orders: Array<{
+    token_id: string;
+    user_id: string;
+    side: string;
+    order_type: string;
+    price: number;
+    amount: number;
+    filled_amount: number;
+    is_bot: boolean;
+    status: string;
+  }> = [];
+  
+  const halfCount = Math.ceil(count / 2);
+  
+  for (let i = 0; i < halfCount; i++) {
+    // Spread from 0.2% to 1% from mid price
+    const spreadPercent = 0.002 + (i * 0.002);
+    
+    // Generate random order sizes between $15-75 (pool-aware sizing handled by smart-market-maker)
+    const buySize = 15 + Math.random() * 60;
+    const sellSize = 15 + Math.random() * 60;
+    
+    // Buy order - below current price
+    const buyPrice = lastPrice * (1 - spreadPercent);
+    const buyBotIdx = i % VIRTUAL_BOT_IDS.length;
+    orders.push({
+      token_id: tokenId,
+      user_id: VIRTUAL_BOT_IDS[buyBotIdx],
+      side: 'buy',
+      order_type: 'limit',
+      price: buyPrice,
+      amount: buySize / buyPrice,
+      filled_amount: 0,
+      is_bot: true,
+      status: 'open',
+    });
+    
+    // Sell order - above current price
+    const sellPrice = lastPrice * (1 + spreadPercent);
+    const sellBotIdx = (i + 5) % VIRTUAL_BOT_IDS.length;
+    orders.push({
+      token_id: tokenId,
+      user_id: VIRTUAL_BOT_IDS[sellBotIdx],
+      side: 'sell',
+      order_type: 'limit',
+      price: sellPrice,
+      amount: sellSize / sellPrice,
+      filled_amount: 0,
+      is_bot: true,
+      status: 'open',
+    });
+  }
+  
+  return orders;
 }
 
 // ============== MAIN HANDLER ==============
@@ -571,6 +646,31 @@ serve(async (req) => {
           }).eq('id', token.id);
 
           console.log(`[Engine] ${token.symbol}: Updated price to $${lastTradePrice.toFixed(8)}`);
+          
+          // ============== INSTANT LIQUIDITY REFILL ==============
+          // After matches consumed liquidity, immediately inject replacement bot orders
+          // This prevents orderbook from being empty between market maker cycles
+          const filledBuyCount = matches.filter(m => !m.buyerIsBot).length;
+          const filledSellCount = matches.filter(m => !m.sellerIsBot).length;
+          
+          // If real user trades consumed liquidity, refill immediately
+          if (filledBuyCount > 0 || filledSellCount > 0) {
+            const refillCount = Math.max(filledBuyCount, filledSellCount) * 2 + 4; // 2x replacement + 4 base
+            const refillOrders = generateInstantRefillOrders(
+              token.id,
+              lastTradePrice,
+              Math.min(refillCount, 12) // Max 12 orders per refill
+            );
+            
+            if (refillOrders.length > 0) {
+              const { error: refillError } = await supabase.from('orders').insert(refillOrders);
+              if (!refillError) {
+                console.log(`[Engine] ${token.symbol}: Instant refill - injected ${refillOrders.length} bot orders after ${filledBuyCount + filledSellCount} real user trades`);
+              } else {
+                console.log(`[Engine] ${token.symbol}: Refill insert failed:`, refillError.message);
+              }
+            }
+          }
         }
 
       } catch (tokenError) {
