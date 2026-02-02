@@ -2095,8 +2095,21 @@ serve(async (req) => {
           .order('created_at', { ascending: true });
         
         const prices = recentTrades?.map(t => parseFloat(String(t.price))) || [lastTradePrice];
-        const high24h = Math.max(...prices);
-        const low24h = Math.min(...prices);
+        const tradeHigh = Math.max(...prices, lastTradePrice);
+        const tradeLow = Math.min(...prices, lastTradePrice);
+        
+        // IMPORTANT: Compare with existing high/low from token to preserve true 24h extremes
+        // Only update if new values extend the range, don't shrink it
+        const existingHigh = parseFloat(String(token.high_24h || 0));
+        const existingLow = parseFloat(String(token.low_24h || Infinity));
+        
+        // High should be the maximum of: existing high, trade prices, current price
+        const high24h = Math.max(tradeHigh, existingHigh > 0 ? existingHigh : tradeHigh, lastTradePrice);
+        
+        // Low should be the minimum of: existing low (if valid), trade prices, current price
+        const low24h = existingLow > 0 && existingLow < Infinity 
+          ? Math.min(tradeLow, existingLow, lastTradePrice)
+          : Math.min(tradeLow, lastTradePrice);
         
         // Get open_24h (first trade price from 24h ago) and calculate change%
         const open24h = prices.length > 0 ? prices[0] : lastTradePrice;
