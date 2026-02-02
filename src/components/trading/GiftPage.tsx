@@ -540,65 +540,101 @@ export const GiftPage = ({
                 })}
               </div>
 
-              {/* Floating Search Popup - Appears above selected gift */}
+              {/* Fixed Bottom Sheet Popup for Recipient Search */}
               {showSearchPopup && selectedGift && (
-                <div 
-                  className="absolute z-50 left-4 right-4 animate-in fade-in slide-in-from-bottom-2 duration-200"
-                  style={{ top: Math.max(80, searchPopupPosition.top) }}
-                >
-                  <div className="bg-card border-2 border-primary/50 rounded-2xl shadow-2xl shadow-primary/20 overflow-hidden">
-                    {/* Popup Header */}
-                    <div className="flex items-center justify-between p-3 bg-primary/10 border-b border-border">
-                      <div className="flex items-center gap-2">
-                        <span className="text-2xl">{selectedGift.emoji}</span>
-                        <div>
-                          <p className="font-semibold text-sm">{selectedGift.name}</p>
-                          <p className="text-xs text-muted-foreground">${formatNumber(selectedGift.price, 2)} each</p>
-                        </div>
+                <>
+                  {/* Backdrop */}
+                  <div 
+                    className="fixed inset-0 bg-black/60 z-[60] animate-in fade-in duration-200"
+                    onClick={() => setShowSearchPopup(false)}
+                  />
+                  
+                  {/* Bottom Sheet */}
+                  <div className="fixed inset-x-0 bottom-0 z-[70] animate-in slide-in-from-bottom duration-300">
+                    <div className="bg-card border-t-2 border-primary/50 rounded-t-3xl shadow-2xl shadow-primary/20 overflow-hidden max-h-[70vh]">
+                      {/* Handle Bar */}
+                      <div className="flex justify-center pt-3 pb-1">
+                        <div className="w-10 h-1 rounded-full bg-muted-foreground/30" />
                       </div>
-                      <button 
-                        onClick={() => {
-                          setShowSearchPopup(false);
-                        }}
-                        className="p-1.5 rounded-lg hover:bg-muted/50 transition-colors"
-                      >
-                        <X className="w-4 h-4 text-muted-foreground" />
-                      </button>
-                    </div>
-                    
-                    {/* Search Input */}
-                    <div className="p-3 space-y-3">
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                        <Input
-                          ref={searchInputRef}
-                          type="email"
-                          placeholder="Search recipient email..."
-                          value={recipientEmail}
-                          onChange={(e) => setRecipientEmail(e.target.value)}
-                          className="pl-10 pr-10 h-12 text-sm bg-background"
-                        />
-                        {searchingUser && (
-                          <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-muted-foreground" />
+                      
+                      {/* Popup Header */}
+                      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${rarityColors[selectedGift.rarity]} ${rarityBorders[selectedGift.rarity]} border-2`}>
+                            <span className="text-3xl">{selectedGift.emoji}</span>
+                          </div>
+                          <div>
+                            <p className="font-bold text-base">{selectedGift.name}</p>
+                            <p className="text-sm text-muted-foreground">${formatNumber(selectedGift.price, 2)} each</p>
+                          </div>
+                        </div>
+                        <button 
+                          onClick={() => setShowSearchPopup(false)}
+                          className="p-2 rounded-full hover:bg-muted/50 transition-colors"
+                        >
+                          <X className="w-5 h-5 text-muted-foreground" />
+                        </button>
+                      </div>
+                      
+                      {/* Search Input */}
+                      <div className="p-4 space-y-4">
+                        <label className="text-sm font-medium text-foreground">
+                          Find Recipient
+                        </label>
+                        <div className="relative">
+                          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                          <Input
+                            ref={searchInputRef}
+                            type="email"
+                            placeholder="Enter recipient email..."
+                            value={recipientEmail}
+                            onChange={(e) => setRecipientEmail(e.target.value)}
+                            className="pl-12 pr-12 h-14 text-base bg-background border-2 rounded-xl"
+                          />
+                          {searchingUser && (
+                            <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 animate-spin text-muted-foreground" />
+                          )}
+                          {recipientFound === true && (
+                            <Check className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-emerald-500" />
+                          )}
+                        </div>
+                        
+                        {recipientFound === false && recipientEmail.length >= 3 && (
+                          <p className="text-sm text-destructive flex items-center gap-2">
+                            <X className="w-4 h-4" />
+                            User not found or cannot send to yourself
+                          </p>
                         )}
+                        
                         {recipientFound === true && (
-                          <Check className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-500" />
+                          <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                            <div className="w-10 h-10 rounded-full bg-emerald-500/20 flex items-center justify-center">
+                              <Check className="w-5 h-5 text-emerald-500" />
+                            </div>
+                            <div className="flex-1">
+                              <p className="text-sm font-medium text-emerald-400">User Found!</p>
+                              <p className="text-xs text-muted-foreground truncate">{recipientEmail}</p>
+                            </div>
+                            <Button
+                              onClick={() => setShowSearchPopup(false)}
+                              size="sm"
+                              className="bg-emerald-500 hover:bg-emerald-600 text-white"
+                            >
+                              Confirm
+                            </Button>
+                          </div>
+                        )}
+                        
+                        {/* Quick tip */}
+                        {!recipientFound && (
+                          <p className="text-xs text-muted-foreground text-center py-2">
+                            💡 Enter the exact email address of the recipient
+                          </p>
                         )}
                       </div>
-                      
-                      {recipientFound === false && recipientEmail.length >= 3 && (
-                        <p className="text-xs text-destructive">User not found or cannot send to yourself</p>
-                      )}
-                      
-                      {recipientFound === true && (
-                        <div className="flex items-center gap-2 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
-                          <Check className="w-4 h-4 text-emerald-500" />
-                          <span className="text-xs text-emerald-400">User found: {recipientEmail}</span>
-                        </div>
-                      )}
                     </div>
                   </div>
-                </div>
+                </>
               )}
 
               {/* Selected Gift Summary & Send */}
