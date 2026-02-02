@@ -36,7 +36,7 @@ const DRAWING_TOOLS: { id: DrawingTool; icon: React.ElementType; label: string }
 const DRAWING_COLORS = ['#10b981', '#ef4444', '#3b82f6', '#f59e0b', '#8b5cf6', '#ffffff'];
 
 // Drawing Tools Panel Component
-const DrawingToolsPanel = memo(({ 
+const DrawingToolsPanel = ({ 
   isOpen, 
   onClose,
   activeTool,
@@ -59,13 +59,37 @@ const DrawingToolsPanel = memo(({
   
   if (!isOpen) return null;
   
+  const handleToolClick = (id: DrawingTool) => {
+    console.log('[DrawingTools] Tool clicked:', id);
+    onToolChange(id);
+  };
+  
+  const handleColorClick = (color: string) => {
+    console.log('[DrawingTools] Color clicked:', color);
+    onColorChange(color);
+    setShowColors(false);
+  };
+  
+  const handleClearClick = () => {
+    console.log('[DrawingTools] Clear clicked');
+    onClearAll();
+  };
+  
   return (
-    <div className="absolute right-2 top-10 z-30 bg-card/95 backdrop-blur-md rounded-xl border border-border shadow-xl p-2 w-36 animate-in fade-in slide-in-from-right-2 duration-200">
+    <div 
+      className="absolute right-2 top-10 z-50 bg-card backdrop-blur-md rounded-xl border border-border shadow-xl p-2 w-36"
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+    >
       {/* Header */}
       <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-border/50">
         <span className="text-[10px] font-semibold text-foreground">Drawing Tools</span>
         <button
-          onClick={onClose}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
           className="w-5 h-5 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
         >
           <X className="w-3 h-3" />
@@ -77,7 +101,11 @@ const DrawingToolsPanel = memo(({
         {DRAWING_TOOLS.map(({ id, icon: Icon, label }) => (
           <button
             key={id}
-            onClick={() => onToolChange(id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              handleToolClick(id);
+            }}
             className={`flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-[9px] font-medium transition-all ${
               activeTool === id
                 ? 'bg-primary/20 text-primary ring-1 ring-primary/30'
@@ -94,7 +122,10 @@ const DrawingToolsPanel = memo(({
       {/* Color Picker */}
       <div className="space-y-1.5">
         <button
-          onClick={() => setShowColors(!showColors)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowColors(!showColors);
+          }}
           className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-all"
         >
           <div 
@@ -110,9 +141,9 @@ const DrawingToolsPanel = memo(({
             {DRAWING_COLORS.map(color => (
               <button
                 key={color}
-                onClick={() => {
-                  onColorChange(color);
-                  setShowColors(false);
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleColorClick(color);
                 }}
                 className={`w-5 h-5 rounded-full transition-transform hover:scale-110 ${
                   selectedColor === color ? 'ring-2 ring-white ring-offset-1 ring-offset-card' : ''
@@ -127,7 +158,10 @@ const DrawingToolsPanel = memo(({
       {/* Actions */}
       <div className="mt-2 pt-2 border-t border-border/50 space-y-1">
         <button
-          onClick={onClearAll}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleClearClick();
+          }}
           disabled={drawingCount === 0}
           className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] font-medium text-destructive hover:bg-destructive/10 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
         >
@@ -142,8 +176,7 @@ const DrawingToolsPanel = memo(({
       </p>
     </div>
   );
-});
-DrawingToolsPanel.displayName = 'DrawingToolsPanel';
+};
 
 const TimeframeSelector = memo(({ 
   timeframe, 
