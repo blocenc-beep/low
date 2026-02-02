@@ -31,6 +31,7 @@ interface TradePanelProps {
   holding: ProcessedHolding | null;
   onDepositClick?: () => void;
   onWithdrawClick?: () => void;
+  onLoanClick?: () => void;
 }
 
 export const TradePanel = ({ 
@@ -39,7 +40,8 @@ export const TradePanel = ({
   balance,
   holding,
   onDepositClick,
-  onWithdrawClick
+  onWithdrawClick,
+  onLoanClick
 }: TradePanelProps) => {
   const [orderType, setOrderType] = useState<"market" | "limit">("limit");
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -714,9 +716,9 @@ export const TradePanel = ({
                   <Download className="w-4 h-4 text-success" />
                   <span>Deposit</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={onWithdrawClick} className="flex items-center gap-2 cursor-pointer">
-                  <Upload className="w-4 h-4 text-orange-500" />
-                  <span>Withdraw</span>
+                <DropdownMenuItem onClick={onLoanClick} className="flex items-center gap-2 cursor-pointer">
+                  <Wallet className="w-4 h-4 text-primary" />
+                  <span>Loan</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
