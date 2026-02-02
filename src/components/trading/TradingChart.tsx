@@ -7,8 +7,13 @@ import { CubeLoader } from "@/components/ui/cube-loader";
 import type { TokenListItem, TradeCompletedEventDetail } from "@/types/trading";
 
 // Helper to calculate max scroll offset based on visible slots (accounts for virtual right padding)
+// FIX: Always keep the latest candle visible - max scroll to RIGHT is 0 (latest candle can't go off screen)
+// This ensures the newest candle is always visible no matter how much user scrolls right
 const getMaxOffset = (candleCount: number, layout: { candleSlots: number; rightPadSlots: number }) => {
-  const visibleSlots = layout.candleSlots - layout.rightPadSlots;
+  // Only allow scrolling LEFT into history, not RIGHT past the latest candle
+  // visibleSlots = slots actually showing candles (excluding right pad area)
+  const visibleSlots = Math.max(1, layout.candleSlots - layout.rightPadSlots);
+  // Max offset = how far left we can scroll (into history)
   return Math.max(0, candleCount - visibleSlots);
 };
 
@@ -418,12 +423,14 @@ export const TradingChart = memo(({
 
     // Virtual right padding: latest candle is positioned `rightPadSlots` from right edge
     // This creates analysis space on the right without a visible blank column
-    // FIX: Ensure visibleSlots is at least 1 to prevent division/offset issues at high zoom
-    const effectiveRightPadSlots = Math.min(layout.rightPadSlots, Math.floor(layout.candleSlots * 0.4));
+    // FIX: Limit effective right pad to prevent latest candle going off-screen when zoomed in
+    const effectiveRightPadSlots = Math.min(layout.rightPadSlots, Math.floor(layout.candleSlots * 0.6));
     const visibleSlots = Math.max(1, layout.candleSlots - effectiveRightPadSlots);
     
-    // Max offset: oldest candle at left edge
+    // Max offset: how far LEFT we can scroll into history
+    // Min offset is 0: latest candle stays visible (can't scroll right past it)
     const maxOffset = Math.max(0, candles.length - visibleSlots);
+    // CRITICAL FIX: Ensure offset never goes negative (would push latest candle off right side)
     const clampedOffset = clamp(scrollOffsetRef.current, 0, maxOffset);
     scrollOffsetRef.current = clampedOffset;
 
