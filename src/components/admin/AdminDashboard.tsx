@@ -25,7 +25,9 @@ import {
   Upload,
   FileSpreadsheet,
   Users,
-  AlertTriangle
+  AlertTriangle,
+  Bot,
+  Settings
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
@@ -39,6 +41,8 @@ const LoansTab = lazy(() => import("./tabs/LoansTab").then(m => ({ default: m.Lo
 const MiningTab = lazy(() => import("./tabs/MiningTab").then(m => ({ default: m.MiningTab })));
 const TokenRequestsTab = lazy(() => import("./tabs/TokenRequestsTab").then(m => ({ default: m.TokenRequestsTab })));
 const UsersTab = lazy(() => import("./tabs/UsersTab").then(m => ({ default: m.UsersTab })));
+const TokensTab = lazy(() => import("./tabs/TokensTab").then(m => ({ default: m.TokensTab })));
+const BotControlTab = lazy(() => import("./tabs/BotControlTab").then(m => ({ default: m.BotControlTab })));
 
 interface DepositRequest {
   id: string;
@@ -114,7 +118,7 @@ export const AdminDashboard = () => {
 
   const loadWithdrawRequests = useCallback(async () => {
     const { data, error } = await supabase
-      .from("withdrawal_requests")
+      .from("withdraw_requests")
       .select("*")
       .order("created_at", { ascending: false })
       .limit(100);
@@ -151,7 +155,32 @@ export const AdminDashboard = () => {
 
   useEffect(() => {
     loadAllData();
-  }, [loadAllData]);
+    
+    // Setup realtime subscriptions for live updates
+    const channel = supabase
+      .channel('admin-requests-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'withdraw_requests' },
+        () => {
+          console.log('Withdraw request changed, reloading...');
+          loadWithdrawRequests();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'deposit_requests' },
+        () => {
+          console.log('Deposit request changed, reloading...');
+          loadDepositRequests();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [loadAllData, loadWithdrawRequests, loadDepositRequests]);
 
   const approveDeposit = async (request: DepositRequest) => {
     // Double-click guard
@@ -264,7 +293,7 @@ export const AdminDashboard = () => {
     try {
       // Database-level protection: only update if still pending
       const { data, error } = await supabase
-        .from("withdrawal_requests")
+        .from("withdraw_requests")
         .update({ status: "approved" })
         .eq("id", request.id)
         .eq("status", "pending")
@@ -301,7 +330,7 @@ export const AdminDashboard = () => {
     try {
       // Database-level protection: only update if still pending
       const { data, error } = await supabase
-        .from("withdrawal_requests")
+        .from("withdraw_requests")
         .update({ status: "rejected" })
         .eq("id", request.id)
         .eq("status", "pending")
@@ -751,6 +780,8 @@ export const AdminDashboard = () => {
             { value: "deposits", icon: ArrowDownCircle, label: "Deposits", color: "text-success" },
             { value: "withdrawals", icon: ArrowUpCircle, label: "Withdrawals", color: "text-destructive" },
             { value: "users", icon: Users, label: "Users", color: "text-primary" },
+            { value: "tokenManage", icon: Settings, label: "Token Control", color: "text-cyan-500" },
+            { value: "bots", icon: Bot, label: "Bot Control", color: "text-violet-500" },
             { value: "tokens", icon: Coins, label: "Token Requests", color: "text-yellow-500" },
             { value: "matcher", icon: Zap, label: "TxID Matcher", color: "text-orange-500" },
             { value: "savings", icon: PiggyBank, label: "Savings", color: "text-emerald-500" },
@@ -835,7 +866,9 @@ export const AdminDashboard = () => {
                 { value: "deposits", icon: ArrowDownCircle, label: "Dep" },
                 { value: "withdrawals", icon: ArrowUpCircle, label: "With" },
                 { value: "users", icon: Users, label: "Users" },
-                { value: "tokens", icon: Coins, label: "Token" },
+                { value: "tokenManage", icon: Settings, label: "Tokens" },
+                { value: "bots", icon: Bot, label: "Bots" },
+                { value: "tokens", icon: Coins, label: "Req" },
                 { value: "matcher", icon: Zap, label: "Match" },
                 { value: "savings", icon: PiggyBank, label: "Save" },
                 { value: "loans", icon: CreditCard, label: "Loan" },
@@ -859,6 +892,8 @@ export const AdminDashboard = () => {
               <TabsTrigger value="deposits" />
               <TabsTrigger value="withdrawals" />
               <TabsTrigger value="users" />
+              <TabsTrigger value="tokenManage" />
+              <TabsTrigger value="bots" />
               <TabsTrigger value="tokens" />
               <TabsTrigger value="matcher" />
               <TabsTrigger value="savings" />
@@ -1242,6 +1277,20 @@ export const AdminDashboard = () => {
         <TabsContent value="users" className="flex-1 overflow-hidden m-0">
           <Suspense fallback={<TabLoader />}>
             <UsersTab />
+          </Suspense>
+        </TabsContent>
+
+        {/* Token Management Tab */}
+        <TabsContent value="tokenManage" className="flex-1 overflow-hidden m-0">
+          <Suspense fallback={<TabLoader />}>
+            <TokensTab />
+          </Suspense>
+        </TabsContent>
+
+        {/* Bot Control Tab */}
+        <TabsContent value="bots" className="flex-1 overflow-hidden m-0">
+          <Suspense fallback={<TabLoader />}>
+            <BotControlTab />
           </Suspense>
         </TabsContent>
       </Tabs>

@@ -1150,6 +1150,7 @@ export type Database = {
           defensive_mode: boolean | null
           id: string
           inventory_ratio: number | null
+          is_paused: boolean | null
           last_trade_at: string | null
           max_funding_request: number | null
           min_usdt_threshold: number | null
@@ -1158,6 +1159,7 @@ export type Database = {
           token_balance: number | null
           token_id: string | null
           trades_last_minute: number | null
+          trading_frequency_seconds: number | null
           usdt_balance: number | null
         }
         Insert: {
@@ -1167,6 +1169,7 @@ export type Database = {
           defensive_mode?: boolean | null
           id?: string
           inventory_ratio?: number | null
+          is_paused?: boolean | null
           last_trade_at?: string | null
           max_funding_request?: number | null
           min_usdt_threshold?: number | null
@@ -1175,6 +1178,7 @@ export type Database = {
           token_balance?: number | null
           token_id?: string | null
           trades_last_minute?: number | null
+          trading_frequency_seconds?: number | null
           usdt_balance?: number | null
         }
         Update: {
@@ -1184,6 +1188,7 @@ export type Database = {
           defensive_mode?: boolean | null
           id?: string
           inventory_ratio?: number | null
+          is_paused?: boolean | null
           last_trade_at?: string | null
           max_funding_request?: number | null
           min_usdt_threshold?: number | null
@@ -1192,6 +1197,7 @@ export type Database = {
           token_balance?: number | null
           token_id?: string | null
           trades_last_minute?: number | null
+          trading_frequency_seconds?: number | null
           usdt_balance?: number | null
         }
         Relationships: [

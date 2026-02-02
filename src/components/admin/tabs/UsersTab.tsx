@@ -16,7 +16,9 @@ import {
   ShieldAlert,
   ChevronLeft,
   ChevronRight,
-  RefreshCw
+  RefreshCw,
+  Coins,
+  TrendingUp
 } from "lucide-react";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -40,6 +42,15 @@ interface UserProfile {
   avatar_url: string | null;
   is_restricted?: boolean;
   restriction_reason?: string;
+  holdings?: UserHolding[];
+  trade_count?: number;
+}
+
+interface UserHolding {
+  token_id: string;
+  amount: number;
+  symbol: string;
+  current_price: number | null;
 }
 
 export const UsersTab = () => {
@@ -104,7 +115,35 @@ export const UsersTab = () => {
   };
 
   const openUserDetail = async (user: UserProfile) => {
-    setSelectedUser(user);
+    // Load additional data for user
+    const [holdingsResult, tradesResult] = await Promise.all([
+      supabase
+        .from("holdings")
+        .select(`
+          token_id,
+          amount,
+          token:tokens(symbol, current_price)
+        `)
+        .eq("user_id", user.id)
+        .gt("amount", 0),
+      supabase
+        .from("orders")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+    ]);
+
+    const holdings: UserHolding[] = (holdingsResult.data || []).map((h: any) => ({
+      token_id: h.token_id,
+      amount: h.amount,
+      symbol: h.token?.symbol || 'Unknown',
+      current_price: h.token?.current_price || null
+    }));
+
+    setSelectedUser({
+      ...user,
+      holdings,
+      trade_count: tradesResult.count || 0
+    });
     setEditData({
       email: user.email,
       balance: user.balance,
@@ -399,6 +438,41 @@ export const UsersTab = () => {
                     )}
                   </div>
                 </div>
+
+                {/* Token Holdings */}
+                {selectedUser.holdings && selectedUser.holdings.length > 0 && (
+                  <div className="p-3 rounded-lg bg-cyan-500/5 border border-cyan-500/10">
+                    <div className="flex items-center gap-2 text-xs font-medium mb-2">
+                      <Coins className="w-3 h-3 text-cyan-500" />
+                      Token Holdings ({selectedUser.holdings.length})
+                    </div>
+                    <div className="space-y-1.5">
+                      {selectedUser.holdings.map((h) => (
+                        <div key={h.token_id} className="flex justify-between text-xs">
+                          <span className="font-medium">{h.symbol}</span>
+                          <div className="text-right">
+                            <span className="text-muted-foreground">{formatNumber(h.amount, 4)}</span>
+                            {h.current_price && (
+                              <span className="text-success ml-1.5">
+                                (${formatNumber(h.amount * h.current_price, 2)})
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Trade Count */}
+                {selectedUser.trade_count !== undefined && (
+                  <div className="flex items-center justify-between p-2 rounded bg-muted/30">
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <TrendingUp className="w-3 h-3" /> Total Trades
+                    </div>
+                    <span className="text-sm font-medium">{selectedUser.trade_count}</span>
+                  </div>
+                )}
 
                 {/* Referral Info (Read Only) */}
                 <div className="p-3 rounded-lg bg-primary/5 border border-primary/10">
