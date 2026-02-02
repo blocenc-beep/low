@@ -221,29 +221,31 @@ class HumanOrderSizer {
   }
 }
 
-// ============== KUCOIN-LEVEL TIGHT SPREAD CONFIGURATION ==============
+// ============== HUMAN-LIKE SPREAD CONFIGURATION ==============
+// WIDER SPREADS to allow real price movement & visible order book diversity
 const SPREAD_CONFIG = {
-  TIGHT_SPREAD_ENABLED: true,
-  HALF_SPREAD_PERCENT: 0.0003,
-  TOTAL_SPREAD_PERCENT: 0.0006,
-  PRICE_DRIFT_THRESHOLD: 0.0005,
+  TIGHT_SPREAD_ENABLED: false,
+  // 0.5% - 1.5% spread for realistic movement
+  HALF_SPREAD_PERCENT: 0.005,  // 0.5% from mid price each side
+  TOTAL_SPREAD_PERCENT: 0.01, // 1% total spread
+  PRICE_DRIFT_THRESHOLD: 0.003, // Allow 0.3% drift before correction
   CLEANUP_BATCH_SIZE: 100,
-  MAX_GAP_PERCENT: 0.0005,
-  MAX_SPREAD_PERCENT: 0.002,
-  MIN_SPREAD_PERCENT: 0.0001,
-  EXCHANGE_FEE_PERCENT: 0.00005,
-  MIN_PROFIT_MARGIN: 0.00002,
-  GAMMA: 0.03,
-  KAPPA: 1.2,
+  MAX_GAP_PERCENT: 0.003, // 0.3% max gap between orders
+  MAX_SPREAD_PERCENT: 0.02, // 2% max spread allowed
+  MIN_SPREAD_PERCENT: 0.002, // 0.2% min spread
+  EXCHANGE_FEE_PERCENT: 0.001,
+  MIN_PROFIT_MARGIN: 0.0005,
+  GAMMA: 0.05,
+  KAPPA: 1.5,
   TICK_SIZE: 0.0001,
-  LEVELS_PER_SIDE: 40,
-  LEVEL_INCREMENT_PERCENT: 0.00005,
+  LEVELS_PER_SIDE: 15, // Less but more spread out levels
+  LEVEL_INCREMENT_PERCENT: 0.002, // 0.2% between each level (was 0.00005%)
   BASE_ORDER_USD: 25,
   MIN_ORDER_USD: 5,
   MAX_ORDER_USD: 100,
   WHALE_ORDER_USD: 250,
   VOLATILITY_WINDOW_MS: 60_000,
-  SAFETY_SPREAD_LIMIT: 0.005,
+  SAFETY_SPREAD_LIMIT: 0.03,
 };
 
 // ============== INVENTORY MANIPULATION CONFIGURATION ==============
@@ -495,39 +497,48 @@ class SmartOrderBook {
     };
     
     for (let i = 0; i < levelsPerSide; i++) {
-      const offset = midPrice * levelIncrement * (i + 1);
+      // WIDER OFFSET: 0.2% - 3% from mid price for visible spread
+      const baseOffset = midPrice * levelIncrement * (i + 1);
+      // Add randomness to each level (±20% of the level offset)
+      const randomOffset = baseOffset * (0.8 + seededRandom(i) * 0.4);
       
-      const buyPrice = roundToTick(midPrice - offset, tickSize);
-      const buyUsd = 30 + seededRandom(i) * 30;
+      const buyPrice = roundToTick(midPrice - randomOffset, tickSize);
+      const buyUsd = 20 + seededRandom(i) * 60; // $20-$80 per order
       const buyAmount = buyUsd / buyPrice;
       const buyBotIdx = (i * 3) % VIRTUAL_BOT_IDS.length;
       
-      denseBuys.push({
-        user_id: VIRTUAL_BOT_IDS[buyBotIdx],
-        side: 'buy',
-        order_type: 'limit',
-        price: buyPrice,
-        amount: buyAmount,
-        filled_amount: 0,
-        is_bot: true,
-        status: 'open',
-      });
+      // Only add if price is reasonable (within 5% of mid)
+      if (buyPrice > midPrice * 0.95) {
+        denseBuys.push({
+          user_id: VIRTUAL_BOT_IDS[buyBotIdx],
+          side: 'buy',
+          order_type: 'limit',
+          price: buyPrice,
+          amount: buyAmount,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        });
+      }
       
-      const sellPrice = roundToTick(midPrice + offset, tickSize);
-      const sellUsd = 30 + seededRandom(i + 100) * 30;
+      const sellPrice = roundToTick(midPrice + randomOffset, tickSize);
+      const sellUsd = 20 + seededRandom(i + 100) * 60;
       const sellAmount = sellUsd / sellPrice;
       const sellBotIdx = (i * 3 + 1) % VIRTUAL_BOT_IDS.length;
       
-      denseSells.push({
-        user_id: VIRTUAL_BOT_IDS[sellBotIdx],
-        side: 'sell',
-        order_type: 'limit',
-        price: sellPrice,
-        amount: sellAmount,
-        filled_amount: 0,
-        is_bot: true,
-        status: 'open',
-      });
+      // Only add if price is reasonable (within 5% of mid)
+      if (sellPrice < midPrice * 1.05) {
+        denseSells.push({
+          user_id: VIRTUAL_BOT_IDS[sellBotIdx],
+          side: 'sell',
+          order_type: 'limit',
+          price: sellPrice,
+          amount: sellAmount,
+          filled_amount: 0,
+          is_bot: true,
+          status: 'open',
+        });
+      }
     }
     
     return { denseBuys, denseSells };
@@ -647,7 +658,7 @@ class SmartOrderBook {
   }
 }
 
-// ============== HUMAN-LIKE TRADE GENERATOR (ULTRA-MICRO steps) ==============
+// ============== HUMAN-LIKE TRADE GENERATOR (VISIBLE PRICE MOVEMENT) ==============
 class HumanTradeGenerator {
   static generateTrades(
     lastPrice: number,
@@ -660,17 +671,20 @@ class HumanTradeGenerator {
     
     if (activeBots.length < 2) return trades;
     
-    const baseTradeCount = 8 + Math.floor(Math.random() * 8);
-    const volatilityBonus = Math.floor(volatility * 20);
-    const tradeCount = Math.min(baseTradeCount + volatilityBonus, 20);
+    // Generate 3-8 trades per tick (realistic volume)
+    const baseTradeCount = 3 + Math.floor(Math.random() * 5);
+    const volatilityBonus = Math.floor(volatility * 100);
+    const tradeCount = Math.min(baseTradeCount + volatilityBonus, 10);
     
     let currentPrice = lastPrice;
     
-    const MAX_STEP_PERCENT = 0.00002;
-    const rawStep = (targetPrice - lastPrice) / (tradeCount + 1);
-    const maxStep = lastPrice * MAX_STEP_PERCENT;
+    // REALISTIC PRICE STEP: 0.05% - 0.2% per trade for visible movement
+    const priceDiff = targetPrice - lastPrice;
+    const direction = priceDiff >= 0 ? 1 : -1;
     
-    const priceStep = Math.sign(rawStep) * Math.min(Math.abs(rawStep), maxStep);
+    // Each trade moves price 0.05% - 0.15%
+    const minStepPercent = 0.0005; // 0.05%
+    const maxStepPercent = 0.0015; // 0.15%
     
     for (let i = 0; i < tradeCount; i++) {
       const buyerCandidates = activeBots.filter(b => b.preferredSide !== 'sell');
@@ -681,18 +695,39 @@ class HumanTradeGenerator {
       const buyer = buyerCandidates[Math.floor(Math.random() * buyerCandidates.length)];
       let seller = sellerCandidates[Math.floor(Math.random() * sellerCandidates.length)];
       
-      while (seller.id === buyer.id && sellerCandidates.length > 1) {
+      // Ensure different buyer and seller
+      let attempts = 0;
+      while (seller.id === buyer.id && sellerCandidates.length > 1 && attempts < 5) {
         seller = sellerCandidates[Math.floor(Math.random() * sellerCandidates.length)];
+        attempts++;
       }
       
       if (seller.id === buyer.id) continue;
       
-      const microNoise = HumanOrderSizer.gaussianRandom(0, Math.abs(priceStep) * 0.05);
-      currentPrice += priceStep + microNoise;
+      // Random step within range, respecting direction
+      const stepPercent = minStepPercent + Math.random() * (maxStepPercent - minStepPercent);
+      const priceStep = currentPrice * stepPercent * direction;
       
-      const buyerSize = HumanOrderSizer.generateOrderSize(buyer, 'normal') * 0.25;
-      const sellerSize = HumanOrderSizer.generateOrderSize(seller, 'normal') * 0.25;
-      const tradeUsd = Math.min(buyerSize, sellerSize) * (0.1 + Math.random() * 0.3);
+      // Add human-like noise (sometimes price goes against trend)
+      const noiseChance = Math.random();
+      let finalStep = priceStep;
+      if (noiseChance < 0.2) {
+        // 20% chance: counter-trend move
+        finalStep = -priceStep * (0.3 + Math.random() * 0.5);
+      } else if (noiseChance < 0.4) {
+        // 20% chance: exaggerated move
+        finalStep = priceStep * (1.2 + Math.random() * 0.5);
+      }
+      
+      currentPrice += finalStep;
+      
+      // Ensure price stays positive
+      currentPrice = Math.max(currentPrice, lastPrice * 0.95);
+      
+      // Generate realistic trade size
+      const buyerSize = HumanOrderSizer.generateOrderSize(buyer, 'normal');
+      const sellerSize = HumanOrderSizer.generateOrderSize(seller, 'normal');
+      const tradeUsd = Math.min(buyerSize, sellerSize) * (0.2 + Math.random() * 0.5);
       const tradeAmount = tradeUsd / currentPrice;
       
       trades.push({
@@ -1901,14 +1936,40 @@ serve(async (req) => {
 
       const allTrades = [...regularTrades, ...fomoTrades];
 
+      // INSERT TRADES INTO DATABASE (this was missing!)
       if (allTrades.length > 0) {
+        const tradesToInsert = allTrades.map(t => ({
+          token_id: token.id,
+          buyer_id: t.buyer_id,
+          seller_id: t.seller_id,
+          price: t.price,
+          amount: t.amount,
+          total: t.total,
+        }));
+        
+        await supabase.from('trades').insert(tradesToInsert);
+        
         const lastTradePrice = allTrades[allTrades.length - 1].price;
+        
+        // Calculate 24h high/low from trades
+        const now24hAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        const { data: recentTrades } = await supabase
+          .from('trades')
+          .select('price')
+          .eq('token_id', token.id)
+          .gte('created_at', now24hAgo);
+        
+        const prices = recentTrades?.map(t => parseFloat(String(t.price))) || [lastTradePrice];
+        const high24h = Math.max(...prices);
+        const low24h = Math.min(...prices);
         
         await supabase
           .from('tokens')
           .update({
             current_price: lastTradePrice,
             market_price: lastTradePrice,
+            high_24h: high24h,
+            low_24h: low24h,
             algorithm_config: {
               ...tokenConfig,
               market_state: marketState,
@@ -1918,6 +1979,7 @@ serve(async (req) => {
           .eq('id', token.id);
 
         totalTrades += allTrades.length;
+        console.log(`[Smart MM] ${token.symbol}: Inserted ${allTrades.length} trades, new price: $${lastTradePrice.toFixed(4)}`);
       } else {
         await supabase
           .from('tokens')
