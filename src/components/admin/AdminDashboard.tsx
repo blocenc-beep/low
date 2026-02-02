@@ -223,7 +223,14 @@ export const AdminDashboard = () => {
         prev.map(r => r.id === request.id ? { ...r, status: 'approved' } : r)
       );
       
-      toast.success(`৳${formatNumber(request.amount, 0)} approved!`);
+      // Fetch updated balance to confirm it was added
+      const { data: updatedProfile } = await supabase
+        .from("profiles")
+        .select("balance")
+        .eq("id", request.user_id)
+        .single();
+      
+      toast.success(`৳${formatNumber(request.amount, 0)} approved! Balance: ৳${formatNumber(updatedProfile?.balance || 0, 2)}`);
       loadDepositRequests();
     } finally {
       actionInProgressRef.current.delete(request.id);
