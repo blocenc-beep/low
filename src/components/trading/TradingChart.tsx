@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback, memo, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/formatNumber";
-import { Maximize2 } from "lucide-react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { clamp, getLayout, getVisibleCandleCount } from "@/components/trading/chart/layout";
 import { CubeLoader } from "@/components/ui/cube-loader";
 import type { TokenListItem, TradeCompletedEventDetail } from "@/types/trading";
@@ -24,13 +24,38 @@ const TimeframeSelector = memo(({
   timeframe, 
   isLoading, 
   onTimeframeChange,
-  onResetZoom 
+  onResetZoom,
+  isFullscreen,
+  onToggleFullscreen
 }: { 
   timeframe: string; 
   isLoading: boolean;
   onTimeframeChange: (tf: string) => void;
   onResetZoom: () => void;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
 }) => {
+  const lastClickTime = useRef(0);
+  
+  const handleFullscreenButtonClick = () => {
+    const now = Date.now();
+    const timeDiff = now - lastClickTime.current;
+    
+    if (timeDiff < 300) {
+      // Double click - toggle fullscreen
+      onToggleFullscreen();
+      lastClickTime.current = 0;
+    } else {
+      // Single click - reset zoom (will execute after a short delay if no second click)
+      lastClickTime.current = now;
+      setTimeout(() => {
+        if (lastClickTime.current === now) {
+          onResetZoom();
+        }
+      }, 300);
+    }
+  };
+  
   return (
     <div className="flex items-center gap-0.5 px-1 py-0.5 border-b border-border bg-background shrink-0">
       {TIMEFRAMES.map(tf => (
@@ -48,11 +73,15 @@ const TimeframeSelector = memo(({
         </button>
       ))}
       <button
-        onClick={onResetZoom}
-        className="ml-auto px-1.5 py-0.5 text-[10px] rounded text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-        title="Reset zoom"
+        onClick={handleFullscreenButtonClick}
+        className={`ml-auto px-1.5 py-0.5 text-[10px] rounded transition-colors ${
+          isFullscreen 
+            ? 'bg-primary text-primary-foreground' 
+            : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+        }`}
+        title="Click: Reset view | Double-click: Fullscreen"
       >
-        <Maximize2 className="w-3 h-3" />
+        {isFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
       </button>
     </div>
   );
@@ -99,6 +128,7 @@ export const TradingChart = memo(({
   const [isLoading, setIsLoading] = useState(false);
   const [candleOffset, setCandleOffset] = useState(0);
   const [isTokenChanging, setIsTokenChanging] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const prevTokenIdRef = useRef<string | null>(null);
   
   // Crosshair state - dual crosshair measurement system
@@ -165,6 +195,66 @@ export const TradingChart = memo(({
     checkMobile();
     window.addEventListener('resize', checkMobile);
     return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+
+  // Toggle fullscreen mode
+  const toggleFullscreen = useCallback(() => {
+    if (!containerRef.current) return;
+    
+    if (!isFullscreen) {
+      // Enter fullscreen
+      if (isMobile) {
+        // Mobile: Request landscape fullscreen
+        const elem = containerRef.current;
+        if (elem.requestFullscreen) {
+          elem.requestFullscreen().then(() => {
+            // Try to lock to landscape on mobile
+            if (screen.orientation && 'lock' in screen.orientation) {
+              (screen.orientation as any).lock('landscape').catch(() => {});
+            }
+          }).catch(() => {});
+        } else if ((elem as any).webkitRequestFullscreen) {
+          (elem as any).webkitRequestFullscreen();
+        }
+      } else {
+        // Desktop: Request fullscreen
+        const elem = containerRef.current;
+        if (elem.requestFullscreen) {
+          elem.requestFullscreen().catch(() => {});
+        } else if ((elem as any).webkitRequestFullscreen) {
+          (elem as any).webkitRequestFullscreen();
+        }
+      }
+      setIsFullscreen(true);
+    } else {
+      // Exit fullscreen
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      } else if ((document as any).webkitExitFullscreen) {
+        (document as any).webkitExitFullscreen();
+      }
+      // Unlock orientation
+      if (screen.orientation && 'unlock' in screen.orientation) {
+        (screen.orientation as any).unlock();
+      }
+      setIsFullscreen(false);
+    }
+  }, [isFullscreen, isMobile]);
+
+  // Listen for fullscreen changes (e.g., user presses ESC)
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      const isNowFullscreen = !!document.fullscreenElement || !!(document as any).webkitFullscreenElement;
+      setIsFullscreen(isNowFullscreen);
+    };
+    
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+    };
   }, []);
 
   // Candle countdown timer
@@ -1399,13 +1489,15 @@ export const TradingChart = memo(({
   // Launch pool removed - no longer needed
   
   return (
-    <div className="h-full flex flex-col min-h-0 overflow-hidden" ref={containerRef}>
+    <div className={`h-full flex flex-col min-h-0 overflow-hidden ${isFullscreen ? 'bg-background' : ''}`} ref={containerRef}>
       {/* Compact Timeframe Selector - memoized to prevent re-renders */}
       <TimeframeSelector 
         timeframe={timeframe} 
         isLoading={isLoading} 
         onTimeframeChange={handleTimeframeChange}
         onResetZoom={resetZoom}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={toggleFullscreen}
       />
 
       <div className="flex-1 min-h-0 relative">
