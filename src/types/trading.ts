@@ -217,3 +217,22 @@ export interface CrosshairMoveParam {
   time?: number;
   seriesData?: Map<unknown, { open: number; high: number; low: number; close: number }>;
 }
+
+// Trade marker for chart display (Binance-style B/S markers)
+export interface TradeMarker {
+  id: number;           // trade id
+  time: number;         // timestamp in seconds
+  type: 'buy' | 'sell';
+  price: number;
+  amount: number;
+}
+
+// User trade completed event detail
+export interface UserTradeCompletedEventDetail {
+  tokenId: string;
+  type: 'buy' | 'sell';
+  price: number;
+  amount: number;
+  timestamp: number;
+  tradeId?: number;
+}

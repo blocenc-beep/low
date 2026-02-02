@@ -11,6 +11,15 @@ export interface ChartDrawing {
   text?: string;
 }
 
+// Trade marker types
+export interface TradeMarkerData {
+  id: number;
+  time: number;
+  type: 'buy' | 'sell';
+  price: number;
+  amount: number;
+}
+
 interface TradingDBSchema extends DBSchema {
   candles: {
     key: string; // token_id + timeframe + timestamp
@@ -66,6 +75,16 @@ interface TradingDBSchema extends DBSchema {
       updated_at: number;
     };
   };
+  tradeMarkers: {
+    key: string; // `${userId}_${tokenId}`
+    value: {
+      user_id: string;
+      token_id: string;
+      markers: TradeMarkerData[];
+      updated_at: number;
+      synced_from_db: boolean; // true once initial sync from server is done
+    };
+  };
 }
 
 let dbInstance: IDBPDatabase<TradingDBSchema> | null = null;
@@ -102,6 +121,11 @@ export const getDB = async (): Promise<IDBPDatabase<TradingDBSchema>> => {
       // Chart drawings store (added in version 2)
       if (!db.objectStoreNames.contains('chartDrawings')) {
         db.createObjectStore('chartDrawings', { keyPath: 'token_id' });
+      }
+      
+      // Trade markers store
+      if (!db.objectStoreNames.contains('tradeMarkers')) {
+        db.createObjectStore('tradeMarkers');
       }
     },
   });
@@ -276,6 +300,63 @@ export const getChartDrawings = async (tokenId: string): Promise<ChartDrawing[]>
 export const clearChartDrawings = async (tokenId: string) => {
   const db = await getDB();
   await db.delete('chartDrawings', tokenId);
+};
+
+// ========== TRADE MARKERS ==========
+const getMarkerKey = (userId: string, tokenId: string) => `${userId}_${tokenId}`;
+
+export const saveTradeMarkers = async (
+  userId: string,
+  tokenId: string,
+  markers: TradeMarkerData[],
+  syncedFromDb = false
+) => {
+  const db = await getDB();
+  const key = getMarkerKey(userId, tokenId);
+  await db.put('tradeMarkers', {
+    user_id: userId,
+    token_id: tokenId,
+    markers: markers.slice(-100), // Keep max 100 markers
+    updated_at: Date.now(),
+    synced_from_db: syncedFromDb,
+  }, key);
+};
+
+export const getTradeMarkers = async (
+  userId: string,
+  tokenId: string
+): Promise<{ markers: TradeMarkerData[]; syncedFromDb: boolean } | null> => {
+  const db = await getDB();
+  const key = getMarkerKey(userId, tokenId);
+  const data = await db.get('tradeMarkers', key);
+  
+  if (!data) return null;
+  
+  return {
+    markers: data.markers || [],
+    syncedFromDb: data.synced_from_db || false,
+  };
+};
+
+export const addTradeMarker = async (
+  userId: string,
+  tokenId: string,
+  marker: TradeMarkerData
+) => {
+  const existing = await getTradeMarkers(userId, tokenId);
+  const markers = existing?.markers || [];
+  
+  // Avoid duplicates
+  if (!markers.some(m => m.id === marker.id)) {
+    markers.push(marker);
+    await saveTradeMarkers(userId, tokenId, markers, existing?.syncedFromDb || false);
+  }
+};
+
+export const clearTradeMarkers = async (userId: string, tokenId: string) => {
+  const db = await getDB();
+  const key = getMarkerKey(userId, tokenId);
+  await db.delete('tradeMarkers', key);
 };
 
 // ========== CLEANUP ==========
