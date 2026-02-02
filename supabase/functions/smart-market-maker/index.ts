@@ -1217,10 +1217,10 @@ class DailyCapEnforcer {
   }
 }
 
-// ============== ENHANCED MEAN REVERSION GUARD - EXCHANGE PROTECTION ==============
+// ============== ENHANCED MEAN REVERSION GUARD - ULTRA STRICT EXCHANGE PROTECTION ==============
 class MeanReversionGuard {
-  // Track cumulative gains to force corrections
-  static cumulativeGainTracker: Map<string, { gains: number; consecutiveUp: number; lastPrice: number }> = new Map();
+  // Track cumulative gains to force corrections - MUCH STRICTER
+  static cumulativeGainTracker: Map<string, { gains: number; consecutiveUp: number; consecutiveDown: number; lastPrice: number }> = new Map();
   
   static calculateMeanReversionPressure(
     currentPrice: number,
@@ -1233,11 +1233,12 @@ class MeanReversionGuard {
     
     const deviation = (currentPrice - recentAvgPrice) / recentAvgPrice;
     
-    // STRONGER MEAN REVERSION - kick in at 0.5% deviation
-    if (deviation > 0.005) {
-      // Price is above average - STRONG SELL PRESSURE
-      const pressure = Math.min(5.0, 1 + (deviation - 0.005) * 80); // Much stronger pressure
-      const forceCorrection = deviation > 0.015; // Force correction above 1.5%
+    // ULTRA STRICT MEAN REVERSION - kick in at 0.3% deviation (was 0.5%)
+    if (deviation > 0.003) {
+      // Price is above average - VERY STRONG SELL PRESSURE
+      const pressure = Math.min(8.0, 1 + (deviation - 0.003) * 150); // Much stronger pressure
+      const forceCorrection = deviation > 0.01; // Force correction above 1% (was 1.5%)
+      console.log(`[Mean Reversion] Above avg by ${(deviation * 100).toFixed(3)}%, sell pressure: ${pressure.toFixed(2)}`);
       return { 
         buyPressure: 1 / pressure, 
         sellPressure: pressure, 
@@ -1246,10 +1247,11 @@ class MeanReversionGuard {
       };
     }
     
-    if (deviation < -0.005) {
+    if (deviation < -0.003) {
       // Price is below average - STRONG BUY PRESSURE
-      const pressure = Math.min(5.0, 1 + (Math.abs(deviation) - 0.005) * 80);
-      const forceCorrection = deviation < -0.015;
+      const pressure = Math.min(8.0, 1 + (Math.abs(deviation) - 0.003) * 150);
+      const forceCorrection = deviation < -0.01;
+      console.log(`[Mean Reversion] Below avg by ${(deviation * 100).toFixed(3)}%, buy pressure: ${pressure.toFixed(2)}`);
       return { 
         buyPressure: pressure, 
         sellPressure: 1 / pressure, 
@@ -1258,9 +1260,9 @@ class MeanReversionGuard {
       };
     }
     
-    // Light pressure for small deviations
-    if (Math.abs(deviation) > 0.002) {
-      const lightPressure = 1 + Math.abs(deviation) * 20;
+    // Light pressure for small deviations (0.1% - 0.3%)
+    if (Math.abs(deviation) > 0.001) {
+      const lightPressure = 1 + Math.abs(deviation) * 50;
       if (deviation > 0) {
         return { buyPressure: 1, sellPressure: lightPressure, shouldCounter: false, forceCorrection: false };
       } else {
@@ -1271,57 +1273,62 @@ class MeanReversionGuard {
     return { buyPressure: 1, sellPressure: 1, shouldCounter: false, forceCorrection: false };
   }
   
-  // EXCHANGE PROTECTION: Track cumulative gains and force corrections
+  // EXCHANGE PROTECTION: Track cumulative gains and force corrections - ULTRA STRICT
   static shouldForceCorrection(tokenId: string, currentPrice: number, previousPrice: number): { force: boolean; direction: 'down' | 'up' | null; strength: number } {
     let tracker = this.cumulativeGainTracker.get(tokenId);
     
     if (!tracker) {
-      tracker = { gains: 0, consecutiveUp: 0, lastPrice: currentPrice };
+      tracker = { gains: 0, consecutiveUp: 0, consecutiveDown: 0, lastPrice: currentPrice };
       this.cumulativeGainTracker.set(tokenId, tracker);
       return { force: false, direction: null, strength: 0 };
     }
     
     const priceChange = (currentPrice - tracker.lastPrice) / tracker.lastPrice;
     
-    // Track cumulative gains
-    if (priceChange > 0.0001) { // Price went up
+    // Track cumulative gains and consecutive moves
+    if (priceChange > 0.00005) { // Price went up (even tiny bit)
       tracker.gains += priceChange;
       tracker.consecutiveUp++;
-    } else if (priceChange < -0.0001) { // Price went down
-      tracker.gains = Math.max(0, tracker.gains + priceChange); // Reduce but don't go negative
+      tracker.consecutiveDown = 0;
+    } else if (priceChange < -0.00005) { // Price went down
+      tracker.gains = Math.max(-0.02, tracker.gains + priceChange); // Allow some negative but cap
       tracker.consecutiveUp = 0;
+      tracker.consecutiveDown++;
     }
     
     tracker.lastPrice = currentPrice;
     this.cumulativeGainTracker.set(tokenId, tracker);
     
-    // FORCE CORRECTION CONDITIONS:
-    // 1. Cumulative gains > 2% without correction
-    // 2. More than 10 consecutive up moves
-    // 3. Random correction (25% chance after 1% gain)
+    // ULTRA STRICT FORCE CORRECTION CONDITIONS:
+    // 1. Cumulative gains > 1% without correction (was 2%)
+    // 2. More than 5 consecutive up moves (was 10)
+    // 3. Random correction (30% chance after 0.5% gain)
     
-    if (tracker.gains > 0.02 || tracker.consecutiveUp > 10) {
+    if (tracker.gains > 0.01 || tracker.consecutiveUp > 5) {
       // Reset tracker
-      console.log(`[Mean Reversion] ${tokenId}: FORCED correction - gains=${(tracker.gains * 100).toFixed(2)}%, consecutive=${tracker.consecutiveUp}`);
-      tracker.gains = 0;
+      console.log(`[Mean Reversion] ${tokenId}: HARD FORCED correction - gains=${(tracker.gains * 100).toFixed(3)}%, consecutive=${tracker.consecutiveUp}`);
+      const strength = 0.9 + Math.random() * 0.3; // 90-120% correction strength
+      tracker.gains = -0.002; // Start slightly negative to ensure downward pressure
       tracker.consecutiveUp = 0;
       this.cumulativeGainTracker.set(tokenId, tracker);
-      return { force: true, direction: 'down', strength: 0.8 + Math.random() * 0.4 }; // 80-120% correction strength
+      return { force: true, direction: 'down', strength };
     }
     
-    if (tracker.gains > 0.01 && Math.random() < 0.30) {
-      // 30% chance of correction after 1% gain (increased from 25%)
-      const partialStrength = 0.3 + Math.random() * 0.3;
+    if (tracker.gains > 0.005 && Math.random() < 0.35) {
+      // 35% chance of correction after 0.5% gain (was 30% at 1%)
+      const partialStrength = 0.4 + Math.random() * 0.3;
       tracker.gains *= (1 - partialStrength); // Partial reset
       this.cumulativeGainTracker.set(tokenId, tracker);
-      console.log(`[Mean Reversion] ${tokenId}: Partial correction triggered`);
+      console.log(`[Mean Reversion] ${tokenId}: Partial correction triggered, strength: ${(partialStrength * 100).toFixed(0)}%`);
       return { force: true, direction: 'down', strength: partialStrength };
     }
     
     // Also force UP corrections if price has been dropping too much
-    if (tracker.gains < -0.015) {
-      tracker.gains = 0;
+    if (tracker.gains < -0.01 || tracker.consecutiveDown > 5) {
+      tracker.gains = 0.002;
+      tracker.consecutiveDown = 0;
       this.cumulativeGainTracker.set(tokenId, tracker);
+      console.log(`[Mean Reversion] ${tokenId}: Forced UP correction`);
       return { force: true, direction: 'up', strength: 0.5 + Math.random() * 0.3 };
     }
     
@@ -1331,7 +1338,7 @@ class MeanReversionGuard {
   static clampPriceMove(
     currentPrice: number,
     targetPrice: number,
-    maxMovePercent: number = 0.001 // 0.1% max per tick (reduced from 0.05%)
+    maxMovePercent: number = 0.0005 // 0.05% max per tick (was 0.1%) - HALF
   ): number {
     const maxMove = currentPrice * maxMovePercent;
     const actualMove = targetPrice - currentPrice;
@@ -1343,7 +1350,7 @@ class MeanReversionGuard {
     return targetPrice;
   }
   
-  static getRecentAvgPrice(priceHistory: number[], lookback: number = 50): number { // Increased lookback
+  static getRecentAvgPrice(priceHistory: number[], lookback: number = 100): number { // Increased lookback to 100
     if (!priceHistory || priceHistory.length === 0) return 0;
     
     const recent = priceHistory.slice(-lookback);
@@ -2171,12 +2178,12 @@ serve(async (req) => {
         console.log(`[Daily Cap] ${token.symbol}: Daily change ${dailyChange.toFixed(2)}%`);
       }
 
-      // Clamp (0.1% per cycle) - REDUCED for smoother movement
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.001);
+      // Clamp (0.05% per cycle) - ULTRA REDUCED for smoother movement
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0005);
       
-      // Wider range (5%) to respect daily cap but allow natural movement
-      const minAllowed = anchorPrice * 0.95;
-      const maxAllowed = anchorPrice * 1.05;
+      // Tighter range (3%) to prevent excessive pumps
+      const minAllowed = anchorPrice * 0.97;
+      const maxAllowed = anchorPrice * 1.03;
       patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
       
       // Apply order imbalance bias
