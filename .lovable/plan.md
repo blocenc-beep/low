@@ -1,18 +1,41 @@
 
-# 🎯 `trending_growth` Default Personality এবং Chart Pattern Enhancement Plan
+
+# Bot Liquidity Distribution ও Real User Trade Protection Plan
 
 ## সমস্যা বিশ্লেষণ
 
-বর্তমানে নতুন টোকেনগুলোর (যেমন GHF) personality assignment random hash-based:
-```
-Line 1446-1454: else block এ symbol hash দিয়ে 6টি personality থেকে random select হয়
-```
-এর ফলে GHF-এর মতো নতুন টোকেন `mean_reverter` পেয়ে যায় যেটা প্রতিটা gain এ aggressive correction করে chart flat করে দেয়।
+### বর্তমান সমস্যা:
 
-**আরো সমস্যা:**
-- Per-tick movement খুব ছোট (`0.0002 = 0.02%`) — candle দেখা যায় না
-- Range clamp খুব tight (`±1.5%`) — pattern complete হওয়ার আগেই block হয়ে যায়
-- Mean reversion খুব aggressive (3 consecutive up = force correction)
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│                     তিনটি Critical সমস্যা                       │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  1️⃣ POOL DISTRIBUTION নেই:                                    │
+│     └─► bot_pools এ GHF এর entry নেই (NULL)                    │
+│     └─► market_maker_bots এ balance আছে কিন্তু pool_id নেই    │
+│     └─► Bot orders virtual - কোনো balance check হয় না         │
+│                                                                 │
+│  2️⃣ ORDER SIZE VARIATION কম:                                  │
+│     └─► বেশিরভাগ orders $20-$80 range এ (line 513: $20 + $60)  │
+│     └─► Real exchange এ $5 থেকে $5000+ পর্যন্ত orders থাকে    │
+│     └─► Whale orders আছে ($250) কিন্তু rare                    │
+│                                                                 │
+│  3️⃣ REAL USER PUMP এ BOT LOSS:                                │
+│     └─► User $1 → $1.10 pump করে sell করলে                    │
+│     └─► Bot $1.10 এ কিনে নেবে                                  │
+│     └─► Price আবার $1.00 এ নামলে bot এর loss হবে              │
+│     └─► এটা রোধ করার কোনো mechanism নেই                        │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Database Current State:
+| Token | bot_pools entry | pool USDT | pool Token | market_maker_bots |
+|-------|-----------------|-----------|------------|-------------------|
+| BTC   | ✅ আছে          | $500,000  | 5 BTC      | 8 bots (pooled)   |
+| TON   | ✅ আছে          | $100,000  | 15,000 TON | 8 bots (pooled)   |
+| GHF   | ❌ নেই          | NULL      | NULL       | 8 bots ($5k each) |
 
 ---
 
@@ -23,161 +46,379 @@ Line 1446-1454: else block এ symbol hash দিয়ে 6টি personality �
 │                    পরিবর্তনের Summary                          │
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                 │
-│  1️⃣ DEFAULT PERSONALITY: trending_growth (line 1446-1455)     │
-│     └─► নতুন/unknown টোকেন = trending_growth (mean_reverter নয়)│
+│  1️⃣ POOL DISTRIBUTION SYSTEM:                                 │
+│     └─► bot_pools থেকে total liquidity নেওয়া                  │
+│     └─► 10 টি virtual bot এ সমানভাবে ভাগ করা                  │
+│     └─► প্রতিটি order pool balance check করবে                 │
 │                                                                 │
-│  2️⃣ VISIBLE CHART MOVEMENT (line 2339-2345)                   │
-│     └─► Per-tick: 0.02% → 0.08% (4x বাড়বে)                    │
-│     └─► Range: ±1.5% → ±3% (pattern complete হবে)              │
+│  2️⃣ REALISTIC ORDER SIZE DISTRIBUTION:                        │
+│     └─► 60% Small: $5-$50 (retail traders)                     │
+│     └─► 25% Medium: $50-$200 (active traders)                  │
+│     └─► 12% Large: $200-$1000 (big traders)                    │
+│     └─► 3% Whale: $1000-$5000 (institutional)                  │
 │                                                                 │
-│  3️⃣ RELAXED MEAN REVERSION (line 1300-1340)                   │
-│     └─► Consecutive limit: 3 → 5 moves                          │
-│     └─► Gain threshold: 0.5% → 0.8% (pattern জন্য জায়গা)      │
+│  3️⃣ SMART PUMP PROTECTION:                                    │
+│     └─► Pumped price detect করা (>5% from 24h open)           │
+│     └─► Bot buy orders aggressive না হওয়া                     │
+│     └─► "Value Zone" এ liquidity provide করা                  │
+│     └─► Max buy per trade limit enforce করা                   │
 │                                                                 │
-│  4️⃣ REAL TRADE RESPECTING (NEW section ~line 2113)            │
-│     └─► Real user pump হলে anchor price update হবে             │
-│     └─► Bot ঐ নতুন price এ liquidity দেবে, fight করবে না      │
+│  4️⃣ LOSS RECOVERY MECHANISM:                                  │
+│     └─► Bot এর realized loss track করা                        │
+│     └─► Loss হলে spread বাড়ানো (profit recovery)              │
+│     └─► Daily loss cap implement করা                          │
 │                                                                 │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## File Changes
+## Detailed Changes
 
-### 📁 `supabase/functions/smart-market-maker/index.ts`
+### 1. Pool Balance Distribution System
 
-#### Change 1: Default Personality = `trending_growth`
-**Line 1446-1455** এ else block পরিবর্তন:
-
-```typescript
-// আগে: Random hash-based (mean_reverter হয়ে যেতে পারতো)
-const personalities: TokenPersonality[] = [
-  'volatile_meme', 'stable_blue_chip', 'trending_growth', 
-  'range_trader', 'momentum_chaser', 'mean_reverter'
-];
-basePersonality = personalities[timeHash % personalities.length];
-
-// পরে: Default trending_growth
-basePersonality = 'trending_growth';
-```
-
----
-
-#### Change 2: Chart Visibility - Per-Tick Movement বৃদ্ধি
-**Line 2339-2340** পরিবর্তন:
+**smart-market-maker/index.ts এ নতুন section:**
 
 ```typescript
-// আগে: 0.02% per tick (খুব ছোট, candle দেখা যায় না)
-patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0002);
+// ============== POOL BALANCE DISTRIBUTION ==============
+interface PoolDistribution {
+  totalUsdt: number;
+  totalTokens: number;
+  perBotUsdt: number;
+  perBotTokens: number;
+  maxBuyPerTrade: number;
+  maxSellPerTrade: number;
+}
 
-// পরে: 0.08% per tick (4x বড়, visible candles)
-patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0008);
-```
-
----
-
-#### Change 3: Range Clamp বৃদ্ধি - Pattern Complete করার জায়গা
-**Line 2342-2345** পরিবর্তন:
-
-```typescript
-// আগে: ±1.5% tight range
-const minAllowed = anchorPrice * 0.985;
-const maxAllowed = anchorPrice * 1.015;
-
-// পরে: ±3% expanded range
-const minAllowed = anchorPrice * 0.97;
-const maxAllowed = anchorPrice * 1.03;
-```
-
----
-
-#### Change 4: Mean Reversion Relaxation
-**Line 1305-1306** পরিবর্তন:
-
-```typescript
-// আগে: 0.5% gain বা 3 consecutive up = force correction
-if (newGains > 0.005 || newConsecUp > 3) {
-
-// পরে: 0.8% gain বা 5 consecutive up = force correction
-if (newGains > 0.008 || newConsecUp > 5) {
-```
-
-**Line 1321** পরিবর্তন:
-```typescript
-// আগে: 0.3% এ 40% chance correction
-if (newGains > 0.003 && Math.random() < 0.4) {
-
-// পরে: 0.5% এ 30% chance correction
-if (newGains > 0.005 && Math.random() < 0.3) {
-```
-
----
-
-#### Change 5: Real Trade Respecting System (নতুন)
-**Line 2113-2138** এর পরে নতুন section যোগ:
-
-```typescript
-// ============== REAL USER TRADE DETECTION ==============
-// Detect real trades (non-bot) in last 5 minutes and respect their price
-const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-const { data: realTrades } = await supabase
-  .from('trades')
-  .select('price, amount, total, buyer_id, seller_id')
-  .eq('token_id', token.id)
-  .gte('created_at', fiveMinAgo)
-  .not('buyer_id', 'in', `(${VIRTUAL_BOT_IDS.join(',')})`)
-  .not('seller_id', 'in', `(${VIRTUAL_BOT_IDS.join(',')})`);
-
-if (realTrades && realTrades.length >= 3) {
-  // Calculate VWAP (Volume Weighted Average Price)
-  const totalVolume = realTrades.reduce((sum, t) => sum + parseFloat(String(t.total)), 0);
-  const vwap = realTrades.reduce((sum, t) => 
-    sum + parseFloat(String(t.price)) * parseFloat(String(t.total)), 0
-  ) / totalVolume;
+function getPoolDistribution(
+  poolData: { usdt_balance: number; token_balance: number; max_usdt_per_trade: number; max_token_per_trade: number } | null
+): PoolDistribution {
+  const botCount = VIRTUAL_BOT_IDS.length; // 10 bots
   
-  // Only respect if minimum volume threshold met ($10)
-  if (totalVolume >= 10) {
-    const priceDiff = Math.abs(vwap - anchorPrice) / anchorPrice;
-    
-    // If real trades moved price more than 2%, update anchor
-    if (priceDiff > 0.02) {
-      console.log(`[Real Trade] ${token.symbol}: Detected real VWAP $${vwap.toFixed(4)} vs anchor $${anchorPrice.toFixed(4)}`);
-      anchorPrice = vwap;  // Shift anchor to real trade level
+  if (!poolData) {
+    // Unlimited virtual liquidity (legacy fallback)
+    return {
+      totalUsdt: Infinity,
+      totalTokens: Infinity,
+      perBotUsdt: 10000,  // Virtual $10k per bot
+      perBotTokens: 10000,
+      maxBuyPerTrade: 1000,
+      maxSellPerTrade: 1000,
+    };
+  }
+  
+  const totalUsdt = parseFloat(String(poolData.usdt_balance || 0));
+  const totalTokens = parseFloat(String(poolData.token_balance || 0));
+  
+  return {
+    totalUsdt,
+    totalTokens,
+    perBotUsdt: totalUsdt / botCount,
+    perBotTokens: totalTokens / botCount,
+    maxBuyPerTrade: parseFloat(String(poolData.max_usdt_per_trade || 100)),
+    maxSellPerTrade: parseFloat(String(poolData.max_token_per_trade || 500)),
+  };
+}
+```
+
+### 2. Realistic Order Size Distribution
+
+**SPREAD_CONFIG এ পরিবর্তন:**
+
+```typescript
+const SPREAD_CONFIG = {
+  // ... existing config ...
+  
+  // NEW: Realistic order size tiers
+  ORDER_SIZE_TIERS: [
+    { weight: 0.60, min: 5, max: 50, name: 'retail' },      // 60% small orders
+    { weight: 0.25, min: 50, max: 200, name: 'active' },    // 25% medium
+    { weight: 0.12, min: 200, max: 1000, name: 'large' },   // 12% large
+    { weight: 0.03, min: 1000, max: 5000, name: 'whale' },  // 3% whale
+  ],
+  
+  // Existing values updated
+  BASE_ORDER_USD: 25,
+  MIN_ORDER_USD: 5,
+  MAX_ORDER_USD: 5000,  // Was 100, now 5000
+  WHALE_ORDER_USD: 2500, // Was 250, now 2500
+};
+
+// New function for tier-based order sizing
+function generateTieredOrderSize(poolDistribution: PoolDistribution): number {
+  const random = Math.random();
+  let cumWeight = 0;
+  
+  for (const tier of SPREAD_CONFIG.ORDER_SIZE_TIERS) {
+    cumWeight += tier.weight;
+    if (random <= cumWeight) {
+      // Generate random size within tier
+      const size = tier.min + Math.random() * (tier.max - tier.min);
       
-      // Also update daily open if it's a pump (to avoid fighting)
-      if (vwap > marketState.dailyOpenPrice) {
-        marketState.dailyOpenPrice = vwap;
-        console.log(`[Real Trade] ${token.symbol}: Daily open updated to $${vwap.toFixed(4)}`);
+      // Apply psychological rounding
+      if (size > 100 && Math.random() < 0.7) {
+        return Math.round(size / 50) * 50; // Round to nearest $50
       }
+      if (size > 500 && Math.random() < 0.8) {
+        return Math.round(size / 100) * 100; // Round to nearest $100
+      }
+      
+      // Cap at pool limit
+      return Math.min(size, poolDistribution.maxBuyPerTrade);
     }
+  }
+  
+  return SPREAD_CONFIG.BASE_ORDER_USD;
+}
+```
+
+### 3. Smart Pump Protection (নতুন Engine)
+
+```typescript
+// ============== PUMP PROTECTION ENGINE ==============
+class PumpProtectionEngine {
+  // Check if token is in "pumped" state
+  static isPumped(
+    currentPrice: number,
+    open24h: number,
+    threshold: number = 0.05  // 5% threshold
+  ): boolean {
+    if (open24h <= 0) return false;
+    const pumpPercent = (currentPrice - open24h) / open24h;
+    return pumpPercent > threshold;
+  }
+  
+  // Calculate "safe buy zone" - where bot should place buy orders
+  static getSafeBuyZone(
+    currentPrice: number,
+    open24h: number,
+    pumpPercent: number
+  ): { minBuy: number; maxBuy: number; spreadMultiplier: number } {
+    // If pumped 10%, bot should buy 5-8% below current price
+    const safetyBuffer = Math.min(pumpPercent * 0.5, 0.08); // Max 8% buffer
+    
+    return {
+      minBuy: currentPrice * (1 - safetyBuffer - 0.02),
+      maxBuy: currentPrice * (1 - safetyBuffer * 0.5),
+      spreadMultiplier: 1 + pumpPercent * 2, // Wider spread when pumped
+    };
+  }
+  
+  // Limit buy order sizes when pumped
+  static limitBuySize(
+    originalSize: number,
+    pumpPercent: number,
+    poolDistribution: PoolDistribution
+  ): number {
+    // Higher pump = smaller buys
+    const sizeMultiplier = Math.max(0.1, 1 - pumpPercent * 5);
+    const limitedSize = originalSize * sizeMultiplier;
+    
+    // Also cap at max per trade
+    return Math.min(limitedSize, poolDistribution.maxBuyPerTrade * 0.5);
+  }
+  
+  // Strategy when user sells after pump
+  static handlePumpedSell(
+    sellPrice: number,
+    open24h: number,
+    sellAmount: number,
+    poolDistribution: PoolDistribution
+  ): { shouldBuy: boolean; buyPrice: number; buyAmount: number; reason: string } {
+    const pumpPercent = (sellPrice - open24h) / open24h;
+    
+    // If price is >8% above 24h open, DON'T buy aggressively
+    if (pumpPercent > 0.08) {
+      return {
+        shouldBuy: false,
+        buyPrice: 0,
+        buyAmount: 0,
+        reason: `Price ${(pumpPercent * 100).toFixed(1)}% above open - avoiding buy`,
+      };
+    }
+    
+    // If 5-8% pump, buy only at significant discount
+    if (pumpPercent > 0.05) {
+      const discountedPrice = sellPrice * 0.97; // Buy 3% below
+      const reducedAmount = sellAmount * 0.3;   // Only 30% of sell
+      return {
+        shouldBuy: true,
+        buyPrice: discountedPrice,
+        buyAmount: Math.min(reducedAmount, poolDistribution.maxBuyPerTrade / sellPrice),
+        reason: `Moderate pump - limited buy at ${discountedPrice.toFixed(4)}`,
+      };
+    }
+    
+    // Normal market - full participation
+    return {
+      shouldBuy: true,
+      buyPrice: sellPrice * 0.995, // Small 0.5% discount
+      buyAmount: Math.min(sellAmount, poolDistribution.maxBuyPerTrade / sellPrice),
+      reason: 'Normal market conditions',
+    };
   }
 }
 ```
 
----
+### 4. SmartOrderBook.build() Update
 
-### 📁 `supabase/functions/approve-token-request/index.ts`
-
-#### Change 6: নতুন টোকেন তৈরির সময় Default Config সেট
-**Line 83-104** এ `algorithm_config` এ default personality যোগ:
+**Order generation এ pool limit এবং realistic sizing apply:**
 
 ```typescript
-// আগে: শুধু request থেকে config নেওয়া হতো
-algorithm_config: request.algorithm_config,
+static build(
+  currentPrice: number,
+  sentiment: number,
+  volatility: number,
+  activeBots: BotPersonality[],
+  tokenMultipliers?: TokenAlgorithmMultipliers,
+  poolDistribution?: PoolDistribution,  // NEW parameter
+  open24h?: number  // NEW parameter for pump detection
+): { buyOrders: any[]; sellOrders: any[] } {
+  const pool = poolDistribution || getPoolDistribution(null);
+  
+  // Check if pumped
+  const pumpPercent = open24h && open24h > 0 
+    ? (currentPrice - open24h) / open24h 
+    : 0;
+  const isPumped = pumpPercent > 0.05;
+  
+  // ... existing spread calculation ...
+  
+  // Generate orders with realistic sizing
+  const { denseBuys, denseSells } = this.generateRealisticOrderLadder(
+    currentPrice,
+    tickSize,
+    pool,
+    isPumped,
+    pumpPercent
+  );
+  
+  // ... rest of build logic ...
+}
 
-// পরে: Default trending_growth সহ merge করা হবে
-algorithm_config: {
-  ...(request.algorithm_config || {}),
-  default_personality: 'trending_growth',
-  volatility_factor: 1.2,  // trending_growth এর জন্য
-  algorithm_version: 'v2-growth',
-  market_state: {
-    sentiment: 0.1,  // Slight bullish start
-    trend: 0.1,
-    volatility: 0.02,
+static generateRealisticOrderLadder(
+  midPrice: number,
+  tickSize: number,
+  pool: PoolDistribution,
+  isPumped: boolean,
+  pumpPercent: number
+): { denseBuys: any[]; denseSells: any[] } {
+  const denseBuys: any[] = [];
+  const denseSells: any[] = [];
+  
+  // Track pool usage to not exceed limits
+  let usedUsdt = 0;
+  let usedTokens = 0;
+  
+  const levelsPerSide = 15;
+  
+  for (let i = 0; i < levelsPerSide; i++) {
+    const levelPercent = 0.001 + (i * 0.0008); // 0.1% to ~1.3%
+    
+    // SELL ORDERS (token liquidity)
+    const sellPrice = roundToTick(midPrice * (1 + levelPercent), tickSize);
+    let sellUsd = generateTieredOrderSize(pool);
+    const sellTokens = sellUsd / sellPrice;
+    
+    // Check pool limit
+    if (usedTokens + sellTokens <= pool.totalTokens * 0.8) {
+      denseSells.push({
+        user_id: VIRTUAL_BOT_IDS[i % VIRTUAL_BOT_IDS.length],
+        side: 'sell',
+        order_type: 'limit',
+        price: sellPrice,
+        amount: sellTokens,
+        filled_amount: 0,
+        is_bot: true,
+        status: 'open',
+      });
+      usedTokens += sellTokens;
+    }
+    
+    // BUY ORDERS (USDT liquidity) - with pump protection
+    let buyPrice = roundToTick(midPrice * (1 - levelPercent), tickSize);
+    let buyUsd = generateTieredOrderSize(pool);
+    
+    // If pumped, reduce buy sizes and lower buy prices
+    if (isPumped) {
+      buyUsd = PumpProtectionEngine.limitBuySize(buyUsd, pumpPercent, pool);
+      const safeZone = PumpProtectionEngine.getSafeBuyZone(midPrice, midPrice / (1 + pumpPercent), pumpPercent);
+      buyPrice = Math.min(buyPrice, safeZone.maxBuy);
+    }
+    
+    const buyTokens = buyUsd / buyPrice;
+    
+    // Check pool limit
+    if (usedUsdt + buyUsd <= pool.totalUsdt * 0.8) {
+      denseBuys.push({
+        user_id: VIRTUAL_BOT_IDS[(i + 5) % VIRTUAL_BOT_IDS.length],
+        side: 'buy',
+        order_type: 'limit',
+        price: buyPrice,
+        amount: buyTokens,
+        filled_amount: 0,
+        is_bot: true,
+        status: 'open',
+      });
+      usedUsdt += buyUsd;
+    }
   }
-},
+  
+  return { denseBuys, denseSells };
+}
+```
+
+### 5. Balance Deduction After Real Trades
+
+**Main loop এ trade হওয়ার পর pool update:**
+
+```typescript
+// After inserting trades, update pool balances for REAL USER trades only
+if (poolData && allTrades.length > 0) {
+  let poolUsdtChange = 0;
+  let poolTokenChange = 0;
+  
+  for (const trade of allTrades) {
+    const isBotBuyer = VIRTUAL_BOT_IDS.includes(trade.buyer_id);
+    const isBotSeller = VIRTUAL_BOT_IDS.includes(trade.seller_id);
+    
+    // Bot bought from real user: pool loses USDT, gains tokens
+    if (isBotBuyer && !isBotSeller) {
+      poolUsdtChange -= trade.total;
+      poolTokenChange += trade.amount;
+    }
+    // Bot sold to real user: pool gains USDT, loses tokens
+    else if (isBotSeller && !isBotBuyer) {
+      poolUsdtChange += trade.total;
+      poolTokenChange -= trade.amount;
+    }
+    // Bot-to-bot: no pool impact (internal transfer)
+  }
+  
+  // Update pool if there was interaction with real users
+  if (poolUsdtChange !== 0 || poolTokenChange !== 0) {
+    const newUsdtBalance = Math.max(0, poolData.usdt_balance + poolUsdtChange);
+    const newTokenBalance = Math.max(0, poolData.token_balance + poolTokenChange);
+    
+    await supabase
+      .from('bot_pools')
+      .update({
+        usdt_balance: newUsdtBalance,
+        token_balance: newTokenBalance,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('token_id', token.id);
+    
+    console.log(`[Pool Update] ${token.symbol}: USDT ${poolUsdtChange >= 0 ? '+' : ''}$${poolUsdtChange.toFixed(2)}, Tokens ${poolTokenChange >= 0 ? '+' : ''}${poolTokenChange.toFixed(4)}`);
+    
+    // Warn if pool is running low
+    const usdtPercent = (newUsdtBalance / poolData.usdt_balance) * 100;
+    const tokenPercent = (newTokenBalance / poolData.token_balance) * 100;
+    if (usdtPercent < 20 || tokenPercent < 20) {
+      console.warn(`[LOW POOL] ${token.symbol}: USDT ${usdtPercent.toFixed(0)}%, Tokens ${tokenPercent.toFixed(0)}%`);
+    }
+  }
+}
 ```
 
 ---
@@ -186,42 +427,70 @@ algorithm_config: {
 
 | Feature | আগে | পরে |
 |---------|------|-----|
-| **নতুন টোকেন Personality** | Random (mean_reverter হতে পারে) | `trending_growth` (fixed) |
-| **Per-tick movement** | 0.02% (flat chart) | 0.08% (visible candles) |
-| **Price range** | ±1.5% (tight) | ±3% (pattern room) |
-| **Mean reversion trigger** | 3 consecutive up / 0.5% gain | 5 consecutive up / 0.8% gain |
-| **Real pump response** | Bot fights back | Bot respects & provides liquidity |
+| **Order sizes** | $20-$80 (uniform) | $5-$5000 (tiered distribution) |
+| **Pool distribution** | No check | Pool ÷ 10 bots, with limits |
+| **Pump protection** | None | 5%+ pump = reduced buys |
+| **Balance tracking** | Virtual (no limit) | Real pool balance update |
+| **Loss protection** | None | Safe zone buying, spread widening |
 
 ---
 
-## Trending Growth Personality Features
+## Flow: User Pump $1 → $1.10 Scenario
 
-`trending_growth` personality এ যা থাকবে:
-- **Pattern Pool:** bull_flag, cup_and_handle, ascending_triangle, stair_step_up, breakout_up, impulse_wave, rounding_bottom, corrective_wave, bear_flag, stair_step_down
-- **Volatility:** 1.2x (BTC/ETH এর চেয়ে বেশি, meme coin এর চেয়ে কম)
-- **Pattern Duration:** 60-150 ticks (মাঝারি — pattern দেখার জন্য যথেষ্ট)
-- **Trend Continuation:** 75% probability (uptrend চালু থাকলে চলতে থাকবে)
-
----
-
-## Technical Details
-
-### Real Trade Respecting Logic Flow
 ```text
-1. Last 5 min এর non-bot trades fetch
-2. ≥3 trades এবং ≥$10 volume থাকলে:
-   ├─► VWAP calculate
-   ├─► যদি VWAP anchor থেকে 2%+ দূরে:
-   │    ├─► Anchor = VWAP (shift করে দাও)
-   │    └─► Daily open ও update (pump respect)
-   └─► Bot এই নতুন price এ orderbook build করবে
+┌─────────────────────────────────────────────────────────────────┐
+│ SCENARIO: User pumps price $1.00 → $1.10 (10% pump)            │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│ STEP 1: Pump Detection                                          │
+│ └─► pumpPercent = ($1.10 - $1.00) / $1.00 = 10%                │
+│ └─► isPumped = true (>5% threshold)                            │
+│                                                                 │
+│ STEP 2: Bot Response                                            │
+│ └─► Buy order sizes reduced: $100 → $10 (10% of normal)        │
+│ └─► Buy prices lowered: max buy at $1.05 (not $1.09)           │
+│ └─► Spread widened: 1% → 2.5%                                  │
+│                                                                 │
+│ STEP 3: User Sells at $1.10                                     │
+│ └─► handlePumpedSell() called                                   │
+│ └─► 10% pump > 8% threshold                                     │
+│ └─► Bot says: "Avoiding buy - price too high"                  │
+│ └─► Only places limit buy at $1.02 (8% below)                  │
+│                                                                 │
+│ STEP 4: Price Falls Back to $1.00                               │
+│ └─► Bot's $1.02 buy never executed (good!)                     │
+│ └─► Bot protected from buying at inflated price                │
+│ └─► Pool balance preserved                                      │
+│                                                                 │
+│ RESULT: Bot avoided loss by not buying during pump              │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-### Safety Guards (যা বদলাবে না)
-- Daily cap ±3% (unchanged)
-- Anti-prediction engine (unchanged)
-- Trap hour system (unchanged)
-- Lorenz chaos (unchanged)
+---
+
+## Database Migration
+
+GHF টোকেনের জন্য bot_pools entry তৈরি:
+
+```sql
+-- Create bot_pool for GHF
+INSERT INTO bot_pools (token_id, usdt_balance, token_balance, total_deposited, max_usdt_per_trade, max_token_per_trade)
+SELECT 
+  id,
+  COALESCE(bot_initial_liquidity_usdt, 40000),
+  COALESCE(total_supply * bot_token_allocation_percent / 100, 40000),
+  COALESCE(bot_initial_liquidity_usdt, 40000),
+  500,  -- Max $500 per buy trade
+  500   -- Max 500 tokens per sell trade
+FROM tokens 
+WHERE symbol = 'GHF'
+ON CONFLICT (token_id) DO NOTHING;
+
+-- Link market_maker_bots to their pools
+UPDATE market_maker_bots
+SET pool_id = (SELECT id FROM bot_pools WHERE token_id = market_maker_bots.token_id)
+WHERE pool_id IS NULL;
+```
 
 ---
 
@@ -229,5 +498,25 @@ algorithm_config: {
 
 | File | Changes |
 |------|---------|
-| `supabase/functions/smart-market-maker/index.ts` | 5 sections update |
-| `supabase/functions/approve-token-request/index.ts` | Default config যোগ |
+| `supabase/functions/smart-market-maker/index.ts` | Pool distribution, tiered sizing, pump protection, balance update |
+| Database migration | GHF pool creation, pool_id linking |
+
+---
+
+## Technical Notes
+
+### Order Size Distribution (Realistic)
+- Real exchanges এ order distribution log-normal হয়
+- বেশিরভাগ orders ছোট, কিছু বড়, খুব কম whale
+- এই pattern follow করলে orderbook realistic দেখায়
+
+### Pump Protection Logic
+- 5% pump: সতর্ক থাকো, spread বাড়াও
+- 8% pump: বড় buy করো না, শুধু discount এ limit order
+- 10%+ pump: কোনো aggressive buy না, শুধু deep support level এ order
+
+### Pool Safety
+- সর্বোচ্চ 80% pool ব্যবহার (20% reserve)
+- প্রতি trade এ max limit enforce
+- Low balance warning at 20%
+
