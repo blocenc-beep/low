@@ -34,6 +34,7 @@ import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UserProfileDrawer } from "./components/UserProfileDrawer";
 
 // Lazy load tabs for code splitting
 const TxIdMatcherTab = lazy(() => import("./tabs/TxIdMatcherTab").then(m => ({ default: m.TxIdMatcherTab })));
@@ -88,6 +89,8 @@ export const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState("deposits");
   const [historySearch, setHistorySearch] = useState("");
   const [restrictedDepositIds, setRestrictedDepositIds] = useState<Set<string>>(new Set());
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [isProfileDrawerOpen, setIsProfileDrawerOpen] = useState(false);
   
   // Double-click protection ref
   const actionInProgressRef = useRef<Set<string>>(new Set());
@@ -609,7 +612,8 @@ export const AdminDashboard = () => {
   const OrderCard = ({ 
     type, 
     amount, 
-    email, 
+    email,
+    userId,
     network, 
     txId, 
     wallet,
@@ -618,11 +622,13 @@ export const AdminDashboard = () => {
     onApprove,
     onReject,
     onRejectAsFake,
+    onUserClick,
     isProcessing
   }: {
     type: 'deposit' | 'withdraw';
     amount: number;
     email: string;
+    userId: string;
     network: string;
     txId?: string | null;
     wallet?: string;
@@ -631,6 +637,7 @@ export const AdminDashboard = () => {
     onApprove?: () => void;
     onReject?: () => void;
     onRejectAsFake?: () => void;
+    onUserClick?: () => void;
     isProcessing?: boolean;
   }) => {
     const isPending = status === "pending";
@@ -704,8 +711,14 @@ export const AdminDashboard = () => {
 
         {/* Info Grid */}
         <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-          <div className="flex items-center gap-1 text-muted-foreground truncate">
-            <span className="truncate">{email}</span>
+          <div className="flex items-center gap-1 min-w-0">
+            <button 
+              onClick={onUserClick}
+              className="text-primary hover:text-primary/80 hover:underline truncate text-left"
+              title="View user profile"
+            >
+              {email}
+            </button>
           </div>
           <div className="text-right text-muted-foreground">
             {new Date(date).toLocaleDateString()}
@@ -742,6 +755,11 @@ export const AdminDashboard = () => {
         )}
       </div>
     );
+  };
+
+  const openUserProfile = (userId: string) => {
+    setSelectedUserId(userId);
+    setIsProfileDrawerOpen(true);
   };
 
   return (
@@ -1007,7 +1025,12 @@ export const AdminDashboard = () => {
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                          <div className="text-muted-foreground truncate">{req.user_email}</div>
+                          <button 
+                            onClick={() => openUserProfile(req.user_id)}
+                            className="text-primary hover:text-primary/80 hover:underline truncate text-left"
+                          >
+                            {req.user_email}
+                          </button>
                           <div className="text-right text-muted-foreground">
                             {new Date(req.created_at).toLocaleDateString()}
                           </div>
@@ -1046,6 +1069,7 @@ export const AdminDashboard = () => {
                         type="deposit"
                         amount={req.amount}
                         email={req.user_email || ""}
+                        userId={req.user_id}
                         network={req.network}
                         txId={req.transaction_id}
                         date={req.created_at}
@@ -1053,6 +1077,7 @@ export const AdminDashboard = () => {
                         onApprove={() => approveDeposit(req)}
                         onReject={() => rejectDeposit(req)}
                         onRejectAsFake={() => rejectDeposit(req, true)}
+                        onUserClick={() => openUserProfile(req.user_id)}
                         isProcessing={processing === req.id}
                       />
                     ))}
@@ -1104,10 +1129,12 @@ export const AdminDashboard = () => {
                         type="deposit"
                         amount={req.amount}
                         email={req.user_email || ""}
+                        userId={req.user_id}
                         network={req.network}
                         txId={req.transaction_id}
                         date={req.created_at}
                         status={req.status}
+                        onUserClick={() => openUserProfile(req.user_id)}
                       />
                     ))}
                   </div>
@@ -1174,12 +1201,14 @@ export const AdminDashboard = () => {
                         type="withdraw"
                         amount={req.amount}
                         email={req.user_email || ""}
+                        userId={req.user_id}
                         network={req.network}
                         wallet={req.wallet_address}
                         date={req.created_at}
                         status={req.status}
                         onApprove={() => approveWithdraw(req)}
                         onReject={() => rejectWithdraw(req)}
+                        onUserClick={() => openUserProfile(req.user_id)}
                         isProcessing={processing === req.id}
                       />
                     ))}
@@ -1231,10 +1260,12 @@ export const AdminDashboard = () => {
                         type="withdraw"
                         amount={req.amount}
                         email={req.user_email || ""}
+                        userId={req.user_id}
                         network={req.network}
                         wallet={req.wallet_address}
                         date={req.created_at}
                         status={req.status}
+                        onUserClick={() => openUserProfile(req.user_id)}
                       />
                     ))}
                   </div>
@@ -1314,6 +1345,17 @@ export const AdminDashboard = () => {
         </TabsContent>
       </Tabs>
       </div>
+
+      {/* User Profile Drawer */}
+      <UserProfileDrawer
+        userId={selectedUserId}
+        isOpen={isProfileDrawerOpen}
+        onClose={() => {
+          setIsProfileDrawerOpen(false);
+          setSelectedUserId(null);
+        }}
+        onRefresh={loadAllData}
+      />
     </div>
   );
 };
