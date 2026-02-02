@@ -33,9 +33,9 @@ interface CreditCenterProps {
 }
 
 const durations = [
-  { days: 7, label: "7 Days", desc: "Quick" },
-  { days: 30, label: "30 Days", desc: "Standard" },
-  { days: 90, label: "90 Days", desc: "Extended" },
+  { days: 7, label: "7 Days", desc: "Quick", aprMultiplier: 1.2 },
+  { days: 30, label: "30 Days", desc: "Standard", aprMultiplier: 1.0 },
+  { days: 90, label: "90 Days", desc: "Extended", aprMultiplier: 0.85 },
 ];
 
 const getScoreInfo = (score: number) => {
@@ -206,26 +206,34 @@ export const CreditCenter = ({
           <div className="grid grid-cols-3 gap-2">
             {durations.map((d) => {
               const isSelected = selectedDuration === d.days;
-              const periodInterest = calculateInterest(numLoanAmount || 100, d.days);
+              const effectiveAPR = (loanAPR * d.aprMultiplier).toFixed(1);
               return (
                 <button
                   key={d.days}
                   onClick={() => setSelectedDuration(d.days)}
                   className={cn(
-                    "relative py-4 px-2 rounded-2xl transition-all text-center overflow-hidden",
+                    "relative py-3 px-2 rounded-2xl transition-all text-center overflow-hidden",
                     isSelected
                       ? "bg-gradient-to-br from-violet-500/25 to-violet-600/15 border-2 border-violet-500/50 shadow-lg shadow-violet-500/10"
                       : "bg-white/5 border border-white/10 hover:border-white/20 hover:bg-white/8"
                   )}
                 >
                   <p className={cn(
-                    "text-lg font-bold mb-0.5",
+                    "text-base font-bold",
                     isSelected ? "text-white" : "text-white/60"
                   )}>{d.label}</p>
                   <p className={cn(
-                    "text-xs",
+                    "text-[10px] mb-1",
                     isSelected ? "text-violet-300" : "text-white/40"
                   )}>{d.desc}</p>
+                  <div className={cn(
+                    "text-xs font-semibold px-2 py-0.5 rounded-full inline-block",
+                    isSelected 
+                      ? "bg-violet-500/30 text-violet-300" 
+                      : "bg-white/5 text-white/50"
+                  )}>
+                    {effectiveAPR}% APR
+                  </div>
                 </button>
               );
             })}
