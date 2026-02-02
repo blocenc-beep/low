@@ -23,6 +23,8 @@ import { OnboardingTutorial } from "@/components/OnboardingTutorial";
 import { WalletPage } from "@/components/trading/WalletPage";
 import { DesktopTradingLayout } from "@/components/trading/DesktopTradingLayout";
 import { BankingDashboard } from "@/components/trading/BankingDashboard";
+import { MessengerInbox } from "@/components/social/MessengerInbox";
+import { PublicProfile } from "@/components/social/PublicProfile";
 import { useTrading } from "@/hooks/useTrading";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useClientStats } from "@/hooks/useClientStats";
@@ -59,6 +61,11 @@ const Trade = () => {
   const [showWithdraw, setShowWithdraw] = useState(false);
   // stats24h removed - now using client-side calculation from chart candles
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // Social features state
+  const [messengerOpen, setMessengerOpen] = useState(false);
+  const [messengerChatUserId, setMessengerChatUserId] = useState<string | null>(null);
+  const [publicProfileOpen, setPublicProfileOpen] = useState(false);
+  const [publicProfileUserId, setPublicProfileUserId] = useState<string | null>(null);
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const clickTimeout = useRef<NodeJS.Timeout | null>(null);
@@ -428,6 +435,25 @@ const Trade = () => {
         onClose={() => setTokenAdminOpen(false)} 
         token={ownedTokens.find(t => t.id === selectedToken?.id) || ownedTokens[0] || null} 
       />
+      
+      {/* Social Components */}
+      <MessengerInbox
+        open={messengerOpen}
+        onClose={() => { setMessengerOpen(false); setMessengerChatUserId(null); }}
+        userId={userId}
+        initialChatUserId={messengerChatUserId}
+      />
+      <PublicProfile
+        open={publicProfileOpen}
+        onClose={() => { setPublicProfileOpen(false); setPublicProfileUserId(null); }}
+        profileUserId={publicProfileUserId || ''}
+        currentUserId={userId || null}
+        onOpenMessages={(partnerId) => {
+          setMessengerChatUserId(partnerId);
+          setMessengerOpen(true);
+        }}
+      />
+      
       <MobileMenu 
         open={menuOpen} 
         onClose={() => setMenuOpen(false)} 
@@ -436,8 +462,14 @@ const Trade = () => {
         onSendMoney={() => setSendMoneyOpen(true)} 
         onOpenProfile={() => setProfileOpen(true)} 
         onTokenAdmin={() => setTokenAdminOpen(true)}
+        onOpenMessages={() => setMessengerOpen(true)}
+        onViewProfile={(id) => {
+          setPublicProfileUserId(id);
+          setPublicProfileOpen(true);
+        }}
         isLoggedIn={!!session} 
         hasOwnedTokens={ownedTokens.length > 0}
+        userId={userId}
       />
 
       {/* Mobile Layout - Tab Caching */}

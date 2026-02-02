@@ -35,6 +35,8 @@ export const ProfileSettingsSheet = ({
   onAvatarChange
 }: ProfileSettingsSheetProps) => {
   const [userName, setUserName] = useState("User");
+  const [username, setUsername] = useState("");
+  const [bio, setBio] = useState("");
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(userName);
   const [holdingsCount, setHoldingsCount] = useState(0);
@@ -57,20 +59,28 @@ export const ProfileSettingsSheet = ({
       // Award daily login XP
       awardDailyLoginXP(userId);
       
-      // Load profile with avatar
+      // Load profile with avatar, username, full_name, bio
       const { data: profile } = await supabase
         .from("profiles")
-        .select("avatar_url")
+        .select("avatar_url, username, full_name, bio, email")
         .eq("id", userId)
         .single();
       
-      if (profile?.avatar_url) {
-        setAvatarUrl(profile.avatar_url);
-        // Extract dominant color from avatar
-        const color = await extractDominantColor(profile.avatar_url);
-        if (color) {
-          setAvatarBgColor(`rgb(${color.r}, ${color.g}, ${color.b})`);
+      if (profile) {
+        if (profile.avatar_url) {
+          setAvatarUrl(profile.avatar_url);
+          // Extract dominant color from avatar
+          const color = await extractDominantColor(profile.avatar_url);
+          if (color) {
+            setAvatarBgColor(`rgb(${color.r}, ${color.g}, ${color.b})`);
+          }
         }
+        // Set user name from full_name or email prefix
+        const displayName = profile.full_name || profile.email?.split('@')[0] || 'User';
+        setUserName(displayName);
+        setTempName(displayName);
+        setUsername(profile.username || '');
+        setBio(profile.bio || '');
       }
       
       const { data: holdings } = await supabase
@@ -172,10 +182,24 @@ export const ProfileSettingsSheet = ({
     }
   };
 
-  const handleSaveName = () => {
-    setUserName(tempName);
-    setIsEditingName(false);
-    toast.success("Profile updated");
+  const handleSaveName = async () => {
+    if (!userId) return;
+    
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ full_name: tempName })
+        .eq('id', userId);
+      
+      if (error) throw error;
+      
+      setUserName(tempName);
+      setIsEditingName(false);
+      toast.success("Profile updated");
+    } catch (error) {
+      console.error('Error updating name:', error);
+      toast.error("Failed to update name");
+    }
   };
 
   const accountItems = [
