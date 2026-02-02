@@ -2,22 +2,27 @@ import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/formatNumber";
-import { CheckCircle2, XCircle, Clock, RefreshCw, Download, Upload, ArrowLeft, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { 
+  CheckCircle2, 
+  XCircle, 
+  Clock, 
+  RefreshCw, 
+  ArrowLeft, 
+  Search,
+  Copy,
+  ArrowDownCircle,
+  ArrowUpCircle,
+  History,
+  Zap
+} from "lucide-react";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 
 // Lazy load TxID Matcher for code splitting
 const TxIdMatcherTab = lazy(() => import("./tabs/TxIdMatcherTab").then(m => ({ default: m.TxIdMatcherTab })));
-
-const ITEMS_PER_PAGE = 20;
 
 interface DepositRequest {
   id: string;
@@ -53,38 +58,20 @@ export const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("deposits");
-  
-  // Pagination state
-  const [depositPage, setDepositPage] = useState(0);
-  const [withdrawPage, setWithdrawPage] = useState(0);
-  const [depositTotal, setDepositTotal] = useState(0);
-  const [withdrawTotal, setWithdrawTotal] = useState(0);
-  
-  // Filter state
-  const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [historySearch, setHistorySearch] = useState("");
 
-  const loadDepositRequests = useCallback(async (page: number, status?: string | null) => {
-    const from = page * ITEMS_PER_PAGE;
-    const to = from + ITEMS_PER_PAGE - 1;
-
-    let query = supabase
+  const loadDepositRequests = useCallback(async () => {
+    const { data, error } = await supabase
       .from("deposit_requests")
-      .select("*", { count: "exact" })
+      .select("*")
       .order("created_at", { ascending: false })
-      .range(from, to);
-
-    if (status) {
-      query = query.eq("status", status);
-    }
-
-    const { data, count, error } = await query;
+      .limit(100);
 
     if (error) {
       console.error("Error loading deposits:", error);
       return;
     }
 
-    // Get user emails
     const depositsWithEmail = await Promise.all(
       (data || []).map(async (d) => {
         const { data: profile } = await supabase
@@ -97,24 +84,14 @@ export const AdminDashboard = () => {
     );
 
     setDepositRequests(depositsWithEmail);
-    setDepositTotal(count || 0);
   }, []);
 
-  const loadWithdrawRequests = useCallback(async (page: number, status?: string | null) => {
-    const from = page * ITEMS_PER_PAGE;
-    const to = from + ITEMS_PER_PAGE - 1;
-
-    let query = supabase
+  const loadWithdrawRequests = useCallback(async () => {
+    const { data, error } = await supabase
       .from("withdrawal_requests")
-      .select("*", { count: "exact" })
+      .select("*")
       .order("created_at", { ascending: false })
-      .range(from, to);
-
-    if (status) {
-      query = query.eq("status", status);
-    }
-
-    const { data, count, error } = await query;
+      .limit(100);
 
     if (error) {
       console.error("Error loading withdrawals:", error);
@@ -138,17 +115,13 @@ export const AdminDashboard = () => {
     );
 
     setWithdrawRequests(withdrawsWithEmail);
-    setWithdrawTotal(count || 0);
   }, []);
 
   const loadAllData = useCallback(async () => {
     setLoading(true);
-    await Promise.all([
-      loadDepositRequests(depositPage, statusFilter),
-      loadWithdrawRequests(withdrawPage, statusFilter)
-    ]);
+    await Promise.all([loadDepositRequests(), loadWithdrawRequests()]);
     setLoading(false);
-  }, [depositPage, withdrawPage, statusFilter, loadDepositRequests, loadWithdrawRequests]);
+  }, [loadDepositRequests, loadWithdrawRequests]);
 
   useEffect(() => {
     loadAllData();
@@ -156,277 +129,265 @@ export const AdminDashboard = () => {
 
   const approveDeposit = async (request: DepositRequest) => {
     setProcessing(request.id);
-    try {
-      const { error } = await supabase
-        .from("deposit_requests")
-        .update({ status: "approved" })
-        .eq("id", request.id);
+    const { error } = await supabase
+      .from("deposit_requests")
+      .update({ status: "approved" })
+      .eq("id", request.id);
 
-      if (error) {
-        toast.error("Failed to approve deposit");
-        setProcessing(null);
-        return;
-      }
-
-      toast.success(`Deposit of $${formatNumber(request.amount, 2)} approved!`);
-      loadDepositRequests(depositPage, statusFilter);
-    } catch (error) {
-      toast.error("Failed to approve deposit");
+    if (error) {
+      toast.error("Failed to approve");
+    } else {
+      toast.success(`৳${formatNumber(request.amount, 0)} approved!`);
+      loadDepositRequests();
     }
     setProcessing(null);
   };
 
   const rejectDeposit = async (request: DepositRequest) => {
     setProcessing(request.id);
-    try {
-      const { error } = await supabase
-        .from("deposit_requests")
-        .update({ status: "rejected" })
-        .eq("id", request.id);
+    const { error } = await supabase
+      .from("deposit_requests")
+      .update({ status: "rejected" })
+      .eq("id", request.id);
 
-      if (error) {
-        toast.error("Failed to reject deposit");
-      } else {
-        toast.success("Deposit rejected");
-        loadDepositRequests(depositPage, statusFilter);
-      }
-    } catch (error) {
-      toast.error("Failed to reject deposit");
+    if (!error) {
+      toast.success("Rejected");
+      loadDepositRequests();
     }
     setProcessing(null);
   };
 
   const approveWithdraw = async (request: WithdrawRequest) => {
     setProcessing(request.id);
-    try {
-      const { error } = await supabase
-        .from("withdrawal_requests")
-        .update({ status: "approved" })
-        .eq("id", request.id);
+    const { error } = await supabase
+      .from("withdrawal_requests")
+      .update({ status: "approved" })
+      .eq("id", request.id);
 
-      if (error) {
-        toast.error("Failed to approve withdrawal: " + error.message);
-      } else {
-        toast.success(`Withdrawal of $${formatNumber(request.amount, 2)} approved!`);
-        loadWithdrawRequests(withdrawPage, statusFilter);
-      }
-    } catch (error) {
-      toast.error("Failed to approve withdrawal");
+    if (!error) {
+      toast.success(`৳${formatNumber(request.amount, 0)} approved!`);
+      loadWithdrawRequests();
     }
     setProcessing(null);
   };
 
   const rejectWithdraw = async (request: WithdrawRequest) => {
     setProcessing(request.id);
-    try {
-      const { error } = await supabase
-        .from("withdrawal_requests")
-        .update({ status: "rejected" })
-        .eq("id", request.id);
+    const { error } = await supabase
+      .from("withdrawal_requests")
+      .update({ status: "rejected" })
+      .eq("id", request.id);
 
-      if (error) {
-        toast.error("Failed to reject withdrawal");
-      } else {
-        toast.success("Withdrawal rejected");
-        loadWithdrawRequests(withdrawPage, statusFilter);
-      }
-    } catch (error) {
-      toast.error("Failed to reject withdrawal");
+    if (!error) {
+      toast.success("Rejected");
+      loadWithdrawRequests();
     }
     setProcessing(null);
   };
 
-  const getStatusBadge = (
-    status: string,
-    onApprove?: () => void,
-    onReject?: () => void,
-    isProcessing?: boolean
-  ) => {
-    const getStatusStyle = () => {
-      switch (status) {
-        case "pending":
-          return "bg-yellow-500/20 text-yellow-500 border-yellow-500/30 hover:bg-yellow-500/30";
-        case "confirmed":
-        case "approved":
-          return "bg-success/20 text-success border-success/30 hover:bg-success/30";
-        case "rejected":
-        case "cancelled":
-          return "bg-danger/20 text-danger border-danger/30 hover:bg-danger/30";
-        default:
-          return "bg-muted/20 text-muted-foreground border-muted/30 hover:bg-muted/30";
-      }
-    };
-
-    const getStatusIcon = () => {
-      switch (status) {
-        case "pending":
-          return <Clock className="w-3 h-3" />;
-        case "confirmed":
-        case "approved":
-          return <CheckCircle2 className="w-3 h-3" />;
-        case "rejected":
-        case "cancelled":
-          return <XCircle className="w-3 h-3" />;
-        default:
-          return <Clock className="w-3 h-3" />;
-      }
-    };
-
-    const getStatusLabel = () => {
-      switch (status) {
-        case "pending":
-          return "Pending";
-        case "confirmed":
-        case "approved":
-          return "Done";
-        case "rejected":
-        case "cancelled":
-          return "Cancel";
-        default:
-          return status;
-      }
-    };
-
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            className={`flex items-center gap-1 px-2 py-1 text-xs rounded-full border cursor-pointer transition-colors ${getStatusStyle()}`}
-            disabled={isProcessing}
-          >
-            {getStatusIcon()} {isProcessing ? "Processing..." : `${getStatusLabel()} ▼`}
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-36">
-          <DropdownMenuItem
-            onClick={onApprove}
-            className="text-success cursor-pointer"
-            disabled={status === "approved" || status === "confirmed"}
-          >
-            <CheckCircle2 className="w-4 h-4 mr-2" />
-            Done
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={status === "pending"}
-            className="text-yellow-500 cursor-pointer"
-          >
-            <Clock className="w-4 h-4 mr-2" />
-            Pending
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={onReject}
-            className="text-danger cursor-pointer"
-            disabled={status === "rejected" || status === "cancelled"}
-          >
-            <XCircle className="w-4 h-4 mr-2" />
-            Cancel
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
+  const copyToClipboard = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    toast.success(`${label} copied`);
   };
 
-  const pendingDeposits = depositRequests.filter(r => r.status === "pending").length;
-  const pendingWithdraws = withdrawRequests.filter(r => r.status === "pending").length;
+  // Separate pending from history
+  const pendingDeposits = depositRequests.filter(r => r.status === "pending");
+  const historyDeposits = depositRequests.filter(r => r.status !== "pending");
+  const pendingWithdraws = withdrawRequests.filter(r => r.status === "pending");
+  const historyWithdraws = withdrawRequests.filter(r => r.status !== "pending");
 
-  const depositPages = Math.ceil(depositTotal / ITEMS_PER_PAGE);
-  const withdrawPages = Math.ceil(withdrawTotal / ITEMS_PER_PAGE);
+  // Filter history by search
+  const filteredDepositHistory = historyDeposits.filter(d => 
+    !historySearch || 
+    d.transaction_id?.toLowerCase().includes(historySearch.toLowerCase()) ||
+    d.user_email?.toLowerCase().includes(historySearch.toLowerCase()) ||
+    d.amount.toString().includes(historySearch)
+  );
 
-  const PaginationControls = ({ 
-    currentPage, 
-    totalPages, 
-    totalItems,
-    onPrev, 
-    onNext 
-  }: { 
-    currentPage: number; 
-    totalPages: number;
-    totalItems: number;
-    onPrev: () => void; 
-    onNext: () => void;
+  const filteredWithdrawHistory = historyWithdraws.filter(w => 
+    !historySearch || 
+    w.wallet_address?.toLowerCase().includes(historySearch.toLowerCase()) ||
+    w.user_email?.toLowerCase().includes(historySearch.toLowerCase()) ||
+    w.amount.toString().includes(historySearch)
+  );
+
+  // Compact Order Card Component
+  const OrderCard = ({ 
+    type, 
+    amount, 
+    email, 
+    network, 
+    txId, 
+    wallet,
+    date, 
+    status,
+    onApprove,
+    onReject,
+    isProcessing
+  }: {
+    type: 'deposit' | 'withdraw';
+    amount: number;
+    email: string;
+    network: string;
+    txId?: string | null;
+    wallet?: string;
+    date: string;
+    status: string;
+    onApprove?: () => void;
+    onReject?: () => void;
+    isProcessing?: boolean;
   }) => {
-    const from = currentPage * ITEMS_PER_PAGE + 1;
-    const to = Math.min((currentPage + 1) * ITEMS_PER_PAGE, totalItems);
+    const isPending = status === "pending";
+    const isApproved = status === "approved" || status === "confirmed";
+    const isRejected = status === "rejected" || status === "cancelled";
 
     return (
-      <div className="flex items-center justify-between px-4 py-3 border-t border-border bg-card/50">
-        <span className="text-sm text-muted-foreground">
-          Showing {from}-{to} of {totalItems}
-        </span>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onPrev}
-            disabled={currentPage === 0}
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </Button>
-          <span className="text-sm px-2">
-            Page {currentPage + 1} of {totalPages || 1}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onNext}
-            disabled={currentPage >= totalPages - 1}
-          >
-            <ChevronRight className="w-4 h-4" />
-          </Button>
+      <div className={`p-3 rounded-lg border transition-all ${
+        isPending 
+          ? "bg-card border-border" 
+          : isApproved 
+            ? "bg-success/5 border-success/20" 
+            : "bg-destructive/5 border-destructive/20"
+      }`}>
+        {/* Top Row: Amount + Status */}
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2">
+            {type === 'deposit' ? (
+              <ArrowDownCircle className="w-4 h-4 text-success" />
+            ) : (
+              <ArrowUpCircle className="w-4 h-4 text-destructive" />
+            )}
+            <span className={`font-bold ${type === 'deposit' ? 'text-success' : 'text-destructive'}`}>
+              {type === 'deposit' ? '+' : '-'}৳{formatNumber(amount, 0)}
+            </span>
+          </div>
+          
+          {isPending ? (
+            <div className="flex items-center gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-success hover:bg-success/10"
+                onClick={onApprove}
+                disabled={isProcessing}
+              >
+                <CheckCircle2 className="w-4 h-4" />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-destructive hover:bg-destructive/10"
+                onClick={onReject}
+                disabled={isProcessing}
+              >
+                <XCircle className="w-4 h-4" />
+              </Button>
+            </div>
+          ) : (
+            <span className={`text-xs px-2 py-0.5 rounded-full ${
+              isApproved 
+                ? "bg-success/20 text-success" 
+                : "bg-destructive/20 text-destructive"
+            }`}>
+              {isApproved ? "Done" : "Cancelled"}
+            </span>
+          )}
         </div>
+
+        {/* Info Grid */}
+        <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+          <div className="flex items-center gap-1 text-muted-foreground truncate">
+            <span className="truncate">{email}</span>
+          </div>
+          <div className="text-right text-muted-foreground">
+            {new Date(date).toLocaleDateString()}
+          </div>
+          
+          <div className="flex items-center gap-1">
+            <span className="text-muted-foreground">{network}</span>
+          </div>
+          
+          {txId && (
+            <div className="flex items-center justify-end gap-1">
+              <span className="font-mono truncate max-w-[80px]">{txId}</span>
+              <button 
+                onClick={() => copyToClipboard(txId, "TxID")}
+                className="p-0.5 hover:bg-muted rounded"
+              >
+                <Copy className="w-3 h-3 text-muted-foreground" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Wallet for withdrawals */}
+        {wallet && (
+          <div className="mt-2 flex items-center gap-1 text-xs">
+            <span className="font-mono text-muted-foreground truncate flex-1">{wallet}</span>
+            <button 
+              onClick={() => copyToClipboard(wallet, "Wallet")}
+              className="p-0.5 hover:bg-muted rounded shrink-0"
+            >
+              <Copy className="w-3 h-3 text-muted-foreground" />
+            </button>
+          </div>
+        )}
       </div>
     );
   };
 
   return (
     <div className="h-screen bg-background flex flex-col">
-      {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-border bg-card">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/")}>
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-          <h1 className="text-xl font-bold">Admin Dashboard</h1>
-        </div>
+      {/* Minimal Header */}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={loadAllData} disabled={loading}>
-            <RefreshCw className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`} />
-            Refresh
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigate("/")}>
+            <ArrowLeft className="w-4 h-4" />
           </Button>
+          <h1 className="font-semibold">Control Panel</h1>
+        </div>
+        <Button 
+          variant="ghost" 
+          size="icon" 
+          className="h-8 w-8"
+          onClick={loadAllData} 
+          disabled={loading}
+        >
+          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+        </Button>
+      </div>
+
+      {/* Quick Stats */}
+      <div className="flex gap-2 p-3">
+        <div className="flex-1 p-3 rounded-lg bg-success/10 border border-success/20">
+          <div className="flex items-center gap-1.5 text-success">
+            <ArrowDownCircle className="w-4 h-4" />
+            <span className="text-lg font-bold">{pendingDeposits.length}</span>
+          </div>
+          <span className="text-[10px] text-muted-foreground">Pending Deposits</span>
+        </div>
+        <div className="flex-1 p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+          <div className="flex items-center gap-1.5 text-destructive">
+            <ArrowUpCircle className="w-4 h-4" />
+            <span className="text-lg font-bold">{pendingWithdraws.length}</span>
+          </div>
+          <span className="text-[10px] text-muted-foreground">Pending Withdraws</span>
         </div>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-3 p-4">
-        <div className="p-4 rounded-xl bg-success/10 border border-success/20">
-          <div className="flex items-center gap-2 mb-1">
-            <Download className="w-4 h-4 text-success" />
-            <span className="text-sm text-muted-foreground">Pending Deposits</span>
-          </div>
-          <div className="text-2xl font-bold text-success">{pendingDeposits}</div>
-          <div className="text-xs text-muted-foreground">Total: {depositTotal}</div>
-        </div>
-        <div className="p-4 rounded-xl bg-danger/10 border border-danger/20">
-          <div className="flex items-center gap-2 mb-1">
-            <Upload className="w-4 h-4 text-danger" />
-            <span className="text-sm text-muted-foreground">Pending Withdrawals</span>
-          </div>
-          <div className="text-2xl font-bold text-danger">{pendingWithdraws}</div>
-          <div className="text-xs text-muted-foreground">Total: {withdrawTotal}</div>
-        </div>
-      </div>
-
-      {/* Tabs */}
+      {/* Main Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-        <TabsList className="mx-4 mb-2 grid grid-cols-3">
-          <TabsTrigger value="deposits">
-            Deposits ({pendingDeposits})
+        <TabsList className="mx-3 grid grid-cols-3 h-9">
+          <TabsTrigger value="deposits" className="text-xs gap-1">
+            <ArrowDownCircle className="w-3 h-3" />
+            Deposits
           </TabsTrigger>
-          <TabsTrigger value="withdrawals">
-            Withdrawals ({pendingWithdraws})
+          <TabsTrigger value="withdrawals" className="text-xs gap-1">
+            <ArrowUpCircle className="w-3 h-3" />
+            Withdraws
           </TabsTrigger>
-          <TabsTrigger value="matcher" className="gap-1">
-            <Search className="w-3 h-3" />
+          <TabsTrigger value="matcher" className="text-xs gap-1">
+            <Zap className="w-3 h-3" />
             Matcher
           </TabsTrigger>
         </TabsList>
@@ -434,130 +395,174 @@ export const AdminDashboard = () => {
         {/* Deposits Tab */}
         <TabsContent value="deposits" className="flex-1 overflow-hidden m-0 flex flex-col">
           <ScrollArea className="flex-1">
-            <div className="p-4 space-y-3">
-              {loading ? (
-                <div className="text-center py-12 text-muted-foreground">Loading...</div>
-              ) : depositRequests.length === 0 ? (
-                <div className="text-center py-12 text-muted-foreground">No deposit requests</div>
-              ) : (
-                depositRequests.map((request) => (
-                  <div key={request.id} className="p-4 rounded-xl bg-card border border-border">
-                    <div className="flex items-start justify-between mb-3">
-                      <div>
-                        <div className="text-lg font-bold text-success">
-                          +${formatNumber(request.amount, 2)}
-                        </div>
-                        <div className="text-xs text-muted-foreground truncate max-w-[200px]">
-                          {request.user_email}
-                        </div>
-                      </div>
-                      {getStatusBadge(
-                        request.status,
-                        () => approveDeposit(request),
-                        () => rejectDeposit(request),
-                        processing === request.id
-                      )}
-                    </div>
-
-                    <div className="space-y-1 text-sm">
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Network:</span>
-                        <span className="font-medium">{request.network}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">TxID:</span>
-                        <span className="font-mono text-xs truncate max-w-[150px]">
-                          {request.transaction_id || "N/A"}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Date:</span>
-                        <span>{new Date(request.created_at).toLocaleString()}</span>
-                      </div>
-                    </div>
+            <div className="p-3 space-y-4">
+              {/* Pending Section */}
+              {pendingDeposits.length > 0 && (
+                <div>
+                  <div className="flex items-center gap-2 mb-2">
+                    <Clock className="w-3.5 h-3.5 text-yellow-500" />
+                    <span className="text-xs font-medium text-muted-foreground">
+                      PENDING ({pendingDeposits.length})
+                    </span>
                   </div>
-                ))
+                  <div className="space-y-2">
+                    {pendingDeposits.map((req) => (
+                      <OrderCard
+                        key={req.id}
+                        type="deposit"
+                        amount={req.amount}
+                        email={req.user_email || ""}
+                        network={req.network}
+                        txId={req.transaction_id}
+                        date={req.created_at}
+                        status={req.status}
+                        onApprove={() => approveDeposit(req)}
+                        onReject={() => rejectDeposit(req)}
+                        isProcessing={processing === req.id}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* History Section */}
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <History className="w-3.5 h-3.5 text-muted-foreground" />
+                  <span className="text-xs font-medium text-muted-foreground">
+                    HISTORY ({historyDeposits.length})
+                  </span>
+                </div>
+                
+                {/* Search */}
+                <div className="relative mb-2">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                  <Input
+                    placeholder="Search TxID, email, amount..."
+                    value={historySearch}
+                    onChange={(e) => setHistorySearch(e.target.value)}
+                    className="h-8 pl-8 text-xs"
+                  />
+                </div>
+
+                {filteredDepositHistory.length === 0 ? (
+                  <div className="text-center py-6 text-xs text-muted-foreground">
+                    No history found
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {filteredDepositHistory.slice(0, 20).map((req) => (
+                      <OrderCard
+                        key={req.id}
+                        type="deposit"
+                        amount={req.amount}
+                        email={req.user_email || ""}
+                        network={req.network}
+                        txId={req.transaction_id}
+                        date={req.created_at}
+                        status={req.status}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {loading && (
+                <div className="text-center py-8 text-muted-foreground text-sm">
+                  Loading...
+                </div>
               )}
             </div>
           </ScrollArea>
-          <PaginationControls
-            currentPage={depositPage}
-            totalPages={depositPages}
-            totalItems={depositTotal}
-            onPrev={() => setDepositPage(p => Math.max(0, p - 1))}
-            onNext={() => setDepositPage(p => p + 1)}
-          />
         </TabsContent>
 
         {/* Withdrawals Tab */}
         <TabsContent value="withdrawals" className="flex-1 overflow-hidden m-0 flex flex-col">
           <ScrollArea className="flex-1">
-            <div className="p-4 space-y-3">
-              {loading ? (
-                <div className="text-center py-12 text-muted-foreground">Loading...</div>
-              ) : withdrawRequests.length === 0 ? (
-                <div className="text-center py-12 text-muted-foreground">No withdrawal requests</div>
-              ) : (
-                withdrawRequests.map((request) => (
-                  <div key={request.id} className="p-4 rounded-xl bg-card border border-border">
-                    <div className="flex items-start justify-between mb-3">
-                      <div>
-                        <div className="text-lg font-bold text-danger">
-                          -${formatNumber(request.amount, 2)}
-                        </div>
-                        <div className="text-xs text-muted-foreground truncate max-w-[200px]">
-                          {request.user_email}
-                        </div>
-                      </div>
-                      {getStatusBadge(
-                        request.status,
-                        () => approveWithdraw(request),
-                        () => rejectWithdraw(request),
-                        processing === request.id
-                      )}
-                    </div>
-
-                    <div className="space-y-1 text-sm">
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Net Amount:</span>
-                        <span className="font-medium text-success">${formatNumber(request.net_amount, 2)}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Fee:</span>
-                        <span className="text-danger">${formatNumber(request.fee, 2)}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Network:</span>
-                        <span className="font-medium">{request.network}</span>
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <span className="text-muted-foreground">Wallet:</span>
-                        <span className="font-mono text-xs break-all bg-muted/30 p-2 rounded">
-                          {request.wallet_address}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Date:</span>
-                        <span>{new Date(request.created_at).toLocaleString()}</span>
-                      </div>
-                    </div>
+            <div className="p-3 space-y-4">
+              {/* Pending Section */}
+              {pendingWithdraws.length > 0 && (
+                <div>
+                  <div className="flex items-center gap-2 mb-2">
+                    <Clock className="w-3.5 h-3.5 text-yellow-500" />
+                    <span className="text-xs font-medium text-muted-foreground">
+                      PENDING ({pendingWithdraws.length})
+                    </span>
                   </div>
-                ))
+                  <div className="space-y-2">
+                    {pendingWithdraws.map((req) => (
+                      <OrderCard
+                        key={req.id}
+                        type="withdraw"
+                        amount={req.amount}
+                        email={req.user_email || ""}
+                        network={req.network}
+                        wallet={req.wallet_address}
+                        date={req.created_at}
+                        status={req.status}
+                        onApprove={() => approveWithdraw(req)}
+                        onReject={() => rejectWithdraw(req)}
+                        isProcessing={processing === req.id}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* History Section */}
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <History className="w-3.5 h-3.5 text-muted-foreground" />
+                  <span className="text-xs font-medium text-muted-foreground">
+                    HISTORY ({historyWithdraws.length})
+                  </span>
+                </div>
+                
+                {/* Search */}
+                <div className="relative mb-2">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                  <Input
+                    placeholder="Search wallet, email, amount..."
+                    value={historySearch}
+                    onChange={(e) => setHistorySearch(e.target.value)}
+                    className="h-8 pl-8 text-xs"
+                  />
+                </div>
+
+                {filteredWithdrawHistory.length === 0 ? (
+                  <div className="text-center py-6 text-xs text-muted-foreground">
+                    No history found
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {filteredWithdrawHistory.slice(0, 20).map((req) => (
+                      <OrderCard
+                        key={req.id}
+                        type="withdraw"
+                        amount={req.amount}
+                        email={req.user_email || ""}
+                        network={req.network}
+                        wallet={req.wallet_address}
+                        date={req.created_at}
+                        status={req.status}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {loading && (
+                <div className="text-center py-8 text-muted-foreground text-sm">
+                  Loading...
+                </div>
               )}
             </div>
           </ScrollArea>
-          <PaginationControls
-            currentPage={withdrawPage}
-            totalPages={withdrawPages}
-            totalItems={withdrawTotal}
-            onPrev={() => setWithdrawPage(p => Math.max(0, p - 1))}
-            onNext={() => setWithdrawPage(p => p + 1)}
-          />
         </TabsContent>
 
         {/* TxID Matcher Tab */}
         <TabsContent value="matcher" className="flex-1 overflow-hidden m-0">
-          <Suspense fallback={<div className="p-8 text-center text-muted-foreground">Loading matcher...</div>}>
+          <Suspense fallback={<div className="p-8 text-center text-muted-foreground text-sm">Loading...</div>}>
             <TxIdMatcherTab />
           </Suspense>
         </TabsContent>
