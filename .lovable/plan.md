@@ -1,180 +1,150 @@
 
-# Admin Dashboard Enhancement Plan
 
-## Problem Analysis
+# GHF টোকেন পাম্প সমস্যা সমাধানের পরিকল্পনা
 
-After thoroughly examining the codebase, I've identified the following issues and requirements:
+## সমস্যা বিশ্লেষণ
 
-### Issue 1: Withdrawal Requests Not Appearing
-**Root Cause:** The code queries `withdrawal_requests` (line 117) but there are TWO withdrawal tables in the database:
-- `withdrawal_requests` - has 0 records
-- `withdraw_requests` - has 1 pending record
+**বর্তমান ডাটা থেকে দেখা যাচ্ছে:**
+- GHF টোকেন ২৪ ঘণ্টায় **~20% পাম্প** হয়েছে ($1.00 → $1.20)
+- প্রতি ঘণ্টায় গড়ে **3-5%** করে বাড়ছে
+- BTC এবং TON-ও **7-8%** পাম্প দেখাচ্ছে
 
-The Excel auto-match function incorrectly references `withdraw_requests` (line 439) while the main fetch uses `withdrawal_requests`. This table name mismatch is causing the visibility issue.
+**এটা হচ্ছে কারণ:**
 
-**Solution:** Standardize on `withdraw_requests` (the table with actual data) across all queries.
+1. **Pattern Selection Bias (45% Bullish)**: কোডে `pickBullish` এর জন্য 45% এবং `pickBearish` এর জন্য মাত্র 25% চান্স রাখা হয়েছে (লাইন 1370-1372)। বাকি 30% নিউট্রাল/সাইডওয়ে। এটা মার্কেটকে স্বাভাবিকভাবে বুলিশ বায়াস দিচ্ছে।
 
-### Issue 2: Real-time Updates
-**Current State:** The `withdrawal_requests` table is published for realtime, but `withdraw_requests` and `deposit_requests` are NOT.
+2. **Mean Reversion Trigger খুব বেশি (2%)**: `shouldForceCorrection` ফাংশনে cumulative gain 2% হলে তবেই correction হয়, যা প্রতিদিনের 18-20% পাম্পের জন্য যথেষ্ট নয়।
 
-**Solution:** Add realtime publication for the correct tables and implement Supabase realtime subscriptions.
+3. **Price History গণনা সমস্যা**: প্রতি cycle-এ নতুন pattern শুরু হওয়ায় price history রিসেট হচ্ছে, ফলে long-term pump detect হচ্ছে না।
 
----
+4. **Volatility Multiplier খুব বেশি**: `volatile_meme` personality-তে `3.0x` multiplier যা বড় swing তৈরি করছে।
 
-## Implementation Plan
+## সমাধান পরিকল্পনা
 
-### Phase 1: Fix Withdrawal Visibility (Critical)
+### ধাপ ১: Pattern Selection Balance করা
+**ফাইল:** `supabase/functions/smart-market-maker/index.ts`
 
-**Database Migration:**
-```sql
--- Add realtime for withdraw_requests and deposit_requests
-ALTER PUBLICATION supabase_realtime ADD TABLE public.withdraw_requests;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.deposit_requests;
+```text
+বর্তমান (লাইন 1369-1374):
+- Bullish: 45%
+- Bearish: 25%  
+- Neutral: 30%
+
+পরিবর্তন:
+- Bullish: 30%
+- Bearish: 35%
+- Neutral: 35%
 ```
 
-**Code Changes (AdminDashboard.tsx):**
-- Change `withdrawal_requests` to `withdraw_requests` in `loadWithdrawRequests()` (line 117)
-- Add realtime subscription for both deposit and withdrawal tables
-- Implement auto-refresh when new requests arrive
+এটা মার্কেটকে আরও balanced করবে এবং downtrend-ও হবে।
 
-### Phase 2: Token Management Tab (New Feature)
+### ধাপ ২: Mean Reversion শক্তিশালী করা
+**ফাইল:** `supabase/functions/smart-market-maker/index.ts`
 
-**Create new file: `src/components/admin/tabs/TokensTab.tsx`**
+```text
+বর্তমান thresholds:
+- Force correction at 2% cumulative gain
+- 25% chance after 1% gain
+- 10 consecutive up moves
 
-Features:
-- List all tokens with current price, volume, status
-- Edit token details (name, symbol, price)
-- Liquidity controls:
-  - Order Book Liquidity slider
-  - Volatility Buffer input (0.1% - 5%)
-  - Minimum Spread setting
-- Save settings to `tokens.algorithm_config` (existing JSONB column)
-
-**UI Components:**
-- Token list with search/filter
-- Edit modal with form fields
-- Sliders for liquidity parameters
-- Save/Cancel actions
-
-### Phase 3: Bot Control Center (New Feature)
-
-**Create new file: `src/components/admin/tabs/BotControlTab.tsx`**
-
-This will utilize the existing `market_maker_bots` and `bot_pools` tables:
-
-Features:
-- Toggle individual bots ON/OFF (update `status` column)
-- Set trading frequency (add to `algorithm_config` or new column)
-- View/adjust bot balance and liquidity
-- Link to bot pool management
-
-**Database columns already available:**
-- `status` (active/inactive)
-- `usdt_balance`, `token_balance`
-- `auto_funding_enabled`
-- `min_usdt_threshold`, `max_funding_request`
-
-**New columns needed (migration):**
-```sql
-ALTER TABLE market_maker_bots 
-ADD COLUMN trading_frequency_seconds INTEGER DEFAULT 30,
-ADD COLUMN is_paused BOOLEAN DEFAULT false;
+পরিবর্তন:
+- Force correction at 0.8% cumulative gain (2% → 0.8%)
+- 40% chance after 0.5% gain (25% → 40%)
+- 5 consecutive up moves (10 → 5)
 ```
 
-### Phase 4: Global User Overview Enhancement
+### ধাপ ৩: Per-Cycle Price Move Limit কমানো
+**ফাইল:** `supabase/functions/smart-market-maker/index.ts`
 
-**Enhance existing `UsersTab.tsx`:**
+```text
+বর্তমান (লাইন 2964):
+- clampPriceMove: 0.2% per cycle
+- minAllowed/maxAllowed: ±2%
 
-Current implementation shows basic user info. Enhancements:
-- Add token holdings summary (from `holdings` table)
-- Add total trade count (from `orders` table)
-- Add trade history modal
-- Add balance across all tokens view
-
-**Data queries needed:**
-```sql
--- Get user holdings with token info
-SELECT h.*, t.symbol, t.current_price 
-FROM holdings h 
-JOIN tokens t ON h.token_id = t.id 
-WHERE h.user_id = ?;
-
--- Get user trade count
-SELECT COUNT(*) FROM orders WHERE user_id = ?;
+পরিবর্তন:
+- clampPriceMove: 0.08% per cycle (0.2% → 0.08%)
+- minAllowed/maxAllowed: ±0.5% (2% → 0.5%)
 ```
 
-### Phase 5: UI Consistency
+### ধাপ ৪: Trade Step Size কমানো
+**ফাইল:** `supabase/functions/smart-market-maker/index.ts` (HumanTradeGenerator class)
 
-**Apply across all new tabs:**
-- Dark theme using existing Tailwind classes (`bg-card`, `border-border`, etc.)
-- Mobile: Sticky action buttons, compact cards, 2-column grids
-- Desktop: Wide data tables, pinned sidebar navigation
-- Consistent loading states using `CubeLoader`
-- Toast notifications for all actions
+```text
+বর্তমান (লাইন 687-689):
+- minStepPercent: 0.05% (0.0005)
+- maxStepPercent: 0.15% (0.0015)
 
----
-
-## File Changes Summary
-
-| File | Action | Description |
-|------|--------|-------------|
-| `AdminDashboard.tsx` | Edit | Fix table name, add realtime subscription |
-| `TokensTab.tsx` | Create | Token management & liquidity control |
-| `BotControlTab.tsx` | Create | Bot toggle, frequency, balance management |
-| `UsersTab.tsx` | Edit | Add holdings, trade history |
-| Migration | Create | Add columns, realtime publication |
-
----
-
-## Technical Details
-
-### Realtime Subscription Pattern
-```typescript
-useEffect(() => {
-  const channel = supabase
-    .channel('admin-requests')
-    .on('postgres_changes', 
-      { event: '*', schema: 'public', table: 'withdraw_requests' },
-      () => loadWithdrawRequests()
-    )
-    .on('postgres_changes',
-      { event: '*', schema: 'public', table: 'deposit_requests' },
-      () => loadDepositRequests()
-    )
-    .subscribe();
-
-  return () => { supabase.removeChannel(channel); };
-}, []);
+পরিবর্তন:
+- minStepPercent: 0.01% (0.0001)
+- maxStepPercent: 0.03% (0.0003)
 ```
 
-### Token Liquidity Config Structure
-```typescript
-interface LiquidityConfig {
-  orderBookLiquidity: number; // 0-100 scale
-  volatilityBuffer: number;   // 0.001 - 0.05 (0.1% - 5%)
-  minimumSpread: number;      // 0.001 - 0.02 (0.1% - 2%)
-  maxPriceImpact: number;     // 0.01 - 0.10 (1% - 10%)
-}
+### ধাপ ৫: Counter-Trend Move Probability বাড়ানো
+**ফাইল:** `supabase/functions/smart-market-maker/index.ts`
+
+```text
+বর্তমান (লাইন 715-722):
+- 20% chance counter-trend
+- 20% chance exaggerated move
+
+পরিবর্তন:
+- 35% chance counter-trend (20% → 35%)
+- 10% chance exaggerated move (20% → 10%)
 ```
 
-### Bot Control Interface
-```typescript
-interface BotControlSettings {
-  isActive: boolean;
-  tradingFrequency: number; // seconds between trades
-  maxOrderSize: number;
-  isPaused: boolean;
-}
+### ধাপ ৬: Daily Price Range Limit যোগ করা (নতুন)
+**ফাইল:** `supabase/functions/smart-market-maker/index.ts`
+
+নতুন লজিক যোগ করা হবে যা ২৪ ঘণ্টার open price থেকে সর্বোচ্চ ±5% movement allow করবে:
+
+```javascript
+// Daily price cap
+const open24h = parseFloat(String(token.open_24h || currentPrice));
+const maxDailyMove = 0.05; // 5% max daily move
+const dailyMin = open24h * (1 - maxDailyMove);
+const dailyMax = open24h * (1 + maxDailyMove);
+patternPrice = Math.max(dailyMin, Math.min(dailyMax, patternPrice));
+```
+
+### ধাপ ৭: Volatility Multiplier কমানো
+**ফাইল:** `supabase/functions/smart-market-maker/index.ts`
+
+```text
+বর্তমান PERSONALITY_VOLATILITY:
+- volatile_meme: 3.0
+- stable_blue_chip: 0.8
+- trending_growth: 1.2
+
+পরিবর্তন:
+- volatile_meme: 1.5 (3.0 → 1.5)
+- stable_blue_chip: 0.5 (0.8 → 0.5)
+- trending_growth: 0.8 (1.2 → 0.8)
 ```
 
 ---
 
-## Estimated Scope
+## প্রত্যাশিত ফলাফল
 
-- **Phase 1 (Critical Fix):** 1 migration + minor code edit
-- **Phase 2 (Token Management):** ~300 lines new component
-- **Phase 3 (Bot Control):** ~250 lines new component + migration
-- **Phase 4 (User Enhancement):** ~100 lines additions
-- **Phase 5 (UI Polish):** Applied throughout
+এই পরিবর্তনগুলোর পর:
+- ২৪ ঘণ্টায় সর্বোচ্চ **±5% price movement** হবে (আগে ±20%)
+- প্রতি ঘণ্টায় সর্বোচ্চ **0.5-1%** movement
+- মার্কেট **balanced** থাকবে - কখনো up, কখনো down
+- ইউজাররা **সহজে profit নিতে পারবে না** কারণ price যেকোনো দিকে যেতে পারে
+- চার্টে **রিয়ালিস্টিক trading pattern** দেখাবে
 
-All changes will follow existing patterns in the codebase and use the dark theme UI consistently.
+---
+
+## টেকনিক্যাল নোট (Developer এর জন্য)
+
+**পরিবর্তনযোগ্য ফাইল:**
+- `supabase/functions/smart-market-maker/index.ts`
+
+**পরিবর্তন করা হবে:**
+1. `TAPatternEngine.selectNewPattern()` - Bullish/Bearish ratio balance
+2. `MeanReversionGuard.shouldForceCorrection()` - Tighter thresholds
+3. `HumanTradeGenerator.generateTrades()` - Smaller price steps
+4. Main handler - Daily price cap logic
+5. `PERSONALITY_VOLATILITY` constant - Lower multipliers
+
+**Total Lines Affected:** ~50-70 lines
+
