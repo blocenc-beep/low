@@ -1,126 +1,92 @@
 
-# Admin Approval থেকে User Balance Instant Update + Double-Click Protection
 
-## সমস্যা চিহ্নিত
+# KuCoin-Style Sticky Top Price (Bold ছাড়া)
 
-বর্তমানে Admin Dashboard থেকে Deposit/Withdrawal approve করলে:
+## কি চেঞ্জ হবে
 
-1. **Database trigger আছে** যা `status = 'approved'` হলে balance update করে - এটা কাজ করছে ঠিকমতো
-2. **কিন্তু সমস্যা হলো:**
-   - Update query তে `status = 'pending'` চেক করা হচ্ছে না - তাই একই request দুইবার approve হতে পারে
-   - UI এ button disabled করা হচ্ছে কিন্তু সেটা শুধু একটা id এর জন্য - rapid click এ race condition হতে পারে
-   - Fresh state fetch করা হচ্ছে না - stale data দিয়ে action হচ্ছে
+চার্টের উপরে একটা **clean, subtle** প্রাইস ডিসপ্লে যোগ হবে যেটা:
+- Real-time আপডেট হবে
+- দাম বাড়লে **সবুজ**, কমলে **লাল** হবে
+- **Bold না** - normal font weight থাকবে
+- চার্টের সাথে সুন্দর করে integrate হবে
 
-## সমাধান
-
-### 1. Database-Level Double-Payment Protection
-
-Update query তে `status = 'pending'` condition add করা হবে যাতে শুধু pending request ই approve হতে পারে:
-
-```typescript
-// Before: Unsafe - can approve same request twice
-const { error } = await supabase
-  .from("deposit_requests")
-  .update({ status: "approved" })
-  .eq("id", request.id);
-
-// After: Safe - only pending requests can be approved
-const { data, error } = await supabase
-  .from("deposit_requests")
-  .update({ status: "approved" })
-  .eq("id", request.id)
-  .eq("status", "pending")  // Only update if still pending
-  .select()
-  .single();
-
-// If no rows affected, request was already processed
-if (!data) {
-  toast.warning("Already processed - refreshing...");
-  loadDepositRequests();
-  return;
-}
-```
-
-### 2. Client-Side Ref Guard
-
-useRef দিয়ে action in progress track করা হবে:
-
-```typescript
-const actionInProgressRef = useRef<Set<string>>(new Set());
-
-const approveDeposit = async (request: DepositRequest) => {
-  // Guard: Prevent double-click
-  if (actionInProgressRef.current.has(request.id)) {
-    return;
-  }
-  actionInProgressRef.current.add(request.id);
-  
-  try {
-    // ... perform action
-  } finally {
-    actionInProgressRef.current.delete(request.id);
-  }
-};
-```
-
-### 3. Optimistic UI Update with Refresh
-
-Approve করার পর immediate UI update + background refresh:
-
-```typescript
-const approveDeposit = async (request: DepositRequest) => {
-  // ... validation & db update ...
-  
-  // Immediately remove from pending list (optimistic)
-  setDepositRequests(prev => 
-    prev.map(r => r.id === request.id ? {...r, status: 'approved'} : r)
-  );
-  
-  // Background refresh for consistency
-  loadDepositRequests();
-};
-```
-
-## পরিবর্তনের ফাইল
-
-| ফাইল | পরিবর্তন |
-|------|----------|
-| `src/components/admin/AdminDashboard.tsx` | Double-click guard + database validation |
-| `src/components/admin/tabs/TxIdMatcherTab.tsx` | Same protection for bulk matching |
-
-## Technical Implementation Details
+## ভিজুয়াল প্রিভিউ
 
 ```text
-┌─────────────────────────────────────────────────────────────────┐
-│  ADMIN CLICKS APPROVE                                           │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                  │
-│  1. Check Ref Guard (is this id in progress?)                   │
-│     ├─ YES → Return immediately (no action)                     │
-│     └─ NO  → Add to ref, continue                               │
-│                                                                  │
-│  2. Database Update with Condition                              │
-│     UPDATE deposit_requests                                      │
-│     SET status = 'approved'                                      │
-│     WHERE id = ? AND status = 'pending'  ← KEY PROTECTION       │
-│     RETURNING *                                                  │
-│                                                                  │
-│  3. Check if rows affected                                       │
-│     ├─ NO rows → Already processed! Show warning, refresh       │
-│     └─ YES     → Trigger fires, balance updates                 │
-│                                                                  │
-│  4. Optimistic UI Update                                         │
-│     └─ Move item from Pending to History immediately            │
-│                                                                  │
-│  5. Remove from Ref Guard                                        │
-│                                                                  │
-└─────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────┐
+│ [Chart] [Coin Info]  1m 5m 15m 1h 4h 1D     │
+├─────────────────────────────────────────────┤
+│                                             │
+│           $0.00125678 ▲                     │  ← NEW: Subtle Price (Green, NOT bold)
+│                                             │
+│     ┌───┐                                   │
+│     │   │    ┌───┐                          │
+│   ┌─┴───┴─┐  │   │     (Clean Chart)        │
+│   │       │  └─┬─┘                          │
+│   └───────┘    │                            │
+└─────────────────────────────────────────────┘
 ```
 
-## সারাংশ
+## টেকনিক্যাল চেঞ্জ
 
-এই fix এর পরে:
-- ✅ **Double-click Safe**: একই deposit দুইবার approve হবে না
-- ✅ **Race Condition Protected**: Database level check থাকায় concurrent requests ও safe
-- ✅ **Instant UI Update**: Approve হলে সাথে সাথে History তে চলে যাবে
-- ✅ **Balance Update**: Database trigger ঠিকমতো কাজ করবে (এটা আগেই আছে)
+### ফাইল: `src/components/trading/TradingChart.tsx`
+
+### ১. নতুন State যোগ করা
+```typescript
+const [prevPrice, setPrevPrice] = useState(0);
+const [priceDirection, setPriceDirection] = useState<'up' | 'down' | 'neutral'>('neutral');
+```
+
+### ২. Price Direction Track করা
+```typescript
+useEffect(() => {
+  if (currentPrice > 0 && prevPrice > 0) {
+    if (currentPrice > prevPrice) setPriceDirection('up');
+    else if (currentPrice < prevPrice) setPriceDirection('down');
+  }
+  setPrevPrice(currentPrice);
+}, [currentPrice]);
+```
+
+### ৩. Sticky Price Display (NOT Bold)
+```tsx
+{activeView === 'chart' && currentPrice > 0 && (
+  <div className="absolute top-10 left-1/2 -translate-x-1/2 z-30 
+                  flex items-center gap-1.5 px-3 py-1.5 
+                  bg-background/70 backdrop-blur-sm rounded-lg 
+                  border border-border/30">
+    <span className={`text-base sm:text-lg font-normal tabular-nums ${
+      priceDirection === 'up' ? 'text-green-500' : 
+      priceDirection === 'down' ? 'text-red-500' : 
+      'text-foreground'
+    }`}>
+      ${formatPrice(currentPrice)}
+    </span>
+    {priceDirection !== 'neutral' && (
+      <span className={`text-xs ${
+        priceDirection === 'up' ? 'text-green-500' : 'text-red-500'
+      }`}>
+        {priceDirection === 'up' ? '▲' : '▼'}
+      </span>
+    )}
+  </div>
+)}
+```
+
+## মূল পার্থক্য (Bold vs Non-Bold)
+
+| আগের প্ল্যান | এই প্ল্যান |
+|-------------|-----------|
+| `font-bold` | `font-normal` |
+| `text-lg sm:text-xl` (বড়) | `text-base sm:text-lg` (মিডিয়াম) |
+| Heavy shadow | Subtle border |
+| Prominent look | Clean, subtle look |
+
+## সারসংক্ষেপ
+
+- ✅ Real-time price update
+- ✅ Green/Red color change
+- ✅ **Normal font weight (Bold না)**
+- ✅ Clean, KuCoin-style design
+- ✅ Chart clutter-free থাকবে
+
