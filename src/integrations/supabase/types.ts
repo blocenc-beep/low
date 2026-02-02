@@ -2365,6 +2365,17 @@ export type Database = {
         }
         Returns: Json
       }
+      apply_slippage_protection: {
+        Args: {
+          p_amount: number
+          p_max_impact_percent?: number
+          p_price: number
+          p_side: string
+          p_token_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       atomic_match_order: {
         Args: {
           p_amount: number
@@ -2421,6 +2432,16 @@ export type Database = {
           p_token_allocation: number
           p_token_id: string
           p_usdt_allocation: number
+        }
+        Returns: Json
+      }
+      inject_flash_liquidity: {
+        Args: {
+          p_amount: number
+          p_max_impact_percent?: number
+          p_side: string
+          p_target_price: number
+          p_token_id: string
         }
         Returns: Json
       }

@@ -27,7 +27,8 @@ import {
   Users,
   AlertTriangle,
   Bot,
-  Settings
+  Settings,
+  Shield
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
@@ -43,6 +44,7 @@ const TokenRequestsTab = lazy(() => import("./tabs/TokenRequestsTab").then(m => 
 const UsersTab = lazy(() => import("./tabs/UsersTab").then(m => ({ default: m.UsersTab })));
 const TokensTab = lazy(() => import("./tabs/TokensTab").then(m => ({ default: m.TokensTab })));
 const BotControlTab = lazy(() => import("./tabs/BotControlTab").then(m => ({ default: m.BotControlTab })));
+const MarketStabilityTab = lazy(() => import("./tabs/MarketStabilityTab").then(m => ({ default: m.MarketStabilityTab })));
 
 interface DepositRequest {
   id: string;
@@ -780,6 +782,7 @@ export const AdminDashboard = () => {
             { value: "deposits", icon: ArrowDownCircle, label: "Deposits", color: "text-success" },
             { value: "withdrawals", icon: ArrowUpCircle, label: "Withdrawals", color: "text-destructive" },
             { value: "users", icon: Users, label: "Users", color: "text-primary" },
+            { value: "stability", icon: Shield, label: "Market Stability", color: "text-rose-500" },
             { value: "tokenManage", icon: Settings, label: "Token Control", color: "text-cyan-500" },
             { value: "bots", icon: Bot, label: "Bot Control", color: "text-violet-500" },
             { value: "tokens", icon: Coins, label: "Token Requests", color: "text-yellow-500" },
@@ -866,6 +869,7 @@ export const AdminDashboard = () => {
                 { value: "deposits", icon: ArrowDownCircle, label: "Dep" },
                 { value: "withdrawals", icon: ArrowUpCircle, label: "With" },
                 { value: "users", icon: Users, label: "Users" },
+                { value: "stability", icon: Shield, label: "Stab" },
                 { value: "tokenManage", icon: Settings, label: "Tokens" },
                 { value: "bots", icon: Bot, label: "Bots" },
                 { value: "tokens", icon: Coins, label: "Req" },
@@ -892,6 +896,7 @@ export const AdminDashboard = () => {
               <TabsTrigger value="deposits" />
               <TabsTrigger value="withdrawals" />
               <TabsTrigger value="users" />
+              <TabsTrigger value="stability" />
               <TabsTrigger value="tokenManage" />
               <TabsTrigger value="bots" />
               <TabsTrigger value="tokens" />
@@ -1291,6 +1296,13 @@ export const AdminDashboard = () => {
         <TabsContent value="bots" className="flex-1 overflow-hidden m-0">
           <Suspense fallback={<TabLoader />}>
             <BotControlTab />
+          </Suspense>
+        </TabsContent>
+
+        {/* Market Stability Tab */}
+        <TabsContent value="stability" className="flex-1 overflow-hidden m-0">
+          <Suspense fallback={<TabLoader />}>
+            <MarketStabilityTab />
           </Suspense>
         </TabsContent>
       </Tabs>
