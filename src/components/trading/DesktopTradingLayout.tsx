@@ -266,6 +266,7 @@ export const DesktopTradingLayout = ({
               Earn
             </Button>
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onBankingClick?.("savings")}>Banking</Button>
+            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onBankingClick?.("credit")}>Loan</Button>
             <Button variant="ghost" size="sm" className="text-muted-foreground gap-1.5" onClick={onDepositClick}>
               <Download className="h-3.5 w-3.5" />
               Deposit
