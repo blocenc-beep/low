@@ -1,399 +1,353 @@
 
+# Smart Bot এবং Pool-Scaled Orderbook Fix Plan
 
-# Token Admin এবং Bot Pool Automation Fix Plan
-
-## সমস্যা চিহ্নিতকরণ
-
-### 1. নতুন টোকেনের জন্য Bot Pool তৈরি হচ্ছে না
-**বর্তমান কোড (`approve-token-request/index.ts` line 141-157):**
-```typescript
-// শুধু init-trading invoke করা হচ্ছে
-await supabase.functions.invoke('init-trading', {
-  body: {
-    tokenId: newToken.id,
-    tokenAllocation: botTokens,
-    usdtAllocation: botUsdt,
-    initialPrice: marketPrice,
-  }
-});
-```
-
-**সমস্যা:** `init-trading` শুধু pipeline চালায় (`smart-market-maker`, `trading-engine`, `ai-traders`, `candle-generator`), কিন্তু `bot_pools` বা `market_maker_bots` তৈরি করে না!
-
-### 2. Token Admin UI তে Token Deposit নেই
-**বর্তমান কোড (`TokenAdminModal.tsx`):**
-- শুধু USDT deposit/withdraw আছে (line 671-709)
-- Token deposit/withdraw এর option নেই
-- 3 tabs সহ 900 লাইনের complex UI
-
-### 3. Token Admin Edge Function এ Token Actions নেই
-**বর্তমান কোড (`token-admin/index.ts`):**
-- `deposit_pool` - শুধু USDT
-- `withdraw_pool` - শুধু USDT
-- `add_bots` - bots যোগ করে
-- `fund_bot` - bot fund করে
-- **`deposit_token` নেই, `withdraw_token` নেই**
-
----
-
-## সমাধান Overview
+## সমস্যা সারসংক্ষেপ
 
 ```text
-┌─────────────────────────────────────────────────────────────────┐
-│                    পরিবর্তনের Summary                          │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                 │
-│  1️⃣ FIX approve-token-request:                                │
-│     └─► init-trading এর বদলে সরাসরি bot_pools তৈরি করা        │
-│     └─► market_maker_bots 8টি তৈরি করা                         │
-│     └─► সব নতুন token এ automatic pool + bots                  │
-│                                                                 │
-│  2️⃣ ADD Token Actions to token-admin:                         │
-│     └─► deposit_token: Owner holding থেকে pool এ token দেওয়া │
-│     └─► withdraw_token: Pool থেকে owner holding এ token নেওয়া │
-│                                                                 │
-│  3️⃣ SIMPLIFY Token Admin UI:                                  │
-│     └─► 2-section layout: Bot Performance + Liquidity Pool     │
-│     └─► Token + USDT deposit/withdraw একসাথে                   │
-│     └─► P/L display প্রধান ফোকাস                               │
-│     └─► ~350 lines (900 থেকে কমানো)                           │
-│                                                                 │
-└─────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│                         বর্তমান সমস্যা                               │
+├──────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│  1️⃣ ORDER SIZE ISSUE:                                               │
+│     └─► Fixed $5-$50 orders হচ্ছে Pool size $1,100 থাকলেও         │
+│     └─► ORDER_SIZE_TIERS pool এর সাথে scale করছে না               │
+│                                                                      │
+│  2️⃣ ORDERBOOK EMPTY ISSUE:                                          │
+│     └─► 15 সেকেন্ড gap এ নতুন bot orders place হচ্ছে না            │
+│     └─► Trading Engine ম্যাচ করলে orderbook খালি হয়ে যায়          │
+│     └─► Flash Liquidity আছে কিন্তু কাজ করছে না ঠিকমতো             │
+│                                                                      │
+│  3️⃣ BOT BALANCE ISSUE:                                              │
+│     └─► 8 bots আছে কিন্তু pool balance ব্যবহার হচ্ছে না সঠিকভাবে │
+│     └─► market_maker_bots.usdt_balance = 5000 (individual)          │
+│     └─► কিন্তু এগুলো actual order এ reflect হচ্ছে না              │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## File Changes
+## সমাধান পরিকল্পনা
 
-### 1. `supabase/functions/approve-token-request/index.ts`
+### 1. Pool-Scaled Order Sizes
 
-**পরিবর্তন:** Line 141-157 এ `init-trading` invoke বাদ দিয়ে সরাসরি bot_pools + market_maker_bots তৈরি করা:
+**File:** `supabase/functions/smart-market-maker/index.ts`
+
+**সমস্যা:** Line 249-256 এ `ORDER_SIZE_TIERS` fixed values:
+```typescript
+ORDER_SIZE_TIERS: [
+  { weight: 0.60, min: 5, max: 50, name: 'retail' },      // Fixed $5-50
+  { weight: 0.25, min: 50, max: 200, name: 'active' },
+  ...
+]
+```
+
+**সমাধান:** Pool size এর উপর ভিত্তি করে Dynamic scaling:
 
 ```typescript
-// Initialize market maker bots if bot % is set
-if (botPercentValue > 0) {
-  try {
-    const botCount = 8; // Standard 8 bots per token
-    const tokenPerBot = botTokens / botCount;
-    const usdtPerBot = botUsdt / botCount;
+// NEW: Pool-aware order sizing
+function getScaledOrderTiers(poolUsdt: number, poolTokens: number, price: number) {
+  const totalPoolValue = poolUsdt + (poolTokens * price);
+  
+  // Scale factor based on pool size (baseline: $1000 pool)
+  const scaleFactor = Math.max(0.5, Math.min(5, totalPoolValue / 1000));
+  
+  // Small pool ($100-$500): Very small orders
+  if (totalPoolValue < 500) {
+    return [
+      { weight: 0.70, min: 1, max: 10 * scaleFactor, name: 'micro' },
+      { weight: 0.25, min: 10, max: 25 * scaleFactor, name: 'retail' },
+      { weight: 0.05, min: 25, max: 50 * scaleFactor, name: 'active' },
+    ];
+  }
+  
+  // Medium pool ($500-$5000): Standard orders
+  if (totalPoolValue < 5000) {
+    return [
+      { weight: 0.55, min: 5, max: 25 * scaleFactor, name: 'retail' },
+      { weight: 0.30, min: 25, max: 100 * scaleFactor, name: 'active' },
+      { weight: 0.12, min: 100, max: 300 * scaleFactor, name: 'large' },
+      { weight: 0.03, min: 300, max: 500 * scaleFactor, name: 'whale' },
+    ];
+  }
+  
+  // Large pool ($5000+): Bigger orders
+  return [
+    { weight: 0.50, min: 10, max: 50 * scaleFactor, name: 'retail' },
+    { weight: 0.28, min: 50, max: 200 * scaleFactor, name: 'active' },
+    { weight: 0.15, min: 200, max: 1000 * scaleFactor, name: 'large' },
+    { weight: 0.07, min: 1000, max: 5000 * scaleFactor, name: 'whale' },
+  ];
+}
+```
 
-    // 1. Create bot_pools entry FIRST
-    const { data: pool, error: poolError } = await supabase
-      .from('bot_pools')
-      .insert({
-        token_id: newToken.id,
-        usdt_balance: botUsdt,
-        token_balance: botTokens,
-        total_deposited: botUsdt,
-        total_withdrawn: 0,
-        max_usdt_per_trade: Math.min(500, usdtPerBot * 0.2),
-        max_token_per_trade: Math.min(500, tokenPerBot * 0.2),
-      })
-      .select()
-      .single();
+**ফলাফল:** GHF এর $2,200 pool এর জন্য:
+- Retail: $5-$27 (55%)
+- Active: $27-$110 (30%)  
+- Large: $110-$330 (12%)
+- Whale: $330-$550 (3%)
 
-    if (poolError) throw poolError;
-    console.log(`[Approve Token] Created pool with $${botUsdt} USDT + ${botTokens} tokens`);
+---
 
-    // 2. Create market_maker_bots entries
-    const botInserts = [];
-    for (let i = 1; i <= botCount; i++) {
-      botInserts.push({
-        token_id: newToken.id,
-        bot_index: i,
-        token_balance: tokenPerBot,
-        usdt_balance: usdtPerBot,
-        inventory_ratio: 0.5,
-        status: 'active',
-        pool_id: pool.id,
-        auto_funding_enabled: true,
-        min_usdt_threshold: usdtPerBot * 0.1,
-        max_funding_request: usdtPerBot * 0.5,
+### 2. Instant Liquidity Refill (Orderbook Empty Fix)
+
+**File:** `supabase/functions/trading-engine/index.ts`
+
+**সমস্যা:** ম্যাচ হওয়ার পর bot orders শেষ হয়ে যায়, 15 সেকেন্ড পরে নতুন আসে।
+
+**সমাধান:** Trading Engine এ ম্যাচ শেষে **instant bot orders** place করা:
+
+```typescript
+// After all matches processed, refill orderbook immediately
+if (matches.length > 0) {
+  const filledBuyCount = matches.filter(m => /* buy orders that got filled */).length;
+  const filledSellCount = matches.filter(m => /* sell orders that got filled */).length;
+  
+  // If significant liquidity consumed, inject new orders immediately
+  if (filledBuyCount > 2 || filledSellCount > 2) {
+    // Insert replacement bot orders around current price
+    const refillOrders = generateRefillOrders(
+      token.id, 
+      lastTradePrice, 
+      poolData,
+      Math.max(filledBuyCount, filledSellCount) * 2  // 2x replacement
+    );
+    
+    await supabase.from('orders').insert(refillOrders);
+    console.log(`[Engine] ${token.symbol}: Refilled ${refillOrders.length} orders after ${matches.length} matches`);
+  }
+}
+```
+
+**নতুন Function:**
+```typescript
+function generateRefillOrders(
+  tokenId: string, 
+  price: number, 
+  pool: PoolData | null,
+  count: number
+): OrderInsert[] {
+  const orders: OrderInsert[] = [];
+  const halfCount = Math.ceil(count / 2);
+  
+  for (let i = 0; i < halfCount; i++) {
+    const spread = 0.002 + (i * 0.001); // 0.2% to 0.7% from mid
+    
+    // Buy order
+    const buyPrice = price * (1 - spread);
+    const buySize = 20 + Math.random() * 30; // $20-50 orders
+    orders.push({
+      token_id: tokenId,
+      user_id: VIRTUAL_BOT_IDS[i % 10],
+      side: 'buy',
+      order_type: 'limit',
+      price: buyPrice,
+      amount: buySize / buyPrice,
+      filled_amount: 0,
+      is_bot: true,
+      status: 'open',
+    });
+    
+    // Sell order
+    const sellPrice = price * (1 + spread);
+    const sellSize = 20 + Math.random() * 30;
+    orders.push({
+      token_id: tokenId,
+      user_id: VIRTUAL_BOT_IDS[(i + 5) % 10],
+      side: 'sell',
+      order_type: 'limit',
+      price: sellPrice,
+      amount: sellSize / sellPrice,
+      filled_amount: 0,
+      is_bot: true,
+      status: 'open',
+    });
+  }
+  
+  return orders;
+}
+```
+
+---
+
+### 3. Ensure Minimum Orderbook Depth
+
+**File:** `supabase/functions/smart-market-maker/index.ts`
+
+**সমাধান:** Orderbook build করার সময় **minimum guaranteed orders** ensure করা:
+
+```typescript
+// NEW: Ensure minimum orderbook depth based on pool size
+function ensureMinimumDepth(
+  buyOrders: Order[], 
+  sellOrders: Order[], 
+  midPrice: number, 
+  pool: PoolDistribution
+): { buyOrders: Order[]; sellOrders: Order[] } {
+  const totalPoolValue = pool.totalUsdt + (pool.totalTokens * midPrice);
+  
+  // Minimum orders based on pool value
+  const minOrders = totalPoolValue > 5000 ? 15 : 
+                    totalPoolValue > 1000 ? 10 : 
+                    totalPoolValue > 500 ? 6 : 4;
+  
+  // Add more buy orders if needed
+  while (buyOrders.length < minOrders) {
+    const idx = buyOrders.length;
+    const offset = 0.002 + (idx * 0.001);
+    const price = midPrice * (1 - offset);
+    const size = generatePoolAwareSize(pool, price);
+    
+    buyOrders.push({
+      user_id: VIRTUAL_BOT_IDS[idx % 10],
+      side: 'buy',
+      order_type: 'limit',
+      price: roundToTick(price, SPREAD_CONFIG.TICK_SIZE),
+      amount: size / price,
+      filled_amount: 0,
+      is_bot: true,
+      status: 'open',
+    });
+  }
+  
+  // Add more sell orders if needed  
+  while (sellOrders.length < minOrders) {
+    const idx = sellOrders.length;
+    const offset = 0.002 + (idx * 0.001);
+    const price = midPrice * (1 + offset);
+    const size = generatePoolAwareSize(pool, price);
+    
+    sellOrders.push({
+      user_id: VIRTUAL_BOT_IDS[(idx + 5) % 10],
+      side: 'sell',
+      order_type: 'limit',
+      price: roundToTick(price, SPREAD_CONFIG.TICK_SIZE),
+      amount: size / price,
+      filled_amount: 0,
+      is_bot: true,
+      status: 'open',
+    });
+  }
+  
+  return { buyOrders, sellOrders };
+}
+```
+
+---
+
+### 4. Better Bot Balance Utilization
+
+**File:** `supabase/functions/smart-market-maker/index.ts`
+
+**বর্তমান সমস্যা:** বটগুলোর individual balance আছে কিন্তু ব্যবহার হচ্ছে না।
+
+**সমাধান:** Bot individual balance থেকে order size calculate করা:
+
+```typescript
+// Load actual bot balances from market_maker_bots
+async function loadBotBalances(supabase: any, tokenId: string): Promise<Map<string, { usdt: number; tokens: number }>> {
+  const { data: bots } = await supabase
+    .from('market_maker_bots')
+    .select('bot_index, usdt_balance, token_balance')
+    .eq('token_id', tokenId)
+    .eq('status', 'active');
+  
+  const balanceMap = new Map();
+  
+  if (bots) {
+    bots.forEach((bot, idx) => {
+      const botId = VIRTUAL_BOT_IDS[bot.bot_index - 1] || VIRTUAL_BOT_IDS[idx];
+      balanceMap.set(botId, {
+        usdt: parseFloat(String(bot.usdt_balance || 0)),
+        tokens: parseFloat(String(bot.token_balance || 0)),
       });
-    }
-
-    const { error: botsError } = await supabase
-      .from('market_maker_bots')
-      .insert(botInserts);
-    
-    if (botsError) throw botsError;
-    console.log(`[Approve Token] Created ${botCount} market maker bots`);
-    
-  } catch (botError) {
-    console.error('[Approve Token] Error creating bots:', botError);
-    // Continue anyway - can be set up later via Token Admin
+    });
   }
+  
+  return balanceMap;
 }
-```
 
-**ফলাফল:** সব নতুন টোকেন list হলেই automatic bot_pools + 8 bots তৈরি হবে।
-
----
-
-### 2. `supabase/functions/token-admin/index.ts`
-
-**নতুন Actions যোগ করা:**
-
-#### A. `deposit_token` Action:
-```typescript
-case 'deposit_token': {
-  if (!amount || amount <= 0) {
-    return error('Invalid amount');
+// Use in order generation
+function generateBotOrder(
+  botId: string, 
+  side: 'buy' | 'sell', 
+  price: number,
+  botBalances: Map<string, { usdt: number; tokens: number }>
+): Order | null {
+  const balance = botBalances.get(botId);
+  if (!balance) return null;
+  
+  if (side === 'buy') {
+    const maxBuyUsdt = balance.usdt * 0.2; // Use max 20% per order
+    if (maxBuyUsdt < 1) return null; // Skip if < $1
+    
+    const size = Math.min(maxBuyUsdt, generateScaledOrderSize(balance.usdt));
+    return { /* order with size */ };
+  } else {
+    const maxSellTokens = balance.tokens * 0.2;
+    if (maxSellTokens * price < 1) return null;
+    
+    const size = Math.min(maxSellTokens * price, generateScaledOrderSize(balance.tokens * price));
+    return { /* order with size */ };
   }
-
-  // Get user's token holding
-  const { data: holding } = await supabase
-    .from('holdings')
-    .select('amount')
-    .eq('user_id', userId)
-    .eq('token_id', token_id)
-    .single();
-
-  if (!holding || holding.amount < amount) {
-    return error('Insufficient token balance');
-  }
-
-  // Deduct from holdings
-  await supabase
-    .from('holdings')
-    .update({ amount: holding.amount - amount })
-    .eq('user_id', userId)
-    .eq('token_id', token_id);
-
-  // Add to pool
-  await supabase
-    .from('bot_pools')
-    .update({ 
-      token_balance: (pool.token_balance || 0) + amount,
-      updated_at: new Date().toISOString()
-    })
-    .eq('id', pool.id);
-
-  // Log transaction
-  await supabase
-    .from('bot_pool_transactions')
-    .insert({
-      pool_id: pool.id,
-      transaction_type: 'token_deposit',
-      amount,
-      description: 'Token deposited by owner'
-    });
-
-  return success({ deposited_tokens: amount });
-}
-```
-
-#### B. `withdraw_token` Action:
-```typescript
-case 'withdraw_token': {
-  if (!amount || amount <= 0 || amount > (pool.token_balance || 0)) {
-    return error('Invalid amount or insufficient pool balance');
-  }
-
-  // Get or create holding
-  let { data: holding } = await supabase
-    .from('holdings')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('token_id', token_id)
-    .maybeSingle();
-
-  if (!holding) {
-    // Create new holding
-    await supabase.from('holdings').insert({
-      user_id: userId,
-      token_id: token_id,
-      amount: 0,
-      buy_price: tokenData.current_price || 0
-    });
-    holding = { amount: 0 };
-  }
-
-  // Add to holdings
-  await supabase
-    .from('holdings')
-    .update({ amount: (holding.amount || 0) + amount })
-    .eq('user_id', userId)
-    .eq('token_id', token_id);
-
-  // Deduct from pool
-  await supabase
-    .from('bot_pools')
-    .update({ 
-      token_balance: (pool.token_balance || 0) - amount,
-      updated_at: new Date().toISOString()
-    })
-    .eq('id', pool.id);
-
-  // Log
-  await supabase
-    .from('bot_pool_transactions')
-    .insert({
-      pool_id: pool.id,
-      transaction_type: 'token_withdraw',
-      amount,
-      description: 'Token withdrawn by owner'
-    });
-
-  return success({ withdrawn_tokens: amount });
 }
 ```
 
 ---
 
-### 3. `src/components/trading/TokenAdminModal.tsx`
+## Bot সংখ্যা Analysis
 
-**Complete Rewrite - Simplified 2-Section Layout:**
-
-#### নতুন Design:
 ```text
-┌─────────────────────────────────────────────────────────────────┐
-│  Token Admin - GHF                                    [X Close] │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                 │
-│  ┌─────────────────────────────────────────────────────────┐   │
-│  │              💰 BOT PERFORMANCE (P/L)                   │   │
-│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────┐ │   │
-│  │  │   PROFIT    │  │    LOSS     │  │    NET P/L      │ │   │
-│  │  │  +$1,250    │  │   -$890     │  │   +$360 (+8%)   │ │   │
-│  │  │  Sold       │  │  Bought     │  │                 │ │   │
-│  │  └─────────────┘  └─────────────┘  └─────────────────┘ │   │
-│  │                                                         │   │
-│  │  Real User Trades: 45  |  Active Bots: 8/8             │   │
-│  └─────────────────────────────────────────────────────────┘   │
-│                                                                 │
-│  ┌─────────────────────────────────────────────────────────┐   │
-│  │              🏦 LIQUIDITY POOL                          │   │
-│  │                                                         │   │
-│  │  ┌─────────────────────┐  ┌─────────────────────────┐  │   │
-│  │  │     💵 USDT Pool    │  │     🪙 Token Pool       │  │   │
-│  │  │     $1,100.00       │  │     1,100 GHF           │  │   │
-│  │  │                     │  │                         │  │   │
-│  │  │ [━━━━━━━━━━━━━━━━━] │  │ [━━━━━━━━━━━━━━━━━━━]  │  │   │
-│  │  │                     │  │                         │  │   │
-│  │  │ Amount: [____100__] │  │ Amount: [____500____]  │  │   │
-│  │  │ [+Deposit] [-Wdraw] │  │ [+Deposit] [-Withdraw] │  │   │
-│  │  └─────────────────────┘  └─────────────────────────┘  │   │
-│  │                                                         │   │
-│  │  📊 Your Wallet: $12,500  |  Your GHF: 10,000          │   │
-│  └─────────────────────────────────────────────────────────┘   │
-│                                                                 │
-└─────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                   Current Bot Setup                         │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  Token   │ Pool USDT  │ Pool Tokens │ Bots │ Status        │
+│  ────────┼────────────┼─────────────┼──────┼───────────    │
+│  BTC     │ $500,000   │ 5           │ 8    │ ✅ Adequate   │
+│  TON     │ $100,000   │ 15,000      │ 8    │ ✅ Adequate   │
+│  GHF     │ $1,100     │ 1,100       │ 8    │ ✅ Adequate   │
+│  GGF     │ $47,695    │ 175,000     │ 0    │ ❌ NEEDS FIX  │
+│                                                             │
+│  8 bots sufficient for:                                     │
+│  - Small pools (<$5k): 8 bots = plenty                      │
+│  - Medium pools ($5k-$50k): 8 bots = good                  │
+│  - Large pools ($50k+): 8 bots = minimum, 12-16 better     │
+│                                                             │
+│  VERDICT: 8 bots যথেষ্ট for current pool sizes             │
+│  GGF needs bot creation (0 bots found)                      │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
 ```
-
-#### Key Changes:
-- **No Tabs** - Single scrollable view
-- **Bot Performance Section** - P/L প্রথমেই দেখাবে
-- **Liquidity Pool Section** - USDT + Token side-by-side
-- **Quick Buttons** - 25%, 50%, 75%, Max
-- **User Balance Display** - USDT + Token balance
-
-#### নতুন State:
-```typescript
-const [pool, setPool] = useState<BotPool | null>(null);
-const [userBalance, setUserBalance] = useState(0);
-const [userTokenBalance, setUserTokenBalance] = useState(0);
-const [usdtAmount, setUsdtAmount] = useState("");
-const [tokenAmount, setTokenAmount] = useState("");
-const [botPL, setBotPL] = useState({ sold: 0, bought: 0, trades: 0 });
-const [activeBots, setActiveBots] = useState(0);
-const [totalBots, setTotalBots] = useState(8);
-```
-
-#### নতুন Interface:
-```typescript
-interface BotPool {
-  id: string;
-  token_id: string;
-  usdt_balance: number;
-  token_balance: number;  // Token pool balance
-  total_deposited: number;
-  total_withdrawn: number;
-}
-```
-
-#### নতুন Handler Functions:
-```typescript
-// Token deposit
-const handleDepositToken = async () => {
-  const amt = parseFloat(tokenAmount);
-  if (!amt || amt <= 0 || amt > userTokenBalance) {
-    toast({ title: "Invalid amount", variant: "destructive" });
-    return;
-  }
-
-  const { data, error } = await supabase.functions.invoke("token-admin", {
-    body: { action: "deposit_token", token_id: token.id, amount: amt }
-  });
-  
-  if (error || data?.error) throw new Error(data?.error || error);
-  toast({ title: `Deposited ${amt} ${token.symbol}` });
-  setTokenAmount("");
-  loadData();
-};
-
-// Token withdraw
-const handleWithdrawToken = async () => {
-  const amt = parseFloat(tokenAmount);
-  if (!amt || amt <= 0 || amt > (pool?.token_balance || 0)) {
-    toast({ title: "Invalid amount", variant: "destructive" });
-    return;
-  }
-
-  const { data, error } = await supabase.functions.invoke("token-admin", {
-    body: { action: "withdraw_token", token_id: token.id, amount: amt }
-  });
-  
-  if (error || data?.error) throw new Error(data?.error || error);
-  toast({ title: `Withdrew ${amt} ${token.symbol}` });
-  setTokenAmount("");
-  loadData();
-};
-```
-
----
-
-## Before vs After Comparison
-
-| Feature | আগে | পরে |
-|---------|------|-----|
-| **নতুন Token Pool** | init-trading invoke (pool তৈরি হয় না) | সরাসরি bot_pools + 8 bots |
-| **Token Deposit** | ❌ নেই | ✅ Holdings থেকে Pool |
-| **Token Withdraw** | ❌ নেই | ✅ Pool থেকে Holdings |
-| **UI Layout** | 3 tabs, 900 lines | 2 sections, ~350 lines |
-| **P/L Display** | একটি section এ | প্রধান focus, top এ |
 
 ---
 
 ## Files to Modify
 
-| File | Changes |
-|------|---------|
-| `supabase/functions/approve-token-request/index.ts` | Direct bot_pools + market_maker_bots creation |
-| `supabase/functions/token-admin/index.ts` | Add `deposit_token` and `withdraw_token` actions |
-| `src/components/trading/TokenAdminModal.tsx` | Complete rewrite with simplified UI |
+| File | পরিবর্তন |
+|------|----------|
+| `supabase/functions/smart-market-maker/index.ts` | Pool-scaled order sizes, minimum depth, bot balance usage |
+| `supabase/functions/trading-engine/index.ts` | Instant liquidity refill after matches |
 
 ---
 
-## Technical Notes
+## Expected Behavior After Fix
 
-### Bot Pool Auto-Creation Flow
 ```text
-Token Request Approved
-  │
-  ├─► tokens table এ insert
-  │
-  ├─► bot_pools table এ insert (USDT + Token balance)
-  │
-  └─► market_maker_bots table এ 8 bots insert (linked to pool)
+Before:                              After:
+├─ Fixed $5-50 orders               ├─ Pool-scaled $5-$500 orders
+├─ Orderbook empty 15s              ├─ Instant refill after match
+├─ 8 small orders total             ├─ Minimum 10-15 orders always
+├─ Bot balance ignored              ├─ Bot balance limits respected
+└─ GGF: 0 bots                      └─ GGF: 8 bots created
 ```
 
-### Token Admin Actions
-```text
-Owner Actions:
-├─► deposit_pool (USDT)    → profiles.balance → bot_pools.usdt_balance
-├─► withdraw_pool (USDT)   → bot_pools.usdt_balance → profiles.balance
-├─► deposit_token (NEW)    → holdings.amount → bot_pools.token_balance
-└─► withdraw_token (NEW)   → bot_pools.token_balance → holdings.amount
-```
+---
 
+## Technical Summary
+
+1. **Dynamic Order Sizing**: Pool value $2,200 → orders scale to $5-$550 range
+2. **Instant Refill**: Trading Engine refills orderbook immediately after matches
+3. **Minimum Depth**: Always maintain 6-15 orders per side based on pool
+4. **Bot Balance Usage**: Each bot's individual balance limits their order sizes
+5. **GGF Fix**: Create 8 bots for GGF token (currently has 0)
