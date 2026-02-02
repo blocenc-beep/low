@@ -38,6 +38,8 @@ type CanvasDrawing = {
   text?: string;
 };
 
+type DragMode = 'none' | 'move' | 'resize-start' | 'resize-end';
+
 const DRAWING_TOOLS: { id: DrawingTool; icon: React.ElementType; label: string }[] = [
   { id: 'cursor', icon: MousePointer, label: 'Select' },
   { id: 'trendline', icon: TrendingUp, label: 'Trend Line' },
@@ -60,7 +62,9 @@ const DrawingToolsPanel = ({
   selectedColor,
   onColorChange,
   onClearAll,
-  drawingCount
+  onDeleteSelected,
+  drawingCount,
+  hasSelection
 }: { 
   isOpen: boolean;
   onClose: () => void;
@@ -69,7 +73,9 @@ const DrawingToolsPanel = ({
   selectedColor: string;
   onColorChange: (color: string) => void;
   onClearAll: () => void;
+  onDeleteSelected: () => void;
   drawingCount: number;
+  hasSelection: boolean;
 }) => {
   const [showColors, setShowColors] = useState(false);
   
@@ -173,6 +179,18 @@ const DrawingToolsPanel = ({
       
       {/* Actions */}
       <div className="mt-2 pt-2 border-t border-border/50 space-y-1">
+        {hasSelection && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onDeleteSelected();
+            }}
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] font-medium text-yellow-500 hover:bg-yellow-500/10 transition-all"
+          >
+            <Trash2 className="w-3 h-3" />
+            <span>Delete Selected</span>
+          </button>
+        )}
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -386,6 +404,9 @@ export const TradingChart = memo(({
   const [drawingTool, setDrawingTool] = useState<DrawingTool>('cursor');
   const [drawingColor, setDrawingColor] = useState('#3b82f6');
   const [drawings, setDrawings] = useState<CanvasDrawing[]>([]);
+  const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(null);
+  const [dragMode, setDragMode] = useState<DragMode>('none');
+  const dragStartRef = useRef<{ candleIndex: number; price: number; originalPoints: CanvasDrawingPoint[] } | null>(null);
   const prevTokenIdRef = useRef<string | null>(null);
   
   // Crosshair state - dual crosshair measurement system
@@ -1032,17 +1053,23 @@ export const TradingChart = memo(({
       return layout.candlePlotLeft + slotPos * step + step / 2;
     };
 
-    const drawSingle = (d: CanvasDrawing, isDraft: boolean) => {
+    const drawSingle = (d: CanvasDrawing, isDraft: boolean, isSelected: boolean = false) => {
       if (d.points.length === 0) return;
 
       ctx.save();
       ctx.globalAlpha = isDraft ? 0.7 : 1;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = isSelected ? 2 : 1;
       ctx.strokeStyle = d.color;
       ctx.fillStyle = d.color;
 
       const p1 = d.points[0];
       const p2 = d.points[1];
+
+      // Draw selection glow if selected
+      if (isSelected && !isDraft) {
+        ctx.shadowColor = d.color;
+        ctx.shadowBlur = 8;
+      }
 
       if (d.type === 'horizontal') {
         const y = priceToY(p1.price);
@@ -1051,6 +1078,25 @@ export const TradingChart = memo(({
         ctx.moveTo(layout.candlePlotLeft, y);
         ctx.lineTo(layout.plotRight, y);
         ctx.stroke();
+        
+        // Draw handles if selected
+        if (isSelected && !isDraft) {
+          ctx.shadowBlur = 0;
+          // Left handle
+          ctx.beginPath();
+          ctx.arc(layout.candlePlotLeft + 20, y, 6, 0, Math.PI * 2);
+          ctx.fillStyle = 'white';
+          ctx.fill();
+          ctx.strokeStyle = d.color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          // Right handle
+          ctx.beginPath();
+          ctx.arc(layout.plotRight - 20, y, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        
         ctx.restore();
         return;
       }
@@ -1081,6 +1127,30 @@ export const TradingChart = memo(({
           ctx.fillStyle = d.color;
         }
 
+        // Draw handles if selected
+        if (isSelected && !isDraft) {
+          ctx.shadowBlur = 0;
+          const x1 = candleIndexToX(p1.candleIndex);
+          const y1 = priceToY(p1.price);
+          const x2 = candleIndexToX(p2.candleIndex);
+          const y2 = priceToY(p2.price);
+          
+          // Start handle
+          ctx.beginPath();
+          ctx.arc(x1, y1, 6, 0, Math.PI * 2);
+          ctx.fillStyle = 'white';
+          ctx.fill();
+          ctx.strokeStyle = d.color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          
+          // End handle
+          ctx.beginPath();
+          ctx.arc(x2, y2, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
         ctx.textAlign = 'left';
         ctx.restore();
         return;
@@ -1089,6 +1159,18 @@ export const TradingChart = memo(({
       if (d.type === 'text') {
         const x = candleIndexToX(p1.candleIndex);
         const y = priceToY(p1.price);
+        
+        if (isSelected && !isDraft) {
+          ctx.shadowBlur = 0;
+          // Selection box around text
+          const textWidth = ctx.measureText(d.text || 'Text').width + 12;
+          ctx.strokeStyle = d.color;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          ctx.strokeRect(x + 2, y - 18, textWidth, 20);
+          ctx.setLineDash([]);
+        }
+        
         ctx.font = isMobile ? '10px sans-serif' : '12px sans-serif';
         ctx.fillStyle = 'hsla(0, 0%, 100%, 0.95)';
         ctx.fillText(d.text || 'Text', x + 6, y - 6);
@@ -1132,11 +1214,32 @@ export const TradingChart = memo(({
       }
 
       ctx.stroke();
+      
+      // Draw handles if selected (for trendline and ray)
+      if (isSelected && !isDraft) {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'white';
+        ctx.strokeStyle = d.color;
+        ctx.lineWidth = 2;
+        
+        // Start handle (circle)
+        ctx.beginPath();
+        ctx.arc(x1, y1, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        
+        // End handle (circle)
+        ctx.beginPath();
+        ctx.arc(x2, y2, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      
       ctx.restore();
     };
 
-    for (const d of drawings) drawSingle(d, false);
-    if (draftDrawingRef.current) drawSingle(draftDrawingRef.current, true);
+    for (const d of drawings) drawSingle(d, false, d.id === selectedDrawingId);
+    if (draftDrawingRef.current) drawSingle(draftDrawingRef.current, true, false);
 
     // Current price line + RIGHT SIDE PRICE LABEL (in the free space)
     if (candles.length > 0) {
@@ -1512,7 +1615,116 @@ export const TradingChart = memo(({
         }
       }
     }
-  }, [candles, patternsByIndex, candleCountdown, isMobile, lockedCrosshair, secondCrosshair, measurementMode, drawings]);
+  }, [candles, patternsByIndex, candleCountdown, isMobile, lockedCrosshair, secondCrosshair, measurementMode, drawings, selectedDrawingId]);
+
+  // Hit detection for drawings
+  const hitTestDrawing = useCallback((
+    clientX: number,
+    clientY: number
+  ): { drawingId: string | null; mode: DragMode } => {
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect || candles.length === 0) return { drawingId: null, mode: 'none' };
+
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+
+    const layout = getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile);
+    
+    // Calculate visible window parameters
+    const effectiveRightPadSlots = Math.min(layout.rightPadSlots, Math.floor(layout.candleSlots * 0.6));
+    const visibleSlots = Math.max(1, layout.candleSlots - effectiveRightPadSlots);
+    const maxOffset = Math.max(0, candles.length - visibleSlots);
+    const clampedOffset = clamp(scrollOffsetRef.current, 0, maxOffset);
+    const rightSlotIndex = Math.max(0, layout.candleSlots - effectiveRightPadSlots - 1);
+    const rightCandleIndex = candles.length - 1 - clampedOffset;
+    const leftCandleIndexFloat = rightCandleIndex - rightSlotIndex;
+
+    const sliceStart = Math.max(0, Math.floor(leftCandleIndexFloat));
+    const sliceEnd = Math.min(candles.length - 1, Math.max(sliceStart, Math.ceil(rightCandleIndex) + effectiveRightPadSlots));
+    const windowCandles = candles.slice(sliceStart, sliceEnd + 1);
+    if (windowCandles.length === 0) return { drawingId: null, mode: 'none' };
+
+    let maxPrice = -Infinity;
+    let minPrice = Infinity;
+    for (const c of windowCandles) {
+      if (c.high_price > maxPrice) maxPrice = c.high_price;
+      if (c.low_price < minPrice) minPrice = c.low_price;
+    }
+    const priceRange = maxPrice - minPrice || 1;
+    const padding = priceRange * (isMobile ? 0.03 : 0.035);
+
+    const priceToY = (price: number) =>
+      layout.chartHeight - ((price - minPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
+
+    const candleIndexToX = (idx: number) => {
+      const slotPos = idx - leftCandleIndexFloat;
+      return layout.candlePlotLeft + slotPos * layout.step + layout.step / 2;
+    };
+
+    const handleRadius = 10; // Hit area for handles
+    const lineThreshold = 8; // Hit area for lines
+
+    // Check drawings in reverse order (top-most first)
+    for (let i = drawings.length - 1; i >= 0; i--) {
+      const d = drawings[i];
+      if (d.points.length === 0) continue;
+
+      const p1 = d.points[0];
+      const p2 = d.points[1];
+      
+      if (d.type === 'horizontal') {
+        const lineY = priceToY(p1.price);
+        if (Math.abs(y - lineY) < lineThreshold && x >= layout.candlePlotLeft && x <= layout.plotRight) {
+          return { drawingId: d.id, mode: 'move' };
+        }
+        continue;
+      }
+      
+      if (d.type === 'text') {
+        const tx = candleIndexToX(p1.candleIndex);
+        const ty = priceToY(p1.price);
+        if (x >= tx && x <= tx + 80 && y >= ty - 20 && y <= ty + 5) {
+          return { drawingId: d.id, mode: 'move' };
+        }
+        continue;
+      }
+      
+      if (!p2) continue;
+
+      const x1 = candleIndexToX(p1.candleIndex);
+      const y1 = priceToY(p1.price);
+      const x2 = candleIndexToX(p2.candleIndex);
+      const y2 = priceToY(p2.price);
+
+      // Check start handle
+      const distStart = Math.sqrt((x - x1) ** 2 + (y - y1) ** 2);
+      if (distStart < handleRadius) {
+        return { drawingId: d.id, mode: 'resize-start' };
+      }
+
+      // Check end handle
+      const distEnd = Math.sqrt((x - x2) ** 2 + (y - y2) ** 2);
+      if (distEnd < handleRadius) {
+        return { drawingId: d.id, mode: 'resize-end' };
+      }
+
+      // Check line hit (point-to-line distance)
+      const lineLen = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+      if (lineLen > 0) {
+        const t = Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / (lineLen * lineLen)));
+        const projX = x1 + t * (x2 - x1);
+        const projY = y1 + t * (y2 - y1);
+        const distToLine = Math.sqrt((x - projX) ** 2 + (y - projY) ** 2);
+        
+        if (distToLine < lineThreshold) {
+          return { drawingId: d.id, mode: 'move' };
+        }
+      }
+    }
+
+    return { drawingId: null, mode: 'none' };
+  }, [candles, drawings, isMobile]);
 
   const scheduleDraw = useCallback(() => {
     if (drawRaf.current) return;
@@ -1668,6 +1880,40 @@ export const TradingChart = memo(({
   }, [candles, isMobile]);
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    // Check for drawing hit first when in cursor mode
+    if (drawingTool === 'cursor') {
+      const hit = hitTestDrawing(e.clientX, e.clientY);
+      
+      if (hit.drawingId) {
+        e.preventDefault();
+        setSelectedDrawingId(hit.drawingId);
+        setDragMode(hit.mode);
+        
+        const p = getInteractionPoint(e.clientX, e.clientY);
+        if (p) {
+          const drawing = drawings.find(d => d.id === hit.drawingId);
+          if (drawing) {
+            dragStartRef.current = {
+              candleIndex: p.candleIndex,
+              price: p.price,
+              originalPoints: drawing.points.map(pt => ({ ...pt })),
+            };
+          }
+        }
+        
+        isDragging.current = true;
+        scheduleDraw();
+        return;
+      }
+      
+      // Deselect if clicking empty area
+      if (selectedDrawingId) {
+        setSelectedDrawingId(null);
+        setDragMode('none');
+        scheduleDraw();
+      }
+    }
+    
     if (drawingTool !== 'cursor') {
       e.preventDefault();
 
@@ -1736,7 +1982,7 @@ export const TradingChart = memo(({
       cancelAnimationFrame(animationFrame.current);
       animationFrame.current = null;
     }
-  }, [drawingTool, drawingColor, getInteractionPoint, scheduleDraw]);
+  }, [drawingTool, drawingColor, getInteractionPoint, scheduleDraw, hitTestDrawing, selectedDrawingId, drawings]);
   
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     const canvas = canvasRef.current;
@@ -1761,6 +2007,53 @@ export const TradingChart = memo(({
         ...draftDrawingRef.current,
         points: [draftDrawingRef.current.points[0], { candleIndex: p.candleIndex, price: p.price }],
       };
+      scheduleDraw();
+      return;
+    }
+    
+    // Handle drawing drag/resize
+    if (isDragging.current && selectedDrawingId && dragMode !== 'none' && dragStartRef.current) {
+      const p = getInteractionPoint(e.clientX, e.clientY);
+      if (!p) return;
+      
+      const deltaCandleIndex = p.candleIndex - dragStartRef.current.candleIndex;
+      const deltaPrice = p.price - dragStartRef.current.price;
+      const originalPoints = dragStartRef.current.originalPoints;
+      
+      setDrawings(prev => prev.map(d => {
+        if (d.id !== selectedDrawingId) return d;
+        
+        if (dragMode === 'move') {
+          // Move all points
+          return {
+            ...d,
+            points: originalPoints.map(pt => ({
+              candleIndex: pt.candleIndex + deltaCandleIndex,
+              price: pt.price + deltaPrice,
+            })),
+          };
+        } else if (dragMode === 'resize-start' && originalPoints.length >= 2) {
+          // Only move first point
+          return {
+            ...d,
+            points: [
+              { candleIndex: originalPoints[0].candleIndex + deltaCandleIndex, price: originalPoints[0].price + deltaPrice },
+              originalPoints[1],
+            ],
+          };
+        } else if (dragMode === 'resize-end' && originalPoints.length >= 2) {
+          // Only move second point
+          return {
+            ...d,
+            points: [
+              originalPoints[0],
+              { candleIndex: originalPoints[1].candleIndex + deltaCandleIndex, price: originalPoints[1].price + deltaPrice },
+            ],
+          };
+        }
+        return d;
+      }));
+      
       scheduleDraw();
       return;
     }
@@ -1801,7 +2094,7 @@ export const TradingChart = memo(({
 
     scrollOffsetRef.current = nextOffset;
     scheduleDraw();
-  }, [candles.length, getInteractionPoint, isLoading, loadMoreCandles, isMobile, scheduleDraw]);
+  }, [candles.length, getInteractionPoint, isLoading, loadMoreCandles, isMobile, scheduleDraw, selectedDrawingId, dragMode]);
   
   // Mouse leave - hide crosshair
   const handleMouseLeave = useCallback(() => {
@@ -1816,11 +2109,13 @@ export const TradingChart = memo(({
       scheduleDraw();
     }
     isDragging.current = false;
+    setDragMode('none');
+    dragStartRef.current = null;
     // Start momentum scrolling
-    if (Math.abs(velocityX.current) > 0.5) {
+    if (Math.abs(velocityX.current) > 0.5 && !selectedDrawingId) {
       animateMomentum();
     }
-  }, [animateMomentum, scheduleDraw]);
+  }, [animateMomentum, scheduleDraw, selectedDrawingId]);
   
   const handleMouseUp = useCallback(() => {
     if (isDrawingRef.current && draftDrawingRef.current) {
@@ -1837,12 +2132,21 @@ export const TradingChart = memo(({
       return;
     }
 
+    // Stop drawing drag
+    if (selectedDrawingId && dragMode !== 'none') {
+      setDragMode('none');
+      dragStartRef.current = null;
+      isDragging.current = false;
+      scheduleDraw();
+      return;
+    }
+
     isDragging.current = false;
     // Start momentum scrolling
     if (Math.abs(velocityX.current) > 0.5) {
       animateMomentum();
     }
-  }, [animateMomentum, scheduleDraw]);
+  }, [animateMomentum, scheduleDraw, selectedDrawingId, dragMode]);
 
   // Click handler for measurement tool
   // Click handler disabled - no locked crosshair on click
@@ -1850,20 +2154,28 @@ export const TradingChart = memo(({
     // Do nothing on click - cursor stays default, no crosshair lock
   }, []);
 
-  // Clear measurement on escape key or click outside
+  // Clear measurement/selection on escape key, delete selected drawing
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setLockedCrosshair(null);
         setSecondCrosshair(null);
         setMeasurementMode(false);
+        setSelectedDrawingId(null);
+        setDragMode('none');
+        scheduleDraw();
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedDrawingId) {
+        setDrawings(prev => prev.filter(d => d.id !== selectedDrawingId));
+        setSelectedDrawingId(null);
+        setDragMode('none');
         scheduleDraw();
       }
     };
     
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [scheduleDraw]);
+  }, [scheduleDraw, selectedDrawingId]);
 
   // Touch handlers
   const getTouchDistance = (touches: React.TouchList) => {
@@ -1882,6 +2194,39 @@ export const TradingChart = memo(({
     if (e.touches.length === 1) {
       const touchX = e.touches[0].clientX;
       const touchY = e.touches[0].clientY;
+      
+      // Check for drawing hit first when in cursor mode
+      if (drawingTool === 'cursor') {
+        const hit = hitTestDrawing(touchX, touchY);
+        
+        if (hit.drawingId) {
+          e.preventDefault();
+          setSelectedDrawingId(hit.drawingId);
+          setDragMode(hit.mode);
+          
+          const p = getInteractionPoint(touchX, touchY);
+          if (p) {
+            const drawing = drawings.find(d => d.id === hit.drawingId);
+            if (drawing) {
+              dragStartRef.current = {
+                candleIndex: p.candleIndex,
+                price: p.price,
+                originalPoints: drawing.points.map(pt => ({ ...pt })),
+              };
+            }
+          }
+          
+          isDragging.current = true;
+          scheduleDraw();
+          return;
+        }
+        
+        // Deselect if tapping empty area
+        if (selectedDrawingId) {
+          setSelectedDrawingId(null);
+          setDragMode('none');
+        }
+      }
       
       // Handle drawing tools on mobile
       if (drawingTool !== 'cursor') {
@@ -1971,7 +2316,7 @@ export const TradingChart = memo(({
       lastTouchDistance.current = getTouchDistance(e.touches);
       touchStartPos.current = null;
     }
-  }, [scheduleDraw, drawingTool, drawingColor, getInteractionPoint]);
+  }, [scheduleDraw, drawingTool, drawingColor, getInteractionPoint, hitTestDrawing, selectedDrawingId, drawings]);
   
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     e.preventDefault();
@@ -1988,6 +2333,50 @@ export const TradingChart = memo(({
           scheduleDraw();
         }
       }
+      return;
+    }
+    
+    // Handle drawing drag/resize on mobile
+    if (isDragging.current && selectedDrawingId && dragMode !== 'none' && dragStartRef.current && e.touches.length === 1) {
+      const p = getInteractionPoint(e.touches[0].clientX, e.touches[0].clientY);
+      if (!p) return;
+      
+      const deltaCandleIndex = p.candleIndex - dragStartRef.current.candleIndex;
+      const deltaPrice = p.price - dragStartRef.current.price;
+      const originalPoints = dragStartRef.current.originalPoints;
+      
+      setDrawings(prev => prev.map(d => {
+        if (d.id !== selectedDrawingId) return d;
+        
+        if (dragMode === 'move') {
+          return {
+            ...d,
+            points: originalPoints.map(pt => ({
+              candleIndex: pt.candleIndex + deltaCandleIndex,
+              price: pt.price + deltaPrice,
+            })),
+          };
+        } else if (dragMode === 'resize-start' && originalPoints.length >= 2) {
+          return {
+            ...d,
+            points: [
+              { candleIndex: originalPoints[0].candleIndex + deltaCandleIndex, price: originalPoints[0].price + deltaPrice },
+              originalPoints[1],
+            ],
+          };
+        } else if (dragMode === 'resize-end' && originalPoints.length >= 2) {
+          return {
+            ...d,
+            points: [
+              originalPoints[0],
+              { candleIndex: originalPoints[1].candleIndex + deltaCandleIndex, price: originalPoints[1].price + deltaPrice },
+            ],
+          };
+        }
+        return d;
+      }));
+      
+      scheduleDraw();
       return;
     }
     
@@ -2056,7 +2445,7 @@ export const TradingChart = memo(({
       }
       lastTouchDistance.current = distance;
     }
-  }, [candles.length, isLoading, loadMoreCandles, isMobile, computeAnchoredOffset, getInteractionPoint, scheduleDraw]);
+  }, [candles.length, isLoading, loadMoreCandles, isMobile, computeAnchoredOffset, getInteractionPoint, scheduleDraw, selectedDrawingId, dragMode]);
   
   const handleTouchEnd = useCallback((_e: React.TouchEvent) => {
     // Handle drawing end on mobile
@@ -2077,6 +2466,17 @@ export const TradingChart = memo(({
       return;
     }
     
+    // Stop drawing drag on mobile
+    if (selectedDrawingId && dragMode !== 'none') {
+      setDragMode('none');
+      dragStartRef.current = null;
+      isDragging.current = false;
+      scheduleDraw();
+      touchStartPos.current = null;
+      hasMoved.current = false;
+      return;
+    }
+    
     isDragging.current = false;
     isPinching.current = false;
     lastTouchDistance.current = 0;
@@ -2086,10 +2486,10 @@ export const TradingChart = memo(({
     hasMoved.current = false;
     
     // Start momentum if we were dragging
-    if (Math.abs(velocityX.current) > 0.5) {
+    if (Math.abs(velocityX.current) > 0.5 && !selectedDrawingId) {
       animateMomentum();
     }
-  }, [animateMomentum, scheduleDraw]);
+  }, [animateMomentum, scheduleDraw, selectedDrawingId, dragMode]);
 
   const resetZoom = useCallback(() => {
     zoomRef.current = 1;
@@ -2138,6 +2538,8 @@ export const TradingChart = memo(({
               // Cancel any in-progress drawing when switching tools
               isDrawingRef.current = false;
               draftDrawingRef.current = null;
+              setSelectedDrawingId(null);
+              setDragMode('none');
               setDrawingTool(tool);
               scheduleDraw();
             }}
@@ -2147,9 +2549,20 @@ export const TradingChart = memo(({
               isDrawingRef.current = false;
               draftDrawingRef.current = null;
               setDrawings([]);
+              setSelectedDrawingId(null);
+              setDragMode('none');
               scheduleDraw();
             }}
+            onDeleteSelected={() => {
+              if (selectedDrawingId) {
+                setDrawings(prev => prev.filter(d => d.id !== selectedDrawingId));
+                setSelectedDrawingId(null);
+                setDragMode('none');
+                scheduleDraw();
+              }
+            }}
             drawingCount={drawings.length}
+            hasSelection={!!selectedDrawingId}
           />
           
           {/* Minimal loading indicator */}
