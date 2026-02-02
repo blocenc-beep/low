@@ -1,226 +1,268 @@
 
-# Admin Liquidity Injection System - Implementation Plan
 
-## সমস্যা বিশ্লেষণ
+# GHF Token Anti-Pump Fix - Implementation Plan
 
-বর্তমানে token-admin edge function শুধু টোকেন owner-দের জন্য কাজ করে (`tokenData.creator_id !== userId` চেক আছে)। Admin-দের যেকোনো টোকেনে লিকুইডিটি ইনজেক্ট করার ক্ষমতা নেই।
+## সমস্যা সনাক্তকরণ
 
-## প্রস্তাবিত সমাধান
+GHF টোকেন বিশ্লেষণ করে দেখা গেছে:
+- **দিনের শুরুর প্রাইস**: $1.01 (05:03:56)
+- **বর্তমান প্রাইস**: $1.75+ (19:44:xx)  
+- **দৈনিক বৃদ্ধি**: +73% 😱 (যেখানে ±5% হওয়ার কথা!)
 
-### 1. নতুন Edge Function: `admin-liquidity-inject`
+### মূল সমস্যাগুলো:
 
-এই ফাংশন Admin-দের জন্য যেকোনো টোকেনে USDT এবং Token liquidity inject করতে দেবে।
+1. **Daily Open Price বাগ**: `DailyCapEnforcer` এ daily open সঠিকভাবে persist হচ্ছে না
+   - `dailyOpenPrice: 1.73707894` দেখাচ্ছে (ভুল!)
+   - আসল daily open ছিল `$1.01`
+   - কারণ: প্রতি cycle-এ anchor price থেকে নতুন daily open সেট হচ্ছে যদি date মিলে যায়
 
-**Features:**
-- Admin role verification
-- Token selection
-- USDT amount input
-- Token amount input  
-- Automatic bot allocation (সমান ভাগে বটদের মধ্যে ভাগ করা)
-- Pool এবং Bot balance update
+2. **MeanReversionGuard Static Map সমস্যা**:
+   - `cumulativeGainTracker` static Map Edge Function প্রতি কলে রিসেট হয়
+   - Cumulative gain tracking কাজ করছে না
 
-### 2. নতুন Admin Tab: "Liquidity Control"
-
-BotControlTab-এ অথবা আলাদা একটি section যেখানে Admin:
-- Token dropdown থেকে টোকেন সিলেক্ট করতে পারবে
-- USDT amount ইনপুট দিতে পারবে
-- Token amount ইনপুট দিতে পারবে
-- "Inject Liquidity" বাটনে ক্লিক করে liquidity inject করতে পারবে
+3. **Daily Cap Enforcement Logic বাগ**:
+   - Cap enforce হচ্ছে কিন্তু ভুল base price থেকে
 
 ---
 
-## Technical Implementation
+## সমাধান পরিকল্পনা
 
-### File 1: `supabase/functions/admin-liquidity-inject/index.ts` (নতুন)
+### 1. Daily Open Price সঠিকভাবে Persist করা
 
 ```typescript
-// Key Logic:
-serve(async (req) => {
-  // 1. Admin role check
-  const { data: adminRole } = await supabase
-    .from('user_roles')
-    .select('role')
-    .eq('user_id', userId)
-    .eq('role', 'admin')
-    .maybeSingle();
+// বর্তমান সমস্যা (line 2079-2086):
+const dailyOpenResult = DailyCapEnforcer.getDailyOpenPrice(
+  token.id, 
+  anchorPrice,  // ❌ এটা ভুল! প্রতিবার নতুন anchor থেকে set হচ্ছে
+  marketState.dailyOpenPrice, 
+  marketState.dailyOpenDate
+);
+
+// সমাধান:
+// শুধুমাত্র দিনের প্রথমবার daily open সেট করা উচিত
+// বাকি সময় existing open price ব্যবহার করতে হবে
+```
+
+**Fix করতে হবে `DailyCapEnforcer.getDailyOpenPrice()` মেথড:**
+- যদি `existingOpenPrice > 0` এবং `existingDate === today` থাকে, সেটাই ব্যবহার করতে হবে
+- নতুন দিনে প্রথম ট্রেডের প্রাইস থেকে daily open সেট করতে হবে
+
+### 2. Database থেকে True Daily Open ফেচ করা
+
+প্রতিদিনের প্রথম ট্রেড প্রাইস ডাটাবেস থেকে fetch করে daily open হিসেবে ব্যবহার করতে হবে:
+
+```typescript
+// দিনের শুরুর ট্রেড প্রাইস ফেচ
+const startOfToday = new Date();
+startOfToday.setHours(0, 0, 0, 0);
+
+const { data: firstTradeToday } = await supabase
+  .from('trades')
+  .select('price')
+  .eq('token_id', token.id)
+  .gte('created_at', startOfToday.toISOString())
+  .order('created_at', { ascending: true })
+  .limit(1)
+  .maybeSingle();
+
+// এটাই হবে true daily open price
+const trueDailyOpen = firstTradeToday?.price || currentPrice;
+```
+
+### 3. MeanReversionGuard এর Cumulative Tracker Persist করা
+
+Static Map এর পরিবর্তে marketState এ cumulative tracker সংরক্ষণ করতে হবে:
+
+```typescript
+interface MarketState {
+  // ... existing fields ...
+  cumulativeGains?: number;        // নতুন: Cumulative gain tracker
+  consecutiveUp?: number;          // নতুন: Consecutive up counter
+  consecutiveDown?: number;        // নতুন: Consecutive down counter
+}
+```
+
+### 4. Daily Cap Enforcement শক্তিশালী করা
+
+```typescript
+// প্রতি tick-এ সর্বোচ্চ 0.02% movement
+// দৈনিক সর্বোচ্চ ±3% (আরো strict)
+static readonly MAX_DAILY_CHANGE = 0.03; // ±3% (was ±5%)
+```
+
+---
+
+## ফাইল পরিবর্তন
+
+### `supabase/functions/smart-market-maker/index.ts`
+
+| অবস্থান | পরিবর্তন |
+|---------|----------|
+| Line 1155-1173 | `DailyCapEnforcer.getDailyOpenPrice()` ফিক্স - existing open preserve করা |
+| Line 1200-1316 | `MeanReversionGuard` - static Map সরিয়ে marketState এ persist করা |
+| Line 2017-2030 | Database থেকে true daily open ফেচ করা |
+| Line 2079-2086 | Daily open logic ফিক্স |
+| Line 2189-2195 | Per-tick clamp আরো strict করা (0.02%) |
+
+---
+
+## Technical Changes
+
+### Change 1: DailyCapEnforcer Fix
+
+```typescript
+class DailyCapEnforcer {
+  static readonly MAX_DAILY_CHANGE = 0.03; // ±3% (reduced from ±5%)
   
-  if (!adminRole) {
-    return error('Unauthorized - Admin only');
-  }
-
-  // 2. Get or create bot pool for token
-  let pool = await getOrCreatePool(token_id);
-
-  // 3. Update pool balances
-  await supabase.from('bot_pools').update({
-    usdt_balance: pool.usdt_balance + usdt_amount,
-    token_balance: (pool.token_balance || 0) + token_amount,
-    total_deposited: pool.total_deposited + usdt_amount
-  });
-
-  // 4. Get all bots for this token
-  const { data: bots } = await supabase
-    .from('market_maker_bots')
-    .select('*')
-    .eq('token_id', token_id);
-
-  // 5. Allocate equally among bots
-  if (bots && bots.length > 0) {
-    const usdtPerBot = usdt_amount / bots.length;
-    const tokenPerBot = token_amount / bots.length;
+  static getDailyOpenPrice(
+    tokenId: string, 
+    currentPrice: number, 
+    existingOpenPrice?: number, 
+    existingDate?: string
+  ): { price: number; date: string; isNewDay: boolean } {
+    const today = new Date().toDateString();
     
-    for (const bot of bots) {
-      await supabase.from('market_maker_bots').update({
-        usdt_balance: (bot.usdt_balance || 0) + usdtPerBot,
-        token_balance: (bot.token_balance || 0) + tokenPerBot
-      }).eq('id', bot.id);
+    // KEY FIX: ONLY use existing open if it's valid and from today
+    if (existingOpenPrice && existingOpenPrice > 0 && existingDate === today) {
+      // Return existing - do NOT override!
+      return { price: existingOpenPrice, date: today, isNewDay: false };
     }
+    
+    // New day - this is the ONLY time we set a new open price
+    console.log(`[Daily Cap] ${tokenId}: NEW DAY - setting open to $${currentPrice.toFixed(4)}`);
+    return { price: currentPrice, date: today, isNewDay: true };
   }
-
-  // 6. Log transaction
-  await supabase.from('bot_pool_transactions').insert({
-    pool_id: pool.id,
-    transaction_type: 'admin_inject',
-    amount: usdt_amount,
-    description: `Admin injected $${usdt_amount} USDT + ${token_amount} tokens`
-  });
-
-  return success({ injected_usdt, injected_tokens, bots_funded: bots.length });
-});
+}
 ```
 
-### File 2: `src/components/admin/tabs/BotControlTab.tsx` (Edit)
-
-BotControlTab-এ একটি নতুন "Inject Liquidity" section যোগ করা হবে:
+### Change 2: True Daily Open from Database
 
 ```typescript
-// New State
-const [tokens, setTokens] = useState<Token[]>([]);
-const [selectedTokenId, setSelectedTokenId] = useState<string>("");
-const [injectUsdtAmount, setInjectUsdtAmount] = useState<string>("");
-const [injectTokenAmount, setInjectTokenAmount] = useState<string>("");
-const [injecting, setInjecting] = useState(false);
+// Main handler এ যোগ করতে হবে (before pattern processing):
 
-// Load tokens on mount
-useEffect(() => {
-  loadTokens();
-}, []);
+// Fetch true daily open from first trade of today
+const startOfToday = new Date();
+startOfToday.setHours(0, 0, 0, 0);
 
-// Inject function
-const injectLiquidity = async () => {
-  if (!selectedTokenId || (!injectUsdtAmount && !injectTokenAmount)) {
-    toast.error("Select token and enter amounts");
-    return;
+const { data: firstTradeToday } = await supabase
+  .from('trades')
+  .select('price')
+  .eq('token_id', token.id)
+  .gte('created_at', startOfToday.toISOString())
+  .order('created_at', { ascending: true })
+  .limit(1)
+  .maybeSingle();
+
+// Use first trade as true daily open, fallback to saved state
+let trueDailyOpen: number;
+if (firstTradeToday) {
+  trueDailyOpen = parseFloat(String(firstTradeToday.price));
+} else if (marketState.dailyOpenPrice && marketState.dailyOpenPrice > 0) {
+  trueDailyOpen = marketState.dailyOpenPrice;
+} else {
+  trueDailyOpen = currentPrice;
+}
+
+// Override daily open with true value
+marketState.dailyOpenPrice = trueDailyOpen;
+marketState.dailyOpenDate = new Date().toDateString();
+
+console.log(`[Daily Cap] ${token.symbol}: True daily open = $${trueDailyOpen.toFixed(4)}`);
+```
+
+### Change 3: MeanReversionGuard Persistence
+
+```typescript
+// MarketState interface এ যোগ:
+interface MarketState {
+  // ... existing fields ...
+  cumulativeGains?: number;
+  consecutiveUp?: number;
+  consecutiveDown?: number;
+  lastTrackedPrice?: number;
+}
+
+// MeanReversionGuard method update:
+static shouldForceCorrection(
+  tokenId: string, 
+  currentPrice: number, 
+  previousPrice: number,
+  state: MarketState  // Pass state instead of using static Map
+): { force: boolean; direction: 'down' | 'up' | null; strength: number; updatedState: Partial<MarketState> } {
+  
+  const gains = state.cumulativeGains || 0;
+  const consecutiveUp = state.consecutiveUp || 0;
+  const consecutiveDown = state.consecutiveDown || 0;
+  const lastPrice = state.lastTrackedPrice || currentPrice;
+  
+  const priceChange = (currentPrice - lastPrice) / lastPrice;
+  
+  let newGains = gains;
+  let newConsecUp = consecutiveUp;
+  let newConsecDown = consecutiveDown;
+  
+  if (priceChange > 0.00005) {
+    newGains += priceChange;
+    newConsecUp++;
+    newConsecDown = 0;
+  } else if (priceChange < -0.00005) {
+    newGains = Math.max(-0.02, newGains + priceChange);
+    newConsecUp = 0;
+    newConsecDown++;
   }
-
-  setInjecting(true);
-  try {
-    const { data, error } = await supabase.functions.invoke('admin-liquidity-inject', {
-      body: {
-        token_id: selectedTokenId,
-        usdt_amount: parseFloat(injectUsdtAmount) || 0,
-        token_amount: parseFloat(injectTokenAmount) || 0
-      }
-    });
-
-    if (error) throw error;
-    
-    toast.success(`Injected $${data.injected_usdt} + ${data.injected_tokens} tokens to ${data.bots_funded} bots`);
-    loadData(); // Refresh bot data
-    setInjectUsdtAmount("");
-    setInjectTokenAmount("");
-  } catch (err) {
-    toast.error("Failed to inject liquidity");
-  } finally {
-    setInjecting(false);
+  
+  const updatedState = {
+    cumulativeGains: newGains,
+    consecutiveUp: newConsecUp,
+    consecutiveDown: newConsecDown,
+    lastTrackedPrice: currentPrice
+  };
+  
+  // Force correction logic (same as before)
+  if (newGains > 0.005 || newConsecUp > 3) {
+    console.log(`[Mean Reversion] ${tokenId}: FORCED correction - gains=${(newGains * 100).toFixed(3)}%`);
+    return { 
+      force: true, 
+      direction: 'down', 
+      strength: 0.9 + Math.random() * 0.3,
+      updatedState: { ...updatedState, cumulativeGains: -0.002, consecutiveUp: 0 }
+    };
   }
-};
+  
+  return { force: false, direction: null, strength: 0, updatedState };
+}
 ```
 
-### UI Component (BotControlTab-এ যোগ হবে):
+### Change 4: Ultra-Strict Per-Tick Clamp
 
-```text
-┌──────────────────────────────────────────────────┐
-│  💧 Inject Liquidity                             │
-├──────────────────────────────────────────────────┤
-│  Token: [Select Token ▾]                         │
-│                                                  │
-│  ┌─────────────────┐  ┌─────────────────┐       │
-│  │ USDT Amount     │  │ Token Amount    │       │
-│  │ $ [_________]   │  │ [_________]     │       │
-│  └─────────────────┘  └─────────────────┘       │
-│                                                  │
-│  [🚀 Inject to Bots]                            │
-│                                                  │
-│  ℹ️ Amount will be equally split among all      │
-│     active bots for the selected token          │
-└──────────────────────────────────────────────────┘
+```typescript
+// Line 2189-2195: আরো strict করা
+// Clamp to 0.02% per cycle (was 0.05%)
+patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0002);
+
+// Tighter range: ±1.5% (was ±3%)
+const minAllowed = anchorPrice * 0.985;
+const maxAllowed = anchorPrice * 1.015;
+patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
 ```
 
 ---
 
-## Flow Diagram
+## প্রত্যাশিত ফলাফল
 
-```text
-Admin Panel                    Edge Function                  Database
-    │                              │                              │
-    │  1. Select Token             │                              │
-    │  2. Enter USDT amount        │                              │
-    │  3. Enter Token amount       │                              │
-    │  4. Click "Inject"           │                              │
-    │──────────────────────────────>                              │
-    │                              │                              │
-    │                    5. Verify Admin Role                     │
-    │                              │──────────────────────────────>
-    │                              │<─────────── admin confirmed ──
-    │                              │                              │
-    │                    6. Get/Create bot_pool                   │
-    │                              │──────────────────────────────>
-    │                              │<───────────── pool data ──────
-    │                              │                              │
-    │                    7. Update pool balance                   │
-    │                              │──────────────────────────────>
-    │                              │                              │
-    │                    8. Get all bots for token                │
-    │                              │──────────────────────────────>
-    │                              │<──────────── bots list ───────
-    │                              │                              │
-    │                    9. Update each bot balance               │
-    │                              │──────────────────────────────>
-    │                              │                              │
-    │                    10. Log transaction                      │
-    │                              │──────────────────────────────>
-    │                              │                              │
-    │<────────── success response ─┤                              │
-    │                              │                              │
-```
+এই পরিবর্তনের পরে:
 
----
+| আগে | পরে |
+|-----|-----|
+| GHF +73% daily pump | সর্বোচ্চ ±3% daily change |
+| Daily open ভুলভাবে রিসেট | True daily open persist |
+| Cumulative gain tracking fail | Proper persistence in marketState |
+| 0.05% per-tick move | 0.02% per-tick move |
+| ±3% tick range | ±1.5% tick range |
 
-## Changes Summary
+**চার্ট আচরণ:**
+- ধীর, স্মুথ প্রাইস মুভমেন্ট
+- দৈনিক সর্বোচ্চ ±3% চেঞ্জ
+- Fake pump আর সম্ভব নয়
+- রিয়েলিস্টিক oscillation
 
-| File | Change Type | Description |
-|------|-------------|-------------|
-| `supabase/functions/admin-liquidity-inject/index.ts` | **Create** | Admin-only edge function for liquidity injection |
-| `supabase/config.toml` | **Edit** | Add new function config with `verify_jwt = false` |
-| `src/components/admin/tabs/BotControlTab.tsx` | **Edit** | Add Liquidity Inject UI section |
-
----
-
-## Security Considerations
-
-1. **Admin-only Access**: Edge function will verify `user_roles` table for admin role
-2. **Input Validation**: Amount must be > 0
-3. **Audit Logging**: All injections logged in `bot_pool_transactions` table
-4. **No User Balance Deduction**: This is platform injection, not from admin's personal balance
-
----
-
-## Expected Behavior
-
-এই changes-এর পরে:
-- Admin Control Center-এ "Bot Control" ট্যাবে "Inject Liquidity" section দেখা যাবে
-- Admin যেকোনো টোকেন সিলেক্ট করে USDT এবং Token inject করতে পারবে
-- Inject করা amount সমানভাবে সব bot-এর মধ্যে ভাগ হয়ে যাবে
-- Pool balance এবং Bot balance উভয়ই আপডেট হবে
-- Transaction log রাখা হবে
