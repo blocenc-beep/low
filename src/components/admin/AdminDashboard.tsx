@@ -515,30 +515,30 @@ export const AdminDashboard = () => {
     return (
       <div className={`p-3 rounded-lg border transition-all ${
         isPending 
-          ? "bg-card border-border" 
+          ? "bg-card border-border hover:border-primary/30" 
           : isApproved 
             ? "bg-success/5 border-success/20" 
             : "bg-destructive/5 border-destructive/20"
       }`}>
         {/* Top Row: Amount + Status */}
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between mb-2 gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             {type === 'deposit' ? (
-              <ArrowDownCircle className="w-4 h-4 text-success" />
+              <ArrowDownCircle className="w-4 h-4 text-success shrink-0" />
             ) : (
-              <ArrowUpCircle className="w-4 h-4 text-destructive" />
+              <ArrowUpCircle className="w-4 h-4 text-destructive shrink-0" />
             )}
-            <span className={`font-bold ${type === 'deposit' ? 'text-success' : 'text-destructive'}`}>
+            <span className={`font-bold text-base sm:text-lg ${type === 'deposit' ? 'text-success' : 'text-destructive'}`}>
               {type === 'deposit' ? '+' : '-'}৳{formatNumber(amount, 0)}
             </span>
           </div>
           
           {isPending ? (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5 shrink-0">
               <Button
                 size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-success hover:bg-success/10"
+                variant="default"
+                className="h-8 px-3 bg-success hover:bg-success/90 text-white touch-manipulation"
                 onClick={onApprove}
                 disabled={isProcessing}
               >
@@ -546,8 +546,8 @@ export const AdminDashboard = () => {
               </Button>
               <Button
                 size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-destructive hover:bg-destructive/10"
+                variant="destructive"
+                className="h-8 px-3 touch-manipulation"
                 onClick={onReject}
                 disabled={isProcessing}
               >
@@ -557,8 +557,8 @@ export const AdminDashboard = () => {
               {onRejectAsFake && type === 'deposit' && (
                 <Button
                   size="sm"
-                  variant="ghost"
-                  className="h-7 px-1 text-orange-500 hover:bg-orange-500/10 text-[10px]"
+                  variant="outline"
+                  className="h-8 px-2 text-orange-500 border-orange-500/30 hover:bg-orange-500/10 text-xs touch-manipulation"
                   onClick={onRejectAsFake}
                   disabled={isProcessing}
                   title="Reject as Fake TxID (adds strike)"
@@ -568,7 +568,7 @@ export const AdminDashboard = () => {
               )}
             </div>
           ) : (
-            <span className={`text-xs px-2 py-0.5 rounded-full ${
+            <span className={`text-xs px-2.5 py-1 rounded-full font-medium shrink-0 ${
               isApproved 
                 ? "bg-success/20 text-success" 
                 : "bg-destructive/20 text-destructive"
@@ -621,80 +621,158 @@ export const AdminDashboard = () => {
   };
 
   return (
-    <div className="h-screen bg-background flex flex-col">
-      {/* Minimal Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigate("/")}>
-            <ArrowLeft className="w-4 h-4" />
+    <div className="min-h-screen bg-background flex flex-col lg:flex-row">
+      {/* Desktop Sidebar - Hidden on Mobile */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-56 lg:shrink-0 border-r border-border bg-card/50">
+        {/* Sidebar Header */}
+        <div className="p-4 border-b border-border">
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigate("/")}>
+              <ArrowLeft className="w-4 h-4" />
+            </Button>
+            <h1 className="font-semibold text-lg">Control Center</h1>
+          </div>
+        </div>
+
+        {/* Sidebar Quick Stats */}
+        <div className="p-3 space-y-2 border-b border-border">
+          <div className="p-3 rounded-lg bg-success/10 border border-success/20">
+            <div className="flex items-center gap-2 text-success">
+              <ArrowDownCircle className="w-5 h-5" />
+              <span className="text-xl font-bold">{pendingDeposits.length}</span>
+            </div>
+            <span className="text-xs text-muted-foreground">Pending Deposits</span>
+          </div>
+          <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+            <div className="flex items-center gap-2 text-destructive">
+              <ArrowUpCircle className="w-5 h-5" />
+              <span className="text-xl font-bold">{pendingWithdraws.length}</span>
+            </div>
+            <span className="text-xs text-muted-foreground">Pending Withdrawals</span>
+          </div>
+        </div>
+
+        {/* Sidebar Navigation */}
+        <nav className="flex-1 p-2 space-y-1">
+          {[
+            { value: "deposits", icon: ArrowDownCircle, label: "Deposits", color: "text-success" },
+            { value: "withdrawals", icon: ArrowUpCircle, label: "Withdrawals", color: "text-destructive" },
+            { value: "users", icon: Users, label: "Users", color: "text-primary" },
+            { value: "tokens", icon: Coins, label: "Token Requests", color: "text-yellow-500" },
+            { value: "matcher", icon: Zap, label: "TxID Matcher", color: "text-orange-500" },
+            { value: "savings", icon: PiggyBank, label: "Savings", color: "text-emerald-500" },
+            { value: "loans", icon: CreditCard, label: "Loans", color: "text-blue-500" },
+            { value: "mining", icon: Pickaxe, label: "Mining", color: "text-purple-500" },
+          ].map((item) => (
+            <button
+              key={item.value}
+              onClick={() => setActiveTab(item.value)}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                activeTab === item.value
+                  ? "bg-primary/10 text-primary"
+                  : "hover:bg-muted text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <item.icon className={`w-4 h-4 ${activeTab === item.value ? "text-primary" : item.color}`} />
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        {/* Sidebar Footer */}
+        <div className="p-3 border-t border-border">
+          <Button 
+            variant="outline" 
+            size="sm"
+            className="w-full gap-2"
+            onClick={loadAllData} 
+            disabled={loading}
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            Refresh All
           </Button>
-          <h1 className="font-semibold">Control Center</h1>
         </div>
-        <Button 
-          variant="ghost" 
-          size="icon" 
-          className="h-8 w-8"
-          onClick={loadAllData} 
-          disabled={loading}
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-        </Button>
-      </div>
+      </aside>
 
-      {/* Quick Stats */}
-      <div className="flex gap-2 p-3">
-        <div className="flex-1 p-2.5 rounded-lg bg-success/10 border border-success/20">
-          <div className="flex items-center gap-1.5 text-success">
-            <ArrowDownCircle className="w-4 h-4" />
-            <span className="text-lg font-bold">{pendingDeposits.length}</span>
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-h-screen lg:min-h-0 lg:h-screen">
+        {/* Mobile Header - Hidden on Desktop */}
+        <div className="lg:hidden flex items-center justify-between px-3 py-2 border-b border-border bg-card/50 sticky top-0 z-10">
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigate("/")}>
+              <ArrowLeft className="w-4 h-4" />
+            </Button>
+            <h1 className="font-semibold text-sm">Control Center</h1>
           </div>
-          <span className="text-[10px] text-muted-foreground">Deposits</span>
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            className="h-8 w-8"
+            onClick={loadAllData} 
+            disabled={loading}
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+          </Button>
         </div>
-        <div className="flex-1 p-2.5 rounded-lg bg-destructive/10 border border-destructive/20">
-          <div className="flex items-center gap-1.5 text-destructive">
-            <ArrowUpCircle className="w-4 h-4" />
-            <span className="text-lg font-bold">{pendingWithdraws.length}</span>
-          </div>
-          <span className="text-[10px] text-muted-foreground">Withdraws</span>
-        </div>
-      </div>
 
-      {/* Main Tabs - 8 Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-        <TabsList className="mx-3 grid grid-cols-8 h-10">
-          <TabsTrigger value="deposits" className="text-xs p-0 gap-0.5 flex-col h-full">
-            <ArrowDownCircle className="w-4 h-4" />
-            <span className="text-[9px]">Dep</span>
-          </TabsTrigger>
-          <TabsTrigger value="withdrawals" className="text-xs p-0 gap-0.5 flex-col h-full">
-            <ArrowUpCircle className="w-4 h-4" />
-            <span className="text-[9px]">With</span>
-          </TabsTrigger>
-          <TabsTrigger value="users" className="text-xs p-0 gap-0.5 flex-col h-full">
-            <Users className="w-4 h-4" />
-            <span className="text-[9px]">Users</span>
-          </TabsTrigger>
-          <TabsTrigger value="tokens" className="text-xs p-0 gap-0.5 flex-col h-full">
-            <Coins className="w-4 h-4" />
-            <span className="text-[9px]">Token</span>
-          </TabsTrigger>
-          <TabsTrigger value="matcher" className="text-xs p-0 gap-0.5 flex-col h-full">
-            <Zap className="w-4 h-4" />
-            <span className="text-[9px]">Match</span>
-          </TabsTrigger>
-          <TabsTrigger value="savings" className="text-xs p-0 gap-0.5 flex-col h-full">
-            <PiggyBank className="w-4 h-4" />
-            <span className="text-[9px]">Save</span>
-          </TabsTrigger>
-          <TabsTrigger value="loans" className="text-xs p-0 gap-0.5 flex-col h-full">
-            <CreditCard className="w-4 h-4" />
-            <span className="text-[9px]">Loan</span>
-          </TabsTrigger>
-          <TabsTrigger value="mining" className="text-xs p-0 gap-0.5 flex-col h-full">
-            <Pickaxe className="w-4 h-4" />
-            <span className="text-[9px]">Mine</span>
-          </TabsTrigger>
-        </TabsList>
+        {/* Mobile Quick Stats - 2 Column Grid */}
+        <div className="lg:hidden grid grid-cols-2 gap-2 p-2">
+          <div className="p-2 rounded-lg bg-success/10 border border-success/20">
+            <div className="flex items-center gap-1.5 text-success">
+              <ArrowDownCircle className="w-4 h-4" />
+              <span className="text-lg font-bold">{pendingDeposits.length}</span>
+            </div>
+            <span className="text-[10px] text-muted-foreground">Deposits</span>
+          </div>
+          <div className="p-2 rounded-lg bg-destructive/10 border border-destructive/20">
+            <div className="flex items-center gap-1.5 text-destructive">
+              <ArrowUpCircle className="w-4 h-4" />
+              <span className="text-lg font-bold">{pendingWithdraws.length}</span>
+            </div>
+            <span className="text-[10px] text-muted-foreground">Withdraws</span>
+          </div>
+        </div>
+
+        {/* Tabs Container */}
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
+          {/* Mobile Tab Navigation - Scrollable */}
+          <div className="lg:hidden overflow-x-auto scrollbar-hide border-b border-border">
+            <TabsList className="inline-flex h-11 min-w-full px-2 gap-1 bg-transparent">
+              {[
+                { value: "deposits", icon: ArrowDownCircle, label: "Dep" },
+                { value: "withdrawals", icon: ArrowUpCircle, label: "With" },
+                { value: "users", icon: Users, label: "Users" },
+                { value: "tokens", icon: Coins, label: "Token" },
+                { value: "matcher", icon: Zap, label: "Match" },
+                { value: "savings", icon: PiggyBank, label: "Save" },
+                { value: "loans", icon: CreditCard, label: "Loan" },
+                { value: "mining", icon: Pickaxe, label: "Mine" },
+              ].map((tab) => (
+                <TabsTrigger
+                  key={tab.value}
+                  value={tab.value}
+                  className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 text-xs data-[state=active]:bg-primary/10 data-[state=active]:text-primary rounded-lg"
+                >
+                  <tab.icon className="w-4 h-4" />
+                  <span>{tab.label}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+
+          {/* Desktop Hidden Tabs (content controlled by sidebar) */}
+          <div className="hidden lg:block">
+            <TabsList className="hidden">
+              <TabsTrigger value="deposits" />
+              <TabsTrigger value="withdrawals" />
+              <TabsTrigger value="users" />
+              <TabsTrigger value="tokens" />
+              <TabsTrigger value="matcher" />
+              <TabsTrigger value="savings" />
+              <TabsTrigger value="loans" />
+              <TabsTrigger value="mining" />
+            </TabsList>
+          </div>
 
         {/* Deposits Tab */}
         <TabsContent value="deposits" className="flex-1 overflow-hidden m-0 flex flex-col">
@@ -962,6 +1040,7 @@ export const AdminDashboard = () => {
           </Suspense>
         </TabsContent>
       </Tabs>
+      </div>
     </div>
   );
 };
