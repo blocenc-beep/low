@@ -247,6 +247,7 @@ const SPREAD_CONFIG = {
   VOLATILITY_WINDOW_MS: 60_000,
   SAFETY_SPREAD_LIMIT: 0.03,
   // NEW: Realistic order size tiers (like real exchanges)
+  // NOTE: These are DEFAULT values - use getScaledOrderTiers() for pool-aware sizing
   ORDER_SIZE_TIERS: [
     { weight: 0.60, min: 5, max: 50, name: 'retail' },      // 60% small orders
     { weight: 0.25, min: 50, max: 200, name: 'active' },    // 25% medium
@@ -254,6 +255,90 @@ const SPREAD_CONFIG = {
     { weight: 0.03, min: 1000, max: 5000, name: 'whale' },  // 3% whale
   ],
 };
+
+// ============== POOL-AWARE DYNAMIC ORDER SIZING ==============
+// Scales order sizes based on total pool value - small pool = small orders, big pool = big orders
+function getScaledOrderTiers(poolUsdt: number, poolTokens: number, price: number): Array<{ weight: number; min: number; max: number; name: string }> {
+  const totalPoolValue = poolUsdt + (poolTokens * price);
+  
+  // Scale factor based on pool size (baseline: $1000 pool = 1x)
+  const scaleFactor = Math.max(0.5, Math.min(10, totalPoolValue / 1000));
+  
+  // Micro pool ($0-$500): Very tiny orders
+  if (totalPoolValue < 500) {
+    return [
+      { weight: 0.70, min: 1, max: Math.min(5, totalPoolValue * 0.02), name: 'micro' },
+      { weight: 0.25, min: 3, max: Math.min(15, totalPoolValue * 0.05), name: 'retail' },
+      { weight: 0.05, min: 10, max: Math.min(30, totalPoolValue * 0.08), name: 'active' },
+    ];
+  }
+  
+  // Small pool ($500-$2000): Small orders
+  if (totalPoolValue < 2000) {
+    return [
+      { weight: 0.60, min: 3, max: 15 * scaleFactor, name: 'retail' },
+      { weight: 0.28, min: 10, max: 50 * scaleFactor, name: 'active' },
+      { weight: 0.10, min: 30, max: 100 * scaleFactor, name: 'large' },
+      { weight: 0.02, min: 75, max: 200 * scaleFactor, name: 'whale' },
+    ];
+  }
+  
+  // Medium pool ($2000-$10000): Standard orders
+  if (totalPoolValue < 10000) {
+    return [
+      { weight: 0.55, min: 5, max: 30 * scaleFactor, name: 'retail' },
+      { weight: 0.28, min: 25, max: 100 * scaleFactor, name: 'active' },
+      { weight: 0.13, min: 75, max: 300 * scaleFactor, name: 'large' },
+      { weight: 0.04, min: 200, max: 750 * scaleFactor, name: 'whale' },
+    ];
+  }
+  
+  // Large pool ($10000-$100000): Bigger orders
+  if (totalPoolValue < 100000) {
+    return [
+      { weight: 0.50, min: 10, max: 75 * scaleFactor, name: 'retail' },
+      { weight: 0.28, min: 50, max: 250 * scaleFactor, name: 'active' },
+      { weight: 0.15, min: 200, max: 1000 * scaleFactor, name: 'large' },
+      { weight: 0.07, min: 500, max: 2500 * scaleFactor, name: 'whale' },
+    ];
+  }
+  
+  // Whale pool ($100000+): Major orders
+  return [
+    { weight: 0.45, min: 25, max: 150 * scaleFactor, name: 'retail' },
+    { weight: 0.30, min: 100, max: 500 * scaleFactor, name: 'active' },
+    { weight: 0.17, min: 400, max: 2000 * scaleFactor, name: 'large' },
+    { weight: 0.08, min: 1500, max: 7500 * scaleFactor, name: 'whale' },
+  ];
+}
+
+// Generate order size using pool-scaled tiers
+function generatePoolScaledOrderSize(pool: PoolDistribution, price: number): number {
+  const tiers = getScaledOrderTiers(pool.totalUsdt, pool.totalTokens, price);
+  const random = Math.random();
+  let cumWeight = 0;
+  
+  for (const tier of tiers) {
+    cumWeight += tier.weight;
+    if (random <= cumWeight) {
+      // Generate random size within tier
+      let size = tier.min + Math.random() * (tier.max - tier.min);
+      
+      // Apply psychological rounding
+      if (size > 100 && Math.random() < 0.7) {
+        size = Math.round(size / 50) * 50; // Round to nearest $50
+      }
+      if (size > 500 && Math.random() < 0.8) {
+        size = Math.round(size / 100) * 100; // Round to nearest $100
+      }
+      
+      // Cap at pool per-trade limit
+      return Math.min(size, pool.maxBuyPerTrade);
+    }
+  }
+  
+  return SPREAD_CONFIG.BASE_ORDER_USD;
+}
 
 // ============== POOL BALANCE DISTRIBUTION ==============
 interface PoolDistribution {
@@ -296,30 +381,10 @@ function getPoolDistribution(
 }
 
 // Generate tiered order sizes like real exchanges
-function generateTieredOrderSize(pool: PoolDistribution): number {
-  const random = Math.random();
-  let cumWeight = 0;
-  
-  for (const tier of SPREAD_CONFIG.ORDER_SIZE_TIERS) {
-    cumWeight += tier.weight;
-    if (random <= cumWeight) {
-      // Generate random size within tier
-      let size = tier.min + Math.random() * (tier.max - tier.min);
-      
-      // Apply psychological rounding
-      if (size > 100 && Math.random() < 0.7) {
-        size = Math.round(size / 50) * 50; // Round to nearest $50
-      }
-      if (size > 500 && Math.random() < 0.8) {
-        size = Math.round(size / 100) * 100; // Round to nearest $100
-      }
-      
-      // Cap at pool limit
-      return Math.min(size, pool.maxBuyPerTrade);
-    }
-  }
-  
-  return SPREAD_CONFIG.BASE_ORDER_USD;
+// UPDATED: Now uses pool-scaled dynamic tiers instead of fixed values
+function generateTieredOrderSize(pool: PoolDistribution, price: number = 1): number {
+  // Use the new pool-scaled function for dynamic sizing
+  return generatePoolScaledOrderSize(pool, price);
 }
 
 // ============== PUMP PROTECTION ENGINE ==============
@@ -664,11 +729,82 @@ class SmartOrderBook {
     this.addSupportResistanceLevels(repairedBuys, repairedSells, currentPrice, tickSize);
     
     // FIX: Tighter filter range to ensure orders stay close to mid price
-    const buyOrders = this.filterToRange(repairedBuys, currentPrice, 0.02);
-    const sellOrders = this.filterToRange(repairedSells, currentPrice, 0.02);
+    let buyOrders = this.filterToRange(repairedBuys, currentPrice, 0.02);
+    let sellOrders = this.filterToRange(repairedSells, currentPrice, 0.02);
+    
+    // NEW: ENSURE MINIMUM ORDERBOOK DEPTH based on pool size
+    const minDepthResult = this.ensureMinimumDepth(buyOrders, sellOrders, currentPrice, tickSize, pool);
+    buyOrders = minDepthResult.buyOrders;
+    sellOrders = minDepthResult.sellOrders;
     
     buyOrders.sort((a, b) => b.price - a.price);
     sellOrders.sort((a, b) => a.price - b.price);
+    
+    // Log pool-scaled orderbook stats
+    const totalBuyValue = buyOrders.reduce((sum, o) => sum + o.amount * o.price, 0);
+    const totalSellValue = sellOrders.reduce((sum, o) => sum + o.amount * o.price, 0);
+    console.log(`[Pool-Scaled] Pool: $${(pool.totalUsdt + pool.totalTokens * currentPrice).toFixed(0)} | Orders: ${buyOrders.length} buys ($${totalBuyValue.toFixed(0)}), ${sellOrders.length} sells ($${totalSellValue.toFixed(0)})`);
+    
+    return { buyOrders, sellOrders };
+  }
+  
+  // ============== MINIMUM ORDERBOOK DEPTH ENFORCEMENT ==============
+  // Ensures there are always enough orders per side to provide liquidity
+  static ensureMinimumDepth(
+    buyOrders: any[],
+    sellOrders: any[],
+    midPrice: number,
+    tickSize: number,
+    pool: PoolDistribution
+  ): { buyOrders: any[]; sellOrders: any[] } {
+    const totalPoolValue = pool.totalUsdt + (pool.totalTokens * midPrice);
+    
+    // Minimum orders based on pool value
+    const minOrders = totalPoolValue > 10000 ? 15 :
+                      totalPoolValue > 5000 ? 12 :
+                      totalPoolValue > 2000 ? 10 :
+                      totalPoolValue > 1000 ? 8 :
+                      totalPoolValue > 500 ? 6 : 4;
+    
+    // Add more buy orders if needed
+    while (buyOrders.length < minOrders) {
+      const idx = buyOrders.length;
+      const offset = 0.002 + (idx * 0.001); // 0.2% to 1.5% from mid
+      const price = roundToTick(midPrice * (1 - offset), tickSize);
+      const size = generatePoolScaledOrderSize(pool, midPrice);
+      const botIdx = idx % VIRTUAL_BOT_IDS.length;
+      
+      buyOrders.push({
+        user_id: VIRTUAL_BOT_IDS[botIdx],
+        side: 'buy',
+        order_type: 'limit',
+        price: price,
+        amount: size / price,
+        filled_amount: 0,
+        is_bot: true,
+        status: 'open',
+      });
+    }
+    
+    // Add more sell orders if needed
+    while (sellOrders.length < minOrders) {
+      const idx = sellOrders.length;
+      const offset = 0.002 + (idx * 0.001);
+      const price = roundToTick(midPrice * (1 + offset), tickSize);
+      const size = generatePoolScaledOrderSize(pool, midPrice);
+      const botIdx = (idx + 5) % VIRTUAL_BOT_IDS.length;
+      
+      sellOrders.push({
+        user_id: VIRTUAL_BOT_IDS[botIdx],
+        side: 'sell',
+        order_type: 'limit',
+        price: price,
+        amount: size / price,
+        filled_amount: 0,
+        is_bot: true,
+        status: 'open',
+      });
+    }
     
     return { buyOrders, sellOrders };
   }
@@ -707,7 +843,8 @@ class SmartOrderBook {
       
       // ============== SELL ORDERS (token liquidity) ==============
       const sellPrice = roundToTick(midPrice + randomOffset, tickSize);
-      let sellUsd = generateTieredOrderSize(poolDist);
+      // Use pool-scaled order sizing
+      let sellUsd = generatePoolScaledOrderSize(poolDist, midPrice);
       const sellTokens = sellUsd / sellPrice;
       const sellBotIdx = (i * 3 + 1) % VIRTUAL_BOT_IDS.length;
       
@@ -730,7 +867,8 @@ class SmartOrderBook {
       
       // ============== BUY ORDERS (USDT liquidity) - with pump protection ==============
       let buyPrice = roundToTick(midPrice - randomOffset, tickSize);
-      let buyUsd = generateTieredOrderSize(poolDist);
+      // Use pool-scaled order sizing
+      let buyUsd = generatePoolScaledOrderSize(poolDist, midPrice);
       
       // If pumped, reduce buy sizes and lower buy prices
       if (pumped && pumpPct > 0.05) {
