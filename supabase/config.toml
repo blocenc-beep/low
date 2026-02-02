@@ -41,3 +41,9 @@ verify_jwt = false
 
 [functions.cleanup-bot-data]
 verify_jwt = false
+
+[functions.approve-token-request]
+verify_jwt = false
+
+[functions.admin-liquidity-inject]
+verify_jwt = false

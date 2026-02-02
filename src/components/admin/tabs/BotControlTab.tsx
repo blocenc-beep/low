@@ -13,7 +13,9 @@ import {
   Settings,
   Timer,
   TrendingUp,
-  DollarSign
+  DollarSign,
+  Droplets,
+  Loader2
 } from "lucide-react";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -24,6 +26,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface MarketMakerBot {
   id: string;
@@ -56,12 +65,25 @@ interface BotPool {
   total_withdrawn: number;
 }
 
+interface Token {
+  id: string;
+  symbol: string;
+  name: string;
+}
+
 export const BotControlTab = () => {
   const [bots, setBots] = useState<MarketMakerBot[]>([]);
   const [pools, setPools] = useState<BotPool[]>([]);
+  const [tokens, setTokens] = useState<Token[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedBot, setSelectedBot] = useState<MarketMakerBot | null>(null);
   const [saving, setSaving] = useState(false);
+  
+  // Liquidity injection state
+  const [selectedTokenId, setSelectedTokenId] = useState<string>("");
+  const [injectUsdtAmount, setInjectUsdtAmount] = useState<string>("");
+  const [injectTokenAmount, setInjectTokenAmount] = useState<string>("");
+  const [injecting, setInjecting] = useState(false);
   
   const [botSettings, setBotSettings] = useState({
     tradingFrequency: 30,
@@ -73,7 +95,22 @@ export const BotControlTab = () => {
 
   useEffect(() => {
     loadData();
+    loadTokens();
   }, []);
+
+  const loadTokens = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('tokens')
+        .select('id, symbol, name')
+        .order('symbol');
+      
+      if (error) throw error;
+      setTokens(data || []);
+    } catch (error) {
+      console.error("Error loading tokens:", error);
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -148,6 +185,47 @@ export const BotControlTab = () => {
     } catch (error) {
       console.error("Error toggling all bots:", error);
       toast.error("Failed to toggle all bots");
+    }
+  };
+
+  // Inject liquidity function
+  const injectLiquidity = async () => {
+    if (!selectedTokenId) {
+      toast.error("টোকেন সিলেক্ট করুন");
+      return;
+    }
+
+    const usdtAmount = parseFloat(injectUsdtAmount) || 0;
+    const tokenAmount = parseFloat(injectTokenAmount) || 0;
+
+    if (usdtAmount <= 0 && tokenAmount <= 0) {
+      toast.error("অন্তত একটি amount দিন");
+      return;
+    }
+
+    setInjecting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-liquidity-inject', {
+        body: {
+          token_id: selectedTokenId,
+          usdt_amount: usdtAmount,
+          token_amount: tokenAmount
+        }
+      });
+
+      if (error) throw error;
+
+      toast.success(`$${data.injected_usdt} + ${data.injected_tokens} ${data.token_symbol} injected to ${data.bots_funded} bots!`);
+      
+      // Reset form and refresh data
+      setInjectUsdtAmount("");
+      setInjectTokenAmount("");
+      loadData();
+    } catch (err: any) {
+      console.error("Inject error:", err);
+      toast.error(err.message || "Liquidity inject করতে সমস্যা হয়েছে");
+    } finally {
+      setInjecting(false);
     }
   };
 
@@ -237,6 +315,77 @@ export const BotControlTab = () => {
             <PowerOff className="w-3.5 h-3.5" />
             All OFF
           </Button>
+        </div>
+      </div>
+
+      {/* Liquidity Injection Section */}
+      <div className="p-3 border-b border-border bg-primary/5">
+        <div className="flex items-center gap-2 mb-3">
+          <Droplets className="w-4 h-4 text-primary" />
+          <span className="font-medium text-sm">Inject Liquidity</span>
+        </div>
+
+        <div className="space-y-3">
+          {/* Token Selector */}
+          <Select value={selectedTokenId} onValueChange={setSelectedTokenId}>
+            <SelectTrigger className="h-9">
+              <SelectValue placeholder="টোকেন সিলেক্ট করুন" />
+            </SelectTrigger>
+            <SelectContent>
+              {tokens.map((token) => (
+                <SelectItem key={token.id} value={token.id}>
+                  {token.symbol} - {token.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Amount Inputs */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-xs text-muted-foreground mb-1 block">USDT Amount</label>
+              <Input
+                type="number"
+                placeholder="0.00"
+                value={injectUsdtAmount}
+                onChange={(e) => setInjectUsdtAmount(e.target.value)}
+                className="h-9"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-muted-foreground mb-1 block">Token Amount</label>
+              <Input
+                type="number"
+                placeholder="0.00"
+                value={injectTokenAmount}
+                onChange={(e) => setInjectTokenAmount(e.target.value)}
+                className="h-9"
+              />
+            </div>
+          </div>
+
+          {/* Inject Button */}
+          <Button
+            onClick={injectLiquidity}
+            disabled={injecting || !selectedTokenId}
+            className="w-full h-9 gap-2"
+          >
+            {injecting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Injecting...
+              </>
+            ) : (
+              <>
+                <Droplets className="w-4 h-4" />
+                Inject to Bots
+              </>
+            )}
+          </Button>
+
+          <p className="text-[10px] text-muted-foreground text-center">
+            Amount সমান ভাগে সব active বটদের মধ্যে ভাগ হবে
+          </p>
         </div>
       </div>
 
