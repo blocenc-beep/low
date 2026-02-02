@@ -23,6 +23,8 @@ interface ChatMessage {
   gift_recipient_id: string | null;
   created_at: string;
   sender_email?: string; // Profile email for display
+  sender_avatar?: string | null; // Profile avatar URL
+  sender_name?: string; // Display name (email prefix)
 }
 
 // Theme types: 'default' | 'dark' | 'transparent'
@@ -119,16 +121,19 @@ export const ChatBubble = memo(() => {
       }, async (payload) => {
         const newMsg = payload.new as ChatMessage;
         
-        // Fetch sender email for this message
+        // Fetch sender profile for this message
         const { data: profile } = await supabase
           .from('profiles')
-          .select('email')
+          .select('email, avatar_url')
           .eq('id', newMsg.sender_id)
           .single();
         
-        const msgWithEmail = {
+        const senderEmail = profile?.email || '';
+        const msgWithProfile = {
           ...newMsg,
-          sender_email: profile?.email || null
+          sender_email: senderEmail,
+          sender_avatar: profile?.avatar_url || null,
+          sender_name: senderEmail.split('@')[0] || newMsg.sender_id.slice(0, 8)
         };
         
         setMessages(prev => {
@@ -145,11 +150,11 @@ export const ChatBubble = memo(() => {
           
           if (optimisticIndex !== -1) {
             const updated = [...prev];
-            updated[optimisticIndex] = msgWithEmail;
+            updated[optimisticIndex] = msgWithProfile;
             return updated;
           }
           
-          return [...prev, msgWithEmail];
+          return [...prev, msgWithProfile];
         });
         scrollToBottom();
       })
@@ -168,21 +173,27 @@ export const ChatBubble = memo(() => {
       .limit(50);
 
     if (data) {
-      // Fetch sender emails for all unique sender_ids
+      // Fetch sender profiles for all unique sender_ids
       const senderIds = [...new Set(data.map(m => m.sender_id))];
       const { data: profiles } = await supabase
         .from('profiles')
-        .select('id, email')
+        .select('id, email, avatar_url')
         .in('id', senderIds);
       
-      const emailMap = new Map(profiles?.map(p => [p.id, p.email]) || []);
+      const profileMap = new Map(profiles?.map(p => [p.id, { email: p.email, avatar_url: p.avatar_url }]) || []);
       
-      const messagesWithEmail = data.map(msg => ({
-        ...msg,
-        sender_email: emailMap.get(msg.sender_id) || null
-      })) as ChatMessage[];
+      const messagesWithProfile = data.map(msg => {
+        const profile = profileMap.get(msg.sender_id);
+        const email = profile?.email || '';
+        return {
+          ...msg,
+          sender_email: email,
+          sender_avatar: profile?.avatar_url || null,
+          sender_name: email.split('@')[0] || msg.sender_id.slice(0, 8)
+        };
+      }) as ChatMessage[];
       
-      setMessages(messagesWithEmail);
+      setMessages(messagesWithProfile);
       setTimeout(scrollToBottom, 100);
     }
   };
@@ -723,57 +734,60 @@ export const ChatBubble = memo(() => {
             const nextMsg = messages[index + 1];
             const showSender = !prevMsg || prevMsg.sender_id !== msg.sender_id;
             const isLastInGroup = !nextMsg || nextMsg.sender_id !== msg.sender_id;
+            const displayName = msg.sender_name || msg.sender_email?.split('@')[0] || msg.sender_id.slice(0, 8);
+            const initials = displayName.slice(0, 2).toUpperCase();
+            
+            // Generate consistent color based on sender_id
+            const colorIndex = msg.sender_id.charCodeAt(0) % 5;
+            const avatarColors = [
+              'from-violet-500 to-purple-600',
+              'from-blue-500 to-cyan-500',
+              'from-emerald-500 to-teal-500',
+              'from-orange-500 to-amber-500',
+              'from-pink-500 to-rose-500'
+            ];
+            const avatarGradient = avatarColors[colorIndex];
             
             return (
               <div
                 key={msg.id}
-                className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
+                className={`flex ${isMe ? 'justify-end' : 'justify-start'} ${showSender ? 'mt-3' : 'mt-0.5'}`}
               >
-                <div className={`max-w-[80%] ${showSender ? 'mt-2' : 'mt-0.5'}`}>
-                  {/* Sender info - only show for first message in group */}
-                   {!isMe && showSender && (
-                    <div className="flex items-center gap-1.5 mb-1 px-2">
-                      <div className="w-5 h-5 rounded-full bg-gradient-to-br from-primary/50 to-primary/30 flex items-center justify-center">
-                        <span className="text-[9px] font-bold text-primary-foreground">
-                          {(msg.sender_email || msg.sender_id).slice(0, 2).toUpperCase()}
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-muted-foreground font-medium">
-                        {msg.sender_email 
-                          ? msg.sender_email.split('@')[0].slice(0, 12) 
-                          : msg.sender_id.slice(0, 8)}
+                {/* Avatar for others - only show for last message in group */}
+                {!isMe && (
+                  <div className="flex-shrink-0 mr-1.5 self-end mb-1">
+                    {isLastInGroup ? (
+                      msg.sender_avatar ? (
+                        <img 
+                          src={msg.sender_avatar} 
+                          alt={displayName}
+                          className="w-6 h-6 rounded-full object-cover ring-1 ring-border"
+                        />
+                      ) : (
+                        <div className={`w-6 h-6 rounded-full bg-gradient-to-br ${avatarGradient} flex items-center justify-center ring-1 ring-white/10`}>
+                          <span className="text-[9px] font-bold text-white">
+                            {initials}
+                          </span>
+                        </div>
+                      )
+                    ) : (
+                      <div className="w-6" /> /* Spacer for alignment */
+                    )}
+                  </div>
+                )}
+                
+                <div className="max-w-[75%] min-w-0">
+                  {/* Sender name - only show for first message in group */}
+                  {!isMe && showSender && (
+                    <div className="flex items-center gap-1 mb-0.5 ml-1">
+                      <span className="text-[10px] text-muted-foreground font-medium truncate max-w-[120px]">
+                        {displayName}
                       </span>
                     </div>
                   )}
                   
                   {/* Message bubble with actions */}
-                  <div className="flex items-end gap-1 group">
-                    {/* Actions for others' messages - left side */}
-                    {!isMe && (
-                      <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col gap-0.5 mb-1">
-                        <button
-                          onClick={() => {
-                            setSelectedGiftTarget({ id: msg.sender_id, shortId: msg.sender_id.slice(0, 6) });
-                            setShowGiftPicker(true);
-                          }}
-                          className="w-6 h-6 rounded-full bg-amber-500/20 hover:bg-amber-500/40 flex items-center justify-center"
-                          title="Send Gift"
-                        >
-                          <Gift className="w-3 h-3 text-amber-500" />
-                        </button>
-                        <button
-                          onClick={() => {
-                            setReplyingTo(msg);
-                            setNewMessage(`@${msg.sender_id.slice(0, 6)} `);
-                          }}
-                          className="w-6 h-6 rounded-full bg-muted/60 hover:bg-muted flex items-center justify-center"
-                          title="Reply"
-                        >
-                          <Reply className="w-3 h-3 text-muted-foreground" />
-                        </button>
-                      </div>
-                    )}
-                    
+                  <div className="flex items-end gap-0.5 group">
                     {/* Message bubble */}
                     <div 
                       className={`relative px-3 py-2 ${
@@ -797,17 +811,56 @@ export const ChatBubble = memo(() => {
                         {msg.message}
                       </p>
                     </div>
+                    
+                    {/* Actions for others' messages - right side of bubble */}
+                    {!isMe && (
+                      <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity flex gap-0.5 mb-1">
+                        <button
+                          onClick={() => {
+                            setSelectedGiftTarget({ id: msg.sender_id, shortId: displayName.slice(0, 8) });
+                            setShowGiftPicker(true);
+                          }}
+                          className="w-5 h-5 rounded-full bg-amber-500/20 hover:bg-amber-500/40 flex items-center justify-center"
+                          title="Send Gift"
+                        >
+                          <Gift className="w-2.5 h-2.5 text-amber-500" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setReplyingTo(msg);
+                            setNewMessage(`@${displayName} `);
+                          }}
+                          className="w-5 h-5 rounded-full bg-muted/60 hover:bg-muted flex items-center justify-center"
+                          title="Reply"
+                        >
+                          <Reply className="w-2.5 h-2.5 text-muted-foreground" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                   
                   {/* Time - only show for last message in group */}
                   {isLastInGroup && (
-                    <div className={`flex ${isMe ? 'justify-end' : 'justify-start'} mt-0.5 px-2`}>
+                    <div className={`flex ${isMe ? 'justify-end' : 'justify-start'} mt-0.5 ${isMe ? 'mr-1' : 'ml-1'}`}>
                       <span className="text-[9px] text-muted-foreground/50">
                         {formatTime(msg.created_at)}
                       </span>
                     </div>
                   )}
                 </div>
+                
+                {/* Avatar for me - only show for last message in group */}
+                {isMe && (
+                  <div className="flex-shrink-0 ml-1.5 self-end mb-1">
+                    {isLastInGroup ? (
+                      <div className="w-6 h-6 rounded-full bg-primary/80 flex items-center justify-center ring-1 ring-primary/20">
+                        <span className="text-[9px] font-bold text-primary-foreground">Me</span>
+                      </div>
+                    ) : (
+                      <div className="w-6" /> /* Spacer for alignment */
+                    )}
+                  </div>
+                )}
               </div>
             );
           })
