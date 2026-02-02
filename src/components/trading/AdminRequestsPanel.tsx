@@ -206,52 +206,89 @@ export const AdminRequestsPanel = ({ onClose }: AdminRequestsPanelProps) => {
     onReject?: () => void,
     isProcessing?: boolean
   ) => {
-    switch (status) {
-      case "pending":
-        return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button 
-                className="flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-yellow-500/20 text-yellow-500 border border-yellow-500/30 hover:bg-yellow-500/30 cursor-pointer transition-colors"
-                disabled={isProcessing}
-              >
-                <Clock className="w-3 h-3" /> {isProcessing ? "Processing..." : "Pending ▼"}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-32">
-              <DropdownMenuItem 
-                onClick={onApprove}
-                className="text-success cursor-pointer"
-              >
-                <CheckCircle2 className="w-4 h-4 mr-2" />
-                Approve
-              </DropdownMenuItem>
-              <DropdownMenuItem 
-                onClick={onReject}
-                className="text-danger cursor-pointer"
-              >
-                <XCircle className="w-4 h-4 mr-2" />
-                Reject
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        );
-      case "confirmed":
-      case "approved":
-        return (
-          <span className="flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-success/20 text-success border border-success/30">
-            <CheckCircle2 className="w-3 h-3" /> {status === "confirmed" ? "Confirmed" : "Approved"}
-          </span>
-        );
-      case "rejected":
-        return (
-          <span className="flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-danger/20 text-danger border border-danger/30">
-            <XCircle className="w-3 h-3" /> Rejected
-          </span>
-        );
-      default:
-        return null;
-    }
+    // All statuses are now clickable with dropdown
+    const getStatusStyle = () => {
+      switch (status) {
+        case "pending":
+          return "bg-yellow-500/20 text-yellow-500 border-yellow-500/30 hover:bg-yellow-500/30";
+        case "confirmed":
+        case "approved":
+          return "bg-success/20 text-success border-success/30 hover:bg-success/30";
+        case "rejected":
+        case "cancelled":
+          return "bg-danger/20 text-danger border-danger/30 hover:bg-danger/30";
+        default:
+          return "bg-muted/20 text-muted-foreground border-muted/30 hover:bg-muted/30";
+      }
+    };
+
+    const getStatusIcon = () => {
+      switch (status) {
+        case "pending":
+          return <Clock className="w-3 h-3" />;
+        case "confirmed":
+        case "approved":
+          return <CheckCircle2 className="w-3 h-3" />;
+        case "rejected":
+        case "cancelled":
+          return <XCircle className="w-3 h-3" />;
+        default:
+          return <Clock className="w-3 h-3" />;
+      }
+    };
+
+    const getStatusLabel = () => {
+      switch (status) {
+        case "pending":
+          return "Pending";
+        case "confirmed":
+        case "approved":
+          return "Done";
+        case "rejected":
+        case "cancelled":
+          return "Cancel";
+        default:
+          return status;
+      }
+    };
+
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button 
+            className={`flex items-center gap-1 px-2 py-1 text-xs rounded-full border cursor-pointer transition-colors ${getStatusStyle()}`}
+            disabled={isProcessing}
+          >
+            {getStatusIcon()} {isProcessing ? "Processing..." : `${getStatusLabel()} ▼`}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-36">
+          <DropdownMenuItem 
+            onClick={onApprove}
+            className="text-success cursor-pointer"
+            disabled={status === "approved" || status === "confirmed"}
+          >
+            <CheckCircle2 className="w-4 h-4 mr-2" />
+            Done
+          </DropdownMenuItem>
+          <DropdownMenuItem 
+            disabled={status === "pending"}
+            className="text-yellow-500 cursor-pointer"
+          >
+            <Clock className="w-4 h-4 mr-2" />
+            Pending
+          </DropdownMenuItem>
+          <DropdownMenuItem 
+            onClick={onReject}
+            className="text-danger cursor-pointer"
+            disabled={status === "rejected" || status === "cancelled"}
+          >
+            <XCircle className="w-4 h-4 mr-2" />
+            Cancel
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
   };
 
   const pendingDeposits = depositRequests.filter(r => r.status === "pending");
