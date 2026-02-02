@@ -18,7 +18,8 @@ import {
   ChevronRight,
   RefreshCw,
   Coins,
-  TrendingUp
+  TrendingUp,
+  Copy
 } from "lucide-react";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -44,6 +45,7 @@ interface UserProfile {
   restriction_reason?: string;
   holdings?: UserHolding[];
   trade_count?: number;
+  wallet_addresses?: WalletAddress[];
 }
 
 interface UserHolding {
@@ -51,6 +53,13 @@ interface UserHolding {
   amount: number;
   symbol: string;
   current_price: number | null;
+}
+
+interface WalletAddress {
+  address: string;
+  network: string;
+  type: 'deposit' | 'withdraw';
+  last_used: string;
 }
 
 export const UsersTab = () => {
@@ -116,7 +125,7 @@ export const UsersTab = () => {
 
   const openUserDetail = async (user: UserProfile) => {
     // Load additional data for user
-    const [holdingsResult, tradesResult] = await Promise.all([
+    const [holdingsResult, tradesResult, depositsResult, withdrawsResult] = await Promise.all([
       supabase
         .from("holdings")
         .select(`
@@ -129,7 +138,19 @@ export const UsersTab = () => {
       supabase
         .from("orders")
         .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id),
+      supabase
+        .from("deposit_requests")
+        .select("wallet_address, network, created_at")
         .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(10),
+      supabase
+        .from("withdraw_requests")
+        .select("wallet_address, network, created_at")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(10)
     ]);
 
     const holdings: UserHolding[] = (holdingsResult.data || []).map((h: any) => ({
@@ -139,10 +160,42 @@ export const UsersTab = () => {
       current_price: h.token?.current_price || null
     }));
 
+    // Collect unique wallet addresses
+    const walletMap = new Map<string, WalletAddress>();
+    
+    (depositsResult.data || []).forEach((d: any) => {
+      if (d.wallet_address) {
+        const key = `${d.wallet_address}-${d.network}`;
+        if (!walletMap.has(key)) {
+          walletMap.set(key, {
+            address: d.wallet_address,
+            network: d.network || 'Unknown',
+            type: 'deposit',
+            last_used: d.created_at
+          });
+        }
+      }
+    });
+
+    (withdrawsResult.data || []).forEach((w: any) => {
+      if (w.wallet_address) {
+        const key = `${w.wallet_address}-${w.network}`;
+        if (!walletMap.has(key)) {
+          walletMap.set(key, {
+            address: w.wallet_address,
+            network: w.network || 'Unknown',
+            type: 'withdraw',
+            last_used: w.created_at
+          });
+        }
+      }
+    });
+
     setSelectedUser({
       ...user,
       holdings,
-      trade_count: tradesResult.count || 0
+      trade_count: tradesResult.count || 0,
+      wallet_addresses: Array.from(walletMap.values())
     });
     setEditData({
       email: user.email,
@@ -457,6 +510,44 @@ export const UsersTab = () => {
                                 (${formatNumber(h.amount * h.current_price, 2)})
                               </span>
                             )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Wallet Addresses */}
+                {selectedUser.wallet_addresses && selectedUser.wallet_addresses.length > 0 && (
+                  <div className="p-3 rounded-lg bg-orange-500/5 border border-orange-500/10">
+                    <div className="flex items-center gap-2 text-xs font-medium mb-2">
+                      <Wallet className="w-3 h-3 text-orange-500" />
+                      Wallet Addresses ({selectedUser.wallet_addresses.length})
+                    </div>
+                    <div className="space-y-2 max-h-32 overflow-y-auto">
+                      {selectedUser.wallet_addresses.map((w, idx) => (
+                        <div key={idx} className="p-2 rounded bg-muted/30 space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded ${
+                              w.type === 'deposit' ? 'bg-success/20 text-success' : 'bg-destructive/20 text-destructive'
+                            }`}>
+                              {w.type === 'deposit' ? '⬇ Deposit' : '⬆ Withdraw'}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground">{w.network}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <span className="font-mono text-[11px] text-muted-foreground truncate flex-1">
+                              {w.address}
+                            </span>
+                            <button 
+                              onClick={() => {
+                                navigator.clipboard.writeText(w.address);
+                                toast.success("Address copied!");
+                              }}
+                              className="p-1 hover:bg-muted rounded shrink-0"
+                            >
+                              <Copy className="w-3 h-3 text-muted-foreground" />
+                            </button>
                           </div>
                         </div>
                       ))}
