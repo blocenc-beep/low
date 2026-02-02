@@ -541,7 +541,9 @@ export const DesktopTradingLayout = ({
               token={selectedToken} 
               userId={userId} 
               balance={balance} 
-              holding={holding} 
+              holding={holding}
+              onDepositClick={onDepositClick}
+              onWithdrawClick={onWithdrawClick}
             />
           </div>
         </div>
