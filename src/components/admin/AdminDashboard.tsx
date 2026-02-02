@@ -189,7 +189,7 @@ export const AdminDashboard = () => {
     }
   };
 
-  const rejectDeposit = async (request: DepositRequest) => {
+  const rejectDeposit = async (request: DepositRequest, asFakeTxId = false) => {
     // Double-click guard
     if (actionInProgressRef.current.has(request.id)) {
       return;
@@ -198,10 +198,15 @@ export const AdminDashboard = () => {
     setProcessing(request.id);
     
     try {
+      const adminId = (await supabase.auth.getUser()).data.user?.id;
+      
       // Database-level protection: only update if still pending
       const { data, error } = await supabase
         .from("deposit_requests")
-        .update({ status: "rejected" })
+        .update({ 
+          status: "rejected",
+          admin_notes: asFakeTxId ? "Rejected: Fake/Invalid TxID" : "Rejected by admin"
+        })
         .eq("id", request.id)
         .eq("status", "pending")
         .select()
@@ -214,10 +219,26 @@ export const AdminDashboard = () => {
       }
 
       if (!error) {
+        // If rejected as Fake TxID, increment strike count
+        if (asFakeTxId && adminId) {
+          const { data: strikeResult } = await supabase.rpc('increment_fake_txid_count', {
+            p_user_id: request.user_id,
+            p_admin_id: adminId,
+            p_reason: `Fake TxID: ${request.transaction_id}`
+          });
+          
+          const result = strikeResult as { fake_txid_count: number; is_suspended: boolean } | null;
+          if (result?.is_suspended) {
+            toast.warning(`User suspended! (${result.fake_txid_count} fake TxID strikes)`);
+          } else if (result) {
+            toast.info(`Strike ${result.fake_txid_count}/3 for fake TxID`);
+          }
+        }
+        
         setDepositRequests(prev => 
           prev.map(r => r.id === request.id ? { ...r, status: 'rejected' } : r)
         );
-        toast.success("Rejected");
+        toast.success(asFakeTxId ? "Rejected as Fake TxID" : "Rejected");
         loadDepositRequests();
       }
     } finally {
@@ -405,6 +426,7 @@ export const AdminDashboard = () => {
     status,
     onApprove,
     onReject,
+    onRejectAsFake,
     isProcessing
   }: {
     type: 'deposit' | 'withdraw';
@@ -417,6 +439,7 @@ export const AdminDashboard = () => {
     status: string;
     onApprove?: () => void;
     onReject?: () => void;
+    onRejectAsFake?: () => void;
     isProcessing?: boolean;
   }) => {
     const isPending = status === "pending";
@@ -463,6 +486,19 @@ export const AdminDashboard = () => {
               >
                 <XCircle className="w-4 h-4" />
               </Button>
+              {/* Fake TxID button - only for deposits */}
+              {onRejectAsFake && type === 'deposit' && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-1 text-orange-500 hover:bg-orange-500/10 text-[10px]"
+                  onClick={onRejectAsFake}
+                  disabled={isProcessing}
+                  title="Reject as Fake TxID (adds strike)"
+                >
+                  Fake
+                </Button>
+              )}
             </div>
           ) : (
             <span className={`text-xs px-2 py-0.5 rounded-full ${
@@ -615,6 +651,7 @@ export const AdminDashboard = () => {
                         status={req.status}
                         onApprove={() => approveDeposit(req)}
                         onReject={() => rejectDeposit(req)}
+                        onRejectAsFake={() => rejectDeposit(req, true)}
                         isProcessing={processing === req.id}
                       />
                     ))}
