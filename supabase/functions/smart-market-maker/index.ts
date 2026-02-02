@@ -1297,14 +1297,14 @@ class MeanReversionGuard {
       lastTrackedPrice: currentPrice
     };
     
-    // ULTRA STRICT FORCE CORRECTION CONDITIONS:
-    // 1. Cumulative gains > 0.5% without correction (was 1%)
-    // 2. More than 3 consecutive up moves (was 5)
-    // 3. Random correction (40% chance after 0.3% gain)
+    // RELAXED FORCE CORRECTION CONDITIONS for visible chart patterns:
+    // 1. Cumulative gains > 0.8% without correction (was 0.5%)
+    // 2. More than 5 consecutive up moves (was 3)
+    // 3. Random correction (30% chance after 0.5% gain)
     
-    if (newGains > 0.005 || newConsecUp > 3) {
+    if (newGains > 0.008 || newConsecUp > 5) {
       console.log(`[Mean Reversion] ${tokenId}: HARD FORCED correction - gains=${(newGains * 100).toFixed(3)}%, consecutive=${newConsecUp}`);
-      const strength = 0.9 + Math.random() * 0.3; // 90-120% correction strength
+      const strength = 0.7 + Math.random() * 0.3; // 70-100% correction strength (reduced)
       return { 
         force: true, 
         direction: 'down', 
@@ -1318,9 +1318,9 @@ class MeanReversionGuard {
       };
     }
     
-    if (newGains > 0.003 && Math.random() < 0.4) {
-      // 40% chance of correction after 0.3% gain (was 35% at 0.5%)
-      const partialStrength = 0.5 + Math.random() * 0.3;
+    if (newGains > 0.005 && Math.random() < 0.3) {
+      // 30% chance of correction after 0.5% gain (was 40% at 0.3%)
+      const partialStrength = 0.4 + Math.random() * 0.3;
       console.log(`[Mean Reversion] ${tokenId}: Partial correction triggered, strength: ${(partialStrength * 100).toFixed(0)}%`);
       return { 
         force: true, 
@@ -1444,14 +1444,10 @@ function getTokenPersonality(symbol: string, tokenConfig: any, timestamp: number
   } else if (['kcs', 'ht', 'okb', 'cro', 'leo'].some(m => symbolLower.includes(m))) {
     basePersonality = 'range_trader';
   } else {
-    // Hash-based selection with time variation
-    const hash = symbol.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-    const timeHash = hash + Math.floor(hour / 4); // Changes every 4 hours
-    const personalities: TokenPersonality[] = [
-      'volatile_meme', 'stable_blue_chip', 'trending_growth', 
-      'range_trader', 'momentum_chaser', 'mean_reverter'
-    ];
-    basePersonality = personalities[timeHash % personalities.length];
+    // DEFAULT: All unknown tokens get trending_growth personality
+    // This ensures visible chart patterns and prevents mean_reverter flat charts
+    basePersonality = 'trending_growth';
+    console.log(`[Personality] ${symbol}: Defaulting to trending_growth for visible patterns`);
   }
   
   // TIME-BASED PERSONALITY SHIFT (10% chance per hour to temporarily shift)
@@ -2136,6 +2132,43 @@ serve(async (req) => {
         }
       }
 
+      // ============== REAL USER TRADE DETECTION ==============
+      // Detect real trades (non-bot) in last 5 minutes and respect their price
+      const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+      const { data: realTrades } = await supabase
+        .from('trades')
+        .select('price, amount, total, buyer_id, seller_id')
+        .eq('token_id', token.id)
+        .gte('created_at', fiveMinAgo)
+        .not('buyer_id', 'in', `(${VIRTUAL_BOT_IDS.join(',')})`)
+        .not('seller_id', 'in', `(${VIRTUAL_BOT_IDS.join(',')})`);
+
+      if (realTrades && realTrades.length >= 3) {
+        // Calculate VWAP (Volume Weighted Average Price)
+        const totalVolume = realTrades.reduce((sum, t) => sum + parseFloat(String(t.total || 0)), 0);
+        
+        if (totalVolume >= 10) { // Only respect if minimum $10 volume threshold met
+          const vwap = realTrades.reduce((sum, t) => 
+            sum + parseFloat(String(t.price || 0)) * parseFloat(String(t.total || 0)), 0
+          ) / totalVolume;
+          
+          const priceDiff = Math.abs(vwap - anchorPrice) / anchorPrice;
+          
+          // If real trades moved price more than 2%, update anchor
+          if (priceDiff > 0.02 && vwap > 0) {
+            console.log(`[Real Trade] ${token.symbol}: Detected real VWAP $${vwap.toFixed(4)} vs anchor $${anchorPrice.toFixed(4)} (${realTrades.length} trades, $${totalVolume.toFixed(2)} volume)`);
+            anchorPrice = vwap;  // Shift anchor to real trade level
+            
+            // Also update daily open if it's a pump (to avoid fighting real pumps)
+            if (vwap > (marketState.dailyOpenPrice || 0)) {
+              marketState.dailyOpenPrice = vwap;
+              console.log(`[Real Trade] ${token.symbol}: Daily open updated to $${vwap.toFixed(4)}`);
+            }
+          }
+        }
+      }
+      // ============== END REAL USER TRADE DETECTION ==============
+
       // Fetch pending orders to detect imbalance
       const [pendingBuysResult, pendingSellsResult] = await Promise.all([
         supabase
@@ -2336,12 +2369,12 @@ serve(async (req) => {
         console.log(`[Daily Cap] ${token.symbol}: Daily change ${dailyChange.toFixed(2)}%`);
       }
 
-      // ULTRA-STRICT Clamp (0.02% per cycle) - Anti-pump protection
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0002);
+      // VISIBLE CHART MOVEMENT: 0.08% per cycle (4x increase for visible candles)
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0008);
       
-      // TIGHTER range (±1.5%) to prevent any excessive pumps
-      const minAllowed = anchorPrice * 0.985;
-      const maxAllowed = anchorPrice * 1.015;
+      // EXPANDED range (±3%) to allow patterns to complete
+      const minAllowed = anchorPrice * 0.97;
+      const maxAllowed = anchorPrice * 1.03;
       patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
       
       // Apply order imbalance bias
