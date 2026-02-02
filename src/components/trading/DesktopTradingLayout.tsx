@@ -246,23 +246,37 @@ export const DesktopTradingLayout = ({
       <header className="h-12 border-b border-border px-4 flex items-center justify-between shrink-0 bg-card">
         <div className="flex items-center gap-6">
           <h1 className="text-lg font-bold text-primary">Nexus</h1>
-          <nav className="flex items-center gap-1 text-sm">
-            <Button variant="ghost" size="sm" className="text-muted-foreground gap-1.5" onClick={onHomeClick}>
-              <Home className="h-3.5 w-3.5" />
-              Home
-            </Button>
-            <Button variant="ghost" size="sm" className="text-foreground font-medium">Exchange</Button>
-            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setIsMarketsOpen(true)}>Markets</Button>
-            <Button variant="ghost" size="sm" className="text-muted-foreground gap-1.5" onClick={onWalletClick}>
-              <Wallet className="h-3.5 w-3.5" />
-              Wallet
-            </Button>
-            <Button variant="ghost" size="sm" className="text-muted-foreground gap-1.5" onClick={onEarnClick}>
-              <Gift className="h-3.5 w-3.5" />
-              Earn
-            </Button>
-            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onBankingClick?.("savings")}>Banking</Button>
-            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onCreateTokenOpen}>Create Token</Button>
+          <nav className="flex items-center gap-0.5 text-sm">
+            {[
+              { id: "home", label: "Home", icon: Home, onClick: onHomeClick, active: false },
+              { id: "exchange", label: "Exchange", icon: BarChart3, onClick: () => {}, active: true },
+              { id: "markets", label: "Markets", icon: TrendingUp, onClick: () => setIsMarketsOpen(true), active: false },
+              { id: "wallet", label: "Wallet", icon: Wallet, onClick: onWalletClick, active: false },
+              { id: "earn", label: "Earn", icon: Gift, onClick: onEarnClick, active: false },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  onClick={item.onClick}
+                  className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg transition-all duration-200 min-w-[56px] ${
+                    item.active
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+                  }`}
+                >
+                  <div className="relative">
+                    <Icon className="h-4 w-4" strokeWidth={item.active ? 2.5 : 1.5} />
+                    {item.id === "earn" && (
+                      <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-primary rounded-full" />
+                    )}
+                  </div>
+                  <span className={`text-[10px] font-medium ${item.active ? 'font-semibold' : ''}`}>
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
           </nav>
         </div>
         <div className="flex items-center gap-3">
