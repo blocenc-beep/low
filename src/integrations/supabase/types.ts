@@ -1715,6 +1715,7 @@ export type Database = {
           email: string
           full_name: string | null
           id: string
+          last_active_at: string | null
           level: number | null
           referral_code: string | null
           referral_earnings: number | null
@@ -1731,6 +1732,7 @@ export type Database = {
           email: string
           full_name?: string | null
           id: string
+          last_active_at?: string | null
           level?: number | null
           referral_code?: string | null
           referral_earnings?: number | null
@@ -1747,6 +1749,7 @@ export type Database = {
           email?: string
           full_name?: string | null
           id?: string
+          last_active_at?: string | null
           level?: number | null
           referral_code?: string | null
           referral_earnings?: number | null
