@@ -25,8 +25,12 @@ interface GroupedOrder {
   total: number;
 }
 
-function groupOrders(orders: OrderRow[], side: "buy" | "sell"): GroupedOrder[] {
+function groupOrders(orders: OrderRow[], side: "buy" | "sell", midPrice: number): GroupedOrder[] {
   const groups = new Map<number, { amount: number; total: number }>();
+  
+  // Filter: Only show orders within 3% of mid price
+  const minPrice = midPrice * 0.97;
+  const maxPrice = midPrice * 1.03;
 
   for (const order of orders) {
     if (order.side !== side) continue;
@@ -34,6 +38,9 @@ function groupOrders(orders: OrderRow[], side: "buy" | "sell"): GroupedOrder[] {
     const remaining = parseFloat(String(order.amount)) - parseFloat(String(order.filled_amount || 0));
     
     if (remaining <= 0.00000001 || price <= 0) continue;
+    
+    // Skip orders too far from current price
+    if (price < minPrice || price > maxPrice) continue;
     
     const roundedPrice = Math.round(price * 100000000) / 100000000;
     const existing = groups.get(roundedPrice) || { amount: 0, total: 0 };
@@ -118,17 +125,21 @@ Deno.serve(async (req) => {
     }
 
     const orders = ordersResult.data || [];
-    const buyOrders = groupOrders(orders, "buy");
-    const sellOrders = groupOrders(orders, "sell");
+    
+    // Get mid price first for filtering
+    const midPrice = parseFloat(
+      String(tokenResult.data?.current_price || tokenResult.data?.market_price || 0)
+    );
+    
+    const buyOrders = groupOrders(orders, "buy", midPrice);
+    const sellOrders = groupOrders(orders, "sell", midPrice);
 
     // Calculate totals
     const totalBuy = buyOrders.reduce((sum, o) => sum + o.total, 0);
     const totalSell = sellOrders.reduce((sum, o) => sum + o.total, 0);
     const total = totalBuy + totalSell;
 
-    const lastPrice = parseFloat(
-      String(tokenResult.data?.current_price || tokenResult.data?.market_price || 0)
-    );
+    const lastPrice = midPrice;
 
     const responseData = {
       buyOrders,
