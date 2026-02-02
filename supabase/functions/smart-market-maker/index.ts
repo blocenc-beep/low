@@ -680,13 +680,13 @@ class HumanTradeGenerator {
     
     let currentPrice = lastPrice;
     
-    // REALISTIC PRICE STEP: 0.05% - 0.2% per trade for visible movement
+    // KUCOIN-STYLE PRICE STEP: 0.08% - 0.25% per trade for visible candlesticks
     const priceDiff = targetPrice - lastPrice;
     const direction = priceDiff >= 0 ? 1 : -1;
     
-    // Each trade moves price 0.05% - 0.15%
-    const minStepPercent = 0.0005; // 0.05%
-    const maxStepPercent = 0.0015; // 0.15%
+    // Each trade moves price 0.08% - 0.25% - creates visible candle bodies
+    const minStepPercent = 0.0008; // 0.08%
+    const maxStepPercent = 0.0025; // 0.25%
     
     for (let i = 0; i < tradeCount; i++) {
       const buyerCandidates = activeBots.filter(b => b.preferredSide !== 'sell');
@@ -929,19 +929,22 @@ class AdvancedChaosEngine {
     return noise;
   }
   
-  // Layer 5: Multi-fractal dimension jump
+  // Layer 5: Multi-fractal dimension jump - KUCOIN-STYLE VARIED MOVEMENTS
   static fractalJump(baseMove: number, scale: number = 1): number {
-    // REDUCED jumps - more gradual price movement
+    // MORE VARIED jumps for realistic candle patterns
     const u = Math.random();
-    if (u < 0.97) {
-      // Normal move (97% of time) - very smooth
-      return baseMove * (0.9 + Math.random() * 0.2) * scale;
-    } else if (u < 0.995) {
-      // Medium jump (2.5% of time) - still constrained
-      return baseMove * (1.1 + Math.random() * 0.3) * scale;
+    if (u < 0.70) {
+      // Normal move (70% of time) - visible but controlled
+      return baseMove * (0.8 + Math.random() * 0.4) * scale;
+    } else if (u < 0.88) {
+      // Medium jump (18% of time) - creates varied candle bodies
+      return baseMove * (1.3 + Math.random() * 0.7) * scale;
+    } else if (u < 0.96) {
+      // Larger jump (8% of time) - occasional bigger moves
+      return baseMove * (2.0 + Math.random() * 1.0) * scale;
     } else {
-      // Larger jump (0.5% of time) - rare and still controlled
-      return baseMove * (1.3 + Math.random() * 0.5) * scale;
+      // Significant jump (4% of time) - creates interesting patterns
+      return baseMove * (3.0 + Math.random() * 2.0) * scale;
     }
   }
   
@@ -1034,20 +1037,20 @@ class AdvancedChaosEngine {
     return Math.max(20, Math.floor(baseDuration * (1 + totalVariance)));
   }
   
-  // Apply chaos to price - the final unpredictable move
+  // Apply chaos to price - KUCOIN-STYLE VISIBLE MOVEMENTS
   static applyChaos(
     basePrice: number,
     chaosFactor: number,
     volatilityMult: number,
     personality: string
   ): number {
-    // Personality affects chaos amplitude
-    const personalityAmplitude = personality.includes('volatile') ? 1.2 :
-                                 personality.includes('stable') ? 0.4 :
-                                 personality.includes('mean') ? 0.5 : 0.6;
+    // Personality affects chaos amplitude - INCREASED for realistic patterns
+    const personalityAmplitude = personality.includes('volatile') ? 2.5 :
+                                 personality.includes('stable') ? 1.2 :
+                                 personality.includes('mean') ? 1.0 : 1.5;
     
-    // REDUCED chaos range: 0.001% - 0.005% (very subtle)
-    const chaosRange = 0.00005 * volatilityMult * personalityAmplitude;
+    // KUCOIN-STYLE chaos range: 0.02% - 0.15% per tick for visible candle bodies
+    const chaosRange = 0.0008 * volatilityMult * personalityAmplitude;
     
     // Apply fractal jump for occasional larger moves
     const baseMove = (chaosFactor - 0.5) * chaosRange;
@@ -1169,7 +1172,7 @@ class MeanReversionGuard {
   static clampPriceMove(
     currentPrice: number,
     targetPrice: number,
-    maxMovePercent: number = 0.0005 // Increased from 0.0001 to allow bigger moves
+    maxMovePercent: number = 0.002 // INCREASED to 0.2% for visible candle movements
   ): number {
     const maxMove = currentPrice * maxMovePercent;
     const actualMove = targetPrice - currentPrice;
