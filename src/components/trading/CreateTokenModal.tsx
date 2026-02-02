@@ -232,7 +232,6 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
       return;
     }
 
-    const circulatingSupply = totalSupply - ownerTokens;
     const uniqueAlgorithm = generateUniqueAlgorithm();
 
     setLoading(true);
@@ -267,62 +266,40 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
         }
       }
 
-      // Create token
-      const { data: token, error } = await supabase
-        .from("tokens")
+      // Get user email
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("email")
+        .eq("id", userId)
+        .single();
+
+      // Submit token request for admin approval
+      const { error } = await supabase
+        .from("token_requests")
         .insert({
+          user_id: userId,
+          user_email: profile?.email || null,
           name: name.trim(),
           symbol: symbol.toUpperCase().trim(),
           total_supply: totalSupply,
-          circulating_supply: circulatingSupply,
-          liquidity: 0,
           market_cap: marketCapValue,
-          current_price: marketPrice,
-          market_price: marketPrice,
-          owner_reserve: ownerTokens,
-          creator_id: userId,
-          status: 'listed',
-          algorithm_config: uniqueAlgorithm,
-          bot_token_allocation_percent: botPercentValue,
-          bot_initial_liquidity_usdt: botUsdt,
+          owner_reserve_percent: ownerPercent,
+          bot_percent: botPercentValue,
           logo_url: logoUrl,
-        })
-        .select()
-        .single();
+          total_cost: totalCost,
+          algorithm_config: uniqueAlgorithm,
+          status: 'pending'
+        });
 
       if (error) throw error;
 
-      // Deduct total cost from user balance
+      // Deduct total cost from user balance (held until approval/rejection)
       await supabase
         .from("profiles")
         .update({ balance: userBalance - totalCost })
         .eq("id", userId);
 
-      // Create holding for owner if they have reserve
-      if (ownerTokens > 0) {
-        await supabase
-          .from("holdings")
-          .insert({
-            user_id: userId,
-            token_id: token.id,
-            amount: ownerTokens,
-            buy_price: marketPrice,
-          });
-      }
-
-      // Initialize market maker bots if bot % is set
-      if (botPercentValue > 0) {
-        await supabase.functions.invoke('init-trading', {
-          body: {
-            tokenId: token.id,
-            tokenAllocation: botTokens,
-            usdtAllocation: botUsdt,
-            initialPrice: marketPrice,
-          }
-        });
-      }
-
-      toast.success(`Token ${symbol.toUpperCase()} listed successfully!`);
+      toast.success(`Token request submitted! Awaiting admin approval.`);
       setOpen(false);
       
       // Reset form
@@ -335,7 +312,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
       removeLogo();
     } catch (error) {
       const appError = error as { message?: string };
-      toast.error(appError.message || "Failed to create token");
+      toast.error(appError.message || "Failed to submit request");
     } finally {
       setLoading(false);
     }
@@ -510,7 +487,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
             </div>
           </div>
 
-          {/* List Button */}
+          {/* Submit Button */}
           <Button
             onClick={handleCreate}
             disabled={loading || !hasEnoughBalance}
@@ -521,7 +498,7 @@ export const CreateTokenModal = ({ userId, open, setOpen }: { userId: string; op
             }`}
           >
             <DollarSign className="w-4 h-4 mr-1" />
-            {loading ? "Listing..." : `List Token ($${formatNumber(totalCost)})`}
+            {loading ? "Submitting..." : `Submit for Review ($${formatNumber(totalCost)})`}
           </Button>
 
           {/* Insufficient Balance Warning */}

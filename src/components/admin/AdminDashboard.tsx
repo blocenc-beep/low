@@ -20,7 +20,8 @@ import {
   CreditCard,
   Pickaxe,
   Loader2,
-  Download
+  Download,
+  Coins
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
@@ -32,6 +33,7 @@ const TxIdMatcherTab = lazy(() => import("./tabs/TxIdMatcherTab").then(m => ({ d
 const SavingsTab = lazy(() => import("./tabs/SavingsTab").then(m => ({ default: m.SavingsTab })));
 const LoansTab = lazy(() => import("./tabs/LoansTab").then(m => ({ default: m.LoansTab })));
 const MiningTab = lazy(() => import("./tabs/MiningTab").then(m => ({ default: m.MiningTab })));
+const TokenRequestsTab = lazy(() => import("./tabs/TokenRequestsTab").then(m => ({ default: m.TokenRequestsTab })));
 
 interface DepositRequest {
   id: string;
@@ -554,9 +556,9 @@ export const AdminDashboard = () => {
         </div>
       </div>
 
-      {/* Main Tabs - 6 Tabs */}
+      {/* Main Tabs - 7 Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-        <TabsList className="mx-3 grid grid-cols-6 h-10">
+        <TabsList className="mx-3 grid grid-cols-7 h-10">
           <TabsTrigger value="deposits" className="text-xs p-0 gap-0.5 flex-col h-full">
             <ArrowDownCircle className="w-4 h-4" />
             <span className="text-[9px]">Dep</span>
@@ -564,6 +566,10 @@ export const AdminDashboard = () => {
           <TabsTrigger value="withdrawals" className="text-xs p-0 gap-0.5 flex-col h-full">
             <ArrowUpCircle className="w-4 h-4" />
             <span className="text-[9px]">With</span>
+          </TabsTrigger>
+          <TabsTrigger value="tokens" className="text-xs p-0 gap-0.5 flex-col h-full">
+            <Coins className="w-4 h-4" />
+            <span className="text-[9px]">Token</span>
           </TabsTrigger>
           <TabsTrigger value="matcher" className="text-xs p-0 gap-0.5 flex-col h-full">
             <Zap className="w-4 h-4" />
@@ -773,6 +779,13 @@ export const AdminDashboard = () => {
               )}
             </div>
           </ScrollArea>
+        </TabsContent>
+
+        {/* Token Requests Tab */}
+        <TabsContent value="tokens" className="flex-1 overflow-hidden m-0">
+          <Suspense fallback={<TabLoader />}>
+            <TokenRequestsTab />
+          </Suspense>
         </TabsContent>
 
         {/* Matcher Tab */}
