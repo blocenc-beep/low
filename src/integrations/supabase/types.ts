@@ -2480,6 +2480,7 @@ export type Database = {
         }[]
       }
       get_next_queue_position: { Args: never; Returns: number }
+      get_profile_stats: { Args: { p_user_id: string }; Returns: Json }
       get_user_stats: { Args: { p_user_id: string }; Returns: Json }
       has_role: {
         Args: {
