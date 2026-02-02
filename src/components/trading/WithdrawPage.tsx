@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/formatNumber";
 import { ArrowLeft, Clock, CheckCircle2, XCircle, AlertTriangle, Wallet, Shield } from "lucide-react";
 import { toast } from "sonner";
-import { ScrollArea } from "@/components/ui/scroll-area";
+
 
 interface WithdrawPageProps {
   userId: string;
@@ -195,68 +195,69 @@ export const WithdrawPage = ({ userId, balance, onClose, onSuccess }: WithdrawPa
   return (
     <div className="fixed inset-0 bg-background z-[60] flex flex-col">
       {/* Header */}
-      <div className="flex items-center gap-3 p-4 border-b border-border">
+      <div className="flex items-center gap-3 p-4 border-b border-border shrink-0">
         <button onClick={onClose} className="p-2 rounded-lg hover:bg-muted/50">
           <ArrowLeft className="w-5 h-5" />
         </button>
         <h1 className="text-xl font-bold">Withdraw</h1>
       </div>
 
-      <ScrollArea className="flex-1">
-        <div className="p-4 space-y-6 pb-32">
-          {/* Balance Card */}
-          <div className="p-4 rounded-xl bg-gradient-to-br from-danger/20 to-danger/5 border border-danger/20">
-            <div className="flex items-center gap-3 mb-2">
-              <Wallet className="w-5 h-5 text-danger" />
-              <span className="text-sm text-muted-foreground">Available Balance</span>
+      {/* Scrollable Content */}
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-4 space-y-3 pb-28">
+          {/* Balance Card - Compact */}
+          <div className="p-3 rounded-xl bg-gradient-to-br from-danger/20 to-danger/5 border border-danger/20">
+            <div className="flex items-center gap-2 mb-1">
+              <Wallet className="w-4 h-4 text-danger" />
+              <span className="text-xs text-muted-foreground">Available Balance</span>
             </div>
-            <div className="text-3xl font-bold">${formatNumber(balance, 2)}</div>
+            <div className="text-2xl font-bold">${formatNumber(balance, 2)}</div>
           </div>
 
-          {/* Network Selector */}
+          {/* Network Selector - Compact */}
           <div>
-            <label className="text-sm text-muted-foreground mb-2 block">Select Network</label>
-            <div className="grid grid-cols-3 gap-2">
+            <label className="text-xs text-muted-foreground mb-1.5 block">Select Network</label>
+            <div className="grid grid-cols-3 gap-1.5">
               {NETWORKS.map((network) => (
                 <button
                   key={network.id}
                   onClick={() => setSelectedNetwork(network)}
-                  className={`p-3 rounded-xl border text-center transition-colors ${
+                  className={`p-2 rounded-lg border text-center transition-colors ${
                     selectedNetwork.id === network.id
                       ? "bg-primary/10 border-primary text-primary"
                       : "bg-card border-border hover:border-primary/50"
                   }`}
                 >
-                  <div className="font-semibold text-sm">{network.id}</div>
-                  <div className="text-xs text-muted-foreground">Min ${network.minWithdraw}</div>
+                  <div className="font-semibold text-xs">{network.id}</div>
+                  <div className="text-[10px] text-muted-foreground">Min ${network.minWithdraw}</div>
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Amount Input */}
+          {/* Amount Input - Compact */}
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-sm text-muted-foreground">Amount (USDT)</label>
-              <button onClick={handleMaxAmount} className="text-xs text-primary font-medium">
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs text-muted-foreground">Amount (USDT)</label>
+              <button onClick={handleMaxAmount} className="text-[10px] text-primary font-medium">
                 MAX
               </button>
             </div>
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-muted-foreground">$</span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-semibold text-muted-foreground">$</span>
               <Input
                 type="number"
                 placeholder="0.00"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="pl-8 text-2xl font-bold h-14 bg-card border-border"
+                className="pl-7 text-xl font-bold h-12 bg-card border-border"
               />
             </div>
           </div>
 
-          {/* Wallet Address */}
+          {/* Wallet Address - Compact */}
           <div>
-            <label className="text-sm text-muted-foreground mb-2 block">
+            <label className="text-xs text-muted-foreground mb-1 block">
               Wallet Address ({selectedNetwork.name})
             </label>
             <Input
@@ -264,28 +265,28 @@ export const WithdrawPage = ({ userId, balance, onClose, onSuccess }: WithdrawPa
               placeholder={selectedNetwork.id === "TRC20" ? "T..." : "0x..."}
               value={walletAddress}
               onChange={(e) => setWalletAddress(e.target.value)}
-              className="h-12 bg-card border-border font-mono text-sm"
+              className="h-10 bg-card border-border font-mono text-xs"
             />
           </div>
 
-          {/* Fee Breakdown */}
+          {/* Fee Breakdown - Compact */}
           {withdrawAmount > 0 && (
-            <div className="space-y-2 p-4 rounded-xl bg-card border border-border">
-              <div className="flex justify-between text-sm">
+            <div className="space-y-1.5 p-3 rounded-xl bg-card border border-border">
+              <div className="flex justify-between text-xs">
                 <span className="text-muted-foreground">Withdraw Amount</span>
                 <span className="font-medium">${formatNumber(withdrawAmount, 2)}</span>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Platform Fee (max of $2 or 1%)</span>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">Platform Fee</span>
                 <span className="font-medium text-danger">-${formatNumber(platformFee, 2)}</span>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Network Fee ({selectedNetwork.id})</span>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">Network Fee</span>
                 <span className="font-medium text-danger">-${formatNumber(networkFee, 2)}</span>
               </div>
-              <div className="border-t border-border pt-2 flex justify-between">
-                <span className="text-muted-foreground font-medium">You'll Receive</span>
-                <span className={`font-bold text-lg ${netAmount > 0 ? "text-success" : "text-danger"}`}>
+              <div className="border-t border-border pt-1.5 flex justify-between">
+                <span className="text-xs text-muted-foreground font-medium">You'll Receive</span>
+                <span className={`font-bold ${netAmount > 0 ? "text-success" : "text-danger"}`}>
                   ${formatNumber(netAmount, 2)}
                 </span>
               </div>
@@ -294,48 +295,47 @@ export const WithdrawPage = ({ userId, balance, onClose, onSuccess }: WithdrawPa
 
           {/* Warnings */}
           {withdrawAmount > balance && (
-            <div className="flex items-start gap-2 p-3 rounded-lg bg-danger/10 border border-danger/20">
-              <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
-              <p className="text-xs text-danger">Insufficient balance for this withdrawal.</p>
+            <div className="flex items-start gap-2 p-2 rounded-lg bg-danger/10 border border-danger/20">
+              <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
+              <p className="text-[10px] text-danger">Insufficient balance.</p>
             </div>
           )}
 
-          {/* Security Note */}
-          <div className="flex items-start gap-3 p-3 rounded-lg bg-primary/10 border border-primary/20">
-            <Shield className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-            <div className="text-xs text-muted-foreground">
-              <p className="font-medium text-primary mb-1">Security Notice</p>
-              <ul className="space-y-1">
-                <li>• Funds will be locked immediately upon request</li>
-                <li>• Processing time: 1-24 hours</li>
-                <li>• Rejected requests will be refunded automatically</li>
+          {/* Security Note - Compact */}
+          <div className="flex items-start gap-2 p-2 rounded-lg bg-primary/10 border border-primary/20">
+            <Shield className="w-4 h-4 text-primary shrink-0" />
+            <div className="text-[10px] text-muted-foreground">
+              <p className="font-medium text-primary mb-0.5">Security Notice</p>
+              <ul className="space-y-0.5">
+                <li>• Funds locked upon request</li>
+                <li>• Processing: 1-24 hours</li>
               </ul>
             </div>
           </div>
 
-          {/* Request History */}
+          {/* Request History - Compact */}
           {requests.length > 0 && (
-            <div className="space-y-3">
-              <h3 className="font-semibold text-muted-foreground">Recent Requests</h3>
+            <div className="space-y-2">
+              <h3 className="font-semibold text-xs text-muted-foreground">Recent Requests</h3>
               {requests.map((req) => (
-                <div key={req.id} className="p-4 rounded-xl bg-card border border-border">
-                  <div className="flex items-center justify-between mb-2">
+                <div key={req.id} className="p-3 rounded-xl bg-card border border-border">
+                  <div className="flex items-center justify-between mb-1">
                     <div>
-                      <span className="font-bold">${formatNumber(req.amount, 2)}</span>
-                      <span className="text-sm text-muted-foreground ml-2">
+                      <span className="font-bold text-sm">${formatNumber(req.amount, 2)}</span>
+                      <span className="text-xs text-muted-foreground ml-1">
                         → ${formatNumber(req.net_amount, 2)}
                       </span>
                     </div>
-                    <span className={`px-2 py-1 rounded-md border text-xs font-medium flex items-center gap-1 ${getStatusColor(req.status)}`}>
+                    <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-medium flex items-center gap-1 ${getStatusColor(req.status)}`}>
                       {getStatusIcon(req.status)}
                       {req.status.charAt(0).toUpperCase() + req.status.slice(1)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-sm text-muted-foreground">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span>{req.network}</span>
                     <span>{new Date(req.created_at).toLocaleDateString()}</span>
                   </div>
-                  <p className="text-xs font-mono text-muted-foreground mt-2 truncate">
+                  <p className="text-[10px] font-mono text-muted-foreground mt-1 truncate">
                     To: {req.wallet_address.slice(0, 20)}...
                   </p>
                 </div>
@@ -343,10 +343,10 @@ export const WithdrawPage = ({ userId, balance, onClose, onSuccess }: WithdrawPa
             </div>
           )}
         </div>
-      </ScrollArea>
+      </div>
 
-      {/* Fixed Withdraw Button */}
-      <div className="fixed bottom-16 left-0 right-0 pt-4 px-4 pb-4 bg-background border-t border-border z-[70]">
+      {/* Sticky Withdraw Button */}
+      <div className="sticky bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur border-t border-border shrink-0 safe-area-inset-bottom">
         <Button
           onClick={handleSubmit}
           disabled={
