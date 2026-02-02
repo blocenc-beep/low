@@ -1013,6 +1013,70 @@ export const TradingChart = memo(({
 
       ctx.stroke();
     } else {
+      // Professional TradingView-style candle rendering
+      // Colors - vibrant but not harsh
+      const bullColor = "hsl(145, 82%, 42%)";       // Bright green
+      const bearColor = "hsl(0, 78%, 55%)";         // Vivid red
+      const bullWickColor = "hsl(145, 75%, 48%)";   // Slightly lighter wick
+      const bearWickColor = "hsl(0, 70%, 60%)";     // Slightly lighter wick
+      
+      // Batch all wicks first (single path for performance)
+      ctx.lineCap = "round";
+      
+      // Draw wicks for all candles (thin, crisp lines)
+      for (let i = 0; i < windowCandles.length; i++) {
+        const candle = windowCandles[i];
+        const candleIndex = sliceStart + i;
+        const slotPos = candleIndex - leftCandleIndexFloat;
+
+        if (slotPos < -1 || slotPos > layout.candleSlots + 1) continue;
+
+        const xCenter = layout.candlePlotLeft + slotPos * step + step / 2;
+        const highY =
+          layout.chartHeight -
+          ((candle.high_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
+            layout.chartHeight;
+        const lowY =
+          layout.chartHeight -
+          ((candle.low_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
+            layout.chartHeight;
+        const openY =
+          layout.chartHeight -
+          ((candle.open_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
+            layout.chartHeight;
+        const closeY =
+          layout.chartHeight -
+          ((candle.close_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
+            layout.chartHeight;
+            
+        const isGreen = candle.close_price >= candle.open_price;
+        const bodyTop = Math.min(openY, closeY);
+        const bodyBottom = Math.max(openY, closeY);
+        
+        // Wick thickness scales with candle width for better visibility
+        const wickWidth = Math.max(1, Math.min(1.5, candleWidth * 0.12));
+        
+        ctx.strokeStyle = isGreen ? bullWickColor : bearWickColor;
+        ctx.lineWidth = wickWidth;
+        
+        // Upper wick (from body top to high)
+        if (highY < bodyTop - 0.5) {
+          ctx.beginPath();
+          ctx.moveTo(Math.round(xCenter) + 0.5, Math.round(highY));
+          ctx.lineTo(Math.round(xCenter) + 0.5, Math.round(bodyTop));
+          ctx.stroke();
+        }
+        
+        // Lower wick (from body bottom to low)
+        if (lowY > bodyBottom + 0.5) {
+          ctx.beginPath();
+          ctx.moveTo(Math.round(xCenter) + 0.5, Math.round(bodyBottom));
+          ctx.lineTo(Math.round(xCenter) + 0.5, Math.round(lowY));
+          ctx.stroke();
+        }
+      }
+      
+      // Draw candle bodies (filled rectangles with crisp edges)
       for (let i = 0; i < windowCandles.length; i++) {
         const candle = windowCandles[i];
         const candleIndex = sliceStart + i;
@@ -1029,48 +1093,52 @@ export const TradingChart = memo(({
           layout.chartHeight -
           ((candle.close_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
             layout.chartHeight;
-        const highY =
-          layout.chartHeight -
-          ((candle.high_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
-            layout.chartHeight;
-        const lowY =
-          layout.chartHeight -
-          ((candle.low_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
-            layout.chartHeight;
+            
         const isGreen = candle.close_price >= candle.open_price;
-        ctx.fillStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
-        ctx.strokeStyle = isGreen ? "hsl(142, 76%, 36%)" : "hsl(0, 84%, 60%)";
-
-        // Wick
-        ctx.beginPath();
-        ctx.moveTo(x + candleWidth / 2, highY);
-        ctx.lineTo(x + candleWidth / 2, lowY);
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        // Body
         const bodyTop = Math.min(openY, closeY);
-        const bodyHeight = Math.abs(closeY - openY) || 1;
-        ctx.fillRect(x, bodyTop, candleWidth, bodyHeight);
+        const bodyHeight = Math.max(1, Math.abs(closeY - openY));
+        
+        // Use integer coordinates for crisp rendering
+        const rx = Math.round(x);
+        const ry = Math.round(bodyTop);
+        const rw = Math.max(1, Math.round(candleWidth));
+        const rh = Math.max(1, Math.round(bodyHeight));
+        
+        ctx.fillStyle = isGreen ? bullColor : bearColor;
+        ctx.fillRect(rx, ry, rw, rh);
+        
+        // Add subtle border for depth (only on larger candles)
+        if (candleWidth >= 3) {
+          ctx.strokeStyle = isGreen ? "hsl(145, 85%, 35%)" : "hsl(0, 80%, 48%)";
+          ctx.lineWidth = 0.5;
+          ctx.strokeRect(rx + 0.5, ry + 0.5, rw - 1, rh - 1);
+        }
 
-        // Pattern markers
+        // Pattern markers (unchanged)
         if (!isMobile) {
           const pattern = patternsByIndex.get(candleIndex);
           if (pattern) {
+            const highY =
+              layout.chartHeight -
+              ((candle.high_price - scaledMinPrice + padding) / (priceRange + padding * 2)) *
+                layout.chartHeight;
             const markerY = highY - 15;
             ctx.beginPath();
-            ctx.arc(x + candleWidth / 2, markerY, 4, 0, Math.PI * 2);
+            ctx.arc(rx + rw / 2, markerY, 4, 0, Math.PI * 2);
             ctx.fillStyle = pattern.type.includes('bullish') || pattern.type === 'hammer' ? 'hsl(142, 76%, 50%)' : pattern.type.includes('bearish') ? 'hsl(0, 84%, 60%)' : 'hsl(45, 90%, 50%)';
             ctx.fill();
             ctx.font = "bold 8px sans-serif";
             ctx.fillStyle = "rgba(255,255,255,0.8)";
             ctx.textAlign = "center";
             const shortLabel = pattern.type === 'doji' ? 'D' : pattern.type === 'hammer' ? 'H' : pattern.type === 'engulfing_bullish' ? '↑' : '↓';
-            ctx.fillText(shortLabel, x + candleWidth / 2, markerY + 3);
+            ctx.fillText(shortLabel, rx + rw / 2, markerY + 3);
             ctx.textAlign = "left";
           }
         }
       }
+      
+      // Reset line cap
+      ctx.lineCap = "butt";
     }
 
     ctx.restore();
