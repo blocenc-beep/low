@@ -23,7 +23,8 @@ import {
   Download,
   Coins,
   Upload,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Users
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
@@ -36,6 +37,7 @@ const SavingsTab = lazy(() => import("./tabs/SavingsTab").then(m => ({ default: 
 const LoansTab = lazy(() => import("./tabs/LoansTab").then(m => ({ default: m.LoansTab })));
 const MiningTab = lazy(() => import("./tabs/MiningTab").then(m => ({ default: m.MiningTab })));
 const TokenRequestsTab = lazy(() => import("./tabs/TokenRequestsTab").then(m => ({ default: m.TokenRequestsTab })));
+const UsersTab = lazy(() => import("./tabs/UsersTab").then(m => ({ default: m.UsersTab })));
 
 interface DepositRequest {
   id: string;
@@ -657,9 +659,9 @@ export const AdminDashboard = () => {
         </div>
       </div>
 
-      {/* Main Tabs - 7 Tabs */}
+      {/* Main Tabs - 8 Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-        <TabsList className="mx-3 grid grid-cols-7 h-10">
+        <TabsList className="mx-3 grid grid-cols-8 h-10">
           <TabsTrigger value="deposits" className="text-xs p-0 gap-0.5 flex-col h-full">
             <ArrowDownCircle className="w-4 h-4" />
             <span className="text-[9px]">Dep</span>
@@ -667,6 +669,10 @@ export const AdminDashboard = () => {
           <TabsTrigger value="withdrawals" className="text-xs p-0 gap-0.5 flex-col h-full">
             <ArrowUpCircle className="w-4 h-4" />
             <span className="text-[9px]">With</span>
+          </TabsTrigger>
+          <TabsTrigger value="users" className="text-xs p-0 gap-0.5 flex-col h-full">
+            <Users className="w-4 h-4" />
+            <span className="text-[9px]">Users</span>
           </TabsTrigger>
           <TabsTrigger value="tokens" className="text-xs p-0 gap-0.5 flex-col h-full">
             <Coins className="w-4 h-4" />
@@ -946,6 +952,13 @@ export const AdminDashboard = () => {
         <TabsContent value="mining" className="flex-1 overflow-hidden m-0">
           <Suspense fallback={<TabLoader />}>
             <MiningTab />
+          </Suspense>
+        </TabsContent>
+
+        {/* Users Tab */}
+        <TabsContent value="users" className="flex-1 overflow-hidden m-0">
+          <Suspense fallback={<TabLoader />}>
+            <UsersTab />
           </Suspense>
         </TabsContent>
       </Tabs>
