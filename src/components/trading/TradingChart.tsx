@@ -396,6 +396,8 @@ export const TradingChart = memo(({
   const [isMobile, setIsMobile] = useState(false);
   const [patterns, setPatterns] = useState<CandlePattern[]>([]);
   const [currentPrice, setCurrentPrice] = useState(0);
+  const [prevPrice, setPrevPrice] = useState(0);
+  const [priceDirection, setPriceDirection] = useState<'up' | 'down' | 'neutral'>('neutral');
   const [isLoading, setIsLoading] = useState(false);
   const [candleOffset, setCandleOffset] = useState(0);
   const [isTokenChanging, setIsTokenChanging] = useState(false);
@@ -676,6 +678,15 @@ export const TradingChart = memo(({
       return updated;
     });
   }, [token?.current_price]);
+
+  // Track price direction for sticky display
+  useEffect(() => {
+    if (currentPrice > 0 && prevPrice > 0) {
+      if (currentPrice > prevPrice) setPriceDirection('up');
+      else if (currentPrice < prevPrice) setPriceDirection('down');
+    }
+    setPrevPrice(currentPrice);
+  }, [currentPrice]);
 
   // Detect candle patterns
   const detectPatterns = useCallback((candleData: Candle[]) => {
@@ -2708,6 +2719,24 @@ export const TradingChart = memo(({
           {(candles.length === 0 || isTokenChanging) && isLoading && (
             <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm z-10">
               <CubeLoader size={40} />
+            </div>
+          )}
+          
+          {/* KuCoin-Style Sticky Top Price (Non-Bold) */}
+          {currentPrice > 0 && drawingTool === 'cursor' && (
+            <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-3 py-1.5 bg-background/70 backdrop-blur-sm rounded-lg border border-border/30">
+              <span className={`text-base sm:text-lg font-normal tabular-nums ${
+                priceDirection === 'up' ? 'text-green-500' : 
+                priceDirection === 'down' ? 'text-red-500' : 
+                'text-foreground'
+              }`}>
+                ${formatPrice(currentPrice)}
+              </span>
+              {priceDirection !== 'neutral' && (
+                <span className={`text-xs ${priceDirection === 'up' ? 'text-green-500' : 'text-red-500'}`}>
+                  {priceDirection === 'up' ? '▲' : '▼'}
+                </span>
+              )}
             </div>
           )}
           
