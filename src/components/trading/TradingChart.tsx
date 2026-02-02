@@ -24,6 +24,19 @@ const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1D"] as const;
 type ChartView = 'chart' | 'coinInfo';
 type DrawingTool = 'cursor' | 'trendline' | 'horizontal' | 'ray' | 'fib' | 'text';
 
+type CanvasDrawingPoint = {
+  candleIndex: number;
+  price: number;
+};
+
+type CanvasDrawing = {
+  id: string;
+  type: DrawingTool;
+  color: string;
+  points: CanvasDrawingPoint[];
+  text?: string;
+};
+
 const DRAWING_TOOLS: { id: DrawingTool; icon: React.ElementType; label: string }[] = [
   { id: 'cursor', icon: MousePointer, label: 'Select' },
   { id: 'trendline', icon: TrendingUp, label: 'Trend Line' },
@@ -34,6 +47,8 @@ const DRAWING_TOOLS: { id: DrawingTool; icon: React.ElementType; label: string }
 ];
 
 const DRAWING_COLORS = ['#10b981', '#ef4444', '#3b82f6', '#f59e0b', '#8b5cf6', '#ffffff'];
+
+const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const;
 
 // Drawing Tools Panel Component
 const DrawingToolsPanel = ({ 
@@ -347,7 +362,7 @@ export const TradingChart = memo(({
   const [showDrawingTools, setShowDrawingTools] = useState(false);
   const [drawingTool, setDrawingTool] = useState<DrawingTool>('cursor');
   const [drawingColor, setDrawingColor] = useState('#3b82f6');
-  const [drawings, setDrawings] = useState<{id: string; type: DrawingTool; points: {x: number; y: number; price: number}[]; color: string}[]>([]);
+  const [drawings, setDrawings] = useState<CanvasDrawing[]>([]);
   const prevTokenIdRef = useRef<string | null>(null);
   
   // Crosshair state - dual crosshair measurement system
@@ -371,6 +386,8 @@ export const TradingChart = memo(({
 
   // Interaction refs
   const isDragging = useRef(false);
+  const isDrawingRef = useRef(false);
+  const draftDrawingRef = useRef<CanvasDrawing | null>(null);
   const lastX = useRef(0);
   const lastY = useRef(0);
   const lastTouchDistance = useRef(0);
@@ -907,6 +924,123 @@ export const TradingChart = memo(({
 
     ctx.restore();
 
+    // ------------------------------------------------------------
+    // Canvas drawings (trendline/horizontal/ray/fib/text)
+    // ------------------------------------------------------------
+    const priceToY = (price: number) =>
+      layout.chartHeight - ((price - minPrice + padding) / (priceRange + padding * 2)) * layout.chartHeight;
+
+    const candleIndexToX = (idx: number) => {
+      const slotPos = idx - leftCandleIndexFloat;
+      return layout.candlePlotLeft + slotPos * step + step / 2;
+    };
+
+    const drawSingle = (d: CanvasDrawing, isDraft: boolean) => {
+      if (d.points.length === 0) return;
+
+      ctx.save();
+      ctx.globalAlpha = isDraft ? 0.7 : 1;
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = d.color;
+      ctx.fillStyle = d.color;
+
+      const p1 = d.points[0];
+      const p2 = d.points[1];
+
+      if (d.type === 'horizontal') {
+        const y = priceToY(p1.price);
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(layout.candlePlotLeft, y);
+        ctx.lineTo(layout.plotRight, y);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      if (d.type === 'fib' && p2) {
+        const startPrice = p1.price;
+        const endPrice = p2.price;
+        const diff = endPrice - startPrice;
+
+        ctx.font = isMobile ? '8px monospace' : '10px monospace';
+        ctx.textAlign = 'right';
+
+        for (let i = 0; i < FIB_LEVELS.length; i++) {
+          const level = FIB_LEVELS[i];
+          const lvlPrice = startPrice + diff * level;
+          const y = priceToY(lvlPrice);
+
+          ctx.setLineDash(level === 0.5 ? [] : [4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(layout.candlePlotLeft, y);
+          ctx.lineTo(layout.plotRight, y);
+          ctx.stroke();
+
+          // Label in right analysis space
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'hsla(0, 0%, 100%, 0.75)';
+          ctx.fillText(`${Math.round(level * 100)}%`, layout.plotRight - 6, y - 2);
+          ctx.fillStyle = d.color;
+        }
+
+        ctx.textAlign = 'left';
+        ctx.restore();
+        return;
+      }
+
+      if (d.type === 'text') {
+        const x = candleIndexToX(p1.candleIndex);
+        const y = priceToY(p1.price);
+        ctx.font = isMobile ? '10px sans-serif' : '12px sans-serif';
+        ctx.fillStyle = 'hsla(0, 0%, 100%, 0.95)';
+        ctx.fillText(d.text || 'Text', x + 6, y - 6);
+        ctx.restore();
+        return;
+      }
+
+      if (!p2) {
+        // Only one point so far (draft)
+        const x = candleIndexToX(p1.candleIndex);
+        const y = priceToY(p1.price);
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      const x1 = candleIndexToX(p1.candleIndex);
+      const y1 = priceToY(p1.price);
+      const x2 = candleIndexToX(p2.candleIndex);
+      const y2 = priceToY(p2.price);
+
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+
+      if (d.type === 'ray') {
+        // Extend to the right edge
+        const xEnd = layout.plotRight;
+        if (Math.abs(x2 - x1) < 0.0001) {
+          ctx.lineTo(xEnd, y2);
+        } else {
+          const t = (xEnd - x1) / (x2 - x1);
+          const yEnd = y1 + (y2 - y1) * t;
+          ctx.lineTo(xEnd, yEnd);
+        }
+      } else {
+        // trendline
+        ctx.lineTo(x2, y2);
+      }
+
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    for (const d of drawings) drawSingle(d, false);
+    if (draftDrawingRef.current) drawSingle(draftDrawingRef.current, true);
+
     // Current price line + RIGHT SIDE PRICE LABEL (in the free space)
     if (candles.length > 0) {
       const lastCandle = candles[candles.length - 1];
@@ -1281,7 +1415,7 @@ export const TradingChart = memo(({
         }
       }
     }
-  }, [candles, patternsByIndex, candleCountdown, isMobile, lockedCrosshair, secondCrosshair, measurementMode]);
+  }, [candles, patternsByIndex, candleCountdown, isMobile, lockedCrosshair, secondCrosshair, measurementMode, drawings]);
 
   const scheduleDraw = useCallback(() => {
     if (drawRaf.current) return;
@@ -1293,7 +1427,7 @@ export const TradingChart = memo(({
 
   useEffect(() => {
     scheduleDraw();
-  }, [candles, patternsByIndex, candleCountdown, isMobile, zoom, scheduleDraw]);
+  }, [candles, patternsByIndex, candleCountdown, isMobile, zoom, drawings, scheduleDraw]);
 
   useEffect(() => {
     return () => {
@@ -1393,7 +1527,110 @@ export const TradingChart = memo(({
   }, [computeAnchoredOffset, scheduleDraw]);
 
   // Mouse drag - TradingView style: content follows drag (RIGHT = older, LEFT = newer)
+  const getInteractionPoint = useCallback((clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect || candles.length === 0) return null;
+
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+
+    const layout = getLayout({ width: rect.width, height: rect.height }, zoomRef.current, isMobile);
+
+    const effectiveRightPadSlots = Math.min(layout.rightPadSlots, Math.floor(layout.candleSlots * 0.6));
+    const visibleSlots = Math.max(1, layout.candleSlots - effectiveRightPadSlots);
+    const maxOffset = Math.max(0, candles.length - visibleSlots);
+    const clampedOffset = clamp(scrollOffsetRef.current, 0, maxOffset);
+
+    const rightSlotIndex = Math.max(0, layout.candleSlots - effectiveRightPadSlots - 1);
+    const rightCandleIndex = candles.length - 1 - clampedOffset;
+    const leftCandleIndexFloat = rightCandleIndex - rightSlotIndex;
+
+    const sliceStart = Math.max(0, Math.floor(leftCandleIndexFloat));
+    const sliceEnd = Math.min(
+      candles.length - 1,
+      Math.max(sliceStart, Math.ceil(rightCandleIndex) + effectiveRightPadSlots)
+    );
+    const windowCandles = candles.slice(sliceStart, sliceEnd + 1);
+    if (windowCandles.length === 0) return null;
+
+    let maxPrice = -Infinity;
+    let minPrice = Infinity;
+    for (const c of windowCandles) {
+      if (c.high_price > maxPrice) maxPrice = c.high_price;
+      if (c.low_price < minPrice) minPrice = c.low_price;
+    }
+    const priceRange = maxPrice - minPrice || 1;
+    const padding = priceRange * (isMobile ? 0.03 : 0.035);
+
+    const price = maxPrice + padding - (y / layout.chartHeight) * (priceRange + padding * 2);
+    const slotPos = (x - layout.candlePlotLeft) / layout.step;
+    const candleIndex = Math.floor(leftCandleIndexFloat + slotPos);
+
+    return { x, y, price, candleIndex, layout };
+  }, [candles, isMobile]);
+
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    if (drawingTool !== 'cursor') {
+      e.preventDefault();
+
+      const p = getInteractionPoint(e.clientX, e.clientY);
+      if (!p) return;
+
+      // Only handle drawing inside chart area
+      if (p.x < p.layout.candlePlotLeft || p.x > p.layout.plotRight || p.y < 0 || p.y > p.layout.chartHeight) return;
+
+      if (drawingTool === 'horizontal') {
+        const id = `drawing-${Date.now()}`;
+        setDrawings(prev => ([
+          ...prev,
+          {
+            id,
+            type: 'horizontal',
+            color: drawingColor,
+            points: [{ candleIndex: p.candleIndex, price: p.price }],
+          },
+        ]));
+        setDrawingTool('cursor');
+        scheduleDraw();
+        return;
+      }
+
+      if (drawingTool === 'text') {
+        const text = window.prompt('Text:', 'Note');
+        if (!text) return;
+        const id = `drawing-${Date.now()}`;
+        setDrawings(prev => ([
+          ...prev,
+          {
+            id,
+            type: 'text',
+            color: drawingColor,
+            text,
+            points: [{ candleIndex: p.candleIndex, price: p.price }],
+          },
+        ]));
+        setDrawingTool('cursor');
+        scheduleDraw();
+        return;
+      }
+
+      isDrawingRef.current = true;
+      const id = `drawing-${Date.now()}`;
+      draftDrawingRef.current = {
+        id,
+        type: drawingTool,
+        color: drawingColor,
+        points: [
+          { candleIndex: p.candleIndex, price: p.price },
+          { candleIndex: p.candleIndex, price: p.price },
+        ],
+      };
+      scheduleDraw();
+      return;
+    }
+
+    // Pan/drag
     isDragging.current = true;
     lastX.current = e.clientX;
     lastMoveTime.current = Date.now();
@@ -1402,7 +1639,7 @@ export const TradingChart = memo(({
       cancelAnimationFrame(animationFrame.current);
       animationFrame.current = null;
     }
-  }, []);
+  }, [drawingTool, drawingColor, getInteractionPoint, scheduleDraw]);
   
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     const canvas = canvasRef.current;
@@ -1419,6 +1656,18 @@ export const TradingChart = memo(({
       }
     }
     
+    if (isDrawingRef.current) {
+      const p = getInteractionPoint(e.clientX, e.clientY);
+      if (!p || !draftDrawingRef.current) return;
+      if (p.x < p.layout.candlePlotLeft || p.x > p.layout.plotRight || p.y < 0 || p.y > p.layout.chartHeight) return;
+      draftDrawingRef.current = {
+        ...draftDrawingRef.current,
+        points: [draftDrawingRef.current.points[0], { candleIndex: p.candleIndex, price: p.price }],
+      };
+      scheduleDraw();
+      return;
+    }
+
     if (!isDragging.current) return;
     
     // Hide crosshair while dragging
@@ -1455,11 +1704,17 @@ export const TradingChart = memo(({
 
     scrollOffsetRef.current = nextOffset;
     scheduleDraw();
-  }, [candles.length, isLoading, loadMoreCandles, isMobile, scheduleDraw]);
+  }, [candles.length, getInteractionPoint, isLoading, loadMoreCandles, isMobile, scheduleDraw]);
   
   // Mouse leave - hide crosshair
   const handleMouseLeave = useCallback(() => {
     crosshairRef.current = null;
+    if (isDrawingRef.current) {
+      isDrawingRef.current = false;
+      draftDrawingRef.current = null;
+      scheduleDraw();
+      return;
+    }
     if (!isDragging.current) {
       scheduleDraw();
     }
@@ -1471,12 +1726,26 @@ export const TradingChart = memo(({
   }, [animateMomentum, scheduleDraw]);
   
   const handleMouseUp = useCallback(() => {
+    if (isDrawingRef.current && draftDrawingRef.current) {
+      const completed = draftDrawingRef.current;
+      isDrawingRef.current = false;
+      draftDrawingRef.current = null;
+
+      // Ignore zero-length drawings
+      if (completed.points.length >= 2) {
+        setDrawings(prev => [...prev, completed]);
+      }
+      setDrawingTool('cursor');
+      scheduleDraw();
+      return;
+    }
+
     isDragging.current = false;
     // Start momentum scrolling
     if (Math.abs(velocityX.current) > 0.5) {
       animateMomentum();
     }
-  }, [animateMomentum]);
+  }, [animateMomentum, scheduleDraw]);
 
   // Click handler for measurement tool
   // Click handler disabled - no locked crosshair on click
@@ -1732,10 +2001,21 @@ export const TradingChart = memo(({
             isOpen={showDrawingTools}
             onClose={() => setShowDrawingTools(false)}
             activeTool={drawingTool}
-            onToolChange={setDrawingTool}
+            onToolChange={(tool) => {
+              // Cancel any in-progress drawing when switching tools
+              isDrawingRef.current = false;
+              draftDrawingRef.current = null;
+              setDrawingTool(tool);
+              scheduleDraw();
+            }}
             selectedColor={drawingColor}
             onColorChange={setDrawingColor}
-            onClearAll={() => setDrawings([])}
+            onClearAll={() => {
+              isDrawingRef.current = false;
+              draftDrawingRef.current = null;
+              setDrawings([]);
+              scheduleDraw();
+            }}
             drawingCount={drawings.length}
           />
           
