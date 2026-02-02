@@ -28,6 +28,8 @@ interface ChartDrawingToolsProps {
   series: ISeriesApi<"Candlestick"> | null;
   onToolChange?: (tool: DrawingTool) => void;
   containerRef: React.RefObject<HTMLDivElement>;
+  isVisible?: boolean;
+  onClose?: () => void;
 }
 
 const TOOL_CONFIG: { id: DrawingTool; icon: React.ElementType; label: string; shortcut?: string }[] = [
@@ -51,14 +53,13 @@ const COLORS = [
 
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
-export const ChartDrawingTools = ({ chart, series, onToolChange, containerRef }: ChartDrawingToolsProps) => {
+export const ChartDrawingTools = ({ chart, series, onToolChange, containerRef, isVisible = true, onClose }: ChartDrawingToolsProps) => {
   const [activeTool, setActiveTool] = useState<DrawingTool>('cursor');
   const [selectedColor, setSelectedColor] = useState('#2196F3');
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [isDrawing, setIsDrawing] = useState(false);
   const [currentDrawing, setCurrentDrawing] = useState<Drawing | null>(null);
-  const [showToolbar, setShowToolbar] = useState(false);
   
   // Refs for price lines created on chart
   const priceLinesRef = useRef<Map<string, ReturnType<typeof series["createPriceLine"]>[]>>(new Map());
@@ -275,118 +276,116 @@ export const ChartDrawingTools = ({ chart, series, onToolChange, containerRef }:
   
   return (
     <>
-      {/* Floating Toolbar Toggle */}
-      <button
-        onClick={() => setShowToolbar(!showToolbar)}
-        className={`absolute right-2 top-2 z-30 w-8 h-8 rounded-lg flex items-center justify-center transition-all ${
-          showToolbar 
-            ? 'bg-primary text-primary-foreground' 
-            : 'bg-card/90 border border-border/50 text-muted-foreground hover:text-foreground hover:bg-accent/50'
-        } backdrop-blur-sm shadow-sm`}
-        title="Drawing Tools"
-      >
-        <TrendingUp className="w-4 h-4" />
-      </button>
-      
-      {/* Drawing Toolbar */}
-      {showToolbar && (
-        <div className="absolute right-2 top-12 z-30 bg-card/95 backdrop-blur-md rounded-xl border border-border/50 shadow-xl p-2 space-y-1 animate-fade-in">
-          {/* Tools */}
-          <div className="space-y-0.5">
-            {TOOL_CONFIG.map(({ id, icon: Icon, label, shortcut }) => (
-              <button
-                key={id}
-                onClick={() => {
-                  setActiveTool(id);
-                  setIsDrawing(false);
-                  setCurrentDrawing(null);
-                }}
-                className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                  activeTool === id
-                    ? 'bg-primary/20 text-primary'
-                    : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
-                }`}
-                title={`${label}${shortcut ? ` (Alt+${shortcut})` : ''}`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span className="flex-1 text-left">{label}</span>
-                {shortcut && (
-                  <span className="text-[9px] text-muted-foreground bg-muted px-1 rounded">
-                    {shortcut}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-          
-          {/* Divider */}
-          <div className="border-t border-border/30 my-1" />
-          
-          {/* Color Picker */}
-          <div className="relative">
+      {/* Drawing Toolbar - Positioned at top right */}
+      <div className="absolute right-2 top-2 z-30 bg-card/95 backdrop-blur-md rounded-xl border border-border/50 shadow-xl p-2 space-y-1 animate-fade-in">
+        {/* Close Button */}
+        <div className="flex items-center justify-between mb-1">
+          <span className="text-[10px] font-medium text-muted-foreground px-1">Drawing Tools</span>
+          {onClose && (
             <button
-              onClick={() => setShowColorPicker(!showColorPicker)}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-all"
+              onClick={onClose}
+              className="w-5 h-5 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
             >
-              <div 
-                className="w-3.5 h-3.5 rounded-full border border-white/20"
-                style={{ backgroundColor: selectedColor }}
-              />
-              <span className="flex-1 text-left">Color</span>
-              <ChevronDown className={`w-3 h-3 transition-transform ${showColorPicker ? 'rotate-180' : ''}`} />
+              <X className="w-3 h-3" />
             </button>
-            
-            {showColorPicker && (
-              <div className="mt-1 flex flex-wrap gap-1 p-1 bg-muted/30 rounded-lg">
-                {COLORS.map(color => (
-                  <button
-                    key={color}
-                    onClick={() => {
-                      setSelectedColor(color);
-                      setShowColorPicker(false);
-                    }}
-                    className={`w-5 h-5 rounded-full border-2 transition-transform hover:scale-110 ${
-                      selectedColor === color ? 'border-white' : 'border-transparent'
-                    }`}
-                    style={{ backgroundColor: color }}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-          
-          {/* Divider */}
-          <div className="border-t border-border/30 my-1" />
-          
-          {/* Actions */}
-          <div className="space-y-0.5">
+          )}
+        </div>
+        
+        {/* Tools */}
+        <div className="space-y-0.5">
+          {TOOL_CONFIG.map(({ id, icon: Icon, label, shortcut }) => (
             <button
-              onClick={handleUndo}
-              disabled={drawings.length === 0}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Undo (Ctrl+Z)"
+              key={id}
+              onClick={() => {
+                setActiveTool(id);
+                setIsDrawing(false);
+                setCurrentDrawing(null);
+              }}
+              className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                activeTool === id
+                  ? 'bg-primary/20 text-primary'
+                  : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+              }`}
+              title={`${label}${shortcut ? ` (Alt+${shortcut})` : ''}`}
             >
-              <span className="text-[10px]">↩</span>
-              <span>Undo</span>
+              <Icon className="w-3.5 h-3.5" />
+              <span className="flex-1 text-left">{label}</span>
+              {shortcut && (
+                <span className="text-[9px] text-muted-foreground bg-muted px-1 rounded">
+                  {shortcut}
+                </span>
+              )}
             </button>
-            <button
-              onClick={clearAllDrawings}
-              disabled={drawings.length === 0}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-danger hover:bg-danger/10 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Clear All</span>
-            </button>
-          </div>
+          ))}
+        </div>
+        
+        {/* Divider */}
+        <div className="border-t border-border/30 my-1" />
+        
+        {/* Color Picker */}
+        <div className="relative">
+          <button
+            onClick={() => setShowColorPicker(!showColorPicker)}
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-all"
+          >
+            <div 
+              className="w-3.5 h-3.5 rounded-full border border-white/20"
+              style={{ backgroundColor: selectedColor }}
+            />
+            <span className="flex-1 text-left">Color</span>
+            <ChevronDown className={`w-3 h-3 transition-transform ${showColorPicker ? 'rotate-180' : ''}`} />
+          </button>
           
-          {/* Drawing Count */}
-          {drawings.length > 0 && (
-            <div className="text-[10px] text-muted-foreground text-center pt-1">
-              {drawings.length} drawing{drawings.length !== 1 ? 's' : ''}
+          {showColorPicker && (
+            <div className="mt-1 flex flex-wrap gap-1 p-1 bg-muted/30 rounded-lg">
+              {COLORS.map(color => (
+                <button
+                  key={color}
+                  onClick={() => {
+                    setSelectedColor(color);
+                    setShowColorPicker(false);
+                  }}
+                  className={`w-5 h-5 rounded-full border-2 transition-transform hover:scale-110 ${
+                    selectedColor === color ? 'border-white' : 'border-transparent'
+                  }`}
+                  style={{ backgroundColor: color }}
+                />
+              ))}
             </div>
           )}
         </div>
-      )}
+        
+        {/* Divider */}
+        <div className="border-t border-border/30 my-1" />
+        
+        {/* Actions */}
+        <div className="space-y-0.5">
+          <button
+            onClick={handleUndo}
+            disabled={drawings.length === 0}
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Undo (Ctrl+Z)"
+          >
+            <span className="text-[10px]">↩</span>
+            <span>Undo</span>
+          </button>
+          <button
+            onClick={clearAllDrawings}
+            disabled={drawings.length === 0}
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-destructive hover:bg-destructive/10 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Clear All</span>
+          </button>
+        </div>
+        
+        {/* Drawing Count */}
+        {drawings.length > 0 && (
+          <div className="text-[10px] text-muted-foreground text-center pt-1">
+            {drawings.length} drawing{drawings.length !== 1 ? 's' : ''}
+          </div>
+        )}
+      </div>
       
       {/* Active Drawing Indicator */}
       {isDrawing && currentDrawing && (
