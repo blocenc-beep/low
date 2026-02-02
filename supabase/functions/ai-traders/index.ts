@@ -228,8 +228,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.2,
     preferredOrderType: 'limit',
     tradeFrequency: 0.25,
-    positionSizing: { min: 25, max: 125 },
-    spreadTolerance: 0.005, // Reduced from 0.015 to 0.5%
+    positionSizing: { min: 25, max: 125 },    // 50% smaller again!
+    spreadTolerance: 0.015,
   },
   scalper: {
     name: 'Day Scalper',
@@ -239,8 +239,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.4,
     preferredOrderType: 'market',
     tradeFrequency: 0.7,
-    positionSizing: { min: 1.5, max: 7.5 },
-    spreadTolerance: 0.001, // Reduced from 0.003 to 0.1%
+    positionSizing: { min: 1.5, max: 7.5 },   // 50% smaller again!
+    spreadTolerance: 0.003,
   },
   swing: {
     name: 'Swing Trader',
@@ -250,8 +250,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.5,
     preferredOrderType: 'limit',
     tradeFrequency: 0.35,
-    positionSizing: { min: 5, max: 25 },
-    spreadTolerance: 0.003, // Reduced from 0.01 to 0.3%
+    positionSizing: { min: 5, max: 25 },      // 50% smaller again!
+    spreadTolerance: 0.01,
   },
   hodler: {
     name: 'Long Term Holder',
@@ -261,8 +261,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.1,
     preferredOrderType: 'limit',
     tradeFrequency: 0.08,
-    positionSizing: { min: 7.5, max: 50 },
-    spreadTolerance: 0.006, // Reduced from 0.02 to 0.6%
+    positionSizing: { min: 7.5, max: 50 },    // 50% smaller again!
+    spreadTolerance: 0.02,
   },
   fomo: {
     name: 'FOMO Buyer',
@@ -272,8 +272,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.95,
     preferredOrderType: 'market',
     tradeFrequency: 0.5,
-    positionSizing: { min: 2.5, max: 12.5 },
-    spreadTolerance: 0.001, // 0.1%
+    positionSizing: { min: 2.5, max: 12.5 },  // 50% smaller again!
+    spreadTolerance: 0.001,
   },
   panic_seller: {
     name: 'Panic Seller',
@@ -283,8 +283,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.9,
     preferredOrderType: 'market',
     tradeFrequency: 0.4,
-    positionSizing: { min: 2.5, max: 15 },
-    spreadTolerance: 0.001, // 0.1%
+    positionSizing: { min: 2.5, max: 15 },    // 50% smaller again!
+    spreadTolerance: 0.001,
   },
   smart_money: {
     name: 'Smart Money',
@@ -294,8 +294,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.15,
     preferredOrderType: 'limit',
     tradeFrequency: 0.3,
-    positionSizing: { min: 12.5, max: 75 },
-    spreadTolerance: 0.006, // Reduced from 0.02 to 0.6%
+    positionSizing: { min: 12.5, max: 75 },   // 50% smaller again!
+    spreadTolerance: 0.02,
   },
   retail: {
     name: 'Retail Trader',
@@ -305,8 +305,8 @@ const TRADER_TYPES: Record<string, TraderPersonality> = {
     fearGreedSensitivity: 0.7,
     preferredOrderType: 'mixed',
     tradeFrequency: 0.45,
-    positionSizing: { min: 1.5, max: 7.5 },
-    spreadTolerance: 0.003, // Reduced from 0.008 to 0.3%
+    positionSizing: { min: 1.5, max: 7.5 },   // 50% smaller again!
+    spreadTolerance: 0.008,
   },
 };
 
@@ -491,25 +491,17 @@ function calculateOrderPrice(
   }
   
   const baseSpread = personality.spreadTolerance;
-  const volatilityAdjust = sentiment.volatility * 0.003; // Tighter volatility adjust
-  const patienceFactor = personality.patience * 0.3 + 0.7; // Less patience impact
+  const volatilityAdjust = sentiment.volatility * 0.01;
+  const patienceFactor = personality.patience * 0.5 + 0.5;
   const spread = (baseSpread + volatilityAdjust) * patienceFactor;
-  const variance = (Math.random() - 0.5) * spread * 0.2; // Even less variance
+  const variance = (Math.random() - 0.5) * spread * 0.5;
   
   let price = side === 'buy'
     ? currentPrice * (1 - spread + variance)
     : currentPrice * (1 + spread + variance);
   
-  // ULTRA-TIGHT CLAMP: max 0.5% from anchor price for all limit orders
-  // This ensures orders appear in the orderbook (which shows ±3% range)
-  const maxLimitSpread = anchorPrice * 0.005; // 0.5% max (was 1%)
-  if (Math.abs(price - anchorPrice) > maxLimitSpread) {
-    // Place order at 0.1% to 0.5% from anchor (always visible in orderbook)
-    const tightSpread = 0.001 + Math.random() * 0.004; // 0.1% to 0.5%
-    price = side === 'buy' 
-      ? anchorPrice * (1 - tightSpread)
-      : anchorPrice * (1 + tightSpread);
-  }
+  // CLAMP limit order price too
+  price = clampTradePrice(price, anchorPrice);
   
   return { price, orderType: 'limit' };
 }
@@ -678,79 +670,19 @@ serve(async (req) => {
       
       console.log(`[AI Traders] ${token.symbol}: FGI=${sentiment.fearGreedIndex.toFixed(0)}, Trend=${sentiment.trend}, Mom=${sentiment.momentum.toFixed(2)}`);
 
-      // ============== SMART ORDER MANAGEMENT ==============
-      // Keep orders for 10 minutes instead of 3 (prevents disappearing orderbook)
+      // Clear old stale orders
       await supabaseClient
         .from('orders')
         .delete()
         .eq('token_id', token.id)
         .eq('is_bot', true)
         .eq('status', 'open')
-        .lt('created_at', new Date(Date.now() - 10 * 60 * 1000).toISOString());
-
-      // Count existing bot orders to prevent overcrowding
-      const { count: existingBotOrders } = await supabaseClient
-        .from('orders')
-        .select('*', { count: 'exact', head: true })
-        .eq('token_id', token.id)
-        .eq('is_bot', true)
-        .eq('status', 'open');
-
-      const maxBotOrdersPerToken = 40; // Keep orderbook populated but not overcrowded
-      const needMoreOrders = (existingBotOrders || 0) < maxBotOrdersPerToken;
-
-      console.log(`[AI Traders] ${token.symbol}: ${existingBotOrders || 0} existing bot orders, needMore=${needMoreOrders}`);
+        .lt('created_at', new Date(Date.now() - 3 * 60 * 1000).toISOString());
 
       const newOrders: any[] = [];
       const newTrades: any[] = [];
       let lastTradePrice = currentPrice;
       const anchorPrice = currentPrice; // Use current price as anchor for clamping
-
-      // ============== SMART LIQUIDITY PROVIDER ==============
-      // Always ensure there are orders near the current price (even if bots don't "decide" to trade)
-      if (needMoreOrders) {
-        const liquiditySpread = 0.003; // 0.3% spread for liquidity orders
-        const numLiquidityLevels = 5; // 5 levels each side
-        
-        for (let i = 1; i <= numLiquidityLevels; i++) {
-          const spread = liquiditySpread * i * (0.8 + Math.random() * 0.4); // 0.3% to 1.5%
-          const buyPrice = currentPrice * (1 - spread);
-          const sellPrice = currentPrice * (1 + spread);
-          const amount = 10 + Math.random() * 40; // 10-50 tokens
-          
-          // Pick random bots for liquidity
-          const buyBot = botUsers[Math.floor(Math.random() * botUsers.length)];
-          const sellBot = botUsers[Math.floor(Math.random() * botUsers.length)];
-          
-          // Buy order below current price
-          newOrders.push({
-            user_id: buyBot.id,
-            token_id: token.id,
-            order_type: 'limit',
-            side: 'buy',
-            price: buyPrice,
-            amount: amount,
-            filled_amount: 0,
-            is_bot: true,
-            status: 'open',
-          });
-          
-          // Sell order above current price
-          newOrders.push({
-            user_id: sellBot.id,
-            token_id: token.id,
-            order_type: 'limit',
-            side: 'sell',
-            price: sellPrice,
-            amount: amount * (0.8 + Math.random() * 0.4),
-            filled_amount: 0,
-            is_bot: true,
-            status: 'open',
-          });
-        }
-        
-        console.log(`[AI Traders] ${token.symbol}: Added ${numLiquidityLevels * 2} liquidity orders`);
-      }
 
       // Each bot decides whether to trade - now with LEARNING
       const hour = new Date().getHours();

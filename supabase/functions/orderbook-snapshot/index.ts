@@ -25,13 +25,8 @@ interface GroupedOrder {
   total: number;
 }
 
-function groupOrders(orders: OrderRow[], side: "buy" | "sell", midPrice: number): GroupedOrder[] {
+function groupOrders(orders: OrderRow[], side: "buy" | "sell"): GroupedOrder[] {
   const groups = new Map<number, { amount: number; total: number }>();
-  
-  // WIDER FILTER: Show orders within 5% of mid price (was 3%)
-  // This ensures more bot orders are visible
-  const minPrice = midPrice * 0.95;
-  const maxPrice = midPrice * 1.05;
 
   for (const order of orders) {
     if (order.side !== side) continue;
@@ -39,9 +34,6 @@ function groupOrders(orders: OrderRow[], side: "buy" | "sell", midPrice: number)
     const remaining = parseFloat(String(order.amount)) - parseFloat(String(order.filled_amount || 0));
     
     if (remaining <= 0.00000001 || price <= 0) continue;
-    
-    // Skip orders too far from current price
-    if (price < minPrice || price > maxPrice) continue;
     
     const roundedPrice = Math.round(price * 100000000) / 100000000;
     const existing = groups.get(roundedPrice) || { amount: 0, total: 0 };
@@ -63,7 +55,7 @@ function groupOrders(orders: OrderRow[], side: "buy" | "sell", midPrice: number)
     result.sort((a, b) => a.price - b.price);
   }
 
-  return result.slice(0, 8); // Show 8 price levels per side (was 5)
+  return result.slice(0, 5); // Limit to 5 price levels per side
 }
 
 Deno.serve(async (req) => {
@@ -103,14 +95,13 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     // Fetch orders and token data in parallel
-    // Increase limit to get more orders for better orderbook depth
     const [ordersResult, tokenResult] = await Promise.all([
       supabase
         .from("orders")
         .select("id, price, amount, filled_amount, side, user_id")
         .eq("token_id", tokenId)
         .in("status", ["open", "partial"])
-        .limit(500),
+        .limit(200),
       supabase
         .from("tokens")
         .select("current_price, market_price")
@@ -127,21 +118,17 @@ Deno.serve(async (req) => {
     }
 
     const orders = ordersResult.data || [];
-    
-    // Get mid price first for filtering
-    const midPrice = parseFloat(
-      String(tokenResult.data?.current_price || tokenResult.data?.market_price || 0)
-    );
-    
-    const buyOrders = groupOrders(orders, "buy", midPrice);
-    const sellOrders = groupOrders(orders, "sell", midPrice);
+    const buyOrders = groupOrders(orders, "buy");
+    const sellOrders = groupOrders(orders, "sell");
 
     // Calculate totals
     const totalBuy = buyOrders.reduce((sum, o) => sum + o.total, 0);
     const totalSell = sellOrders.reduce((sum, o) => sum + o.total, 0);
     const total = totalBuy + totalSell;
 
-    const lastPrice = midPrice;
+    const lastPrice = parseFloat(
+      String(tokenResult.data?.current_price || tokenResult.data?.market_price || 0)
+    );
 
     const responseData = {
       buyOrders,

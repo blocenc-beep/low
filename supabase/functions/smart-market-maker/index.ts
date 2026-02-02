@@ -471,9 +471,9 @@ class SmartOrderBook {
     
     this.addSupportResistanceLevels(repairedBuys, repairedSells, currentPrice, tickSize);
     
-    // FIX: VERY TIGHT filter range (1.5%) to ensure orders stay close to mid price
-    const buyOrders = this.filterToRange(repairedBuys, currentPrice, 0.015);
-    const sellOrders = this.filterToRange(repairedSells, currentPrice, 0.015);
+    // FIX: Tighter filter range to ensure orders stay close to mid price
+    const buyOrders = this.filterToRange(repairedBuys, currentPrice, 0.02);
+    const sellOrders = this.filterToRange(repairedSells, currentPrice, 0.02);
     
     buyOrders.sort((a, b) => b.price - a.price);
     sellOrders.sort((a, b) => a.price - b.price);
@@ -497,20 +497,20 @@ class SmartOrderBook {
     };
     
     for (let i = 0; i < levelsPerSide; i++) {
-      // FIX: VERY TIGHT SPREAD around mid price (0.05% - 0.8% max from mid)
-      // Level 0 = 0.05%, Level 1 = 0.1%, etc - never more than 0.8% from mid
-      const levelPercent = 0.0005 + (i * 0.0005); // 0.05% to ~0.8% for 15 levels
-      const baseOffset = midPrice * Math.min(levelPercent, 0.008);
-      // Small randomness (±5% of the level offset for tighter grouping)
-      const randomOffset = baseOffset * (0.95 + seededRandom(i) * 0.1);
+      // FIX: TIGHT SPREAD around mid price (0.1% - 1% max from mid)
+      // Level 0 = 0.1%, Level 1 = 0.15%, etc - never more than 1% from mid
+      const levelPercent = 0.001 + (i * 0.0006); // 0.1% to ~1% for 15 levels
+      const baseOffset = midPrice * Math.min(levelPercent, 0.01);
+      // Small randomness (±10% of the level offset)
+      const randomOffset = baseOffset * (0.9 + seededRandom(i) * 0.2);
       
       const buyPrice = roundToTick(midPrice - randomOffset, tickSize);
-      const buyUsd = 15 + seededRandom(i) * 45; // $15-$60 per order (smaller)
+      const buyUsd = 20 + seededRandom(i) * 60; // $20-$80 per order
       const buyAmount = buyUsd / buyPrice;
       const buyBotIdx = (i * 3) % VIRTUAL_BOT_IDS.length;
       
-      // Only add if price is reasonable (within 1.5% of mid)
-      if (buyPrice > midPrice * 0.985 && buyPrice < midPrice) {
+      // Only add if price is reasonable (within 2% of mid)
+      if (buyPrice > midPrice * 0.98 && buyPrice < midPrice) {
         denseBuys.push({
           user_id: VIRTUAL_BOT_IDS[buyBotIdx],
           side: 'buy',
@@ -524,12 +524,12 @@ class SmartOrderBook {
       }
       
       const sellPrice = roundToTick(midPrice + randomOffset, tickSize);
-      const sellUsd = 15 + seededRandom(i + 100) * 45; // $15-$60 (smaller)
+      const sellUsd = 20 + seededRandom(i + 100) * 60;
       const sellAmount = sellUsd / sellPrice;
       const sellBotIdx = (i * 3 + 1) % VIRTUAL_BOT_IDS.length;
       
-      // Only add if price is reasonable (within 1.5% of mid)
-      if (sellPrice < midPrice * 1.015 && sellPrice > midPrice) {
+      // Only add if price is reasonable (within 2% of mid)
+      if (sellPrice < midPrice * 1.02 && sellPrice > midPrice) {
         denseSells.push({
           user_id: VIRTUAL_BOT_IDS[sellBotIdx],
           side: 'sell',
@@ -623,37 +623,34 @@ class SmartOrderBook {
     currentPrice: number,
     tickSize: number
   ): void {
-    // FIX: Much TIGHTER support/resistance levels (0.5% - 1.5% from mid, not 3-5%)
     const levels = [
-      currentPrice * 0.990,  // -1.0% support
-      currentPrice * 0.995,  // -0.5% support
-      currentPrice * 1.005,  // +0.5% resistance
-      currentPrice * 1.010,  // +1.0% resistance
+      Math.floor(currentPrice * 0.95 / 0.1) * 0.1,
+      Math.floor(currentPrice * 0.97 / 0.1) * 0.1,
+      Math.ceil(currentPrice * 1.03 / 0.1) * 0.1,
+      Math.ceil(currentPrice * 1.05 / 0.1) * 0.1,
     ];
     
     for (const level of levels) {
-      const roundedLevel = roundToTick(level, tickSize);
-      // Smaller whale orders for natural look
-      const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.3 + Math.random() * 0.5);
-      
       if (level < currentPrice) {
+        const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
         buyOrders.push({
           user_id: VIRTUAL_BOT_IDS[0],
           side: 'buy',
           order_type: 'limit',
-          price: roundedLevel,
-          amount: orderSize / roundedLevel,
+          price: roundToTick(level, tickSize),
+          amount: orderSize / level,
           filled_amount: 0,
           is_bot: true,
           status: 'open',
         });
       } else {
+        const orderSize = SPREAD_CONFIG.WHALE_ORDER_USD * (0.5 + Math.random() * 1);
         sellOrders.push({
           user_id: VIRTUAL_BOT_IDS[0],
           side: 'sell',
           order_type: 'limit',
-          price: roundedLevel,
-          amount: orderSize / roundedLevel,
+          price: roundToTick(level, tickSize),
+          amount: orderSize / level,
           filled_amount: 0,
           is_bot: true,
           status: 'open',
@@ -687,9 +684,9 @@ class HumanTradeGenerator {
     const priceDiff = targetPrice - lastPrice;
     const direction = priceDiff >= 0 ? 1 : -1;
     
-    // REDUCED: Each trade moves price 0.01% - 0.03% (was 0.05%-0.15%)
-    const minStepPercent = 0.0001; // 0.01%
-    const maxStepPercent = 0.0003; // 0.03%
+    // Each trade moves price 0.05% - 0.15%
+    const minStepPercent = 0.0005; // 0.05%
+    const maxStepPercent = 0.0015; // 0.15%
     
     for (let i = 0; i < tradeCount; i++) {
       const buyerCandidates = activeBots.filter(b => b.preferredSide !== 'sell');
@@ -713,15 +710,15 @@ class HumanTradeGenerator {
       const stepPercent = minStepPercent + Math.random() * (maxStepPercent - minStepPercent);
       const priceStep = currentPrice * stepPercent * direction;
       
-      // Add human-like noise - MORE counter-trend to prevent pumps
+      // Add human-like noise (sometimes price goes against trend)
       const noiseChance = Math.random();
       let finalStep = priceStep;
-      if (noiseChance < 0.35) {
-        // 35% chance: counter-trend move (was 20%)
-        finalStep = -priceStep * (0.5 + Math.random() * 0.5);
-      } else if (noiseChance < 0.45) {
-        // 10% chance: exaggerated move (was 20%)
-        finalStep = priceStep * (1.1 + Math.random() * 0.3);
+      if (noiseChance < 0.2) {
+        // 20% chance: counter-trend move
+        finalStep = -priceStep * (0.3 + Math.random() * 0.5);
+      } else if (noiseChance < 0.4) {
+        // 20% chance: exaggerated move
+        finalStep = priceStep * (1.2 + Math.random() * 0.5);
       }
       
       currentPrice += finalStep;
@@ -1060,110 +1057,6 @@ class AdvancedChaosEngine {
   }
 }
 
-// ============== ULTRA-HARD PREDICTION BLOCKER ==============
-// Anti-pattern memory + fake-out system + time-zone traps
-class UltraHardPredictionBlocker {
-  // Token -> last 20 patterns for anti-repetition
-  static patternHistory: Map<string, string[]> = new Map();
-  
-  // 80% chance to block patterns that appeared 2+ times in last 20
-  static getFilteredPatterns(tokenId: string, available: TAPattern[]): TAPattern[] {
-    const history = this.patternHistory.get(tokenId) || [];
-    if (history.length < 5) return available; // Not enough history yet
-    
-    const filtered = available.filter(p => {
-      const recentCount = history.slice(-20).filter(h => h === p).length;
-      // If pattern appeared 2+ times recently, 80% chance to block it
-      if (recentCount >= 2) {
-        const shouldBlock = Math.random() >= 0.2; // 80% block rate
-        if (shouldBlock) {
-          console.log(`[Ultra-Hard] Blocked repeated pattern: ${p} (appeared ${recentCount}x)`);
-        }
-        return !shouldBlock;
-      }
-      return true;
-    });
-    
-    // If all patterns were blocked, return at least 2 random ones
-    if (filtered.length === 0) {
-      const shuffled = [...available].sort(() => Math.random() - 0.5);
-      return shuffled.slice(0, Math.max(2, Math.floor(available.length / 3)));
-    }
-    
-    return filtered;
-  }
-  
-  // Record used pattern in history
-  static recordPattern(tokenId: string, pattern: string): void {
-    const history = this.patternHistory.get(tokenId) || [];
-    history.push(pattern);
-    // Keep only last 20 patterns
-    this.patternHistory.set(tokenId, history.slice(-20));
-    console.log(`[Ultra-Hard] ${tokenId}: Recorded pattern ${pattern}, history size: ${history.length}`);
-  }
-  
-  // 15% chance fake-out (max as requested)
-  static shouldFakeOut(): { fake: boolean; reverseMultiplier: number } {
-    if (Math.random() < 0.15) {
-      const reverseMultiplier = -1.5 - Math.random() * 0.5; // -1.5 to -2.0x
-      console.log(`[Ultra-Hard] FAKE-OUT triggered! Reverse multiplier: ${reverseMultiplier.toFixed(2)}`);
-      return { fake: true, reverseMultiplier };
-    }
-    return { fake: false, reverseMultiplier: 1 };
-  }
-  
-  // Time-zone trap: specific hours have boosted volatility, next hour reverses
-  static getTrapMultiplier(hour: number, tokenSymbol: string, day: number): number {
-    // Calculate trap hour based on token symbol + day (unique per token per day)
-    const symbolCode = tokenSymbol.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-    const trapHour = (symbolCode + day) % 24;
-    
-    if (hour === trapHour) {
-      const boost = 2.5 + Math.random() * 1.5; // 2.5x-4x volatility
-      console.log(`[Ultra-Hard] ${tokenSymbol}: TRAP HOUR ${hour}! Volatility boosted ${boost.toFixed(1)}x`);
-      return boost;
-    }
-    
-    // Post-trap reversal hour
-    if (hour === (trapHour + 1) % 24) {
-      console.log(`[Ultra-Hard] ${tokenSymbol}: Post-trap reversal hour ${hour}`);
-      return -1.2; // Negative = reverse direction
-    }
-    
-    return 1; // Normal hour
-  }
-  
-  // Combined anti-prediction check
-  static applyAntiPrediction(
-    anchorPrice: number,
-    patternPrice: number,
-    tokenSymbol: string
-  ): number {
-    const hour = new Date().getHours();
-    const day = new Date().getDate();
-    
-    // Check for fake-out
-    const fakeOut = this.shouldFakeOut();
-    if (fakeOut.fake) {
-      const originalDiff = patternPrice - anchorPrice;
-      patternPrice = anchorPrice + originalDiff * fakeOut.reverseMultiplier;
-      console.log(`[Ultra-Hard] ${tokenSymbol}: FAKE-OUT applied! Price reversed from $${(anchorPrice + originalDiff).toFixed(4)} to $${patternPrice.toFixed(4)}`);
-    }
-    
-    // Check for trap hour
-    const trapMult = this.getTrapMultiplier(hour, tokenSymbol, day);
-    if (trapMult !== 1) {
-      const volatilityBoost = Math.abs(trapMult);
-      const direction = trapMult > 0 ? 1 : -1;
-      const diff = patternPrice - anchorPrice;
-      patternPrice = anchorPrice + diff * volatilityBoost * direction;
-      console.log(`[Ultra-Hard] ${tokenSymbol}: Trap multiplier ${trapMult.toFixed(2)} applied, new price: $${patternPrice.toFixed(4)}`);
-    }
-    
-    return patternPrice;
-  }
-}
-
 // ============== ENHANCED MEAN REVERSION GUARD - EXCHANGE PROTECTION ==============
 class MeanReversionGuard {
   // Track cumulative gains to force corrections
@@ -1242,40 +1135,32 @@ class MeanReversionGuard {
     tracker.lastPrice = currentPrice;
     this.cumulativeGainTracker.set(tokenId, tracker);
     
-    // SYMMETRIC FORCE CORRECTION - EQUAL UP AND DOWN THRESHOLDS:
-    // Price going up too much = force down
-    // Price going down too much = force UP (EQUALLY AGGRESSIVE)
+    // FORCE CORRECTION CONDITIONS:
+    // 1. Cumulative gains > 2% without correction
+    // 2. More than 10 consecutive up moves
+    // 3. Random correction (20% chance after 1% gain)
     
-    // UP CORRECTION (price rising too fast)
-    if (tracker.gains > 0.008 || tracker.consecutiveUp > 5) {
+    if (tracker.gains > 0.02 || tracker.consecutiveUp > 10) {
+      // Reset tracker
       tracker.gains = 0;
       tracker.consecutiveUp = 0;
       this.cumulativeGainTracker.set(tokenId, tracker);
-      console.log(`[MeanReversion] ${tokenId}: FORCE DOWN - gains exceeded 0.8% or 5 consecutive ups`);
-      return { force: true, direction: 'down', strength: 0.9 + Math.random() * 0.3 };
+      return { force: true, direction: 'down', strength: 0.8 + Math.random() * 0.4 }; // 80-120% correction strength
     }
     
-    // DOWN CORRECTION (price falling too fast) - SAME THRESHOLD AS UP!
-    if (tracker.gains < -0.008) {
-      tracker.gains = 0;
-      this.cumulativeGainTracker.set(tokenId, tracker);
-      console.log(`[MeanReversion] ${tokenId}: FORCE UP - losses exceeded 0.8%`);
-      return { force: true, direction: 'up', strength: 0.9 + Math.random() * 0.3 };
-    }
-    
-    // Partial corrections at 0.5% deviation (BOTH DIRECTIONS)
-    if (tracker.gains > 0.005 && Math.random() < 0.40) {
-      const partialStrength = 0.4 + Math.random() * 0.3;
-      tracker.gains *= (1 - partialStrength);
+    if (tracker.gains > 0.01 && Math.random() < 0.25) {
+      // 25% chance of correction after 1% gain
+      const partialStrength = 0.3 + Math.random() * 0.3;
+      tracker.gains *= (1 - partialStrength); // Partial reset
       this.cumulativeGainTracker.set(tokenId, tracker);
       return { force: true, direction: 'down', strength: partialStrength };
     }
     
-    if (tracker.gains < -0.005 && Math.random() < 0.40) {
-      const partialStrength = 0.4 + Math.random() * 0.3;
-      tracker.gains *= (1 - partialStrength);
+    // Also force UP corrections if price has been dropping too much
+    if (tracker.gains < -0.015) {
+      tracker.gains = 0;
       this.cumulativeGainTracker.set(tokenId, tracker);
-      return { force: true, direction: 'up', strength: partialStrength };
+      return { force: true, direction: 'up', strength: 0.5 + Math.random() * 0.3 };
     }
     
     return { force: false, direction: null, strength: 0 };
@@ -1377,10 +1262,10 @@ const PERSONALITY_PATTERNS: Record<TokenPersonality, TAPattern[]> = {
     'bull_pennant', 'bear_pennant', 'double_bottom', 'double_top'
   ],
   stable_blue_chip: [
-    // BALANCED: 6 neutral, 4 bullish, 4 bearish - no one-directional bias
-    'channel', 'consolidation', 'range_bound', 'slow_grind', 'symmetrical_triangle', 'zigzag', // Neutral (6)
-    'stair_step_up', 'accumulation', 'ascending_triangle', 'double_bottom', // Bullish (4)
-    'stair_step_down', 'distribution', 'descending_triangle', 'double_top' // Bearish (4)
+    'channel', 'consolidation', 'range_bound', 'slow_grind',
+    'stair_step_up', 'accumulation', 'ascending_triangle', 'double_bottom',
+    'stair_step_down', 'distribution', 'descending_triangle', 'double_top',
+    'symmetrical_triangle', 'corrective_wave', 'zigzag'
   ],
   trending_growth: [
     'bull_flag', 'cup_and_handle', 'ascending_triangle', 
@@ -1422,16 +1307,16 @@ const PERSONALITY_DURATIONS: Record<TokenPersonality, { min: number; max: number
   slow_and_steady: { min: 120, max: 250 }
 };
 
-// Volatility multipliers per personality - REDUCED to prevent pump
+// Volatility multipliers per personality
 const PERSONALITY_VOLATILITY: Record<TokenPersonality, number> = {
-  volatile_meme: 1.5,      // was 3.0 - reduced by 50%
-  stable_blue_chip: 0.5,   // was 0.8 - reduced
-  trending_growth: 0.8,    // was 1.2 - reduced
-  range_trader: 0.6,       // was 0.9 - reduced
-  momentum_chaser: 1.2,    // was 2.0 - reduced
-  mean_reverter: 0.5,      // was 0.8 - reduced
-  news_reactive: 1.5,      // was 2.5 - reduced
-  slow_and_steady: 0.4     // was 0.6 - reduced
+  volatile_meme: 3.0,
+  stable_blue_chip: 0.8,
+  trending_growth: 1.2,
+  range_trader: 0.9,
+  momentum_chaser: 2.0,
+  mean_reverter: 0.8,
+  news_reactive: 2.5,
+  slow_and_steady: 0.6
 };
 
 class TAPatternEngine {
@@ -1480,23 +1365,20 @@ class TAPatternEngine {
     // Take first half of shuffled pool (different for each token+time)
     const tokenSpecificPool = shuffledPool.slice(0, Math.max(3, Math.floor(shuffledPool.length / 2)));
     
-    // TRULY BALANCED SELECTION: Equal bullish/bearish, with neutral dominating
+    // TRULY BALANCED SELECTION: Strict 50% bullish, 50% bearish with randomization
     const randomSeed = Math.random();
-    const pickBullish = randomSeed < 0.30;  // 30% bullish
-    const pickBearish = randomSeed >= 0.30 && randomSeed < 0.60; // 30% bearish (EQUAL to bullish)
-    // Remaining 40% is neutral/sideways - most common to prevent trends
+    const pickBullish = randomSeed < 0.45; // Slightly less bullish to compensate for natural drift
+    const pickBearish = randomSeed >= 0.45 && randomSeed < 0.70; // 25% chance bearish
+    // Remaining 30% is neutral/sideways
     
-    // ULTRA-HARD: Apply anti-pattern memory to filter repeated patterns
-    let filteredPool = UltraHardPredictionBlocker.getFilteredPatterns(tokenSymbol, tokenSpecificPool);
-    
-    let finalPool = filteredPool;
+    let finalPool = tokenSpecificPool;
     if (pickBullish) {
-      const bullishInPool = filteredPool.filter(p => this.bullishPatterns.includes(p));
+      const bullishInPool = tokenSpecificPool.filter(p => this.bullishPatterns.includes(p));
       if (bullishInPool.length > 0) {
         finalPool = bullishInPool;
       }
     } else if (pickBearish) {
-      const bearishInPool = filteredPool.filter(p => !this.bullishPatterns.includes(p) && 
+      const bearishInPool = tokenSpecificPool.filter(p => !this.bullishPatterns.includes(p) && 
         ['descending_triangle', 'double_top', 'triple_top', 'head_and_shoulders', 
          'bear_flag', 'bear_pennant', 'breakout_down', 'distribution', 'rising_wedge', 
          'rounding_top', 'stair_step_down'].includes(p));
@@ -1505,7 +1387,7 @@ class TAPatternEngine {
       }
     } else {
       // Neutral/sideways patterns
-      const neutralPatterns = filteredPool.filter(p => 
+      const neutralPatterns = tokenSpecificPool.filter(p => 
         ['channel', 'consolidation', 'range_bound', 'symmetrical_triangle', 'corrective_wave', 'zigzag'].includes(p));
       if (neutralPatterns.length > 0 && Math.random() < 0.7) {
         finalPool = neutralPatterns;
@@ -1515,10 +1397,6 @@ class TAPatternEngine {
     if (finalPool.length === 0) finalPool = this.allPatterns;
     
     const pattern = finalPool[Math.floor(Math.random() * finalPool.length)];
-    
-    // ULTRA-HARD: Record the selected pattern in history
-    UltraHardPredictionBlocker.recordPattern(tokenSymbol, pattern);
-    console.log(`[Ultra-Hard] ${tokenSymbol}: Selected pattern ${pattern} from pool of ${finalPool.length}`);
     
     // Duration based on personality + TOKEN-SPECIFIC VARIATION
     const { min, max } = PERSONALITY_DURATIONS[personality];
@@ -2082,27 +1960,13 @@ serve(async (req) => {
       
       marketState.patternState = TAPatternEngine.updatePatternState(marketState.patternState, patternPrice);
 
-      // ULTRA-HARD: Apply fake-out and trap hour systems
-      patternPrice = UltraHardPredictionBlocker.applyAntiPrediction(
-        anchorPrice,
-        patternPrice,
-        token.symbol
-      );
+      // Increased clamp (0.2% per cycle) to allow corrections to happen
+      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.002);
       
-      // REDUCED clamp (0.08% per cycle) to prevent pump (was 0.2%)
-      patternPrice = MeanReversionGuard.clampPriceMove(anchorPrice, patternPrice, 0.0008);
-      
-      // TIGHTER range (0.5%) to limit daily movement (was 2%)
-      const minAllowed = anchorPrice * 0.995;
-      const maxAllowed = anchorPrice * 1.005;
+      // Wider range (2%) to allow corrections
+      const minAllowed = anchorPrice * 0.98;
+      const maxAllowed = anchorPrice * 1.02;
       patternPrice = Math.max(minAllowed, Math.min(maxAllowed, patternPrice));
-      
-      // DAILY PRICE CAP: Max ±5% from 24h open (as requested - unchanged)
-      const open24h = parseFloat(String(token.open_24h || anchorPrice));
-      const maxDailyMove = 0.05; // 5% max daily move
-      const dailyMin = open24h * (1 - maxDailyMove);
-      const dailyMax = open24h * (1 + maxDailyMove);
-      patternPrice = Math.max(dailyMin, Math.min(dailyMax, patternPrice));
       
       // Apply order imbalance bias
       if (orderImbalance.suggestedBias !== 0) {
